@@ -7,6 +7,8 @@ import { createHash } from "node:crypto";
 import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+// Node lit directement ce fichier TypeScript (types effacés) : une seule source pour le nom.
+import { projectConfig } from "../src/project/config/index.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const dist = join(root, "dist");
@@ -15,6 +17,14 @@ const client = join(dist, "client");
 await rm(dist, { recursive: true, force: true });
 await mkdir(client, { recursive: true });
 await cp(join(root, "public"), client, { recursive: true });
+
+// La page reprend le nom et la langue de la configuration.
+const indexPath = join(client, "index.html");
+const page = (await readFile(indexPath, "utf8"))
+  .replaceAll("{{lang}}", projectConfig.lang)
+  .replaceAll("{{name}}", projectConfig.name.display);
+if (page.includes("{{")) throw new Error("index.html contient un champ non remplacé");
+await writeFile(indexPath, page);
 
 await build({
   absWorkingDir: root,

@@ -23,6 +23,9 @@ export const projectConfig = {
   /** Domaine dédié. Reste en `.invalid` tant qu'il n'est pas acheté : le déploiement le refuse. */
   domain: "secret-share.invalid",
 
+  /** Adresse publique du code source, affichée en pied de page une fois le dépôt publié. */
+  sourceUrl: null as string | null,
+
   paths: {
     open: "/",
     create: "/new",

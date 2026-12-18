@@ -175,6 +175,11 @@ export class FileDecryptor {
     this.aad = fileAad(keys.id);
   }
 
+  /** En-tête (nom, type, taille), connu dès le premier bloc déchiffré ; à confirmer par `finish()`. */
+  get pendingHeader(): FileHeader | null {
+    return this.header;
+  }
+
   async push(chunk: Uint8Array): Promise<void> {
     if (this.finished) throw new Error("Déchiffrement déjà terminé");
     this.queue.push(chunk);
