@@ -1,0 +1,51 @@
+# Contribuer
+
+Merci de vouloir améliorer le projet. Voici ce qu'il faut savoir pour qu'une modification soit acceptée sans aller-retour.
+
+## Avant de commencer
+
+Pour une correction simple (une coquille, un bug avec le test qui le montre), proposez directement votre modification. Pour une nouvelle fonction, ou tout ce qui touche au chiffrement, au format du lien ou au protocole entre le navigateur et le Worker, ouvrez d'abord une issue : on en discute avant que vous y passiez du temps.
+
+Une faille de sécurité ne se signale jamais dans une issue publique : voir [SECURITY.md](SECURITY.md).
+
+## Préparer votre poste
+
+Il faut Node 22 ou plus récent, et pnpm par Corepack (`corepack enable`).
+
+```bash
+pnpm install
+cp .dev.vars.example .dev.vars
+pnpm dev
+```
+
+Le site tourne sur http://localhost:8787 et se reconstruit à chaque modification.
+
+## Ce qui est vérifié
+
+`pnpm check` doit passer avant toute proposition : il lance les types, les tests sous Node, les tests du Worker dans le runtime de Cloudflare et la construction, comme la CI. Chaque bug corrigé arrive avec le test qui l'aurait attrapé.
+
+## Règles du code
+
+Chaque bibliothèque livrée au navigateur est du code qui voit les secrets en clair : n'en ajoutez pas sans une raison solide, à discuter dans l'issue. Les dépendances livrées sont épinglées à une version exacte, et Dependabot propose leurs mises à jour une fois par mois.
+
+Le format du lien (`v1`) ne change pas en place : un lien déjà envoyé doit pouvoir s'ouvrir jusqu'à son expiration. Un nouveau format devient `v2`, et la lecture de `v1` reste possible pendant les 7 jours où d'anciens liens peuvent encore servir.
+
+`test/node/architecture.test.ts` fait respecter les frontières du code. S'il refuse un de vos imports, c'est que le code est au mauvais endroit : le README explique où va quoi.
+
+La politique de sécurité du contenu (CSP) interdit le HTML inséré par chaîne et les styles en ligne : pas de `dangerouslySetInnerHTML`, pas de `setAttribute("style", …)`. Les propriétés `style` de React restent possibles.
+
+Tout ce qui définit l'application (nom, durées, limites, réglages) vient de `src/project/config/index.ts`, jamais d'une valeur écrite en dur ailleurs.
+
+## L'interface
+
+Les textes sont en français et s'adressent à quelqu'un qui n'a jamais vu le code : des phrases courtes, des mots de tous les jours, aucun terme technique comme « fragment » ou « jeton ». Mettez une espace insécable (` `) avant « : ; ! ? » et entre un nombre et son unité.
+
+Chaque composant gère tous ses états : chargement, désactivé, erreur, focus visible au clavier, et mouvement réduit (`prefers-reduced-motion`). Une animation d'interaction dure moins de 300 ms ; ce qui disparaît s'efface entièrement, sans coupure.
+
+Avant de proposer un changement visible, essayez-le dans le navigateur, en thème clair et en thème sombre, sur un écran de téléphone et sur un écran d'ordinateur.
+
+## Proposer la modification
+
+Une proposition traite un seul sujet. Les messages de commit sont en français et disent ce que fait le commit (« Corrige… », « Ajoute… »), comme le reste de l'historique. Dans la description, dites ce qui change pour la personne qui utilise le service et comment vous l'avez vérifié.
+
+En contribuant, vous acceptez que votre contribution soit publiée sous la licence MIT du projet.

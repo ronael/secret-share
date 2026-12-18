@@ -1,12 +1,32 @@
 # Pli scellé
 
-Un service pour transmettre un mot de passe, un texte ou un fichier qui ne s'ouvre qu'une fois. Le contenu est chiffré dans le navigateur de l'expéditeur, la clé voyage dans le lien après le `#`, que les navigateurs n'envoient jamais au serveur. Le serveur ne stocke que du chiffré, efface tout à la première lecture ou à l'expiration, et ne peut rien déchiffrer, même s'il est compromis. « Pli scellé » est un nom de travail : il se change dans `src/project/config/index.ts`.
+Pour transmettre un mot de passe, un texte ou un fichier par un lien qui ne s'ouvre qu'une fois. Le contenu est chiffré dans le navigateur de l'expéditeur, et la clé voyage dans le lien, après le `#` : les navigateurs n'envoient jamais cette partie au serveur. Le serveur ne garde que du chiffré, l'efface à la première lecture ou à l'expiration, et ne peut rien déchiffrer, même s'il est compromis.
 
-Le service tourne sur Cloudflare (Worker, un Durable Object par secret, stockage R2 dans l'Union européenne), dans un compte dédié. Il ne dépend d'aucun VPS. Le détail de ce qui reste protégé et de ce qui ne l'est pas est dans [docs/securite.md](docs/securite.md).
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/accueil-sombre.webp">
+  <img src="docs/images/accueil-clair.webp" alt="La page d'accueil : « Un lien, une lecture. Le serveur, lui, ne lit rien. » À côté, un secret tapé dans le navigateur, le bruit que reçoit le serveur et le lien qui porte la clé.">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/enveloppe-sombre.webp">
+  <img src="docs/images/enveloppe-claire.webp" alt="Ce que voit le destinataire : « Un secret vous attend. Il s'effacera une fois lu. » Un pli scellé, l'heure d'expiration et le bouton « Ouvrir le secret ».">
+</picture>
+
+« Pli scellé » est un nom de travail. Il se change dans `src/project/config/index.ts`, avec tout ce qui définit l'application.
+
+## Comment le secret est protégé
+
+Le navigateur tire une clé de 32 octets au hasard et chiffre le contenu en AES-256-GCM. Un texte est complété jusqu'au palier de taille suivant (1 Kio, 2 Kio, 4 Kio…) ; un fichier est chiffré par blocs de 64 Kio, nom et taille compris. Le serveur ne voit donc qu'un volume arrondi. De la même clé, le navigateur dérive l'identifiant du secret et un jeton d'ouverture (HKDF-SHA-256) : le serveur ne connaît que l'empreinte de ce jeton, ce qui lui suffit pour refuser une ouverture, jamais pour déchiffrer.
+
+Une phrase de passe facultative s'ajoute à la clé (PBKDF2-SHA-256, 600 000 itérations). Après 5 essais faux, le secret est détruit : un lien intercepté ne suffit plus.
+
+Avant d'ouvrir, la page demande seulement si le secret attend encore. Un lien déjà lu ou expiré le dit tout de suite, avec la raison, sans que personne ait à cliquer.
+
+Côté serveur, tout tourne sur Cloudflare : un Worker, un Durable Object par secret, qui compte les essais et efface le contenu au bon moment, et un stockage R2 situé dans l'Union européenne. [docs/securite.md](docs/securite.md) détaille ce qui reste lisible si une partie de la chaîne est compromise, les limites de l'approche et ce qu'il faut vérifier dans la durée.
 
 ## Essayer en local
 
-Node 22 ou plus récent. Dans ce dossier, `pnpm` prend la version épinglée dans `package.json`.
+Il faut Node 22 ou plus récent, et pnpm par Corepack (`corepack enable`), qui prend la version épinglée dans `package.json`.
 
 ```bash
 pnpm install
@@ -14,30 +34,38 @@ cp .dev.vars.example .dev.vars
 pnpm dev
 ```
 
-La page de création est sur http://localhost:8787/new. En local seulement, `.dev.vars` lève la vérification Cloudflare Access ; le Worker ne l'accepte que pour une adresse localhost.
+Le site s'ouvre sur http://localhost:8787, la page de création sur http://localhost:8787/new. En local seulement, `.dev.vars` lève la vérification Cloudflare Access ; le Worker ne l'accepte que pour une adresse localhost.
 
-`pnpm check` lance tout ce que la CI lance : types, tests du chiffrement sous Node, tests du Worker dans le runtime de Cloudflare, construction.
+## Vérifier
 
-## Comment c'est rangé
+`pnpm check` lance tout ce que la CI lance : les types, les tests du chiffrement et des parcours de création et d'ouverture sous Node, les tests du Worker dans le runtime de Cloudflare, et la construction.
 
-Le chiffrement est dans `src/crypto` (WebCrypto seulement, aucune dépendance), le protocole partagé dans `src/shared`, le Worker et le Durable Object dans `src/worker`, l'interface dans `src/client` (créer et ouvrir, chacun avec son adaptateur HTTP, son cas d'usage, son état et sa vue). Tout ce qui définit l'application tient dans `src/project/config/index.ts`. Un test vérifie ces frontières, un autre que le domaine de la configuration et celui de `wrangler.jsonc` concordent.
+La construction est reproductible : depuis le même commit, n'importe qui obtient exactement les mêmes octets. `dist/manifest.json` liste l'empreinte de chaque fichier servi, la CI publie la sienne à chaque commit, et `pnpm live-check https://<domaine>` compare un site en ligne à votre construction, fichier par fichier, en-têtes de sécurité compris.
 
-La construction n'est pas minifiée : n'importe qui peut relire le code servi, le reconstruire et comparer les empreintes de `dist/manifest.json` à celles du site.
+## Comment le code est rangé
 
-## Première mise en ligne
+Le chiffrement est dans `src/crypto` (WebCrypto seulement, aucune dépendance), le protocole partagé dans `src/shared`, le Worker et le Durable Object dans `src/worker`.
 
-Tout se fait depuis votre Mac. Aucun secret n'est dans le dépôt : le seul jeton vit dans le trousseau macOS.
+L'interface, dans `src/client`, est écrite en React, avec Motion pour les animations et Tailwind CSS pour le style. Le design system est dans `src/client/design-system` ; chaque écran (`landing`, `create`, `open`) est une feature avec son adaptateur HTTP, ses cas d'usage, son état et ses composants. Seul `src/client/main.tsx` les assemble.
 
-1. Créez le compte Cloudflare dédié, avec une adresse qui ne sert qu'à lui, une clé d'accès (passkey) et la double authentification.
-2. Achetez le domaine dans ce compte (ou ajoutez sa zone). Dans les options de la zone, désactivez tout ce qui réécrit les pages : Email Address Obfuscation, Rocket Loader, l'injection de Web Analytics, Zaraz. Le contrôle d'intégrité échouerait sinon, et c'est voulu.
-3. Dans Zero Trust, créez l'équipe, puis une application « Self-hosted » sur les chemins `<domaine>/new` et `<domaine>/api/new`, avec une règle qui n'autorise que votre adresse. Notez l'« Application Audience (AUD) Tag ». Le Worker vérifie lui-même le jeton d'Access : une erreur de réglage bloque la création, elle ne l'ouvre pas.
-4. Créez un jeton d'API à partir du modèle « Edit Cloudflare Workers », limité au compte dédié et à la zone du domaine, avec une date d'expiration. Rangez-le dans le trousseau (la commande demande la valeur sans l'afficher) :
+`test/node/architecture.test.ts` fait respecter ces frontières : une feature n'en importe pas une autre, seuls les adaptateurs parlent au réseau, aucun HTML n'est inséré par chaîne de caractères, l'aléa et le chiffrement passent par WebCrypto. La politique de sécurité du contenu (CSP) interdit tout script ou style venu d'ailleurs.
+
+Tout ce qui définit l'application (nom, textes de présentation, durées, limites, réglages du chiffrement) tient dans `src/project/config/index.ts`. Un test vérifie que le domaine y concorde avec celui de `wrangler.jsonc`.
+
+## Héberger votre instance
+
+La mise en ligne part de votre poste. Aucun secret n'est dans le dépôt : le jeton Cloudflare vit dans le trousseau macOS. Sur une autre plateforme, adaptez `readToken` dans `scripts/deploy.mjs` à votre gestionnaire de secrets.
+
+1. Créez un compte Cloudflare réservé au service, avec une adresse qui ne sert qu'à lui, une clé d'accès (passkey) et la double authentification.
+2. Achetez le domaine dans ce compte, ou ajoutez sa zone. Dans les options de la zone, désactivez tout ce qui réécrit les pages : Email Address Obfuscation, Rocket Loader, l'injection de Web Analytics, Zaraz. Le contrôle d'intégrité échouerait sinon, et c'est voulu.
+3. Dans Zero Trust, créez l'équipe, puis une application « Self-hosted » sur les chemins `<domaine>/new` et `<domaine>/api/new`, avec une règle qui n'admet que les personnes autorisées à créer des secrets. Notez l'« Application Audience (AUD) Tag ». Le Worker vérifie lui-même le jeton d'Access : une erreur de réglage bloque la création, elle ne l'ouvre pas.
+4. Créez un jeton d'API à partir du modèle « Edit Cloudflare Workers », limité au compte et à la zone du domaine, avec une date d'expiration. Rangez-le dans le trousseau (la commande demande la valeur sans l'afficher) :
 
    ```bash
    security add-generic-password -a "$USER" -s secret-share-deploy -w
    ```
 
-5. Créez le stockage dans l'UE et ses règles de nettoyage (filet de sécurité : le Worker efface chaque secret bien avant) :
+5. Créez le stockage dans l'Union européenne et ses règles de nettoyage, un filet de sécurité puisque le Worker efface chaque secret bien avant :
 
    ```bash
    CLOUDFLARE_API_TOKEN="$(security find-generic-password -s secret-share-deploy -w)" pnpm exec wrangler r2 bucket create secret-share-blobs --jurisdiction eu
@@ -47,8 +75,8 @@ Tout se fait depuis votre Mac. Aucun secret n'est dans le dépôt : le seul jeto
    CLOUDFLARE_API_TOKEN="$(security find-generic-password -s secret-share-deploy -w)" pnpm exec wrangler r2 bucket lifecycle add secret-share-blobs purge --expire-days 8 --abort-multipart-days 1 -J eu
    ```
 
-6. Créez le dépôt GitHub et poussez `main` : la CI tourne à chaque commit.
-7. Renseignez les valeurs que le script de mise en ligne réclame : `account_id`, le domaine (dans `wrangler.jsonc` et dans `projectConfig.domain`), `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, `deployConfig.githubRepo`, et `projectConfig.sourceUrl` si le dépôt est public. Commitez, poussez, attendez la CI verte.
+6. Forkez ce dépôt sur GitHub : la CI tourne à chaque commit sur `main`.
+7. Renseignez les valeurs que le script de mise en ligne réclame : `account_id`, le domaine (dans `wrangler.jsonc` et dans `projectConfig.domain`), `ACCESS_TEAM_DOMAIN` et `ACCESS_AUD` dans `wrangler.jsonc`, puis, dans `src/project/config/index.ts`, `deployConfig.githubRepo`, `deployConfig.signingKeyFingerprint` (l'empreinte de votre clé GPG) et `projectConfig.sourceUrl`. Commitez, poussez, attendez la CI verte.
 8. Lancez la simulation, puis la mise en ligne :
 
    ```bash
@@ -59,10 +87,18 @@ Tout se fait depuis votre Mac. Aucun secret n'est dans le dépôt : le seul jeto
    pnpm deploy:prod
    ```
 
-Si Cloudflare refuse la juridiction UE des Durable Objects sur votre offre, passez `DO_JURISDICTION` à `none` dans `wrangler.jsonc` et adaptez le test de configuration : le stockage R2 reste dans l'UE, mais les Durable Objects (qui ne contiennent que des empreintes et des dates) ne sont plus épinglés.
+Si Cloudflare refuse la juridiction européenne des Durable Objects sur votre offre, passez `DO_JURISDICTION` à `none` dans `wrangler.jsonc` et adaptez le test de configuration. Le stockage R2 reste dans l'Union européenne ; les Durable Objects, qui ne contiennent que des empreintes et des dates, ne sont plus épinglés.
 
-## Les versions suivantes
+### Les versions suivantes
 
-Commitez, poussez sur `main`, attendez la CI verte, puis `pnpm deploy:prod`. Le script refuse si l'arbre n'est pas propre, si `main` n'est pas à jour avec GitHub, si la CI n'est pas verte ou si vos fichiers construits diffèrent des siens. Il affiche les commits depuis le dernier déploiement, attend « oui », signe une étiquette `deploy-…` avec votre clé GPG, déploie, vérifie le site en ligne et pousse l'étiquette.
+Commitez, poussez sur `main`, attendez la CI verte, puis lancez `pnpm deploy:prod`. Le script refuse si l'arbre n'est pas propre, si `main` n'est pas à jour avec GitHub, si la CI n'est pas verte ou si vos fichiers construits diffèrent des siens. Il affiche les commits depuis le dernier déploiement, attend « oui », signe une étiquette `deploy-…` avec votre clé GPG, déploie, vérifie le site en ligne et pousse l'étiquette.
 
-Chaque jour, `.github/workflows/integrity.yml` reconstruit le dernier déploiement signé et compare le site en ligne. Un échec vous arrive par courriel.
+Chaque jour, `.github/workflows/integrity.yml` reconstruit le dernier déploiement signé et le compare au site en ligne. En cas d'écart, GitHub vous prévient par courriel.
+
+## Contribuer
+
+Les issues et les propositions de modification sont bienvenues. [CONTRIBUTING.md](CONTRIBUTING.md) explique comment préparer une modification et ce que la CI vérifie. Une faille se signale en privé, jamais dans une issue publique : la marche à suivre est dans [SECURITY.md](SECURITY.md). Les échanges suivent le [code de conduite](CODE_OF_CONDUCT.md).
+
+## Licence
+
+Le code est sous licence MIT, voir [LICENSE](LICENSE). Les composants tiers livrés avec le site (React, Motion, les icônes Tabler, les polices Geist) et leurs licences sont listés dans [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

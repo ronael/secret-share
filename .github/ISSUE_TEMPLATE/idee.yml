@@ -1,0 +1,16 @@
+name: Proposer une idée
+description: Une fonction, une amélioration, un texte plus clair.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: besoin
+    attributes:
+      label: Le besoin
+      description: Quelle situation voulez-vous rendre possible ou plus simple ? Partez de l'usage plutôt que de la solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposition
+    attributes:
+      label: Votre proposition
+      description: Si vous en avez une. Dites aussi ce qu'elle change pour la sécurité, s'il y a lieu.
