@@ -62,40 +62,42 @@ export function button(options: ButtonOptions): ButtonHandle {
 
 export interface FieldHandle {
   element: HTMLElement;
-  setError(message: string | null): void;
+  /** Marque le champ invalide ; le message qui dit quoi faire est affiché ailleurs. */
+  setInvalid(invalid: boolean): void;
 }
 
-/** Libellé, contrôle, aide et message d'erreur reliés pour les lecteurs d'écran. */
+export interface FieldOptions {
+  /** Aide sous le champ. */
+  hint?: string;
+  /** Indication discrète sur la ligne du libellé, à droite (un compteur…). */
+  aside?: HTMLElement;
+}
+
+/** Libellé, contrôle et aides reliés pour les lecteurs d'écran. */
 export function field(
   label: string,
   control: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement,
-  hint?: string,
+  { hint, aside }: FieldOptions = {},
 ): FieldHandle {
   const id = control.id || uniqueId("champ");
   control.id = id;
   const hintId = `${id}-aide`;
-  const errorId = `${id}-erreur`;
-  const error = h("p", { class: "field__error", attrs: { id: errorId } });
-  const errorFold = h("div", { class: "fold" }, h("div", { class: "fold__inner" }, error));
-  setAttributes(control, { "aria-describedby": hint ? hintId : null });
+  if (aside !== undefined && aside.id === "") aside.id = `${id}-note`;
+  setAttributes(control, {
+    "aria-describedby": [hint === undefined ? null : hintId, aside?.id ?? null].filter(Boolean).join(" ") || null,
+  });
   const element = h(
     "div",
     { class: "field" },
-    h("label", { class: "field__label", attrs: { for: id }, text: label }),
+    h("div", { class: "field__top" }, h("label", { class: "field__label", attrs: { for: id }, text: label }), aside ?? null),
     control,
-    hint ? h("p", { class: "field__hint", attrs: { id: hintId }, text: hint }) : null,
-    errorFold,
+    hint === undefined ? null : h("p", { class: "field__hint", attrs: { id: hintId }, text: hint }),
   );
   return {
     element,
-    setError(message) {
-      if (message !== null) error.textContent = message;
-      errorFold.classList.toggle("is-shown", message !== null);
-      element.classList.toggle("has-error", message !== null);
-      setAttributes(control, {
-        "aria-invalid": message !== null ? "true" : null,
-        "aria-describedby": [hint ? hintId : null, message !== null ? errorId : null].filter(Boolean).join(" ") || null,
-      });
+    setInvalid(invalid) {
+      element.classList.toggle("has-error", invalid);
+      setAttributes(control, { "aria-invalid": invalid ? "true" : null });
     },
   };
 }

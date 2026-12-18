@@ -11,7 +11,7 @@
     "typecheck": "wrangler types && tsc -p tsconfig.client.json && tsc -p tsconfig.worker.json && tsc -p test/tsconfig.node.json && tsc -p test/tsconfig.worker.json",
     "test": "node scripts/build.mjs && vitest run --config vitest.node.config.ts && vitest run --config vitest.worker.config.ts",
     "check": "pnpm typecheck && pnpm test",
-    "dev": "node scripts/build.mjs && wrangler dev"
+    "dev": "node scripts/build.mjs && WRANGLER_SEND_METRICS=false wrangler dev --ip 127.0.0.1 --port 8787 --infer-origin-from-routes=false"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

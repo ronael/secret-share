@@ -20,6 +20,10 @@ import { mountOpenPage } from "./features/open/view";
 const fragment = window.location.hash;
 if (fragment !== "") window.history.replaceState(null, "", window.location.pathname + window.location.search);
 
+// Un autre lien collé dans cet onglet ne change que le fragment : le navigateur
+// ne recharge pas la page. On la recharge pour le lire et le retirer pareil.
+window.addEventListener("hashchange", () => window.location.reload());
+
 const root = document.getElementById("app");
 if (root === null) throw new Error("Élément #app introuvable");
 const main = mountShell(root);

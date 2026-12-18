@@ -65,9 +65,10 @@ export function mountCreatePage(container: HTMLElement, store: CreateStore): voi
     attrs: { rows: 6, placeholder: "Mot de passe, code d'accès, clé…", ...SECRET_INPUT_ATTRS },
     on: { input: () => store.setText(textarea.value) },
   });
-  const textField = field("Le secret", textarea);
-  const counter = h("p", { class: "counter", attrs: { "aria-live": "polite" } });
-  const textPanel = h("div", { class: "panel" }, textField.element, counter);
+  // Lu avec le champ plutôt qu'annoncé à chaque touche ; l'envoi refusé, lui, est annoncé.
+  const counter = h("span", { class: "counter" });
+  const textField = field("Le secret", textarea, { aside: counter });
+  const textPanel = h("div", { class: "panel" }, textField.element);
 
   const fileInput = h("input", {
     class: "visually-hidden",
@@ -119,13 +120,15 @@ export function mountCreatePage(container: HTMLElement, store: CreateStore): voi
       h("option", { attrs: { value: seconds, selected: seconds === initial.ttlSeconds }, text: formatDuration(seconds) }),
     ),
   );
-  const ttlField = field("Expire dans", ttl, "S'il n'a pas été ouvert avant.");
+  const ttlField = field("Expire dans", ttl, { hint: "S'il n'a pas été ouvert avant." });
   const passphrase = h("input", {
     class: "input",
     attrs: { type: "text", placeholder: "Facultative", ...SECRET_INPUT_ATTRS },
     on: { input: () => store.setPassphrase(passphrase.value) },
   });
-  const passphraseField = field("Phrase de passe", passphrase, "À donner autrement que le lien : de vive voix, par SMS…");
+  const passphraseField = field("Phrase de passe", passphrase, {
+    hint: "À donner autrement que le lien : de vive voix, par SMS…",
+  });
   const settings = h("div", { class: "settings" }, ttlField.element, passphraseField.element);
 
   // --- Envoi ---
@@ -186,15 +189,16 @@ export function mountCreatePage(container: HTMLElement, store: CreateStore): voi
     fileInput.disabled = working;
     drop.classList.toggle("is-disabled", working);
     removeFile.setDisabled(working);
+    const over = textByteLength(state.text) > textMaxBytes;
     counter.textContent = counterText(state.text);
-    counter.classList.toggle("is-over", textByteLength(state.text) > textMaxBytes);
+    counter.classList.toggle("is-over", over);
+    textField.setInvalid(over);
     if (state.file !== previous.file || state === previous) renderFile(state.file);
     if (state.file === null && fileInput.files?.length) fileInput.value = "";
 
     const currentProblem = state.phase.name === "editing" ? state.phase.problem : null;
     if (currentProblem !== null) problem.show(problemMessage(currentProblem, state.mode));
     else problem.hide();
-    textField.setError(currentProblem === "text-too-long" ? "Texte trop long." : null);
 
     submit.setBusy(working, isText ? "Chiffrement…" : "Chiffrement et envoi…");
     barFold.setShown(working && !isText);
@@ -229,7 +233,7 @@ function doneScreen(result: CreatedSecret, startOver: () => void): HTMLElement {
   };
   const copy = copyButton("Copier le lien", () => result.link, selectLink);
   copy.element.classList.replace("button--secondary", "button--primary");
-  const again = button({ label: "Créer un autre secret", variant: "quiet", onClick: startOver });
+  const again = button({ label: "Nouveau secret", variant: "quiet", onClick: startOver });
   return h(
     "section",
     { class: "screen" },

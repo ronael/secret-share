@@ -76,7 +76,7 @@ export function mountOpenPage(container: HTMLElement, store: OpenStore): void {
     on: { input: () => store.setPassphrase(passphrase.value) },
   });
   const passphraseField = initial.hasPassphrase
-    ? field("Phrase de passe", passphrase, "La personne qui vous a envoyé le lien vous l'a donnée à part.")
+    ? field("Phrase de passe", passphrase, { hint: "La personne qui vous a envoyé le lien vous l'a donnée à part." })
     : null;
   const problem = notice("warning");
   const openButton = button({ label: "Afficher le secret", type: "submit", icon: "lock" });
@@ -140,9 +140,8 @@ export function mountOpenPage(container: HTMLElement, store: OpenStore): void {
       } else {
         problem.hide();
       }
-      passphraseField?.setError(
-        sealedProblem === "passphrase-required" || sealedProblem === "bad-passphrase" ? "Phrase de passe à vérifier." : null,
-      );
+      // Le message au-dessus du bouton dit déjà quoi faire : le champ est seulement marqué.
+      passphraseField?.setInvalid(sealedProblem === "passphrase-required" || sealedProblem === "bad-passphrase");
       if (sealedProblem === "bad-passphrase" && before.name === "opening") {
         passphrase.focus();
         passphrase.select();
@@ -177,7 +176,8 @@ export function mountOpenPage(container: HTMLElement, store: OpenStore): void {
       fileName.textContent = header?.name || "Fichier chiffré";
       if (phase.name === "file-downloading") {
         const fraction = phase.size > 0 ? phase.received / phase.size : 0;
-        fileMeta.textContent = header === null ? formatSize(phase.size) : formatSize(header.size);
+        // Avant l'en-tête, seule la taille chiffrée est connue : on n'affiche rien plutôt qu'un chiffre faux.
+        fileMeta.textContent = header === null ? "\u00a0" : formatSize(header.size);
         bar.set("Déchiffrement", fraction, formatPercent(fraction));
       } else {
         fileMeta.textContent = "Téléchargement interrompu.";
