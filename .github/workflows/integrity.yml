@@ -1,0 +1,43 @@
+# Chaque jour, compare le site en ligne au dernier déploiement signé (étiquette
+# deploy-…) reconstruit ici. Un échec envoie un courriel au propriétaire du dépôt.
+# GitHub suspend les tâches planifiées d'un dépôt public sans activité depuis
+# 60 jours : un commit ou un lancement manuel les relance.
+name: Intégrité du site en ligne
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Revenir au dernier déploiement
+        id: deployed
+        run: |
+          tag=$(git describe --tags --match 'deploy-*' --abbrev=0 HEAD 2>/dev/null || true)
+          if [ -z "$tag" ]; then
+            echo "Aucun déploiement pour l'instant."
+          else
+            git checkout --quiet "$tag"
+            echo "Dernier déploiement : $tag"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - if: steps.deployed.outputs.tag != ''
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - if: steps.deployed.outputs.tag != ''
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm live-check

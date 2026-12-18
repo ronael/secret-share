@@ -70,3 +70,16 @@ export const projectConfig = {
 } as const;
 
 export type ProjectConfig = typeof projectConfig;
+
+/**
+ * Mise en production (scripts/deploy.mjs). Le navigateur n'importe pas cet
+ * objet : il reste hors du code servi.
+ */
+export const deployConfig = {
+  /** Dépôt GitHub « propriétaire/nom » dont la CI doit être verte. À renseigner à sa création. */
+  githubRepo: null as string | null,
+  /** Empreinte complète de la clé GPG qui signe chaque étiquette deploy-… (publique par nature). */
+  signingKeyFingerprint: "F4F620DCD49573D47F6D3037605694D558931543",
+  /** Entrée du trousseau macOS qui contient le jeton Cloudflare de déploiement. */
+  keychainService: "secret-share-deploy",
+} as const;

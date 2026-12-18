@@ -8,7 +8,7 @@
   "compatibility_date": "2026-12-16",
 
   // Identifiant du compte Cloudflare dédié. Tant qu'il vaut la valeur ci-dessous,
-  // scripts/deploy.sh refuse de déployer ; un déploiement lancé avec les accès
+  // scripts/deploy.mjs refuse de déployer ; un déploiement lancé avec les accès
   // d'un autre compte échoue aussi.
   "account_id": "a-renseigner-compte-dedie",
 

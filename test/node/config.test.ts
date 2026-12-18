@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { projectConfig } from "../../src/project/config";
+import { deployConfig, projectConfig } from "../../src/project/config";
 import {
   FILE_CIPHERTEXT_MAX_BYTES,
   PART_BYTES,
@@ -49,6 +49,12 @@ describe("configuration", () => {
     expect(PART_BYTES).toBeLessThan(100 * 1000 * 1000);
     // Un texte chiffré, encodé en base64url dans du JSON, tient dans la limite du corps JSON.
     expect(Math.ceil((TEXT_CIPHERTEXT_MAX_BYTES * 4) / 3) + 512).toBeLessThan(projectConfig.limits.jsonBodyMaxBytes);
+  });
+
+  it("épingle une clé de signature complète pour les déploiements", () => {
+    // Une empreinte complète (40 caractères), jamais un identifiant court qu'on peut contrefaire.
+    expect(deployConfig.signingKeyFingerprint).toMatch(/^[0-9A-F]{40}$/);
+    expect(deployConfig.keychainService).not.toBe("");
   });
 
   it("propose la durée par défaut parmi les choix", () => {
