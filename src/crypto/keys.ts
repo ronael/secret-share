@@ -42,7 +42,7 @@ async function importHkdf(ikm: Bytes): Promise<CryptoKey> {
   return crypto.subtle.importKey("raw", ikm, "HKDF", false, ["deriveBits", "deriveKey"]);
 }
 
-function hkdfParams(label: string): HkdfParams {
+function hkdfParams(label: string) {
   return { name: "HKDF", hash: "SHA-256", salt: EMPTY_SALT, info: utf8(`${FORMAT_LABEL}/${label}`) };
 }
 

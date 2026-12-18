@@ -33,10 +33,12 @@
     { "binding": "BLOBS", "bucket_name": "secret-share-blobs", "jurisdiction": "eu" }
   ],
 
-  // Identifiants publics de l'application Cloudflare Access (pas des secrets).
   "vars": {
+    // Identifiants publics de l'application Cloudflare Access (pas des secrets).
     "ACCESS_TEAM_DOMAIN": "a-renseigner.cloudflareaccess.com",
-    "ACCESS_AUD": "a-renseigner"
+    "ACCESS_AUD": "a-renseigner",
+    // Durable Objects gardés dans l'Union européenne (« none » seulement en local, via .dev.vars).
+    "DO_JURISDICTION": "eu"
   },
 
   // Pas de journal par requête : ni adresse IP ni chemin conservés.

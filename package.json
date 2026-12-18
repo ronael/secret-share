@@ -8,10 +8,9 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "types": "wrangler types",
     "typecheck": "wrangler types && tsc -p tsconfig.client.json && tsc -p tsconfig.worker.json && tsc -p test/tsconfig.node.json && tsc -p test/tsconfig.worker.json",
-    "test": "vitest run --config vitest.node.config.ts && vitest run --config vitest.worker.config.ts",
-    "check": "pnpm typecheck && pnpm build && pnpm test",
+    "test": "node scripts/build.mjs && vitest run --config vitest.node.config.ts && vitest run --config vitest.worker.config.ts",
+    "check": "pnpm typecheck && pnpm test",
     "dev": "node scripts/build.mjs && wrangler dev"
   },
   "pnpm": {

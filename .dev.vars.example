@@ -1,0 +1,5 @@
+# Copie ce fichier en .dev.vars (ignoré par git) pour le développement local.
+# Création sans Cloudflare Access, et seulement pour les requêtes vers localhost.
+DEV_SKIP_ACCESS=1
+# Le runtime local ne gère pas les juridictions des Durable Objects.
+DO_JURISDICTION=none

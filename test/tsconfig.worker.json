@@ -1,0 +1,16 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "types": ["@cloudflare/vitest-plugin/types"]
+  },
+  "include": [
+    "worker",
+    "../src/worker",
+    "../src/shared",
+    "../src/project",
+    "../src/crypto",
+    "../worker-configuration.d.ts",
+    "../vitest.worker.config.ts"
+  ]
+}

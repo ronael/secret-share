@@ -26,6 +26,14 @@ describe("configuration", () => {
     expect(routes).toEqual([{ pattern: projectConfig.domain, custom_domain: true }]);
   });
 
+  it("garde les Durable Objects dans l'Union européenne et n'ouvre pas la création sans Access", () => {
+    const vars = readWranglerConfig().vars as Record<string, string>;
+    expect(vars.DO_JURISDICTION).toBe("eu");
+    expect(vars).not.toHaveProperty("DEV_SKIP_ACCESS");
+    const buckets = readWranglerConfig().r2_buckets as { jurisdiction?: string }[];
+    expect(buckets.every((bucket) => bucket.jurisdiction === "eu")).toBe(true);
+  });
+
   it("n'ouvre ni l'adresse workers.dev ni les aperçus", () => {
     const config = readWranglerConfig();
     expect(config.workers_dev).toBe(false);

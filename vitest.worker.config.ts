@@ -11,6 +11,10 @@ export default defineConfig({
         bindings: {
           ACCESS_TEAM_DOMAIN: "test-team.cloudflareaccess.com",
           ACCESS_AUD: "test-audience",
+          // Création ouverte sans Access, mais seulement pour les requêtes vers localhost.
+          DEV_SKIP_ACCESS: "1",
+          // Le runtime local ne gère pas les juridictions.
+          DO_JURISDICTION: "none",
         },
       },
     }),
