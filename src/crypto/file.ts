@@ -1,0 +1,252 @@
+/**
+ * Chiffrement d'un fichier par blocs (construction STREAM, celle du format age).
+ *
+ * Flux en clair : longueur de l'en-tête (u32) ‖ en-tête JSON {name, type, size}
+ *                 ‖ contenu du fichier ‖ zéros jusqu'à la fin du dernier bloc.
+ * Chaque bloc de 64 Kio est chiffré en AES-256-GCM avec un nonce formé du
+ * numéro du bloc et d'un octet « dernier bloc ». Un bloc modifié,
+ * déplacé, retiré ou ajouté fait échouer le déchiffrement. Comme tous les blocs
+ * sont pleins, le serveur ne voit qu'une taille arrondie à 64 Kio près.
+ */
+import { projectConfig } from "../project/config/index";
+import {
+  ENCRYPTED_RECORD_BYTES,
+  FILE_HEADER_MAX_BYTES,
+  partCountFor,
+  recordCountFor,
+} from "../shared/layout";
+import { type Bytes, ByteQueue, fromUtf8, utf8 } from "./bytes";
+import { CryptoError } from "./errors";
+import { FORMAT_LABEL, type SecretKeys } from "./keys";
+
+const { recordBytes, partRecords } = projectConfig.crypto;
+
+/** Nom de fichier conservé au plus, en caractères. */
+export const FILE_NAME_MAX_CHARS = 255;
+/** Au-delà, le contenu déchiffré passe de la mémoire vive à un Blob, que le navigateur peut mettre sur disque. */
+const BLOB_FLUSH_BYTES = 8 * 1024 * 1024;
+
+export interface FileHeader {
+  readonly name: string;
+  readonly type: string;
+  readonly size: number;
+}
+
+export interface DecryptedFile {
+  readonly header: FileHeader;
+  readonly blob: Blob;
+}
+
+function fileAad(id: string): Bytes {
+  return utf8(`${FORMAT_LABEL}/file/${id}`);
+}
+
+/** Nonce de 96 bits : 3 octets nuls, compteur sur 8 octets, drapeau « dernier bloc ». */
+export function recordNonce(counter: number, last: boolean): Bytes {
+  if (!Number.isSafeInteger(counter) || counter < 0) throw new RangeError("Compteur de bloc invalide");
+  const nonce = new Uint8Array(12);
+  const view = new DataView(nonce.buffer);
+  view.setUint32(3, Math.floor(counter / 2 ** 32));
+  view.setUint32(7, counter >>> 0);
+  nonce[11] = last ? 1 : 0;
+  return nonce;
+}
+
+/** Ramène un nom à `FILE_NAME_MAX_CHARS` caractères, sans couper un caractère en deux. */
+export function clampFileName(name: string): string {
+  const characters = Array.from(name);
+  return characters.length <= FILE_NAME_MAX_CHARS ? name : characters.slice(0, FILE_NAME_MAX_CHARS).join("");
+}
+
+function encodeHeader(header: FileHeader): Bytes {
+  const json = utf8(JSON.stringify({ name: header.name, type: header.type, size: header.size }));
+  if (json.length > FILE_HEADER_MAX_BYTES) throw new CryptoError("too-large", "En-tête de fichier trop long");
+  const prefix = new Uint8Array(4 + json.length);
+  new DataView(prefix.buffer).setUint32(0, json.length);
+  prefix.set(json, 4);
+  return prefix;
+}
+
+function decodeHeader(bytes: Uint8Array): FileHeader {
+  let value: unknown;
+  try {
+    value = JSON.parse(fromUtf8(bytes));
+  } catch {
+    throw new CryptoError("corrupt", "En-tête de fichier illisible");
+  }
+  if (typeof value !== "object" || value === null) throw new CryptoError("corrupt", "En-tête de fichier invalide");
+  const { name, type, size } = value as Record<string, unknown>;
+  if (
+    typeof name !== "string" ||
+    typeof type !== "string" ||
+    typeof size !== "number" ||
+    !Number.isSafeInteger(size) ||
+    size < 0 ||
+    size > projectConfig.limits.fileMaxBytes
+  ) {
+    throw new CryptoError("corrupt", "En-tête de fichier invalide");
+  }
+  return { name, type, size };
+}
+
+/** Chiffre un fichier morceau par morceau, en ne lisant que les tranches nécessaires. */
+export class FileEncryptor {
+  readonly recordCount: number;
+  readonly ciphertextBytes: number;
+  readonly partCount: number;
+  private readonly prefix: Bytes;
+  private readonly aad: Bytes;
+
+  constructor(
+    private readonly keys: SecretKeys,
+    private readonly file: Blob,
+    header: FileHeader,
+  ) {
+    if (header.size !== file.size) throw new RangeError("La taille de l'en-tête ne correspond pas au fichier");
+    if (file.size > projectConfig.limits.fileMaxBytes) throw new CryptoError("too-large", "Fichier trop volumineux");
+    this.prefix = encodeHeader(header);
+    this.aad = fileAad(keys.id);
+    this.recordCount = recordCountFor(this.prefix.length + file.size);
+    this.ciphertextBytes = this.recordCount * ENCRYPTED_RECORD_BYTES;
+    this.partCount = partCountFor(this.ciphertextBytes);
+  }
+
+  /**
+   * Morceau `partNumber` (à partir de 1) : `partRecords` blocs chiffrés à la suite.
+   * À chiffrer une seule fois par envoi : en cas de nouvel essai, renvoyer les
+   * mêmes octets plutôt que relire le fichier.
+   */
+  async encryptPart(partNumber: number): Promise<Bytes> {
+    if (!Number.isInteger(partNumber) || partNumber < 1 || partNumber > this.partCount) {
+      throw new RangeError("Numéro de morceau invalide");
+    }
+    const first = (partNumber - 1) * partRecords;
+    const end = Math.min(first + partRecords, this.recordCount);
+    const plain = await this.readPlain(first * recordBytes, (end - first) * recordBytes);
+    const out = new Uint8Array((end - first) * ENCRYPTED_RECORD_BYTES);
+    for (let index = first; index < end; index++) {
+      const offset = (index - first) * recordBytes;
+      const sealed = await crypto.subtle.encrypt(
+        { name: "AES-GCM", iv: recordNonce(index, index === this.recordCount - 1), additionalData: this.aad },
+        this.keys.fileKey,
+        plain.subarray(offset, offset + recordBytes),
+      );
+      out.set(new Uint8Array(sealed), (index - first) * ENCRYPTED_RECORD_BYTES);
+    }
+    return out;
+  }
+
+  /** Tranche [start, start + length) du flux en clair : en-tête, contenu, puis zéros. */
+  private async readPlain(start: number, length: number): Promise<Bytes> {
+    const out = new Uint8Array(length);
+    const end = start + length;
+    const prefixLength = this.prefix.length;
+    if (start < prefixLength) {
+      out.set(this.prefix.subarray(start, Math.min(end, prefixLength)), 0);
+    }
+    const fileStart = Math.max(start, prefixLength) - prefixLength;
+    const fileEnd = Math.min(end, prefixLength + this.file.size) - prefixLength;
+    if (fileEnd > fileStart) {
+      const chunk = new Uint8Array(await this.file.slice(fileStart, fileEnd).arrayBuffer());
+      out.set(chunk, Math.max(start, prefixLength) - start);
+    }
+    return out;
+  }
+}
+
+/**
+ * Déchiffre un fichier au fil de l'eau. Le dernier bloc reçu n'est déchiffré
+ * qu'à la fin, avec le drapeau « dernier bloc » : un flux tronqué échoue donc.
+ */
+export class FileDecryptor {
+  private readonly queue = new ByteQueue();
+  private readonly aad: Bytes;
+  private pending: Bytes | null = null;
+  private counter = 0;
+  private header: FileHeader | null = null;
+  private prefixLength = 0;
+  private collectedBytes = 0;
+  private readonly blobs: Blob[] = [];
+  private chunks: Bytes[] = [];
+  private chunkBytes = 0;
+  private finished = false;
+
+  constructor(private readonly keys: SecretKeys) {
+    this.aad = fileAad(keys.id);
+  }
+
+  async push(chunk: Uint8Array): Promise<void> {
+    if (this.finished) throw new Error("Déchiffrement déjà terminé");
+    this.queue.push(chunk);
+    while (this.queue.length >= ENCRYPTED_RECORD_BYTES) {
+      const record = this.queue.take(ENCRYPTED_RECORD_BYTES);
+      if (this.pending !== null) await this.open(this.pending, false);
+      this.pending = record;
+    }
+  }
+
+  async finish(): Promise<DecryptedFile> {
+    if (this.finished) throw new Error("Déchiffrement déjà terminé");
+    this.finished = true;
+    if (this.queue.length !== 0 || this.pending === null) {
+      throw new CryptoError("corrupt", "Fichier chiffré tronqué");
+    }
+    await this.open(this.pending, true);
+    this.pending = null;
+    const header = this.header;
+    if (
+      header === null ||
+      this.collectedBytes !== header.size ||
+      this.counter !== recordCountFor(this.prefixLength + header.size)
+    ) {
+      throw new CryptoError("corrupt", "Fichier chiffré incomplet");
+    }
+    this.flush();
+    return { header, blob: new Blob(this.blobs, { type: header.type || "application/octet-stream" }) };
+  }
+
+  private async open(record: Bytes, last: boolean): Promise<void> {
+    let plain: Bytes;
+    try {
+      plain = new Uint8Array(
+        await crypto.subtle.decrypt(
+          { name: "AES-GCM", iv: recordNonce(this.counter, last), additionalData: this.aad },
+          this.keys.fileKey,
+          record,
+        ),
+      );
+    } catch {
+      throw new CryptoError("corrupt", "Un bloc du fichier ne se déchiffre pas");
+    }
+    const offset = this.counter * recordBytes;
+    this.counter += 1;
+
+    if (this.header === null) {
+      const headerLength = new DataView(plain.buffer).getUint32(0);
+      if (headerLength > FILE_HEADER_MAX_BYTES || 4 + headerLength > plain.length) {
+        throw new CryptoError("corrupt", "En-tête de fichier invalide");
+      }
+      this.header = decodeHeader(plain.subarray(4, 4 + headerLength));
+      this.prefixLength = 4 + headerLength;
+    }
+
+    const contentEnd = this.prefixLength + this.header.size;
+    const from = Math.max(offset, this.prefixLength);
+    const to = Math.min(offset + recordBytes, contentEnd);
+    if (to > from) this.collect(plain.subarray(from - offset, to - offset));
+  }
+
+  private collect(bytes: Bytes): void {
+    this.chunks.push(bytes);
+    this.chunkBytes += bytes.length;
+    this.collectedBytes += bytes.length;
+    if (this.chunkBytes >= BLOB_FLUSH_BYTES) this.flush();
+  }
+
+  private flush(): void {
+    if (this.chunks.length === 0) return;
+    this.blobs.push(new Blob(this.chunks));
+    this.chunks = [];
+    this.chunkBytes = 0;
+  }
+}
