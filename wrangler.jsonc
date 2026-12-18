@@ -29,12 +29,19 @@
     "SecretBox": { "type": "durable-object", "storage": "sqlite" }
   },
 
+  // Création ouverte à tous : au plus 10 secrets par minute et par adresse IP
+  // (projectConfig.limits.creationsPerMinute). L'adresse ne sert que de clé au compteur.
+  "ratelimits": [
+    { "name": "CREATION_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }
+  ],
+
   "r2_buckets": [
     { "binding": "BLOBS", "bucket_name": "secret-share-blobs", "jurisdiction": "eu" }
   ],
 
   "vars": {
-    // Identifiants publics de l'application Cloudflare Access (pas des secrets).
+    // Identifiants publics de l'application Cloudflare Access (pas des secrets),
+    // utiles seulement si la création est réservée (projectConfig.creation = « private »).
     "ACCESS_TEAM_DOMAIN": "a-renseigner.cloudflareaccess.com",
     "ACCESS_AUD": "a-renseigner",
     // Durable Objects gardés dans l'Union européenne (« none » seulement en local, via .dev.vars).

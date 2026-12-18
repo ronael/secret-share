@@ -64,11 +64,14 @@ async function checkConfiguration() {
   if (projectConfig.domain.endsWith(".invalid")) {
     missing.push("domain dans src/project/config/index.ts et routes dans wrangler.jsonc : le domaine dédié");
   }
-  if (!/^[a-z0-9-]+\.cloudflareaccess\.com$/.test(vars.ACCESS_TEAM_DOMAIN ?? "") || vars.ACCESS_TEAM_DOMAIN.startsWith("a-renseigner")) {
-    missing.push("ACCESS_TEAM_DOMAIN dans wrangler.jsonc : le domaine de l'équipe Zero Trust");
-  }
-  if (!/^[0-9a-f]{32,}$/.test(vars.ACCESS_AUD ?? "")) {
-    missing.push("ACCESS_AUD dans wrangler.jsonc : l'« Application Audience (AUD) Tag » de l'application Access");
+  // Création réservée : le Worker vérifie lui-même le jeton d'Access, il lui faut l'équipe et l'audience.
+  if (projectConfig.creation === "private") {
+    if (!/^[a-z0-9-]+\.cloudflareaccess\.com$/.test(vars.ACCESS_TEAM_DOMAIN ?? "") || vars.ACCESS_TEAM_DOMAIN.startsWith("a-renseigner")) {
+      missing.push("ACCESS_TEAM_DOMAIN dans wrangler.jsonc : le domaine de l'équipe Zero Trust");
+    }
+    if (!/^[0-9a-f]{32,}$/.test(vars.ACCESS_AUD ?? "")) {
+      missing.push("ACCESS_AUD dans wrangler.jsonc : l'« Application Audience (AUD) Tag » de l'application Access");
+    }
   }
   if (deployConfig.githubRepo === null) {
     missing.push("githubRepo dans src/project/config/index.ts : le dépôt GitHub « propriétaire/nom »");

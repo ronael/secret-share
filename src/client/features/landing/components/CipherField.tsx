@@ -2,7 +2,7 @@ import { useReducedMotion } from "motion/react";
 import { type RefObject, useEffect, useRef } from "react";
 import { cn } from "../../../design-system/cn";
 import { CIPHER_ALPHABET } from "../../../design-system/glyphs";
-import type { DemoStore } from "../store";
+import type { Pulse } from "../pulse";
 
 const CELL_W = 13;
 const CELL_H = 24;
@@ -21,11 +21,11 @@ interface Wave {
 
 /**
  * Fond du haut de page : des caractères chiffrés, presque effacés, qui
- * changent un à un. Chaque frappe dans l'essai fait partir une onde depuis
- * la fenêtre d'essai : un nouveau chiffré, tout le bruit change.
+ * changent un à un. À chaque chiffrement (une frappe dans l'essai, un secret
+ * qu'on scelle), une onde part de `origin` : un nouveau chiffré, tout le bruit change.
  * Rien à lire ici : le dessin est caché aux lecteurs d'écran.
  */
-export function CipherField({ demo, origin, className }: { demo: DemoStore; origin: RefObject<HTMLElement | null>; className?: string }) {
+export function CipherField({ pulse, origin, className }: { pulse: Pulse; origin: RefObject<HTMLElement | null>; className?: string }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const reduce = useReducedMotion() ?? false;
 
@@ -116,13 +116,8 @@ export function CipherField({ demo, origin, className }: { demo: DemoStore; orig
       };
     }
 
-    // Une onde part de la fenêtre d'essai à chaque nouveau chiffré.
-    let revision = demo.get().revision;
-    const unsubscribe = demo.subscribe((state) => {
-      if (state.revision === revision) return;
-      const first = revision === 0;
-      revision = state.revision;
-      if (first) return;
+    // Une onde part de l'origine à chaque nouveau chiffré.
+    const unsubscribe = pulse.subscribe(() => {
       const source = origin.current?.getBoundingClientRect();
       const field = canvas.getBoundingClientRect();
       if (!source) return;
@@ -202,7 +197,7 @@ export function CipherField({ demo, origin, className }: { demo: DemoStore; orig
       resize.disconnect();
       scheme.removeEventListener("change", recolor);
     };
-  }, [demo, origin, reduce]);
+  }, [pulse, origin, reduce]);
 
   return <canvas ref={canvasRef} aria-hidden="true" className={cn("pointer-events-none absolute inset-0 size-full text-foreground", className)} />;
 }

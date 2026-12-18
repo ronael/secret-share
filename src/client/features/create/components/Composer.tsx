@@ -1,5 +1,5 @@
 import { AnimatePresence, m } from "motion/react";
-import { useEffect, useId, useRef, useState } from "react";
+import { type RefObject, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 import { projectConfig } from "../../../../project/config/index";
 import { formatDuration, formatPercent, formatSize } from "../../../core/format";
 import { AutoHeight } from "../../../design-system/AutoHeight";
@@ -11,7 +11,7 @@ import { SECRET_FIELD } from "../../../design-system/Field";
 import { FilePicker } from "../../../design-system/FilePicker";
 import { Heading } from "../../../design-system/Heading";
 import { Icon } from "../../../design-system/Icon";
-import { EASE_EXIT, EASE_OUT } from "../../../design-system/motion";
+import { EASE_EXIT, EASE_OUT, UNFILTERED } from "../../../design-system/motion";
 import { Notice } from "../../../design-system/Notice";
 import { PasswordInput } from "../../../design-system/PasswordInput";
 import { Segmented } from "../../../design-system/Segmented";
@@ -29,24 +29,33 @@ const TTL_OPTIONS = projectConfig.ttl.optionsSeconds.map((seconds) => ({ value: 
 
 const SWAP = {
   initial: { opacity: 0, filter: "blur(3px)" },
-  animate: { opacity: 1, filter: "blur(0px)", transition: { duration: 0.26, ease: EASE_OUT } },
+  animate: { opacity: 1, filter: "blur(0px)", transition: { duration: 0.26, ease: EASE_OUT }, transitionEnd: UNFILTERED },
   exit: { opacity: 0, filter: "blur(3px)", transition: { duration: 0.18, ease: EASE_EXIT } },
 };
 
 /** Le compteur n'apparaît qu'à l'approche de la limite. */
 const COUNTER_FROM = 0.75;
 
+export interface ComposerHandle {
+  /** Place le curseur dans le champ du secret (ou sur le choix du fichier). */
+  focus(): void;
+}
+
 export interface ComposerProps {
+  handle?: RefObject<ComposerHandle | null>;
+  /** « page » : avec son titre. « embedded » : sous le titre de la page d'accueil, plus compact. */
+  variant: "page" | "embedded";
   store: CreateStore;
   state: CreateState;
   /** Texte en train de se chiffrer sous les yeux, pendant l'envoi. */
   sealingText: string | null;
   onSealed: () => void;
   onSubmit: () => void;
+  /** Au retour d'un lien créé : le titre prend le focus, ou le champ, faute de titre. */
   focusOnMount: boolean;
 }
 
-export function Composer({ store, state, sealingText, onSealed, onSubmit, focusOnMount }: ComposerProps) {
+export function Composer({ handle, variant, store, state, sealingText, onSealed, onSubmit, focusOnMount }: ComposerProps) {
   const { phase, mode } = state;
   // « done » ici : le lien existe, mais le texte finit de se chiffrer à l'écran.
   const working = phase.name !== "editing";
@@ -71,6 +80,15 @@ export function Composer({ store, state, sealingText, onSealed, onSubmit, focusO
     else if (place === "passphrase") passphraseRef.current?.focus();
   }, [problem, place, mode]);
 
+  const focusField = () => (store.get().mode === "text" ? textRef.current : fileRef.current)?.focus({ preventScroll: true });
+  useImperativeHandle(handle, () => ({ focus: focusField }));
+
+  // Sans titre, c'est le champ qui accueille : on le retrouve prêt après « Créer un autre secret ».
+  const focusFieldAtMount = useRef(focusOnMount && variant === "embedded");
+  useEffect(() => {
+    if (focusFieldAtMount.current) focusField();
+  }, []);
+
   // Activer la phrase de passe amène tout de suite dans son champ.
   const passphraseWasOn = useRef(state.passphraseOn);
   useEffect(() => {
@@ -85,19 +103,23 @@ export function Composer({ store, state, sealingText, onSealed, onSubmit, focusO
 
   const fileProgress = mode !== "file" ? null : phase.name === "working" ? phase.progress : phase.name === "done" ? 1 : null;
 
+  const embedded = variant === "embedded";
+
   return (
-    <section aria-labelledby={`${ids}-titre`}>
-      <Heading id={`${ids}-titre`} lead="Nouveau secret." soft="Il ne s'ouvrira qu'une fois." focusOnMount={focusOnMount} />
+    <section {...(embedded ? { "aria-label": "Nouveau secret" } : { "aria-labelledby": `${ids}-titre` })}>
+      {embedded ? null : (
+        <Heading id={`${ids}-titre`} lead="Nouveau secret." soft="Il ne s'ouvrira qu'une fois." focusOnMount={focusOnMount} />
+      )}
 
       <form
         noValidate
-        className="mt-10 sm:mt-12"
+        className={embedded ? undefined : "mt-10 sm:mt-12"}
         onSubmit={(event) => {
           event.preventDefault();
           onSubmit();
         }}
       >
-        <div className="rounded-card bg-card shadow-card">
+        <div className={cn("rounded-card shadow-card", embedded ? "bg-card/90 backdrop-blur-xl backdrop-saturate-150" : "bg-card")}>
           <div className="flex items-center justify-between gap-3 px-3 pt-3 sm:px-4 sm:pt-4">
             <Segmented
               legend="Ce que vous transmettez"
@@ -141,7 +163,7 @@ export function Composer({ store, state, sealingText, onSealed, onSubmit, focusO
                       value={sealingText ?? state.text}
                       onValueChange={(text) => store.setText(text)}
                       readOnly={working}
-                      rows={7}
+                      rows={embedded ? 5 : 7}
                       placeholder="Mot de passe, clé d'accès, message… Collez-le ici."
                       aria-invalid={place === "content" || over || undefined}
                       aria-describedby={place === "content" ? contentProblemId : undefined}
@@ -153,7 +175,8 @@ export function Composer({ store, state, sealingText, onSealed, onSubmit, focusO
                       }}
                       {...SECRET_FIELD}
                       className={cn(
-                        "block min-h-44 w-full resize-none rounded-field bg-transparent px-3 py-2.5 font-mono text-[0.9375rem] leading-[1.65] text-foreground outline-none sm:min-h-52",
+                        "block w-full resize-none rounded-field bg-transparent px-3 py-2.5 font-mono text-[0.9375rem] leading-[1.65] text-foreground outline-none",
+                        embedded ? "min-h-36 sm:min-h-40" : "min-h-44 sm:min-h-52",
                         "placeholder:font-sans placeholder:text-muted-foreground",
                         "focus-visible:bg-muted/40 transition-[background-color,opacity] duration-200",
                         sealingText !== null && "opacity-0",

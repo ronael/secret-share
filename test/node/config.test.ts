@@ -34,6 +34,13 @@ describe("configuration", () => {
     expect(buckets.every((bucket) => bucket.jurisdiction === "eu")).toBe(true);
   });
 
+  it("règle le compteur de créations comme projectConfig", () => {
+    const limits = readWranglerConfig().ratelimits as { name: string; simple: { limit: number; period: number } }[];
+    expect(limits.map(({ name, simple }) => ({ name, simple }))).toEqual([
+      { name: "CREATION_LIMIT", simple: { limit: projectConfig.limits.creationsPerMinute, period: 60 } },
+    ]);
+  });
+
   it("n'ouvre ni l'adresse workers.dev ni les aperçus", () => {
     const config = readWranglerConfig();
     expect(config.workers_dev).toBe(false);

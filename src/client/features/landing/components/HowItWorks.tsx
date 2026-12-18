@@ -7,7 +7,7 @@ import { type Step, StepScene } from "./StepScene";
 const STEPS: readonly { title: string; body: string; instead: string }[] = [
   {
     title: "Chiffré avant de partir.",
-    body: "Votre navigateur tire une clé au hasard et chiffre le secret avec (AES-256). Le serveur ne reçoit que le résultat\u00a0: du bruit, toujours de la même taille.",
+    body: "Votre navigateur tire une clé au hasard et s'en sert pour chiffrer le secret (AES-256). Le serveur ne reçoit que le résultat\u00a0: du bruit, toujours de la même taille.",
     instead: "un mot de passe collé dans une messagerie, lisible dans l'historique pendant des années.",
   },
   {

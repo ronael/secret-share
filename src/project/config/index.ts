@@ -30,11 +30,12 @@ export const projectConfig = {
   sourceUrl: "https://github.com/ronael/secret-share" as string | null,
 
   /**
-   * Qui peut créer un secret. « private » : seulement les personnes admises par
-   * Cloudflare Access sur /new ; la page d'accueil propose alors la démonstration
-   * locale et le code source plutôt qu'un bouton de création.
+   * Qui peut créer un secret. « public » : tout le monde, depuis la page d'accueil,
+   * dans la limite de `limits.creationsPerMinute` par adresse IP. « private » :
+   * seulement les personnes admises par Cloudflare Access sur /new ; la page
+   * d'accueil propose alors l'essai local et le code source.
    */
-  creation: "private" as "private" | "public",
+  creation: "public" as "private" | "public",
 
   paths: {
     open: "/",
@@ -54,6 +55,11 @@ export const projectConfig = {
     textMaxBytes: 64_000,
     /** Fichier en clair. */
     fileMaxBytes: 500 * 1000 * 1000,
+    /**
+     * Créations par minute et par adresse IP, quand la création est ouverte à tous.
+     * Le compteur est réglé dans wrangler.jsonc ; test/node/config.test.ts vérifie l'accord.
+     */
+    creationsPerMinute: 10,
     /** Essais d'ouverture (phrase de passe fausse) avant destruction du secret. */
     openAttempts: 5,
     /** Délai pour terminer l'envoi d'un fichier. */

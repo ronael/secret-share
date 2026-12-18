@@ -70,6 +70,7 @@ const STATUS_BY_CODE: Record<ErrorCode, number> = {
   "invalid-request": 400,
   conflict: 409,
   "too-large": 413,
+  "rate-limited": 429,
   unavailable: 503,
 };
 
@@ -81,7 +82,10 @@ export function jsonResponse(body: unknown, status = 200): Response {
 }
 
 export function errorResponse(error: ErrorCode, extra: Omit<ErrorResponse, "error"> = {}): Response {
-  return jsonResponse({ error, ...extra } satisfies ErrorResponse, STATUS_BY_CODE[error]);
+  const response = jsonResponse({ error, ...extra } satisfies ErrorResponse, STATUS_BY_CODE[error]);
+  // Le compteur de créations se remet à zéro chaque minute.
+  if (error === "rate-limited") response.headers.set("Retry-After", "60");
+  return response;
 }
 
 export class HttpError extends Error {

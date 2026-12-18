@@ -15,6 +15,8 @@ export function problemMessage(problem: CreateProblem, mode: CreateMode): string
       return "Choisissez une phrase de passe, ou désactivez-la.";
     case "session-expired":
       return "Votre session a expiré. Rechargez la page pour vous reconnecter, puis recommencez.";
+    case "rate-limited":
+      return `Trop de secrets créés d'un coup depuis cette connexion\u00a0: au plus ${projectConfig.limits.creationsPerMinute} par minute. Réessayez dans une minute.`;
     case "network":
       return "L'envoi n'a pas abouti. Vérifiez votre connexion, puis réessayez.";
     case "server":

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { buttonClass, type ButtonSize, type ButtonVariant } from "./Button";
 import { cn } from "./cn";
 import { Icon } from "./Icon";
-import { SPRING_SWAP } from "./motion";
+import { SPRING_SWAP, UNFILTERED } from "./motion";
 import { Swap } from "./Swap";
 
 export interface CopyButtonProps {
@@ -23,7 +23,7 @@ export interface CopyButtonProps {
 
 const ICON = {
   initial: { opacity: 0, scale: 0.25, filter: "blur(4px)" },
-  animate: { opacity: 1, scale: 1, filter: "blur(0px)" },
+  animate: { opacity: 1, scale: 1, filter: "blur(0px)", transitionEnd: UNFILTERED },
   exit: { opacity: 0, scale: 0.25, filter: "blur(4px)" },
 };
 

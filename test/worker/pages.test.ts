@@ -1,4 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { deriveSecretKeys, encryptText, newMasterSecret } from "../../src/crypto";
+import { projectConfig } from "../../src/project/config/index";
+import { toBase64Url } from "../../src/shared/base64url";
+import { createWorker, creationLimitKey } from "../../src/worker/index";
 import { call, postJson, randomToken, REMOTE } from "./support";
 
 const SOME_ID = "AAAAAAAAAAAAAAAAAAAAAA";
@@ -54,15 +58,17 @@ describe("pages et en-têtes", () => {
 });
 
 describe("création réservée", () => {
+  const reserved = createWorker({ creation: "private" });
+
   it("ouvre la page de création en local seulement quand le développement l'autorise", async () => {
-    expect((await call("/new")).response.status).toBe(200);
-    const remote = await call("/new", { base: REMOTE });
+    expect((await call("/new", { worker: reserved })).response.status).toBe(200);
+    const remote = await call("/new", { base: REMOTE, worker: reserved });
     expect(remote.response.status).toBe(401);
     expectSecurityHeaders(remote.response);
   });
 
   it("refuse de créer sans jeton Access hors de localhost", async () => {
-    const { response, json } = await postJson("/api/new/text", {}, { base: REMOTE });
+    const { response, json } = await postJson("/api/new/text", {}, { base: REMOTE, worker: reserved });
     expect(response.status).toBe(401);
     expect(json()).toEqual({ error: "unauthorized" });
   });
@@ -71,9 +77,72 @@ describe("création réservée", () => {
     const { response } = await postJson(
       "/api/new/text",
       {},
-      { base: REMOTE, headers: { "Content-Type": "application/json", "Cf-Access-Jwt-Assertion": "a.b.c" } },
+      { base: REMOTE, worker: reserved, headers: { "Content-Type": "application/json", "Cf-Access-Jwt-Assertion": "a.b.c" } },
     );
     expect(response.status).toBe(401);
+  });
+});
+
+describe("création ouverte", () => {
+  const open = createWorker({ creation: "public" });
+
+  /** Le compteur local repart de zéro à chaque minute pleine : un test de limite ne doit pas la chevaucher. */
+  async function clearOfMinuteEdge(): Promise<void> {
+    const left = 60_000 - (Date.now() % 60_000);
+    if (left < 2_000) await new Promise((resolve) => setTimeout(resolve, left + 50));
+  }
+
+  async function textPayload() {
+    const keys = await deriveSecretKeys(newMasterSecret());
+    return { id: keys.id, tokenHash: keys.tokenHash, ttlSeconds: 3600, ciphertext: toBase64Url(await encryptText(keys, "4821B")) };
+  }
+
+  it("crée un secret depuis n'importe où, sans Access", async () => {
+    const { response } = await postJson("/api/new/text", await textPayload(), { base: REMOTE, worker: open });
+    expect(response.status).toBe(201);
+  });
+
+  it("renvoie la page de création vers l'accueil, où se trouve le formulaire", async () => {
+    const { response } = await call("/new", { base: REMOTE, worker: open });
+    expect(response.status).toBe(302);
+    expect(response.headers.get("Location")).toBe(`${REMOTE}/`);
+    expectSecurityHeaders(response);
+  });
+
+  it(`limite à ${projectConfig.limits.creationsPerMinute} créations par minute et par adresse`, async () => {
+    const headers = { "Content-Type": "application/json", "CF-Connecting-IP": "203.0.113.7" };
+    await clearOfMinuteEdge();
+    for (let index = 0; index < projectConfig.limits.creationsPerMinute; index++) {
+      expect((await postJson("/api/new/text", await textPayload(), { base: REMOTE, worker: open, headers })).response.status).toBe(201);
+    }
+    const refused = await postJson("/api/new/text", await textPayload(), { base: REMOTE, worker: open, headers });
+    expect(refused.response.status).toBe(429);
+    expect(refused.response.headers.get("Retry-After")).toBe("60");
+    expect(refused.json()).toEqual({ error: "rate-limited" });
+    // Une autre adresse n'est pas concernée.
+    expect((await postJson("/api/new/text", await textPayload(), { base: REMOTE, worker: open })).response.status).toBe(201);
+  });
+
+  it("compte ensemble les adresses IPv6 d'un même abonné, pas celles du bloc voisin", async () => {
+    const from = (address: string) => ({ "Content-Type": "application/json", "CF-Connecting-IP": address });
+    await clearOfMinuteEdge();
+    for (let index = 1; index <= projectConfig.limits.creationsPerMinute; index++) {
+      const { response } = await postJson("/api/new/text", await textPayload(), { base: REMOTE, worker: open, headers: from(`2001:db8:7:7::${index}`) });
+      expect(response.status).toBe(201);
+    }
+    const sameBlock = await postJson("/api/new/text", await textPayload(), { base: REMOTE, worker: open, headers: from("2001:db8:7:7:abcd::1") });
+    expect(sameBlock.response.status).toBe(429);
+    const nextBlock = await postJson("/api/new/text", await textPayload(), { base: REMOTE, worker: open, headers: from("2001:db8:7:8::1") });
+    expect(nextBlock.response.status).toBe(201);
+  });
+
+  it("garde le bloc /64 d'une adresse IPv6, quelle que soit son écriture, et une adresse IPv4 entière", () => {
+    expect(creationLimitKey("2001:db8:1:2::a")).toBe("2001:db8:1:2::/64");
+    expect(creationLimitKey("2001:0DB8:0001:0002:0000:0000:0000:00FF")).toBe("2001:db8:1:2::/64");
+    expect(creationLimitKey("2001:db8::1")).toBe("2001:db8:0:0::/64");
+    expect(creationLimitKey("::1")).toBe("0:0:0:0::/64");
+    expect(creationLimitKey("203.0.113.7")).toBe("203.0.113.7");
+    expect(creationLimitKey("::ffff:203.0.113.7")).toBe("::ffff:203.0.113.7");
   });
 });
 

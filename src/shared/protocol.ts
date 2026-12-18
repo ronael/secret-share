@@ -81,6 +81,7 @@ export type ErrorCode =
   | "forbidden"
   | "conflict"
   | "too-large"
+  | "rate-limited"
   | "not-found"
   | "unavailable";
 

@@ -1,14 +1,17 @@
-import type { CreateStore } from "../features/create/store";
+import { useMemo, useRef } from "react";
 import { CreatePage } from "../features/create/components/CreatePage";
+import { CreatePanel, type CreatePanelHandle } from "../features/create/components/CreatePanel";
+import type { CreateStore } from "../features/create/store";
 import { Footer } from "../features/landing/components/Footer";
 import { HomePage } from "../features/landing/components/HomePage";
+import type { Pulse } from "../features/landing/pulse";
 import type { DemoStore } from "../features/landing/store";
 import type { OpenStore } from "../features/open/store";
 import { OpenPage } from "../features/open/components/OpenPage";
 import { Shell } from "./Shell";
 
 export type Route =
-  | { name: "home"; demo: DemoStore; origin: string }
+  | { name: "home"; origin: string; start: { kind: "tool"; store: CreateStore } | { kind: "demo"; demo: DemoStore } }
   | { name: "create"; store: CreateStore }
   | { name: "open"; store: OpenStore };
 
@@ -28,10 +31,32 @@ export function App({ route }: { route: Route }) {
         </Shell>
       );
     case "home":
-      return (
+      return route.start.kind === "tool" ? (
+        <ToolHome store={route.start.store} origin={route.origin} />
+      ) : (
         <Shell footer={<Footer />}>
-          <HomePage demo={route.demo} origin={route.origin} />
+          <HomePage start={{ kind: "demo", demo: route.start.demo }} origin={route.origin} />
         </Shell>
       );
   }
+}
+
+/** Création ouverte : le formulaire est en haut de l'accueil, et le pied de page sait y ramener. */
+function ToolHome({ store, origin }: { store: CreateStore; origin: string }) {
+  const panel = useRef<CreatePanelHandle>(null);
+  // Le fond du haut de page s'agite quand un secret se scelle, pas pendant qu'on l'écrit.
+  const pulse = useMemo<Pulse>(
+    () => ({
+      subscribe: (listener) =>
+        store.subscribe((state, previous) => {
+          if (state.phase.name === "working" && previous.phase.name !== "working") listener();
+        }),
+    }),
+    [store],
+  );
+  return (
+    <Shell footer={<Footer onCreate={() => panel.current?.focus()} />}>
+      <HomePage start={{ kind: "tool", tool: <CreatePanel ref={panel} store={store} variant="embedded" />, pulse }} origin={origin} />
+    </Shell>
+  );
 }

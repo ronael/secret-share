@@ -29,9 +29,13 @@ window.addEventListener("hashchange", () => window.location.reload());
 
 function chooseRoute(): Route {
   const origin = window.location.origin;
-  if (window.location.pathname === projectConfig.paths.create) {
+  const creator = () => {
     const uploader = new HttpSecretUploader();
-    return { name: "create", store: createCreateStore((content, options) => createSecret(uploader, content, { ...options, origin })) };
+    return createCreateStore((content, options) => createSecret(uploader, content, { ...options, origin }));
+  };
+  // Création ouverte : le Worker renvoie /new vers l'accueil, où se trouve le formulaire.
+  if (window.location.pathname === projectConfig.paths.create && projectConfig.creation === "private") {
+    return { name: "create", store: creator() };
   }
   if (fragment !== "") {
     const link = parseLinkFragment(fragment);
@@ -46,8 +50,9 @@ function chooseRoute(): Route {
     void store.check();
     return { name: "open", store };
   }
-  // L'essai de la page d'accueil chiffre sur place, avec une clé tirée pour cette visite.
-  return { name: "home", demo: createDemoStore(createSealPreview(origin)), origin };
+  if (projectConfig.creation === "public") return { name: "home", origin, start: { kind: "tool", store: creator() } };
+  // Création réservée : l'essai de la page d'accueil chiffre sur place, avec une clé tirée pour cette visite.
+  return { name: "home", origin, start: { kind: "demo", demo: createDemoStore(createSealPreview(origin)) } };
 }
 
 const container = document.getElementById("app");

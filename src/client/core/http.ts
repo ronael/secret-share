@@ -27,6 +27,7 @@ const KNOWN_CODES: ReadonlySet<string> = new Set<ErrorCode>([
   "forbidden",
   "conflict",
   "too-large",
+  "rate-limited",
   "not-found",
   "unavailable",
 ]);
@@ -34,6 +35,7 @@ const KNOWN_CODES: ReadonlySet<string> = new Set<ErrorCode>([
 function codeForStatus(status: number): ApiErrorCode {
   if (status === 401 || status === 403) return "session-expired";
   if (status === 413) return "too-large";
+  if (status === 429) return "rate-limited";
   if (status >= 500) return "unavailable";
   return "invalid-request";
 }

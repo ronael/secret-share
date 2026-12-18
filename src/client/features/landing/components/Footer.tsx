@@ -3,7 +3,8 @@ import { Mark } from "../../../design-system/Mark";
 
 const LINK = "rounded-sm transition-colors duration-150 hover:text-foreground";
 
-export function Footer() {
+/** `onCreate` : la création est sur cette page ; le lien y ramène au lieu d'ouvrir /new. */
+export function Footer({ onCreate }: { onCreate?: () => void }) {
   const { sourceUrl, creation, paths, name } = projectConfig;
   return (
     <footer className="mx-auto w-full max-w-[76rem] px-5 sm:px-8">
@@ -23,9 +24,15 @@ export function Footer() {
               </a>
             </>
           )}
-          <a href={paths.create} className={LINK}>
-            {creation === "private" ? "Créer un secret (accès réservé)" : "Créer un secret"}
-          </a>
+          {onCreate === undefined ? (
+            <a href={paths.create} className={LINK}>
+              {creation === "private" ? "Créer un secret (accès réservé)" : "Créer un secret"}
+            </a>
+          ) : (
+            <button type="button" onClick={onCreate} className={LINK}>
+              Créer un secret
+            </button>
+          )}
         </nav>
       </div>
     </footer>

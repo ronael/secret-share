@@ -5,6 +5,8 @@ import { deriveSecretKeys, encryptText, newMasterSecret, type SecretKeys } from 
 import { toBase64Url } from "../../src/shared/base64url";
 import worker, { secretBoxes, type SecretBox } from "../../src/worker/index";
 
+type Handler = Pick<typeof worker, "fetch">;
+
 export const LOCAL = "http://localhost";
 export const REMOTE = "https://secret.example";
 export const JSON_HEADERS = { "Content-Type": "application/json" };
@@ -14,6 +16,16 @@ export interface CallInit extends RequestInit {
   base?: string;
   /** En-tête Origin ; celui de la base par défaut, null pour l'omettre. */
   origin?: string | null;
+  /** Le Worker appelé : celui de projectConfig par défaut. */
+  worker?: Handler;
+}
+
+/**
+ * Adresse IP du visiteur, posée par Cloudflare. Chaque appel en reçoit une au
+ * hasard, comme autant de visiteurs : seul le test de la limite en fixe une.
+ */
+function randomAddress(): string {
+  return `10.${[...crypto.getRandomValues(new Uint8Array(3))].join(".")}`;
 }
 
 export interface CallResult {
@@ -24,12 +36,13 @@ export interface CallResult {
 
 /** Appelle le Worker comme le ferait Cloudflare, et attend ses tâches de fond. */
 export async function call(path: string, init: CallInit = {}): Promise<CallResult> {
-  const { base = LOCAL, origin, ...requestInit } = init;
+  const { base = LOCAL, origin, worker: handler = worker, ...requestInit } = init;
   const headers = new Headers(requestInit.headers);
   if (origin !== null && !headers.has("Origin")) headers.set("Origin", origin ?? base);
-  const request = new Request(base + path, { ...requestInit, headers });
+  if (!headers.has("CF-Connecting-IP")) headers.set("CF-Connecting-IP", randomAddress());
+  const request = new Request(base + path, { ...requestInit, headers, redirect: "manual" });
   const ctx = createExecutionContext();
-  const response = await worker.fetch(request as Parameters<typeof worker.fetch>[0], env, ctx);
+  const response = await handler.fetch(request, env, ctx);
   const body = new Uint8Array(await response.arrayBuffer());
   await waitOnExecutionContext(ctx);
   return { response, body, json: () => JSON.parse(new TextDecoder().decode(body)) as unknown };

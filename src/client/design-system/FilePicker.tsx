@@ -3,7 +3,7 @@ import type { ChangeEvent, Ref } from "react";
 import { buttonClass } from "./Button";
 import { cn } from "./cn";
 import { Icon } from "./Icon";
-import { EASE_EXIT, EASE_OUT } from "./motion";
+import { EASE_EXIT, EASE_OUT, UNFILTERED } from "./motion";
 
 export interface FilePickerProps {
   file: File | null;
@@ -25,7 +25,7 @@ export interface FilePickerProps {
 
 const SWAP = {
   initial: { opacity: 0, scale: 0.985, filter: "blur(3px)" },
-  animate: { opacity: 1, scale: 1, filter: "blur(0px)", transition: { duration: 0.28, ease: EASE_OUT } },
+  animate: { opacity: 1, scale: 1, filter: "blur(0px)", transition: { duration: 0.28, ease: EASE_OUT }, transitionEnd: UNFILTERED },
   exit: { opacity: 0, scale: 0.985, filter: "blur(3px)", transition: { duration: 0.18, ease: EASE_EXIT } },
 };
 

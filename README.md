@@ -4,7 +4,7 @@ Pour transmettre un mot de passe, un texte ou un fichier par un lien qui ne s'ou
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/accueil-sombre.webp">
-  <img src="docs/images/accueil-clair.webp" alt="La page d'accueil : « Un lien, une lecture. Le serveur, lui, ne lit rien. » À côté, un secret tapé dans le navigateur, le bruit que reçoit le serveur et le lien qui porte la clé.">
+  <img src="docs/images/accueil-clair.webp" alt="La page d'accueil : « Un lien, une lecture. Le serveur, lui, ne lit rien. » À côté, le formulaire qui chiffre le secret dans le navigateur avant d'en créer le lien.">
 </picture>
 
 <picture>
@@ -34,7 +34,7 @@ cp .dev.vars.example .dev.vars
 pnpm dev
 ```
 
-Le site s'ouvre sur http://localhost:8787, la page de création sur http://localhost:8787/new. En local seulement, `.dev.vars` lève la vérification Cloudflare Access ; le Worker ne l'accepte que pour une adresse localhost.
+Le site s'ouvre sur http://localhost:8787, avec le formulaire de création en haut de la page d'accueil. Si vous réservez la création (voir « Héberger votre instance »), elle passe sur http://localhost:8787/new ; en local seulement, `.dev.vars` lève alors la vérification Cloudflare Access, et le Worker ne l'accepte que pour une adresse localhost.
 
 ## Vérifier
 
@@ -58,7 +58,9 @@ La mise en ligne part de votre poste. Aucun secret n'est dans le dépôt : le je
 
 1. Créez un compte Cloudflare réservé au service, avec une adresse qui ne sert qu'à lui, une clé d'accès (passkey) et la double authentification.
 2. Achetez le domaine dans ce compte, ou ajoutez sa zone. Dans les options de la zone, désactivez tout ce qui réécrit les pages : Email Address Obfuscation, Rocket Loader, l'injection de Web Analytics, Zaraz. Le contrôle d'intégrité échouerait sinon, et c'est voulu.
-3. Dans Zero Trust, créez l'équipe, puis une application « Self-hosted » sur les chemins `<domaine>/new` et `<domaine>/api/new`, avec une règle qui n'admet que les personnes autorisées à créer des secrets. Notez l'« Application Audience (AUD) Tag ». Le Worker vérifie lui-même le jeton d'Access : une erreur de réglage bloque la création, elle ne l'ouvre pas.
+3. Choisissez qui peut créer des secrets, avec `projectConfig.creation` dans `src/project/config/index.ts`.
+   - `"public"`, le réglage livré : tout le monde, depuis la page d'accueil, au plus 10 secrets par minute et par adresse IP. Le nombre se règle dans `limits.creationsPerMinute` et dans `ratelimits` de `wrangler.jsonc` ; un test vérifie qu'ils concordent. Lisez d'abord ce que cela engage, dans [docs/securite.md](docs/securite.md#création-ouverte-à-tous).
+   - `"private"` : seulement les personnes que Cloudflare Access admet, sur `/new` ; la page d'accueil propose alors un essai qui ne transmet rien. Dans Zero Trust, créez l'équipe, puis une application « Self-hosted » sur les chemins `<domaine>/new` et `<domaine>/api/new`, avec une règle qui n'admet que les personnes autorisées à créer des secrets. Notez l'« Application Audience (AUD) Tag ». Le Worker vérifie lui-même le jeton d'Access : une erreur de réglage bloque la création, elle ne l'ouvre pas.
 4. Créez un jeton d'API à partir du modèle « Edit Cloudflare Workers », limité au compte et à la zone du domaine, avec une date d'expiration. Rangez-le dans le trousseau (la commande demande la valeur sans l'afficher) :
 
    ```bash
@@ -76,7 +78,7 @@ La mise en ligne part de votre poste. Aucun secret n'est dans le dépôt : le je
    ```
 
 6. Forkez ce dépôt sur GitHub : la CI tourne à chaque commit sur `main`.
-7. Renseignez les valeurs que le script de mise en ligne réclame : `account_id`, le domaine (dans `wrangler.jsonc` et dans `projectConfig.domain`), `ACCESS_TEAM_DOMAIN` et `ACCESS_AUD` dans `wrangler.jsonc`, puis, dans `src/project/config/index.ts`, `deployConfig.githubRepo`, `deployConfig.signingKeyFingerprint` (l'empreinte de votre clé GPG) et `projectConfig.sourceUrl`. Commitez, poussez, attendez la CI verte.
+7. Renseignez les valeurs que le script de mise en ligne réclame : `account_id`, le domaine (dans `wrangler.jsonc` et dans `projectConfig.domain`), `ACCESS_TEAM_DOMAIN` et `ACCESS_AUD` dans `wrangler.jsonc` si la création est réservée, puis, dans `src/project/config/index.ts`, `deployConfig.githubRepo`, `deployConfig.signingKeyFingerprint` (l'empreinte de votre clé GPG) et `projectConfig.sourceUrl`. Commitez, poussez, attendez la CI verte.
 8. Lancez la simulation, puis la mise en ligne :
 
    ```bash

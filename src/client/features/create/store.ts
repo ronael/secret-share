@@ -12,6 +12,7 @@ export type CreateProblem =
   | "file-too-large"
   | "passphrase-empty"
   | "session-expired"
+  | "rate-limited"
   | "network"
   | "server";
 
@@ -65,6 +66,7 @@ function problemFor(error: unknown, mode: CreateMode): CreateProblem {
   if (error instanceof ApiError) {
     if (error.code === "session-expired" || error.code === "unauthorized") return "session-expired";
     if (error.code === "too-large") return mode === "text" ? "text-too-long" : "file-too-large";
+    if (error.code === "rate-limited") return "rate-limited";
     if (error.code === "network") return "network";
   }
   return "server";

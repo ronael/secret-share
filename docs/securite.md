@@ -23,7 +23,7 @@ Le service ne dépend d'aucun serveur que vous administrez : le Worker, les Dura
 
 Le code qui chiffre est servi par le site à chaque visite. Quelqu'un qui contrôlerait le compte Cloudflare pourrait servir une version piégée ; c'est la limite de toute application de chiffrement dans un navigateur. La construction reproductible, les empreintes publiées par la CI et le contrôle quotidien la rendent visible, ils ne l'empêchent pas. Le compte dédié avec passkey et le jeton rangé dans le trousseau sont donc les deux protections qui comptent le plus.
 
-Cloudflare voit les métadonnées : adresses IP, heures, tailles arrondies, et l'identité Access de la personne qui crée. Les journaux par requête du Worker sont désactivés, mais ceux de Cloudflare existent.
+Cloudflare voit les métadonnées : adresses IP, heures, tailles arrondies et, quand la création est réservée, l'identité Access de la personne qui crée. Les journaux par requête du Worker sont désactivés, mais ceux de Cloudflare existent.
 
 Toute personne qui a le lien peut savoir, sans l'ouvrir, si le secret attend encore, s'il s'agit d'un texte ou d'un fichier, sa taille chiffrée (arrondie à 64 Kio pour un fichier) et son échéance. C'est ce qui permet à la page de dire tout de suite qu'un lien a déjà servi. Ces informations n'apprennent rien de plus à qui n'a pas le lien : l'identifiant du secret est tiré de la clé.
 
@@ -34,6 +34,12 @@ Le lien reste dans la messagerie où il a été collé, et dans l'historique de 
 Une phrase de passe faible se devine hors ligne par quelqu'un qui aurait à la fois le lien et le chiffré stocké. Les 5 essais ne limitent que les essais en ligne.
 
 Le chiffrement n'utilise aucune cryptographie à clé publique : AES-256 et SHA-256 restent sûrs face aux ordinateurs quantiques connus. La connexion HTTPS vers Cloudflare utilise l'échange de clés hybride post-quantique quand le navigateur le propose.
+
+## Création ouverte à tous
+
+Avec `projectConfig.creation` à `"public"`, n'importe qui peut déposer un secret depuis la page d'accueil, sans compte. Le Worker limite chaque adresse IP à 10 créations par minute (`limits.creationsPerMinute`) ; en IPv6, la limite porte sur le bloc /64 que le fournisseur attribue à l'abonné, qui peut y changer d'adresse à volonté. L'adresse sert seulement de clé à ce compteur, tenu par Cloudflare ; le service ne l'enregistre nulle part. Le compteur est tenu séparément dans chaque centre de Cloudflare et reste approximatif : il freine un script lancé depuis une machine, il n'arrête pas un abus réparti sur beaucoup d'adresses.
+
+Les risques sont alors ceux de tout service de dépôt anonyme. Le stockage se paie au volume : 500 Mo par fichier, gardés jusqu'à 7 jours. Le domaine peut servir à diffuser des fichiers malveillants, puisque personne, pas même vous, ne peut lire ce qui est déposé. C'est ce qui a fait fermer Firefox Send en 2020. Avant d'ouvrir la création, réglez une alerte de facturation sur le compte Cloudflare, publiez une adresse où signaler un lien abusif, et envisagez une taille de fichier plus basse dans `limits.fileMaxBytes`. Pour revenir en arrière, passez `creation` à `"private"` et suivez l'étape Access du README.
 
 ## À vérifier régulièrement
 

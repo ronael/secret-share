@@ -11,8 +11,12 @@ function canShare(link: string): boolean {
   return typeof navigator.share === "function" && (navigator.canShare?.({ url: link }) ?? true);
 }
 
-/** Le lien créé : à copier ou partager tout de suite, il n'est affiché qu'ici. */
-export function ResultView({ result, onStartOver }: { result: CreatedSecret; onStartOver: () => void }) {
+/**
+ * Le lien créé : à copier ou partager tout de suite, il n'est affiché qu'ici.
+ * `variant` : « page » sur l'écran de création ; « embedded » sous le titre de la page d'accueil, un cran plus discret.
+ */
+export function ResultView({ result, onStartOver, variant = "page" }: { result: CreatedSecret; onStartOver: () => void; variant?: "page" | "embedded" }) {
+  const embedded = variant === "embedded";
   const linkRef = useRef<HTMLParagraphElement>(null);
   const hash = result.link.indexOf("#");
   const address = result.link.slice(0, hash + 1);
@@ -30,9 +34,16 @@ export function ResultView({ result, onStartOver }: { result: CreatedSecret; onS
 
   return (
     <section aria-labelledby="resultat-titre">
-      <Heading id="resultat-titre" lead="Le lien est prêt." soft="À vous de l'envoyer." focusOnMount />
+      <Heading
+        id="resultat-titre"
+        level={embedded ? 2 : 1}
+        size={embedded ? "heading" : "title"}
+        lead="Le lien est prêt."
+        soft="À vous de l'envoyer."
+        focusOnMount
+      />
 
-      <Slab className="mt-10 sm:mt-12">
+      <Slab className={embedded ? "mt-7" : "mt-10 sm:mt-12"}>
         <div className="p-5 sm:p-7">
           <p className="flex items-center gap-2 text-sm text-ink-muted">
             <Icon name="link" className="size-4" />

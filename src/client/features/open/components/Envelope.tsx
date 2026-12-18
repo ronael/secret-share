@@ -10,7 +10,7 @@ import { CopyButton } from "../../../design-system/CopyButton";
 import { Field } from "../../../design-system/Field";
 import { Heading } from "../../../design-system/Heading";
 import { Icon } from "../../../design-system/Icon";
-import { EASE_EXIT, EASE_OUT } from "../../../design-system/motion";
+import { EASE_EXIT, EASE_OUT, UNFILTERED } from "../../../design-system/motion";
 import { Noise } from "../../../design-system/Noise";
 import { Notice } from "../../../design-system/Notice";
 import { PasswordInput } from "../../../design-system/PasswordInput";
@@ -26,7 +26,7 @@ export type EnvelopePhase = Exclude<OpenPhase, { name: "checking" | "gone" | "co
 
 const FADE = {
   initial: { opacity: 0, filter: "blur(4px)" },
-  animate: { opacity: 1, filter: "blur(0px)", transition: { duration: 0.3, ease: EASE_OUT } },
+  animate: { opacity: 1, filter: "blur(0px)", transition: { duration: 0.3, ease: EASE_OUT }, transitionEnd: UNFILTERED },
   exit: { opacity: 0, filter: "blur(4px)", transition: { duration: 0.2, ease: EASE_EXIT } },
 };
 

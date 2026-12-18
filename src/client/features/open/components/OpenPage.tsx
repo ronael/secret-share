@@ -1,14 +1,14 @@
 import { AnimatePresence, m } from "motion/react";
 import { useEffect, useRef } from "react";
 import { useStore } from "../../../core/use-store";
-import { EASE_EXIT, EASE_OUT } from "../../../design-system/motion";
+import { EASE_EXIT, EASE_OUT, UNFILTERED } from "../../../design-system/motion";
 import type { OpenStore } from "../store";
 import { EndView } from "./EndView";
 import { Envelope } from "./Envelope";
 
 const PAGE = {
   initial: { opacity: 0, y: 10, filter: "blur(4px)" },
-  animate: { opacity: 1, y: 0, filter: "blur(0px)", transition: { duration: 0.4, ease: EASE_OUT } },
+  animate: { opacity: 1, y: 0, filter: "blur(0px)", transition: { duration: 0.4, ease: EASE_OUT }, transitionEnd: UNFILTERED },
   exit: { opacity: 0, y: -6, filter: "blur(4px)", transition: { duration: 0.22, ease: EASE_EXIT } },
 };
 

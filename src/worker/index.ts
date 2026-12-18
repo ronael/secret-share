@@ -1,7 +1,8 @@
 /**
- * Point d'entrée du Worker : pages, création (réservée par Cloudflare Access),
- * ouverture et téléchargement. Le Worker ne voit passer que des données
- * chiffrées ; les clés restent dans le navigateur.
+ * Point d'entrée du Worker : pages, création (ouverte à tous dans une limite
+ * par adresse IP, ou réservée par Cloudflare Access), ouverture et
+ * téléchargement. Le Worker ne voit passer que des données chiffrées ; les clés
+ * restent dans le navigateur.
  */
 import { projectConfig } from "../project/config/index";
 import { fromBase64Url } from "../shared/base64url";
@@ -47,6 +48,11 @@ function box(env: Env, id: string): DurableObjectStub<SecretBox> {
   return namespace.get(namespace.idFromName(id));
 }
 
+export interface WorkerOptions {
+  /** Qui peut créer un secret : voir `projectConfig.creation`. */
+  readonly creation: "public" | "private";
+}
+
 /** Création réservée : jeton Access valide, sauf en développement local explicite. */
 async function isCreator(request: Request, url: URL, env: WorkerEnv): Promise<boolean> {
   if (env.DEV_SKIP_ACCESS === "1" && LOCAL_HOSTS.has(url.hostname)) return true;
@@ -58,6 +64,33 @@ async function isCreator(request: Request, url: URL, env: WorkerEnv): Promise<bo
     accessKeys,
   );
   return identity !== null;
+}
+
+/**
+ * Création ouverte : quelques secrets par minute et par adresse IP. L'adresse ne
+ * sert que de clé au compteur de Cloudflare ; le Worker ne la garde ni ne la journalise.
+ */
+async function withinCreationLimit(request: Request, env: Env): Promise<void> {
+  const address = request.headers.get("CF-Connecting-IP") ?? "local";
+  const { success } = await env.CREATION_LIMIT.limit({ key: creationLimitKey(address) });
+  if (!success) throw new HttpError("rate-limited");
+}
+
+/**
+ * La clé du compteur pour une adresse. Un abonné IPv6 reçoit tout un bloc /64 et
+ * peut changer d'adresse à chaque requête : en IPv6, c'est le bloc qui compte.
+ * Une adresse IPv4, même écrite en IPv6 (::ffff:203.0.113.7), compte telle quelle.
+ */
+export function creationLimitKey(address: string): string {
+  if (!address.includes(":") || address.includes(".")) return address;
+  const [head = "", tail] = address.toLowerCase().split("::");
+  const left = head === "" ? [] : head.split(":");
+  const right = tail === undefined || tail === "" ? [] : tail.split(":");
+  const groups = tail === undefined ? left : [...left, ...Array<string>(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right];
+  return `${groups
+    .slice(0, 4)
+    .map((group) => group.replace(/^0+(?=.)/, ""))
+    .join(":")}::/64`;
 }
 
 function isTtl(value: unknown): value is number {
@@ -187,7 +220,7 @@ async function download(request: Request, env: Env, ctx: ExecutionContext, id: s
   return new Response(readable, { headers: { "Content-Type": "application/octet-stream" } });
 }
 
-async function route(request: Request, url: URL, env: WorkerEnv, ctx: ExecutionContext): Promise<Response> {
+async function route(request: Request, url: URL, env: WorkerEnv, ctx: ExecutionContext, options: WorkerOptions): Promise<Response> {
   const { pathname } = url;
   const method = request.method;
 
@@ -195,7 +228,13 @@ async function route(request: Request, url: URL, env: WorkerEnv, ctx: ExecutionC
     if (method !== "GET" && !isSameOrigin(request, url)) throw new HttpError("forbidden");
 
     if (pathname.startsWith("/api/new/")) {
-      if (!(await isCreator(request, url, env))) throw new HttpError("unauthorized");
+      const starts = method === "POST" && (pathname === "/api/new/text" || pathname === "/api/new/file");
+      if (options.creation === "private") {
+        if (!(await isCreator(request, url, env))) throw new HttpError("unauthorized");
+      } else if (starts) {
+        // Seul le début d'une création compte : les morceaux d'un fichier suivent sans limite.
+        await withinCreationLimit(request, env);
+      }
       if (pathname === "/api/new/text" && method === "POST") return newText(request, env);
       if (pathname === "/api/new/file" && method === "POST") return newFile(request, env);
       const part = PART_PATH.exec(pathname);
@@ -219,6 +258,8 @@ async function route(request: Request, url: URL, env: WorkerEnv, ctx: ExecutionC
   if (method !== "GET" && method !== "HEAD") throw new HttpError("not-found");
   if (pathname === projectConfig.paths.open) return serveApp(url, env);
   if (pathname === projectConfig.paths.create) {
+    // Création ouverte : elle se fait sur la page d'accueil.
+    if (options.creation === "public") return Response.redirect(new URL(projectConfig.paths.open, url).toString(), 302);
     if (!(await isCreator(request, url, env))) throw new HttpError("unauthorized");
     return serveApp(url, env);
   }
@@ -228,17 +269,22 @@ async function route(request: Request, url: URL, env: WorkerEnv, ctx: ExecutionC
   return withHeaders(asset, { "Cache-Control": asset.ok ? "no-cache, no-transform" : "no-store" });
 }
 
-export default {
-  async fetch(request, env, ctx): Promise<Response> {
-    const url = new URL(request.url);
-    try {
-      return secured(await route(request, url, env, ctx), url);
-    } catch (error) {
-      if (error instanceof HttpError) return secured(errorResponse(error.code, error.extra), url);
-      // En production, seul le type d'erreur est journalisé : un message peut contenir un identifiant.
-      const local = env.DEV_SKIP_ACCESS === "1" && LOCAL_HOSTS.has(url.hostname);
-      console.error("Erreur inattendue", local ? error : error instanceof Error ? error.name : "inconnue");
-      return secured(errorResponse("unavailable"), url);
-    }
-  },
-} satisfies ExportedHandler<WorkerEnv>;
+/** Le Worker, pour un mode de création donné ; les tests essaient les deux. */
+export function createWorker(options: WorkerOptions) {
+  return {
+    async fetch(request: Request, env: WorkerEnv, ctx: ExecutionContext): Promise<Response> {
+      const url = new URL(request.url);
+      try {
+        return secured(await route(request, url, env, ctx, options), url);
+      } catch (error) {
+        if (error instanceof HttpError) return secured(errorResponse(error.code, error.extra), url);
+        // En production, seul le type d'erreur est journalisé : un message peut contenir un identifiant.
+        const local = env.DEV_SKIP_ACCESS === "1" && LOCAL_HOSTS.has(url.hostname);
+        console.error("Erreur inattendue", local ? error : error instanceof Error ? error.name : "inconnue");
+        return secured(errorResponse("unavailable"), url);
+      }
+    },
+  } satisfies ExportedHandler<WorkerEnv>;
+}
+
+export default createWorker({ creation: projectConfig.creation });

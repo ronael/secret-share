@@ -15,4 +15,11 @@ export const SPRING_LAYOUT = { type: "spring", stiffness: 420, damping: 36, mass
 export const SPRING_SWAP = { type: "spring", duration: 0.3, bounce: 0 } as const;
 
 export const ENTER = { duration: 0.32, ease: EASE_OUT } as const;
+
+/**
+ * À poser en `transitionEnd` d'une entrée floutée : plus aucun filtre une fois
+ * arrivée. Un `filter`, même `blur(0px)`, borne ce que floutent les surfaces en
+ * verre qu'elle contient (`backdrop-filter`) et sert de cadre à ses éléments `fixed`.
+ */
+export const UNFILTERED = { filter: "none" } as const;
 export const EXIT = { duration: 0.2, ease: EASE_EXIT } as const;
