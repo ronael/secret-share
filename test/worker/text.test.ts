@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 import { decryptText, deriveSecretKeys, encryptText, newMasterSecret } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
 import { fromBase64Url, toBase64Url } from "../../src/shared/base64url";
-import type { OpenResponse } from "../../src/shared/protocol";
-import { createTextSecret, expireNow, openSecret, postJson, randomToken, storedState, stubFor } from "./support";
+import type { OpenResponse, StatusResponse } from "../../src/shared/protocol";
+import { call, createTextSecret, expireNow, openSecret, postJson, randomToken, storedState, stubFor } from "./support";
 
 const key = (id: string) => projectConfig.storage.textPrefix + id;
 
@@ -23,7 +23,7 @@ describe("secret texte", () => {
     expect(await env.BLOBS.head(key(keys.id))).toBeNull();
     const second = await openSecret(keys.id, keys.token);
     expect(second.response.status).toBe(404);
-    expect(second.json()).toEqual({ error: "gone" });
+    expect(second.json()).toEqual({ error: "gone", reason: "opened" });
   });
 
   it("renvoie l'échéance demandée", async () => {
@@ -48,7 +48,7 @@ describe("secret texte", () => {
       expect(wrong.response.status).toBe(403);
       expect(wrong.json()).toEqual({ error: "bad-token", attemptsLeft });
     }
-    expect((await openSecret(keys.id, keys.token)).response.status).toBe(404);
+    expect((await openSecret(keys.id, keys.token)).json()).toEqual({ error: "gone", reason: "attempts" });
     expect(await env.BLOBS.head(key(keys.id))).toBeNull();
   });
 
@@ -64,7 +64,8 @@ describe("secret texte", () => {
     expect(await runDurableObjectAlarm(stubFor(keys.id))).toBe(true);
     expect(await storedState(keys.id)).toBe("gone");
     expect(await env.BLOBS.head(key(keys.id))).toBeNull();
-    expect((await openSecret(keys.id, keys.token)).response.status).toBe(404);
+    // Le destinataire saura qu'il a expiré sans être lu : pas de fausse alerte.
+    expect((await openSecret(keys.id, keys.token)).json()).toEqual({ error: "gone", reason: "expired" });
   });
 
   it("refuse de recréer un secret sous le même identifiant, même détruit", async () => {
@@ -99,5 +100,46 @@ describe("secret texte", () => {
     }
     // Rien n'a été créé : la demande valide passe ensuite.
     expect((await postJson("/api/new/text", valid)).response.status).toBe(201);
+  });
+});
+
+describe("état d'un secret avant ouverture", () => {
+  const status = (id: string) => call(`/api/status/${id}`, { origin: null });
+
+  it("dit qu'un texte attend, avec son échéance, sans rien consommer", async () => {
+    const before = Date.now();
+    const keys = await createTextSecret("toujours là", 3600);
+    for (let check = 0; check < 3; check++) {
+      const { response, json } = await status(keys.id);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+      const body = json() as StatusResponse;
+      if (body.state !== "sealed") throw new Error("secret scellé attendu");
+      expect(body.kind).toBe("text");
+      expect(body.size).toBeNull();
+      expect(body.expiresAt).toBeGreaterThanOrEqual(before + 3600 * 1000);
+    }
+    // Les vérifications n'ont rien coûté : le secret s'ouvre, puis disparaît.
+    expect((await openSecret(keys.id, keys.token)).response.status).toBe(200);
+    // Une question, pas une action : toujours 200, l'état est dans la réponse.
+    const after = await status(keys.id);
+    expect(after.response.status).toBe(200);
+    expect(after.json()).toEqual({ state: "gone", reason: "opened" });
+  });
+
+  it("ne connaît ni un identifiant inconnu, ni un secret expiré", async () => {
+    expect((await status(toBase64Url(crypto.getRandomValues(new Uint8Array(16))))).json()).toEqual({ state: "gone" });
+    const keys = await createTextSecret("bientôt périmé");
+    await expireNow(keys.id);
+    expect((await status(keys.id)).json()).toEqual({ state: "gone", reason: "expired" });
+    // Lire l'état n'a rien effacé : c'est l'ouverture qui constate l'échéance.
+    expect(await storedState(keys.id)).toBe("ready");
+  });
+
+  it("ne rend pas d'essai à une phrase de passe refusée", async () => {
+    const keys = await createTextSecret("compté");
+    await openSecret(keys.id, randomToken());
+    await status(keys.id);
+    expect((await openSecret(keys.id, randomToken())).json()).toEqual({ error: "bad-token", attemptsLeft: 3 });
   });
 });

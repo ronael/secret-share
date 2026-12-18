@@ -3,7 +3,7 @@ import { ApiError } from "../../src/client/core/http";
 import { createCreateStore } from "../../src/client/features/create/store";
 import { createSecret } from "../../src/client/features/create/usecases/create-secret";
 import { createOpenStore } from "../../src/client/features/open/store";
-import { unsealSecret } from "../../src/client/features/open/usecases/open-secret";
+import { type PeekResult, peekSecret, unsealSecret } from "../../src/client/features/open/usecases/open-secret";
 import { parseLinkFragment, type SecretLink } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
 import { PART_BYTES } from "../../src/shared/layout";
@@ -105,13 +105,42 @@ describe("écran de création (store)", () => {
   it("oublie le contenu et la phrase de passe une fois le lien créé", async () => {
     const store = storeWith(new MemorySecretServer());
     store.setText("le secret");
+    store.setPassphraseOn(true);
     store.setPassphrase("phrase");
     await store.submit();
     const state = store.get();
     expect(state.phase.name).toBe("done");
+    expect(state.phase.name === "done" && state.phase.result.hasPassphrase).toBe(true);
     expect(state.text).toBe("");
     expect(state.passphrase).toBe("");
     store.startOver();
+    expect(store.get().phase).toEqual({ name: "editing", problem: null });
+  });
+
+  it("demande la phrase de passe annoncée, et l'oublie si on y renonce", async () => {
+    const server = new MemorySecretServer();
+    const store = storeWith(server);
+    store.setText("le secret");
+    store.setPassphraseOn(true);
+    await store.submit();
+    expect(store.get().phase).toEqual({ name: "editing", problem: "passphrase-empty" });
+    store.setPassphrase("phrase");
+    expect(store.get().phase).toEqual({ name: "editing", problem: null });
+    store.setPassphraseOn(false);
+    expect(store.get().passphrase).toBe("");
+    await store.submit();
+    const { phase } = store.get();
+    expect(phase.name === "done" && phase.result.hasPassphrase).toBe(false);
+    expect(server.secrets.size).toBe(1);
+  });
+
+  it("signale un fichier trop lourd dès qu'il est choisi", () => {
+    const store = storeWith(new MemorySecretServer());
+    store.setMode("file");
+    const heavy = { name: "lourd.bin", type: "", size: projectConfig.limits.fileMaxBytes + 1 } as File;
+    store.setFile(heavy);
+    expect(store.get().phase).toEqual({ name: "editing", problem: "file-too-large" });
+    store.setFile(null);
     expect(store.get().phase).toEqual({ name: "editing", problem: null });
   });
 
@@ -163,7 +192,7 @@ describe("écran d'ouverture (store)", () => {
     await unsealSecret(server, linkOf(link), null);
     const store = await openStoreFor(server, link);
     await store.open();
-    expect(store.get().phase).toEqual({ name: "gone", reason: "already-opened" });
+    expect(store.get().phase).toEqual({ name: "gone", reason: "opened" });
   });
 
   it("annonce l'effacement après trop d'essais", async () => {
@@ -173,7 +202,7 @@ describe("écran d'ouverture (store)", () => {
       store.setPassphrase(`faux ${attempt}`);
       await store.open();
     }
-    expect(store.get().phase).toEqual({ name: "gone", reason: "too-many-attempts" });
+    expect(store.get().phase).toEqual({ name: "gone", reason: "attempts" });
   });
 
   it("refuse un contenu modifié sur le serveur", async () => {
@@ -202,6 +231,96 @@ describe("écran d'ouverture (store)", () => {
     const state = await settled(store.get, ["file-downloading"]);
     if (state.phase.name !== "file-ready") throw new Error(`état inattendu : ${state.phase.name}`);
     expect(state.phase.file.header.name).toBe("photo.jpg");
+  });
+
+  function checkedStoreFor(server: MemorySecretServer, url: string) {
+    const link = linkOf(url);
+    return createOpenStore((passphrase) => unsealSecret(server, link, passphrase), link.hasPassphrase, () => peekSecret(server, link));
+  }
+
+  /** Une vérification qui ne répond que quand le test le décide. */
+  function slowPeek() {
+    let answer: (result: PeekResult) => void = () => undefined;
+    const peek = () =>
+      new Promise<PeekResult>((resolve) => {
+        answer = resolve;
+      });
+    return { peek, answer: (result: PeekResult) => answer(result) };
+  }
+
+  const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  it("dit dès l'arrivée qu'un secret a déjà été ouvert, sans attendre de clic", async () => {
+    const server = new MemorySecretServer();
+    const { link } = await create(server, "une fois");
+    await unsealSecret(server, linkOf(link), null);
+    const store = checkedStoreFor(server, link);
+    expect(store.get().phase).toEqual({ name: "checking" });
+    await store.check();
+    expect(store.get().phase).toEqual({ name: "gone", reason: "opened" });
+  });
+
+  it("présente le pli sans le consommer : sa nature, son échéance, la taille approchée d'un fichier", async () => {
+    const server = new MemorySecretServer();
+    const { link } = await createSecret(
+      server,
+      { kind: "file", file: sampleFile(1_500_000, "plan.pdf") },
+      { origin: ORIGIN, ttlSeconds: 3600, passphrase: null },
+    );
+    const store = checkedStoreFor(server, link);
+    await store.check();
+    const { phase, info } = store.get();
+    expect(phase).toEqual({ name: "sealed", problem: null, attemptsLeft: null });
+    if (info?.kind !== "file") throw new Error("fichier attendu");
+    expect(Math.abs(info.approxBytes - 1_500_000)).toBeLessThan(64 * 1024);
+    expect(info.expiresAt).toBeGreaterThan(Date.now());
+
+    await store.open();
+    const state = await settled(store.get, ["opening", "file-downloading"]);
+    expect(state.phase.name).toBe("file-ready");
+  });
+
+  it("laisse ouvrir quand la vérification échoue", async () => {
+    const server = new MemorySecretServer();
+    const store = checkedStoreFor(server, (await create(server, "malgré tout")).link);
+    server.offline = true;
+    await store.check();
+    expect(store.get()).toMatchObject({ phase: { name: "sealed", problem: null }, info: null });
+    server.offline = false;
+    await store.open();
+    expect(store.get().phase).toEqual({ name: "text", text: "malgré tout" });
+  });
+
+  it("n'attend pas une vérification lente, mais tient compte de sa réponse", async () => {
+    const slow = slowPeek();
+    const store = createOpenStore(async () => ({ kind: "text", text: "x" }), false, slow.peek, 5);
+    const checking = store.check();
+    expect(store.get().phase).toEqual({ name: "checking" });
+    await pause(30);
+    expect(store.get().phase).toEqual({ name: "sealed", problem: null, attemptsLeft: null });
+    slow.answer({ state: "gone", reason: "expired" });
+    await checking;
+    expect(store.get().phase).toEqual({ name: "gone", reason: "expired" });
+  });
+
+  it("ne laisse pas une réponse tardive défaire une ouverture réussie", async () => {
+    const slow = slowPeek();
+    const store = createOpenStore(async () => ({ kind: "text", text: "lu" }), false, slow.peek, 5);
+    const checking = store.check();
+    await pause(30);
+    await store.open();
+    slow.answer({ state: "gone", reason: "opened" });
+    await checking;
+    expect(store.get().phase).toEqual({ name: "text", text: "lu" });
+  });
+
+  it("dit qu'un lien ne mène à rien quand le serveur ne connaît pas le secret", async () => {
+    const server = new MemorySecretServer();
+    const { link } = await create(server, "ailleurs");
+    server.secrets.clear();
+    const store = checkedStoreFor(server, link);
+    await store.check();
+    expect(store.get().phase).toEqual({ name: "gone", reason: "unknown" });
   });
 
   it("refuse d'ouvrir avec un lien invalide", () => {

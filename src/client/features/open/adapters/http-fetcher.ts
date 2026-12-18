@@ -1,8 +1,13 @@
 import { ApiError, send, sendJson } from "../../../core/http";
-import { apiPaths, type OpenResponse } from "../../../../shared/protocol";
+import { apiPaths, type OpenResponse, type StatusResponse } from "../../../../shared/protocol";
 import type { SecretFetcher } from "../ports";
 
 export class HttpSecretFetcher implements SecretFetcher {
+  async status(id: string): Promise<StatusResponse> {
+    const response = await send(apiPaths.status(id), { method: "GET" });
+    return (await response.json()) as StatusResponse;
+  }
+
   async open(id: string, token: string): Promise<OpenResponse> {
     const response = await sendJson(apiPaths.open(id), "POST", { token });
     return (await response.json()) as OpenResponse;

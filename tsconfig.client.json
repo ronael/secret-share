@@ -1,8 +1,18 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "lib": ["ES2023", "DOM", "DOM.Iterable"],
-    "types": []
+    "lib": [
+      "ES2023",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "types": [],
+    "jsx": "react-jsx"
   },
-  "include": ["src/client", "src/crypto", "src/shared", "src/project"]
+  "include": [
+    "src/client",
+    "src/crypto",
+    "src/shared",
+    "src/project"
+  ]
 }

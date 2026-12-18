@@ -1,6 +1,7 @@
 {
   "name": "secret-share",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@10.34.7",
   "engines": {
@@ -11,7 +12,7 @@
     "typecheck": "wrangler types && tsc -p tsconfig.client.json && tsc -p tsconfig.worker.json && tsc -p test/tsconfig.node.json && tsc -p test/tsconfig.worker.json",
     "test": "node scripts/build.mjs && vitest run --config vitest.node.config.ts && vitest run --config vitest.worker.config.ts",
     "check": "pnpm typecheck && pnpm test",
-    "dev": "node scripts/build.mjs && WRANGLER_SEND_METRICS=false wrangler dev --ip 127.0.0.1 --port 8787 --infer-origin-from-routes=false",
+    "dev": "node scripts/dev.mjs",
     "live-check": "node scripts/build.mjs && node scripts/live-check.mjs",
     "deploy:dry-run": "pnpm check && node scripts/deploy.mjs --dry-run",
     "deploy:prod": "pnpm check && node scripts/deploy.mjs"
@@ -23,11 +24,23 @@
     ]
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "1.13.0",
+    "@cloudflare/vitest-plugin": "1.11.3",
+    "@fontsource-variable/geist": "5.3.1",
+    "@fontsource-variable/geist-mono": "5.3.1",
+    "@tailwindcss/cli": "4.3.5",
     "@types/node": "^22.20.8",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
     "esbuild": "0.28.2",
-    "typescript": "7.1.2",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.0.2",
+    "vite": "8.4.2",
     "vitest": "5.1.2",
-    "wrangler": "4.176.0"
+    "wrangler": "4.173.1"
+  },
+  "dependencies": {
+    "motion": "15.0.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   }
 }

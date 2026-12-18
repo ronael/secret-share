@@ -34,6 +34,16 @@ export function expectedPartBytes(ciphertextBytes: number, partNumber: number): 
   return partNumber < count ? PART_BYTES : ciphertextBytes - (count - 1) * PART_BYTES;
 }
 
+/**
+ * Taille approchée du fichier en clair, d'après sa taille chiffrée. Le dernier
+ * bloc étant complété, elle n'est connue qu'à un bloc près : on vise le milieu.
+ * La vraie taille arrive avec l'en-tête, au premier bloc déchiffré.
+ */
+export function approximatePlainBytes(ciphertextBytes: number): number {
+  const records = Math.ceil(ciphertextBytes / ENCRYPTED_RECORD_BYTES);
+  return Math.max(0, records * recordBytes - recordBytes / 2);
+}
+
 /** Taille chiffrée maximale d'un fichier : en-tête maximal et fichier maximal. */
 export const FILE_CIPHERTEXT_MAX_BYTES =
   recordCountFor(4 + FILE_HEADER_MAX_BYTES + projectConfig.limits.fileMaxBytes) * ENCRYPTED_RECORD_BYTES;

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { deriveSecretKeys, FileDecryptor, FileEncryptor, newMasterSecret, type SecretKeys } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
 import { ENCRYPTED_RECORD_BYTES, PART_BYTES, partCountFor } from "../../src/shared/layout";
-import type { OpenResponse } from "../../src/shared/protocol";
+import type { OpenResponse, StatusResponse } from "../../src/shared/protocol";
 import { call, expireNow, openSecret, postJson, randomToken, storedState, stubFor } from "./support";
 
 const key = (id: string) => projectConfig.storage.filePrefix + id;
@@ -74,6 +74,26 @@ describe("secret fichier", () => {
     expect((await openSecret(keys.id, keys.token)).response.status).toBe(404);
   });
 
+  it("ne s'annonce qu'une fois complet, avec sa taille chiffrée, et plus après l'ouverture", async () => {
+    const keys = await deriveSecretKeys(newMasterSecret());
+    const content = opaque(150_000);
+    const file = new Blob([content]);
+    const encryptor = new FileEncryptor(keys, file, { name: "plan.bin", type: "", size: file.size });
+    const status = () => call(`/api/status/${keys.id}`, { origin: null });
+
+    expect((await startFile(keys, encryptor.ciphertextBytes)).response.status).toBe(201);
+    expect((await status()).json()).toEqual({ state: "gone" });
+    for (let part = 1; part <= encryptor.partCount; part++) await putPart(keys.id, part, await encryptor.encryptPart(part));
+    expect((await call(`/api/new/file/${keys.id}/complete`, { method: "POST" })).response.status).toBe(201);
+
+    const ready = await status();
+    expect(ready.response.status).toBe(200);
+    expect(ready.json()).toMatchObject({ state: "sealed", kind: "file", size: encryptor.ciphertextBytes } satisfies Partial<StatusResponse>);
+
+    await openFile(keys);
+    expect((await status()).json()).toEqual({ state: "gone", reason: "opened" });
+  });
+
   it("assemble plusieurs morceaux envoyés dans le désordre", async () => {
     const keys = await deriveSecretKeys(newMasterSecret());
     const size = PART_BYTES + 2 * ENCRYPTED_RECORD_BYTES;
@@ -136,6 +156,10 @@ describe("secret fichier", () => {
     await expireNow(keys.id);
     expect(await runDurableObjectAlarm(stubFor(keys.id))).toBe(true);
     expect(await env.BLOBS.head(key(keys.id))).toBeNull();
-    expect((await download(keys.id, token)).response.status).toBe(404);
+    const late = await download(keys.id, token);
+    expect(late.response.status).toBe(404);
+    // Ouvert, puis laissé : c'est bien « ouvert », pas « expiré sans être lu ».
+    expect(late.json()).toEqual({ error: "gone", reason: "opened" });
+    expect((await openSecret(keys.id, keys.token)).json()).toEqual({ error: "gone", reason: "opened" });
   });
 });

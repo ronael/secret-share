@@ -66,5 +66,5 @@ if (import.meta.main) {
     console.error(`Le site ${origin} ne sert pas la construction attendue :\n  ${problems.join("\n  ")}`);
     process.exit(1);
   }
-  console.log(`Site ${origin} conforme : chaque fichier a l'empreinte de la construction.`);
+  console.log(`Site ${origin} conforme\u00a0: chaque fichier a l'empreinte de la construction.`);
 }

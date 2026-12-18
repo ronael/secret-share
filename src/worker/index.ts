@@ -11,7 +11,7 @@ import {
   isValidTextCiphertextSize,
   partCountFor,
 } from "../shared/layout";
-import { isSecretId, isToken, type CreatedResponse, type OpenResponse } from "../shared/protocol";
+import { isSecretId, isToken, type CreatedResponse, type GoneReason, type OpenResponse, type StatusResponse } from "../shared/protocol";
 import { AccessKeyCache, verifyAccessJwt } from "./access";
 import { errorResponse, HttpError, isSameOrigin, jsonResponse, readJson, secured, withHeaders } from "./http";
 import type { SecretBox } from "./secret-box";
@@ -26,6 +26,7 @@ const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 const PART_PATH = /^\/api\/new\/file\/([A-Za-z0-9_-]{22})\/parts\/([1-9][0-9]{0,4})$/;
 const COMPLETE_PATH = /^\/api\/new\/file\/([A-Za-z0-9_-]{22})\/complete$/;
+const STATUS_PATH = /^\/api\/status\/([A-Za-z0-9_-]{22})$/;
 const OPEN_PATH = /^\/api\/open\/([A-Za-z0-9_-]{22})$/;
 const DOWNLOAD_PATH = /^\/api\/download\/([A-Za-z0-9_-]{22})$/;
 
@@ -131,13 +132,26 @@ async function completeFile(env: Env, id: string): Promise<Response> {
   return jsonResponse({ expiresAt: result.expiresAt } satisfies CreatedResponse, 201);
 }
 
+/** « gone », avec sa raison quand on la connaît : le destinataire saura s'il doit s'inquiéter. */
+function goneError(reason: GoneReason | null): HttpError {
+  return new HttpError("gone", reason === null ? {} : { reason });
+}
+
+async function secretStatus(env: Env, id: string): Promise<Response> {
+  const result = await box(env, id).status();
+  if (result.status === "gone") {
+    return jsonResponse((result.reason === null ? { state: "gone" } : { state: "gone", reason: result.reason }) satisfies StatusResponse);
+  }
+  return jsonResponse({ state: "sealed", kind: result.kind, expiresAt: result.expiresAt, size: result.size } satisfies StatusResponse);
+}
+
 async function openSecret(request: Request, env: Env, id: string): Promise<Response> {
   const token = field(await readJson(request), "token");
   if (!isToken(token)) throw new HttpError("invalid-request");
   const result = await box(env, id).open(token);
   switch (result.status) {
     case "gone":
-      throw new HttpError("gone");
+      throw goneError(result.reason);
     case "bad-token":
       return errorResponse("bad-token", { attemptsLeft: result.attemptsLeft });
     case "text":
@@ -156,7 +170,7 @@ async function download(request: Request, env: Env, ctx: ExecutionContext, id: s
   if (token === undefined) throw new HttpError("gone");
   const stub = box(env, id);
   const authorized = await stub.authorizeDownload(token);
-  if (authorized.status === "gone") throw new HttpError("gone");
+  if (authorized.status === "gone") throw goneError(authorized.reason);
   const object = await env.BLOBS.get(authorized.key);
   if (object === null) {
     ctx.waitUntil(stub.finishDownload(token));
@@ -193,6 +207,8 @@ async function route(request: Request, url: URL, env: WorkerEnv, ctx: ExecutionC
       throw new HttpError("not-found");
     }
 
+    const status = STATUS_PATH.exec(pathname);
+    if (status?.[1] !== undefined && method === "GET") return secretStatus(env, status[1]);
     const open = OPEN_PATH.exec(pathname);
     if (open?.[1] !== undefined && method === "POST") return openSecret(request, env, open[1]);
     const file = DOWNLOAD_PATH.exec(pathname);
@@ -218,7 +234,7 @@ export default {
     try {
       return secured(await route(request, url, env, ctx), url);
     } catch (error) {
-      if (error instanceof HttpError) return secured(errorResponse(error.code), url);
+      if (error instanceof HttpError) return secured(errorResponse(error.code, error.extra), url);
       // En production, seul le type d'erreur est journalisé : un message peut contenir un identifiant.
       const local = env.DEV_SKIP_ACCESS === "1" && LOCAL_HOSTS.has(url.hostname);
       console.error("Erreur inattendue", local ? error : error instanceof Error ? error.name : "inconnue");

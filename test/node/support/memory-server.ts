@@ -9,7 +9,7 @@ import type { SecretFetcher } from "../../../src/client/features/open/ports";
 import { projectConfig } from "../../../src/project/config";
 import { fromBase64Url, toBase64Url } from "../../../src/shared/base64url";
 import { expectedPartBytes, isValidFileCiphertextSize, isValidTextCiphertextSize } from "../../../src/shared/layout";
-import type { CreatedResponse, NewFileRequest, NewTextRequest, OpenResponse } from "../../../src/shared/protocol";
+import type { CreatedResponse, GoneReason, NewFileRequest, NewTextRequest, OpenResponse, StatusResponse } from "../../../src/shared/protocol";
 
 interface StoredSecret {
   kind: "text" | "file";
@@ -17,11 +17,13 @@ interface StoredSecret {
   state: "uploading" | "ready" | "downloading" | "gone";
   attemptsLeft: number;
   ttlSeconds: number;
+  expiresAt: number;
   ciphertext: Uint8Array;
   size: number;
   partCount: number;
   parts: Map<number, Uint8Array>;
   downloadToken: string | null;
+  goneReason: GoneReason | null;
 }
 
 async function sha256(text: string): Promise<string> {
@@ -50,11 +52,13 @@ export class MemorySecretServer implements SecretUploader, SecretFetcher {
       state: "ready",
       attemptsLeft: projectConfig.limits.openAttempts,
       ttlSeconds: request.ttlSeconds,
+      expiresAt: Date.now() + request.ttlSeconds * 1000,
       ciphertext,
       size: ciphertext.length,
       partCount: 0,
       parts: new Map(),
       downloadToken: null,
+      goneReason: null,
     });
     return { expiresAt: Date.now() + request.ttlSeconds * 1000 };
   }
@@ -69,11 +73,13 @@ export class MemorySecretServer implements SecretUploader, SecretFetcher {
       state: "uploading",
       attemptsLeft: projectConfig.limits.openAttempts,
       ttlSeconds: request.ttlSeconds,
+      expiresAt: Date.now() + request.ttlSeconds * 1000,
       ciphertext: new Uint8Array(0),
       size: request.size,
       partCount: request.partCount,
       parts: new Map(),
       downloadToken: null,
+      goneReason: null,
     });
   }
 
@@ -102,20 +108,42 @@ export class MemorySecretServer implements SecretUploader, SecretFetcher {
       offset += bytes.length;
     }
     secret.state = "ready";
-    return { expiresAt: Date.now() + secret.ttlSeconds * 1000 };
+    secret.expiresAt = Date.now() + secret.ttlSeconds * 1000;
+    return { expiresAt: secret.expiresAt };
+  }
+
+  /** Comme le Worker : « gone », avec la raison quand elle est connue. */
+  private gone(secret: StoredSecret | undefined): ApiError {
+    const reason = secret === undefined ? null : secret.state === "downloading" ? "opened" : secret.goneReason;
+    return new ApiError("gone", 404, null, reason);
+  }
+
+  private destroy(secret: StoredSecret, reason: GoneReason): void {
+    secret.state = "gone";
+    secret.goneReason = reason;
+  }
+
+  async status(id: string): Promise<StatusResponse> {
+    this.check();
+    const secret = this.secrets.get(id);
+    if (secret?.state !== "ready") {
+      const { reason } = this.gone(secret);
+      return reason === null ? { state: "gone" } : { state: "gone", reason };
+    }
+    return { state: "sealed", kind: secret.kind, expiresAt: secret.expiresAt, size: secret.kind === "file" ? secret.size : null };
   }
 
   async open(id: string, token: string): Promise<OpenResponse> {
     this.check();
     const secret = this.secrets.get(id);
-    if (secret?.state !== "ready") throw new ApiError("gone", 404);
+    if (secret?.state !== "ready") throw this.gone(secret);
     if ((await sha256(token)) !== secret.tokenHash) {
       secret.attemptsLeft -= 1;
-      if (secret.attemptsLeft <= 0) secret.state = "gone";
+      if (secret.attemptsLeft <= 0) this.destroy(secret, "attempts");
       throw new ApiError("bad-token", 403, secret.attemptsLeft);
     }
     if (secret.kind === "text") {
-      secret.state = "gone";
+      this.destroy(secret, "opened");
       return { kind: "text", ciphertext: toBase64Url(secret.ciphertext) };
     }
     secret.state = "downloading";
@@ -133,6 +161,6 @@ export class MemorySecretServer implements SecretUploader, SecretFetcher {
       if (offset >= failAt) throw new ApiError("network", 0);
       await onChunk(secret.ciphertext.subarray(offset, offset + 100_000));
     }
-    secret.state = "gone";
+    this.destroy(secret, "opened");
   }
 }

@@ -1,18 +1,26 @@
 import { CryptoError, type DecryptedFile, type FileHeader } from "../../../crypto";
 import { ApiError } from "../../core/http";
 import { createStore, type Store } from "../../core/store";
-import type { UnsealedSecret } from "./usecases/open-secret";
+import type { GoneReason } from "../../../shared/protocol";
+import type { PeekResult, SecretInfo, UnsealedSecret } from "./usecases/open-secret";
 
 export type SealedProblem = "passphrase-required" | "bad-passphrase" | "network";
 
 export type OpenPhase =
+  /** On demande au serveur si le secret attend encore ; rien n'est affiché si la réponse est rapide. */
+  | { name: "checking" }
   | { name: "sealed"; problem: SealedProblem | null; attemptsLeft: number | null }
   | { name: "opening" }
   | { name: "text"; text: string }
   | { name: "file-downloading"; size: number; received: number; header: FileHeader | null }
   | { name: "file-failed"; header: FileHeader | null }
   | { name: "file-ready"; file: DecryptedFile }
-  | { name: "gone"; reason: "already-opened" | "too-many-attempts" }
+  /**
+   * « opened » : quelqu'un l'a ouvert, peut-être pas vous. « download-window » : ouvert
+   * ici, mais le délai pour télécharger le fichier est passé. « unknown » : aucun
+   * secret à cette adresse, ou le serveur n'a pas dit pourquoi.
+   */
+  | { name: "gone"; reason: GoneReason | "download-window" | "unknown" }
   | { name: "corrupt" }
   | { name: "invalid-link" };
 
@@ -20,22 +28,36 @@ export interface OpenState {
   hasPassphrase: boolean;
   passphrase: string;
   phase: OpenPhase;
+  /** Connu après la vérification ; null tant qu'elle n'a pas répondu (ou si elle a échoué). */
+  info: SecretInfo | null;
 }
 
 export interface OpenStore extends Store<OpenState> {
+  /** Vérifie que le secret attend encore, sans le consommer. */
+  check(): Promise<void>;
   setPassphrase(passphrase: string): void;
   open(): Promise<void>;
   retryDownload(): Promise<void>;
 }
 
 export type UnsealFn = (passphrase: string | null) => Promise<UnsealedSecret>;
+export type PeekFn = () => Promise<PeekResult>;
 
-/** `unseal` null : le lien est invalide, rien ne peut être ouvert. */
-export function createOpenStore(unseal: UnsealFn | null, hasPassphrase: boolean): OpenStore {
+/** Au-delà, le pli s'affiche sans attendre la vérification, qui le complétera. */
+export const CHECK_PATIENCE_MS = 700;
+
+const SEALED: OpenPhase = { name: "sealed", problem: null, attemptsLeft: null };
+
+/**
+ * `unseal` null : le lien est invalide, rien ne peut être ouvert.
+ * `peek` : vérification sans consommer ; sans elle, le pli s'affiche aussitôt.
+ */
+export function createOpenStore(unseal: UnsealFn | null, hasPassphrase: boolean, peek: PeekFn | null = null, patienceMs = CHECK_PATIENCE_MS): OpenStore {
   const store = createStore<OpenState>({
     hasPassphrase,
     passphrase: "",
-    phase: unseal === null ? { name: "invalid-link" } : { name: "sealed", problem: null, attemptsLeft: null },
+    phase: unseal === null ? { name: "invalid-link" } : peek === null ? SEALED : { name: "checking" },
+    info: null,
   });
   let pendingFile: Extract<UnsealedSecret, { kind: "file" }> | null = null;
 
@@ -58,7 +80,7 @@ export function createOpenStore(unseal: UnsealFn | null, hasPassphrase: boolean)
         store.set((state) => ({ ...state, phase: { name: "corrupt" } }));
       } else if (error instanceof ApiError && error.code === "gone") {
         pendingFile = null;
-        store.set((state) => ({ ...state, phase: { name: "gone", reason: "already-opened" } }));
+        store.set((state) => ({ ...state, phase: { name: "gone", reason: "download-window" } }));
       } else {
         const phase = store.get().phase;
         const header = phase.name === "file-downloading" ? phase.header : null;
@@ -69,6 +91,29 @@ export function createOpenStore(unseal: UnsealFn | null, hasPassphrase: boolean)
 
   return {
     ...store,
+    async check() {
+      if (peek === null || store.get().phase.name !== "checking") return;
+      const patience = setTimeout(() => {
+        if (store.get().phase.name === "checking") store.set((state) => ({ ...state, phase: SEALED }));
+      }, patienceMs);
+      try {
+        const result = await peek();
+        const { name } = store.get().phase;
+        if (result.state === "sealed") {
+          store.set((state) => ({ ...state, info: result.info, phase: name === "checking" ? SEALED : state.phase }));
+        } else if (name === "checking" || name === "sealed") {
+          // Ouvert ou expiré : inutile d'attendre un clic pour le dire. Une ouverture
+          // déjà lancée, elle, le découvrira d'elle-même.
+          store.set((state) => ({ ...state, phase: { name: "gone", reason: result.reason ?? "unknown" } }));
+        }
+      } catch {
+        // La vérification n'est qu'un confort : en cas de souci, on laisse ouvrir.
+        if (store.get().phase.name === "checking") store.set((state) => ({ ...state, phase: SEALED }));
+      } finally {
+        clearTimeout(patience);
+      }
+    },
+
     setPassphrase(passphrase) {
       const { phase } = store.get();
       if (phase.name !== "sealed") return;
@@ -90,11 +135,11 @@ export function createOpenStore(unseal: UnsealFn | null, hasPassphrase: boolean)
       } catch (error) {
         let phase: OpenPhase;
         if (error instanceof ApiError && error.code === "gone") {
-          phase = { name: "gone", reason: "already-opened" };
+          phase = { name: "gone", reason: error.reason ?? "unknown" };
         } else if (error instanceof ApiError && error.code === "bad-token") {
           phase =
             error.attemptsLeft === 0
-              ? { name: "gone", reason: "too-many-attempts" }
+              ? { name: "gone", reason: "attempts" }
               : { name: "sealed", problem: "bad-passphrase", attemptsLeft: error.attemptsLeft };
         } else if (error instanceof CryptoError) {
           phase = { name: "corrupt" };

@@ -5,13 +5,39 @@
 import {
   decryptText,
   type DecryptedFile,
+  deriveSecretId,
   deriveSecretKeys,
   FileDecryptor,
   type FileHeader,
   type SecretLink,
 } from "../../../../crypto";
 import { fromBase64Url } from "../../../../shared/base64url";
+import { approximatePlainBytes } from "../../../../shared/layout";
+import type { GoneReason } from "../../../../shared/protocol";
 import type { SecretFetcher } from "../ports";
+
+/** Ce qu'on sait d'un secret avant de l'ouvrir : sa nature, son échéance, la taille approchée d'un fichier. */
+export type SecretInfo =
+  | { kind: "text"; expiresAt: number }
+  | {
+      kind: "file";
+      expiresAt: number;
+      /** À 64 Kio près : la vraie taille est chiffrée avec le nom. */
+      approxBytes: number;
+    };
+
+export type PeekResult = { state: "sealed"; info: SecretInfo } | { state: "gone"; reason: GoneReason | null };
+
+/** Regarder sans ouvrir : seul l'identifiant part au serveur, ni jeton ni clé. */
+export async function peekSecret(fetcher: SecretFetcher, link: SecretLink): Promise<PeekResult> {
+  const status = await fetcher.status(await deriveSecretId(link.master));
+  if (status.state === "gone") return { state: "gone", reason: status.reason ?? null };
+  const info: SecretInfo =
+    status.kind === "file"
+      ? { kind: "file", expiresAt: status.expiresAt, approxBytes: approximatePlainBytes(status.size ?? 0) }
+      : { kind: "text", expiresAt: status.expiresAt };
+  return { state: "sealed", info };
+}
 
 export type DownloadProgress = (receivedBytes: number, header: FileHeader | null) => void;
 

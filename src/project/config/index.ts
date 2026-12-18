@@ -18,13 +18,23 @@ export const projectConfig = {
     withArticle: "le Pli scellé",
   },
   tagline: "Un secret, une seule lecture.",
+  /** Résumé de la page, pour les moteurs et les aperçus de lien. */
+  description:
+    "Partagez un mot de passe ou un fichier par un lien qui ne s'ouvre qu'une fois. Tout est chiffré dans votre navigateur\u00a0: le serveur ne peut rien lire.",
   lang: "fr",
 
   /** Domaine dédié. Reste en `.invalid` tant qu'il n'est pas acheté : le déploiement le refuse. */
   domain: "secret-share.invalid",
 
-  /** Adresse publique du code source, affichée en pied de page une fois le dépôt publié. */
-  sourceUrl: null as string | null,
+  /** Adresse publique du code source, affichée sur la page une fois le dépôt publié. */
+  sourceUrl: "https://github.com/ronael/secret-share" as string | null,
+
+  /**
+   * Qui peut créer un secret. « private » : seulement les personnes admises par
+   * Cloudflare Access sur /new ; la page d'accueil propose alors la démonstration
+   * locale et le code source plutôt qu'un bouton de création.
+   */
+  creation: "private" as "private" | "public",
 
   paths: {
     open: "/",
@@ -37,8 +47,11 @@ export const projectConfig = {
   },
 
   limits: {
-    /** Texte en clair, en octets UTF-8 ; avec les 4 octets de longueur, il tient dans 64 Kio. */
-    textMaxBytes: 64 * KIB - 4,
+    /**
+     * Texte en clair, en octets UTF-8. Un compte rond pour l'affichage (« 64 Ko ») ;
+     * avec ses 4 octets de longueur, il tient dans le palier de 64 Kio.
+     */
+    textMaxBytes: 64_000,
     /** Fichier en clair. */
     fileMaxBytes: 500 * 1000 * 1000,
     /** Essais d'ouverture (phrase de passe fausse) avant destruction du secret. */
@@ -76,8 +89,8 @@ export type ProjectConfig = typeof projectConfig;
  * objet : il reste hors du code servi.
  */
 export const deployConfig = {
-  /** Dépôt GitHub « propriétaire/nom » dont la CI doit être verte. À renseigner à sa création. */
-  githubRepo: null as string | null,
+  /** Dépôt GitHub « propriétaire/nom » dont la CI doit être verte. */
+  githubRepo: "ronael/secret-share" as string | null,
   /** Empreinte complète de la clé GPG qui signe chaque étiquette deploy-… (publique par nature). */
   signingKeyFingerprint: "F4F620DCD49573D47F6D3037605694D558931543",
   /** Entrée du trousseau macOS qui contient le jeton Cloudflare de déploiement. */

@@ -1,34 +1,18 @@
 /**
- * Enchaînements d'écrans. Une sortie va toujours jusqu'à la transparence totale,
- * sur une courbe symétrique, avant que l'élément soit retiré ; l'entrée se fait
- * par transition (@starting-style en CSS), jamais par une coupure.
+ * Mouvements partagés. Une entrée part vite et se pose ; une sortie va
+ * toujours jusqu'à la transparence totale, sur une courbe symétrique d'au
+ * moins 180 ms, même quand le mouvement est réduit.
  */
 
-/** Durée maximale attendue d'une transition de sortie, au-delà de laquelle on n'attend plus. */
-const EXIT_TIMEOUT_MS = 400;
+export const EASE_OUT = [0.23, 1, 0.32, 1] as const;
+export const EASE_IN_OUT = [0.77, 0, 0.175, 1] as const;
+/** Courbe symétrique des sorties. */
+export const EASE_EXIT = [0.65, 0, 0.35, 1] as const;
 
-function waitForExit(element: HTMLElement): Promise<void> {
-  return new Promise((resolve) => {
-    const done = () => {
-      clearTimeout(timer);
-      element.removeEventListener("transitionend", onEnd);
-      resolve();
-    };
-    const onEnd = (event: TransitionEvent) => {
-      if (event.target === element && event.propertyName === "opacity") done();
-    };
-    const timer = setTimeout(done, EXIT_TIMEOUT_MS);
-    element.addEventListener("transitionend", onEnd);
-  });
-}
+/** Pastilles et repères qui glissent d'une place à l'autre. */
+export const SPRING_LAYOUT = { type: "spring", stiffness: 420, damping: 36, mass: 0.7 } as const;
+/** Icônes et libellés qui s'échangent dans un même emplacement. */
+export const SPRING_SWAP = { type: "spring", duration: 0.3, bounce: 0 } as const;
 
-/** Remplace le contenu d'un conteneur : fondu de sortie complet, puis entrée. */
-export async function swap(container: HTMLElement, next: HTMLElement): Promise<void> {
-  const current = container.firstElementChild;
-  if (current instanceof HTMLElement && current !== next) {
-    current.classList.add("is-leaving");
-    current.setAttribute("inert", "");
-    await waitForExit(current);
-  }
-  container.replaceChildren(next);
-}
+export const ENTER = { duration: 0.32, ease: EASE_OUT } as const;
+export const EXIT = { duration: 0.2, ease: EASE_EXIT } as const;

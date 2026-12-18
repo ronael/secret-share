@@ -14,6 +14,7 @@ import { DurableObject } from "cloudflare:workers";
 import { projectConfig } from "../project/config/index";
 import { fromBase64Url, toBase64Url } from "../shared/base64url";
 import { expectedPartBytes } from "../shared/layout";
+import type { GoneReason } from "../shared/protocol";
 
 /** Objets R2 à effacer, et envoi multipart à abandonner s'il y en a un. */
 interface Cleanup {
@@ -48,14 +49,16 @@ type SecretRecord =
     }
   | { state: "opening"; kind: "text"; key: string; deadline: number }
   | { state: "downloading"; kind: "file"; key: string; downloadTokenHash: string; size: number; deadline: number }
-  | { state: "gone"; cleanup: Cleanup | null };
+  | { state: "gone"; cleanup: Cleanup | null; reason?: GoneReason | null };
 
 export type CreateResult = { status: "created"; expiresAt: number | null } | { status: "conflict" };
+/** Plus de secret ; la raison est null quand elle est inconnue (aucun secret à cette adresse). */
+export type Gone = { status: "gone"; reason: GoneReason | null };
 export type OpenResult =
   | { status: "text"; ciphertext: string }
   | { status: "file"; size: number; downloadToken: string }
   | { status: "bad-token"; attemptsLeft: number }
-  | { status: "gone" };
+  | Gone;
 export type PartResult =
   | { status: "ok"; key: string; uploadId: string; expectedBytes: number }
   | { status: "gone" }
@@ -65,7 +68,10 @@ export type CompleteResult =
   | { status: "gone" }
   | { status: "incomplete" }
   | { status: "invalid" };
-export type DownloadResult = { status: "ok"; key: string; size: number } | { status: "gone" };
+export type DownloadResult = { status: "ok"; key: string; size: number } | Gone;
+export type StatusResult =
+  | { status: "sealed"; kind: "text" | "file"; expiresAt: number; size: number | null }
+  | Gone;
 
 export interface NewTextInput {
   readonly id: string;
@@ -93,6 +99,13 @@ async function sha256(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayB
 
 function sameBytes(left: Uint8Array<ArrayBuffer>, right: Uint8Array<ArrayBuffer>): boolean {
   return left.byteLength === right.byteLength && crypto.subtle.timingSafeEqual(left, right);
+}
+
+/** À l'échéance : expiré s'il attendait encore, ouvert s'il l'était déjà ; rien à dire d'un envoi inachevé. */
+function reasonAtDeadline(record: Exclude<SecretRecord, { state: "gone" }>): GoneReason | null {
+  if (record.state === "ready") return "expired";
+  if (record.state === "opening" || record.state === "downloading") return "opened";
+  return null;
 }
 
 export class SecretBox extends DurableObject<Env> {
@@ -234,6 +247,13 @@ export class SecretBox extends DurableObject<Env> {
 
   // --- Ouverture -------------------------------------------------------------
 
+  /** Lecture seule : ne consomme ni le secret ni ses essais, et n'efface rien. */
+  async status(): Promise<StatusResult> {
+    const record = this.load();
+    if (record?.state !== "ready" || Date.now() >= record.deadline) return this.gone(record);
+    return { status: "sealed", kind: record.kind, expiresAt: record.deadline, size: record.kind === "file" ? record.size : null };
+  }
+
   async open(token: string): Promise<OpenResult> {
     // Calculs asynchrones d'abord : ensuite, lecture et transition sans interruption.
     const presented = await sha256(fromBase64Url(token));
@@ -241,16 +261,16 @@ export class SecretBox extends DurableObject<Env> {
     const downloadTokenHash = await sha256(downloadToken);
 
     const record = this.load();
-    if (record?.state !== "ready") return { status: "gone" };
+    if (record?.state !== "ready") return this.gone(record);
     if (Date.now() >= record.deadline) {
-      await this.destroy(this.cleanupFor(record));
-      return { status: "gone" };
+      await this.destroy(this.cleanupFor(record), "expired");
+      return { status: "gone", reason: "expired" };
     }
 
     if (!sameBytes(presented, fromBase64Url(record.tokenHash))) {
       const attemptsLeft = record.attemptsLeft - 1;
       if (attemptsLeft <= 0) {
-        await this.destroy(this.cleanupFor(record));
+        await this.destroy(this.cleanupFor(record), "attempts");
       } else {
         this.save({ ...record, attemptsLeft });
       }
@@ -279,26 +299,27 @@ export class SecretBox extends DurableObject<Env> {
       const object = await this.env.BLOBS.get(record.key);
       if (object === null) {
         await this.destroy(this.cleanupFor(record));
-        return { status: "gone" };
+        return { status: "gone", reason: null };
       }
       ciphertext = new Uint8Array(await object.arrayBuffer());
     } catch (error) {
       if (this.load()?.state === "opening") this.save(record);
       throw error;
     }
-    await this.destroy(this.cleanupFor(record));
+    await this.destroy(this.cleanupFor(record), "opened");
     return { status: "text", ciphertext: toBase64Url(ciphertext) };
   }
 
   async authorizeDownload(downloadToken: string): Promise<DownloadResult> {
     const presented = await sha256(fromBase64Url(downloadToken));
     const record = this.load();
-    if (record?.state !== "downloading") return { status: "gone" };
+    if (record?.state !== "downloading") return this.gone(record);
     if (Date.now() >= record.deadline) {
-      await this.destroy(this.cleanupFor(record));
-      return { status: "gone" };
+      await this.destroy(this.cleanupFor(record), "opened");
+      return { status: "gone", reason: "opened" };
     }
-    if (!sameBytes(presented, fromBase64Url(record.downloadTokenHash))) return { status: "gone" };
+    // Un autre jeton : le secret a été ouvert, mais pas par celui qui le présente.
+    if (!sameBytes(presented, fromBase64Url(record.downloadTokenHash))) return { status: "gone", reason: "opened" };
     return { status: "ok", key: record.key, size: record.size };
   }
 
@@ -308,7 +329,7 @@ export class SecretBox extends DurableObject<Env> {
     const record = this.load();
     if (record?.state !== "downloading") return;
     if (!sameBytes(presented, fromBase64Url(record.downloadTokenHash))) return;
-    await this.destroy(this.cleanupFor(record));
+    await this.destroy(this.cleanupFor(record), "opened");
   }
 
   // --- Échéances ----------------------------------------------------------
@@ -319,7 +340,7 @@ export class SecretBox extends DurableObject<Env> {
     if (record.state === "gone") {
       if (record.cleanup !== null) {
         await this.runCleanup(record.cleanup);
-        this.save({ state: "gone", cleanup: null });
+        this.save({ ...record, cleanup: null });
       }
       return;
     }
@@ -327,10 +348,17 @@ export class SecretBox extends DurableObject<Env> {
       await this.ctx.storage.setAlarm(record.deadline);
       return;
     }
-    await this.destroy(this.cleanupFor(record));
+    await this.destroy(this.cleanupFor(record), reasonAtDeadline(record));
   }
 
   // --- Interne -------------------------------------------------------------
+
+  /** Pourquoi le secret n'est plus là, sans rien modifier. */
+  private gone(record: SecretRecord | null): Gone {
+    if (record === null) return { status: "gone", reason: null };
+    if (record.state === "gone") return { status: "gone", reason: record.reason ?? null };
+    return { status: "gone", reason: reasonAtDeadline(record) };
+  }
 
   private cleanupFor(record: Exclude<SecretRecord, { state: "gone" }>): Cleanup {
     const uploadId = record.state === "uploading" || record.state === "completing" ? record.uploadId : null;
@@ -340,17 +368,17 @@ export class SecretBox extends DurableObject<Env> {
   /**
    * Efface le secret : la pierre tombale est écrite d'abord, puis R2 est nettoyé.
    * Si R2 ne répond pas, l'alarme réessaie ; la règle de cycle de vie du bucket
-   * reste le dernier filet.
+   * reste le dernier filet. La pierre tombale ne garde que la raison.
    */
-  private async destroy(cleanup: Cleanup): Promise<void> {
-    this.save({ state: "gone", cleanup });
+  private async destroy(cleanup: Cleanup, reason: GoneReason | null = null): Promise<void> {
+    this.save({ state: "gone", cleanup, reason });
     await this.ctx.storage.setAlarm(Date.now() + CLEANUP_RETRY_MS);
     try {
       await this.runCleanup(cleanup);
     } catch {
       return;
     }
-    this.save({ state: "gone", cleanup: null });
+    this.save({ state: "gone", cleanup: null, reason });
     await this.ctx.storage.deleteAlarm();
   }
 

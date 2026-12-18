@@ -10,6 +10,7 @@ export type CreateProblem =
   | "empty"
   | "text-too-long"
   | "file-too-large"
+  | "passphrase-empty"
   | "session-expired"
   | "network"
   | "server";
@@ -25,6 +26,8 @@ export interface CreateState {
   text: string;
   file: File | null;
   ttlSeconds: number;
+  /** Une phrase de passe est demandée en plus du lien. */
+  passphraseOn: boolean;
   passphrase: string;
   phase: CreatePhase;
 }
@@ -34,6 +37,7 @@ export interface CreateStore extends Store<CreateState> {
   setText(text: string): void;
   setFile(file: File | null): void;
   setTtl(seconds: number): void;
+  setPassphraseOn(on: boolean): void;
   setPassphrase(passphrase: string): void;
   submit(): Promise<void>;
   cancel(): void;
@@ -48,6 +52,7 @@ function initialState(): CreateState {
     text: "",
     file: null,
     ttlSeconds: projectConfig.ttl.defaultSeconds,
+    passphraseOn: false,
     passphrase: "",
     phase: { name: "editing", problem: null },
   };
@@ -85,15 +90,37 @@ export function createCreateStore(createSecret: CreateSecretFn): CreateStore {
       if (editable()) store.set((state) => ({ ...state, text, phase: clearProblem(state) }));
     },
     setFile(file) {
-      if (editable()) store.set((state) => ({ ...state, file, phase: clearProblem(state) }));
+      if (!editable()) return;
+      // Un fichier trop lourd est signalé dès qu'il est choisi, pas au moment d'envoyer.
+      const tooLarge = file !== null && file.size > projectConfig.limits.fileMaxBytes;
+      store.set((state) => ({
+        ...state,
+        file,
+        phase: tooLarge ? { name: "editing", problem: "file-too-large" } : clearProblem(state),
+      }));
     },
     setTtl(ttlSeconds) {
       if (editable() && (projectConfig.ttl.optionsSeconds as readonly number[]).includes(ttlSeconds)) {
         store.set((state) => ({ ...state, ttlSeconds }));
       }
     },
+    setPassphraseOn(passphraseOn) {
+      if (!editable()) return;
+      // Sans phrase de passe, rien de ce qui avait été saisi n'est gardé.
+      store.set((state) => ({
+        ...state,
+        passphraseOn,
+        passphrase: passphraseOn ? state.passphrase : "",
+        phase: state.phase.name === "editing" && state.phase.problem === "passphrase-empty" ? { name: "editing", problem: null } : state.phase,
+      }));
+    },
     setPassphrase(passphrase) {
-      if (editable()) store.set((state) => ({ ...state, passphrase }));
+      if (!editable()) return;
+      store.set((state) => ({
+        ...state,
+        passphrase,
+        phase: state.phase.name === "editing" && state.phase.problem === "passphrase-empty" ? { name: "editing", problem: null } : state.phase,
+      }));
     },
 
     async submit() {
@@ -113,13 +140,16 @@ export function createCreateStore(createSecret: CreateSecretFn): CreateStore {
         }
         content = { kind: "file", file: state.file };
       }
+      if (state.passphraseOn && state.passphrase === "") {
+        return store.set({ ...state, phase: { name: "editing", problem: "passphrase-empty" } });
+      }
 
       controller = new AbortController();
       store.set({ ...state, phase: { name: "working", progress: state.mode === "file" ? 0 : null } });
       try {
         const result = await createSecret(content, {
           ttlSeconds: state.ttlSeconds,
-          passphrase: state.passphrase === "" ? null : state.passphrase,
+          passphrase: state.passphraseOn && state.passphrase !== "" ? state.passphrase : null,
           signal: controller.signal,
           onProgress: (fraction) => {
             const phase = store.get().phase;
@@ -146,4 +176,9 @@ export function createCreateStore(createSecret: CreateSecretFn): CreateStore {
       store.set({ ...initialState(), mode: store.get().mode, ttlSeconds: store.get().ttlSeconds });
     },
   };
+}
+
+/** Taille du texte une fois encodé, comparée à la limite. */
+export function textUsage(text: string): { bytes: number; limit: number } {
+  return { bytes: textByteLength(text), limit: projectConfig.limits.textMaxBytes };
 }

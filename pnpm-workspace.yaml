@@ -1,0 +1,9 @@
+# Réglages de pnpm pour ce dépôt.
+
+# Une version publiée depuis moins de sept jours n'est pas installée : c'est le
+# temps qu'il faut, en général, pour repérer et retirer une publication piégée.
+minimumReleaseAge: 10080
+
+# Rien ne s'installe sans être écrit dans package.json, pas même une dépendance
+# « pair » qu'un paquet réclame.
+autoInstallPeers: false

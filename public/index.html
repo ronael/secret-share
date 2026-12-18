@@ -2,17 +2,24 @@
 <html lang="{{lang}}">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="referrer" content="no-referrer" />
     <meta name="robots" content="noindex, nofollow" />
     <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f7f6f4" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#121110" media="(prefers-color-scheme: dark)" />
+    <meta name="description" content="{{description}}" />
     <title>{{name}}</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" href="/assets/fonts/geist.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/assets/fonts/geist-mono.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/assets/app.css" />
+    <link rel="modulepreload" href="/assets/app.js" />
     <script type="module" src="/assets/app.js"></script>
   </head>
   <body>
-    <div id="app" class="page">
+    <div id="app">
       <noscript>
         <p class="noscript">
           Cette page a besoin de JavaScript : le chiffrement et le déchiffrement se font dans votre navigateur.

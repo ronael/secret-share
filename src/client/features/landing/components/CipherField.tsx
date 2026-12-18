@@ -1,0 +1,208 @@
+import { useReducedMotion } from "motion/react";
+import { type RefObject, useEffect, useRef } from "react";
+import { cn } from "../../../design-system/cn";
+import { CIPHER_ALPHABET } from "../../../design-system/glyphs";
+import type { DemoStore } from "../store";
+
+const CELL_W = 13;
+const CELL_H = 24;
+const FONT = '500 12px "Geist Mono", ui-monospace, monospace';
+const FRAME_MS = 1000 / 30;
+/** Vitesse de l'onde, en pixels par seconde. */
+const WAVE_SPEED = 1100;
+const WAVE_LIFE_MS = 1600;
+
+interface Wave {
+  x: number;
+  y: number;
+  start: number;
+  reached: number;
+}
+
+/**
+ * Fond du haut de page : des caractères chiffrés, presque effacés, qui
+ * changent un à un. Chaque frappe dans l'essai fait partir une onde depuis
+ * la fenêtre d'essai : un nouveau chiffré, tout le bruit change.
+ * Rien à lire ici : le dessin est caché aux lecteurs d'écran.
+ */
+export function CipherField({ demo, origin, className }: { demo: DemoStore; origin: RefObject<HTMLElement | null>; className?: string }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const reduce = useReducedMotion() ?? false;
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const context = canvas?.getContext("2d");
+    if (!canvas || !context) return;
+    const ctx = context;
+
+    let width = 0;
+    let height = 0;
+    let cols = 0;
+    let rows = 0;
+    let glyphs = new Uint8Array(0);
+    let base = new Float32Array(0);
+    let glow = new Float32Array(0);
+    let tint = new Uint8Array(0);
+    let ink = "#000";
+    let seal = "#c33";
+    const waves: Wave[] = [];
+
+    const readColors = () => {
+      const style = getComputedStyle(canvas);
+      ink = style.color;
+      seal = style.getPropertyValue("--seal").trim() || seal;
+    };
+
+    const drawCell = (index: number) => {
+      const x = (index % cols) * CELL_W;
+      const y = Math.floor(index / cols) * CELL_H;
+      ctx.clearRect(x, y, CELL_W, CELL_H);
+      const glowing = glow[index] ?? 0;
+      ctx.globalAlpha = Math.min(1, (base[index] ?? 0) + glowing);
+      ctx.fillStyle = (tint[index] ?? 0) === 1 && glowing > 0.04 ? seal : ink;
+      ctx.fillText(CIPHER_ALPHABET[(glyphs[index] ?? 0) & 63] ?? "", x + CELL_W / 2, y + CELL_H / 2);
+    };
+
+    const drawAll = () => {
+      ctx.clearRect(0, 0, width, height);
+      for (let index = 0; index < cols * rows; index++) drawCell(index);
+    };
+
+    const layout = () => {
+      const rect = canvas.getBoundingClientRect();
+      const ratio = Math.min(window.devicePixelRatio || 1, 2);
+      width = rect.width;
+      height = rect.height;
+      canvas.width = Math.max(1, Math.round(width * ratio));
+      canvas.height = Math.max(1, Math.round(height * ratio));
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      ctx.font = FONT;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      cols = Math.ceil(width / CELL_W);
+      rows = Math.ceil(height / CELL_H);
+      const count = cols * rows;
+      glyphs = crypto.getRandomValues(new Uint8Array(count));
+      const shades = crypto.getRandomValues(new Uint8Array(count));
+      base = new Float32Array(count);
+      for (let index = 0; index < count; index++) base[index] = 0.05 + ((shades[index] ?? 0) / 255) * 0.08;
+      glow = new Float32Array(count);
+      tint = new Uint8Array(count);
+      drawAll();
+    };
+
+    readColors();
+    let ready = false;
+    void document.fonts.load(FONT).finally(() => {
+      ready = true;
+      layout();
+    });
+
+    const resize = new ResizeObserver(() => {
+      if (ready) layout();
+    });
+    resize.observe(canvas);
+    const scheme = window.matchMedia("(prefers-color-scheme: dark)");
+    const recolor = () => {
+      readColors();
+      if (ready) drawAll();
+    };
+    scheme.addEventListener("change", recolor);
+
+    if (reduce) {
+      return () => {
+        resize.disconnect();
+        scheme.removeEventListener("change", recolor);
+      };
+    }
+
+    // Une onde part de la fenêtre d'essai à chaque nouveau chiffré.
+    let revision = demo.get().revision;
+    const unsubscribe = demo.subscribe((state) => {
+      if (state.revision === revision) return;
+      const first = revision === 0;
+      revision = state.revision;
+      if (first) return;
+      const source = origin.current?.getBoundingClientRect();
+      const field = canvas.getBoundingClientRect();
+      if (!source) return;
+      if (waves.length > 3) waves.shift();
+      waves.push({
+        x: source.left + source.width / 2 - field.left,
+        y: source.top + Math.min(source.height / 2, 120) - field.top,
+        start: performance.now(),
+        reached: 0,
+      });
+    });
+
+    let visible = true;
+    const seen = new IntersectionObserver((entries) => {
+      visible = entries.some((entry) => entry.isIntersecting);
+    });
+    seen.observe(canvas);
+
+    let frame = 0;
+    let last = 0;
+    const tick = (now: number) => {
+      frame = requestAnimationFrame(tick);
+      if (!ready || !visible || document.hidden || now - last < FRAME_MS) return;
+      last = now;
+      const count = cols * rows;
+      if (count === 0) return;
+
+      // Scintillement : quelques caractères changent à chaque image.
+      const twinkle = Math.max(2, Math.round(count * 0.0016));
+      const picks = crypto.getRandomValues(new Uint32Array(twinkle * 2));
+      for (let i = 0; i < twinkle; i++) {
+        const index = (picks[i] ?? 0) % count;
+        glyphs[index] = (picks[twinkle + i] ?? 0) & 63;
+        glow[index] = Math.max(glow[index] ?? 0, 0.09);
+      }
+
+      // Ondes : les cases que le front vient de franchir changent et s'allument.
+      for (let w = waves.length - 1; w >= 0; w--) {
+        const wave = waves[w];
+        if (wave === undefined) continue;
+        const age = now - wave.start;
+        if (age > WAVE_LIFE_MS) {
+          waves.splice(w, 1);
+          continue;
+        }
+        const radius = (age / 1000) * WAVE_SPEED;
+        const strength = 0.42 * (1 - age / WAVE_LIFE_MS);
+        const fresh = crypto.getRandomValues(new Uint8Array(count));
+        for (let index = 0; index < count; index++) {
+          const dx = (index % cols) * CELL_W + CELL_W / 2 - wave.x;
+          const dy = Math.floor(index / cols) * CELL_H + CELL_H / 2 - wave.y;
+          const distance = Math.hypot(dx, dy);
+          if (distance > wave.reached && distance <= radius) {
+            glyphs[index] = fresh[index] ?? 0;
+            glow[index] = Math.max(glow[index] ?? 0, strength);
+            tint[index] = 1;
+          }
+        }
+        wave.reached = radius;
+      }
+
+      for (let index = 0; index < count; index++) {
+        const value = glow[index] ?? 0;
+        if (value <= 0) continue;
+        const next = value < 0.004 ? 0 : value * 0.9;
+        glow[index] = next;
+        if (next < 0.04) tint[index] = 0;
+        drawCell(index);
+      }
+    };
+    frame = requestAnimationFrame(tick);
+
+    return () => {
+      cancelAnimationFrame(frame);
+      unsubscribe();
+      seen.disconnect();
+      resize.disconnect();
+      scheme.removeEventListener("change", recolor);
+    };
+  }, [demo, origin, reduce]);
+
+  return <canvas ref={canvasRef} aria-hidden="true" className={cn("pointer-events-none absolute inset-0 size-full text-foreground", className)} />;
+}

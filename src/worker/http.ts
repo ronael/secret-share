@@ -85,7 +85,10 @@ export function errorResponse(error: ErrorCode, extra: Omit<ErrorResponse, "erro
 }
 
 export class HttpError extends Error {
-  constructor(readonly code: ErrorCode) {
+  constructor(
+    readonly code: ErrorCode,
+    readonly extra: Omit<ErrorResponse, "error"> = {},
+  ) {
     super(code);
   }
 }
@@ -119,7 +122,7 @@ export async function readJson(request: Request): Promise<unknown> {
     offset += chunk.byteLength;
   }
   try {
-    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes));
   } catch {
     throw new HttpError("invalid-request");
   }

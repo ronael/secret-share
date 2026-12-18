@@ -2,7 +2,7 @@
  * Requêtes vers le Worker, pour les adaptateurs HTTP seulement. Les erreurs
  * deviennent des `ApiError` au code stable ; le texte n'est jamais le contrat.
  */
-import type { ErrorCode, ErrorResponse } from "../../shared/protocol";
+import { type ErrorCode, type ErrorResponse, type GoneReason, isGoneReason } from "../../shared/protocol";
 
 export type ApiErrorCode = ErrorCode | "network" | "session-expired";
 
@@ -11,6 +11,8 @@ export class ApiError extends Error {
     readonly code: ApiErrorCode,
     readonly status: number,
     readonly attemptsLeft: number | null = null,
+    /** Avec « gone » : pourquoi le secret n'est plus là, si le serveur le sait. */
+    readonly reason: GoneReason | null = null,
   ) {
     super(code);
     this.name = "ApiError";
@@ -65,7 +67,12 @@ export async function send(path: string, init: RequestInit): Promise<Response> {
     // Réponse sans JSON (page d'erreur de Cloudflare, par exemple).
   }
   const code = typeof body.error === "string" && KNOWN_CODES.has(body.error) ? body.error : codeForStatus(response.status);
-  throw new ApiError(code, response.status, typeof body.attemptsLeft === "number" ? body.attemptsLeft : null);
+  throw new ApiError(
+    code,
+    response.status,
+    typeof body.attemptsLeft === "number" ? body.attemptsLeft : null,
+    isGoneReason(body.reason) ? body.reason : null,
+  );
 }
 
 export async function sendJson(path: string, method: string, payload: unknown, signal?: AbortSignal): Promise<Response> {

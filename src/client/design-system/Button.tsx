@@ -1,0 +1,191 @@
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes, CSSProperties, ReactNode, Ref } from "react";
+import { cn } from "./cn";
+import { Icon, type IconName } from "./Icon";
+import { Spinner } from "./Spinner";
+import { Swap } from "./Swap";
+
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "inverse" | "inverse-soft";
+export type ButtonSize = "sm" | "md" | "lg";
+
+const BASE =
+  "relative isolate inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap rounded-full font-medium tracking-[-0.011em] " +
+  "transition-[background-color,color,box-shadow,scale,opacity] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100 " +
+  "disabled:opacity-45 disabled:active:scale-100";
+
+const VARIANTS: Record<ButtonVariant, string> = {
+  primary: "bg-primary text-primary-foreground hover:bg-primary-hover",
+  secondary: "bg-raised text-foreground shadow-raised hover:bg-muted",
+  ghost: "text-muted-foreground hover:bg-muted hover:text-foreground",
+  // Sur une surface d'encre (le pli).
+  inverse: "bg-ink-foreground text-ink hover:bg-[color-mix(in_oklab,var(--ink-foreground)_86%,var(--ink))]",
+  "inverse-soft":
+    "bg-[oklch(1_0_0/0.07)] text-ink-foreground shadow-[inset_0_0_0_1px_var(--ink-border)] hover:bg-[oklch(1_0_0/0.12)]",
+};
+
+const SIZES: Record<ButtonSize, string> = {
+  sm: "h-8 gap-1.5 px-3 text-sm",
+  md: "h-10 gap-2 px-4 text-[0.9375rem]",
+  lg: "h-12 gap-2 px-6 text-base",
+};
+
+const ICON_SIZES: Record<ButtonSize, string> = { sm: "size-4", md: "size-[1.125rem]", lg: "size-5" };
+
+export function buttonClass(variant: ButtonVariant, size: ButtonSize, className?: string): string {
+  return cn(BASE, VARIANTS[variant], SIZES[size], className);
+}
+
+interface Look {
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  icon?: IconName | undefined;
+  iconEnd?: IconName | undefined;
+  children: ReactNode;
+}
+
+function Face({ icon, iconEnd, size, children }: Pick<Look, "icon" | "iconEnd" | "children"> & { size: ButtonSize }) {
+  return (
+    <>
+      {icon ? <Icon name={icon} className={ICON_SIZES[size]} /> : null}
+      <span>{children}</span>
+      {iconEnd ? <Icon name={iconEnd} className={ICON_SIZES[size]} /> : null}
+    </>
+  );
+}
+
+export interface ButtonProps extends Look, Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> {
+  ref?: Ref<HTMLButtonElement>;
+  /** Action en cours : l'indicateur et `busyLabel` remplacent le contenu. Le bouton reste focalisable. */
+  busy?: boolean;
+  busyLabel?: string | undefined;
+}
+
+export function Button({
+  variant = "primary",
+  size = "md",
+  icon,
+  iconEnd,
+  busy = false,
+  busyLabel,
+  className,
+  children,
+  type = "button",
+  onClick,
+  ref,
+  ...rest
+}: ButtonProps) {
+  const face = (
+    <Face icon={icon} iconEnd={iconEnd} size={size}>
+      {children}
+    </Face>
+  );
+  return (
+    <button
+      ref={ref}
+      type={type}
+      aria-disabled={busy || undefined}
+      onClick={(event) => {
+        if (busy) {
+          event.preventDefault();
+          return;
+        }
+        onClick?.(event);
+      }}
+      className={buttonClass(variant, size, cn(busy && "active:scale-100", className))}
+      {...rest}
+    >
+      {busyLabel === undefined ? (
+        face
+      ) : (
+        <Swap
+          showAlt={busy}
+          main={face}
+          alt={
+            <>
+              <Spinner />
+              <span>{busyLabel}</span>
+            </>
+          }
+        />
+      )}
+    </button>
+  );
+}
+
+export interface ButtonLinkProps extends Look, Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "children"> {
+  ref?: Ref<HTMLAnchorElement>;
+}
+
+export function ButtonLink({ variant = "primary", size = "md", icon, iconEnd, className, children, ref, ...rest }: ButtonLinkProps) {
+  return (
+    <a ref={ref} className={buttonClass(variant, size, className)} {...rest}>
+      <Face icon={icon} iconEnd={iconEnd} size={size}>
+        {children}
+      </Face>
+    </a>
+  );
+}
+
+export interface ProgressButtonProps extends ButtonProps {
+  /** Avancement de 0 à 1 ; null quand la durée est inconnue (indicateur seul). */
+  progress: number | null;
+  /** Avancement en texte, déjà mis en forme : « 42 % ». */
+  progressLabel?: string | undefined;
+}
+
+/**
+ * Bouton qui devient sa propre barre de progression : la couleur gagne la
+ * pastille de gauche à droite, et le libellé passe en clair là où elle est passée.
+ */
+export function ProgressButton({
+  progress,
+  progressLabel,
+  busy = false,
+  busyLabel,
+  size = "lg",
+  icon,
+  className,
+  children,
+  ...rest
+}: ProgressButtonProps) {
+  const filling = busy && progress !== null;
+  const busyFace = (
+    <span className="inline-flex items-center gap-2">
+      {filling ? null : <Spinner />}
+      <span>{busyLabel}</span>
+      {filling ? <span className="w-[4.5ch] text-left tabular-nums">{progressLabel}</span> : null}
+    </span>
+  );
+  const style = { "--progress": String(Math.min(Math.max(progress ?? 0, 0), 1)) } as CSSProperties;
+  return (
+    <Button
+      {...rest}
+      size={size}
+      busy={busy}
+      busyLabel={undefined}
+      aria-busy={busy || undefined}
+      style={style}
+      className={cn(filling && "bg-muted text-foreground shadow-raised hover:bg-muted", className)}
+    >
+      <Swap
+        showAlt={busy}
+        main={
+          <span className="inline-flex items-center gap-2">
+            {icon ? <Icon name={icon} className={ICON_SIZES[size]} /> : null}
+            <span>{children}</span>
+          </span>
+        }
+        alt={busyFace}
+      />
+      <span
+        aria-hidden="true"
+        className={cn(
+          "pointer-events-none absolute inset-0 grid place-items-center rounded-[inherit] bg-primary text-primary-foreground",
+          "transition-[clip-path,opacity] duration-500 ease-out [clip-path:inset(0_calc((1_-_var(--progress))_*_100%)_0_0)]",
+          filling ? "opacity-100" : "opacity-0",
+        )}
+      >
+        {busyFace}
+      </span>
+    </Button>
+  );
+}

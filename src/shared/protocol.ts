@@ -22,6 +22,7 @@ export const apiPaths = {
   newFile: "/api/new/file",
   filePart: (id: string, partNumber: number) => `/api/new/file/${id}/parts/${partNumber}`,
   fileComplete: (id: string) => `/api/new/file/${id}/complete`,
+  status: (id: string) => `/api/status/${id}`,
   open: (id: string) => `/api/open/${id}`,
   download: (id: string) => `/api/download/${id}`,
 } as const;
@@ -48,6 +49,22 @@ export interface CreatedResponse {
   expiresAt: number;
 }
 
+/**
+ * Ce qu'un détenteur du lien peut savoir avant d'ouvrir, sans rien consommer :
+ * la page d'ouverture dit tout de suite si le secret est encore là. Une question,
+ * pas une action : la réponse est toujours 200, l'état est dans le corps.
+ */
+export type StatusResponse =
+  | {
+      state: "sealed";
+      kind: "text" | "file";
+      /** Date d'expiration, en millisecondes depuis l'époque Unix. */
+      expiresAt: number;
+      /** Taille du fichier chiffré, en octets ; null pour un texte. */
+      size: number | null;
+    }
+  | { state: "gone"; reason?: GoneReason };
+
 export interface OpenRequest {
   token: string;
 }
@@ -67,8 +84,21 @@ export type ErrorCode =
   | "not-found"
   | "unavailable";
 
+/**
+ * Pourquoi un secret n'est plus là : ouvert, expiré sans avoir été lu, ou effacé
+ * après trop d'essais. C'est tout ce que le serveur garde d'un secret détruit :
+ * ni date, ni taille, ni contenu. Absente, la raison est inconnue.
+ */
+export type GoneReason = "opened" | "expired" | "attempts";
+
+export function isGoneReason(value: unknown): value is GoneReason {
+  return value === "opened" || value === "expired" || value === "attempts";
+}
+
 export interface ErrorResponse {
   error: ErrorCode;
   /** Essais restants, après un jeton refusé. */
   attemptsLeft?: number;
+  /** Avec « gone », quand le serveur la connaît. */
+  reason?: GoneReason;
 }

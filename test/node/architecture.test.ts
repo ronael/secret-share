@@ -13,7 +13,7 @@ function sourceFiles(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const path = join(directory, entry.name);
     if (entry.isDirectory()) return sourceFiles(path);
-    return entry.name.endsWith(".ts") ? [path] : [];
+    return /\.tsx?$/.test(entry.name) ? [path] : [];
   });
 }
 
@@ -61,7 +61,7 @@ describe("frontières", () => {
       if (file.path === "client/core/http.ts") continue;
       expect(file.code, file.path).not.toMatch(/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon/);
     }
-    for (const file of where((path) => /client\/(app|design-system)\/|\/view\.ts$|\/store\.ts$|\/usecases\//.test(path))) {
+    for (const file of where((path) => /client\/(app|design-system)\/|\/components\/|\/store\.ts$|\/usecases\//.test(path))) {
       for (const target of imports(file.code)) {
         expect(target, file.path).not.toMatch(/adapters\//);
         if (!file.path.endsWith("/store.ts")) expect(target, file.path).not.toMatch(/core\/http/);
@@ -69,18 +69,44 @@ describe("frontières", () => {
     }
   });
 
-  it("ne fait pas dépendre une feature d'une autre", () => {
-    for (const file of where((path) => path.startsWith("client/features/create/"))) {
-      for (const target of imports(file.code)) expect(target, file.path).not.toMatch(/features\/open|\/open\//);
+  it("ne fait pas dépendre une feature d'une autre, ni de l'application qui les assemble", () => {
+    const features = ["create", "open", "landing"];
+    for (const feature of features) {
+      for (const file of where((path) => path.startsWith(`client/features/${feature}/`))) {
+        for (const target of imports(file.code)) {
+          for (const other of features.filter((name) => name !== feature)) {
+            expect(target, file.path).not.toMatch(new RegExp(`features/${other}|\\.\\./${other}/`));
+          }
+          expect(target, file.path).not.toMatch(/\/app\//);
+        }
+      }
     }
-    for (const file of where((path) => path.startsWith("client/features/open/"))) {
-      for (const target of imports(file.code)) expect(target, file.path).not.toMatch(/features\/create|\/create\//);
+  });
+
+  it("garde le design system indépendant des écrans", () => {
+    for (const file of where((path) => path.startsWith("client/design-system/"))) {
+      for (const target of imports(file.code)) expect(target, file.path).not.toMatch(/features\/|\/app\/|core\/|crypto|adapters/);
+    }
+  });
+
+  it("ne laisse les composants lire que des types venant des cas d'usage et du chiffrement", () => {
+    for (const file of where((path) => path.includes("/components/"))) {
+      for (const statement of file.code.match(/import[^;]*from\s+"[^"]+";/g) ?? []) {
+        if (/usecases\/|adapters\/|\/crypto"|\/crypto\//.test(statement)) expect(statement, file.path).toMatch(/^import type /);
+      }
+    }
+  });
+
+  it("n'assemble les adaptateurs et les stores qu'au point d'entrée", () => {
+    const assembly = /new Http\w+\(|(?<!function )\b(createCreateStore|createOpenStore|createDemoStore|createSealPreview)\(/;
+    for (const file of where((path) => path.startsWith("client/") && path !== "client/main.tsx")) {
+      expect(file.code, file.path).not.toMatch(assembly);
     }
   });
 
   it("n'insère jamais de HTML par chaîne de caractères", () => {
     for (const file of where((path) => path.startsWith("client/"))) {
-      expect(file.code, file.path).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function\(/);
+      expect(file.code, file.path).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|dangerouslySetInnerHTML|document\.write|\beval\(|new Function\(/);
     }
   });
 

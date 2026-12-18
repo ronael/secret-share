@@ -5,7 +5,7 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "secret-share",
   "main": "src/worker/index.ts",
-  "compatibility_date": "2026-12-16",
+  "compatibility_date": "2026-12-08",
 
   // Identifiant du compte Cloudflare dédié. Tant qu'il vaut la valeur ci-dessous,
   // scripts/deploy.mjs refuse de déployer ; un déploiement lancé avec les accès
