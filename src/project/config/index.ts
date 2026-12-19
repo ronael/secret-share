@@ -30,6 +30,15 @@ export const projectConfig = {
   sourceUrl: "https://github.com/ronael/secret-share" as string | null,
 
   /**
+   * Adresse où signaler un lien abusif, affichée en bas de chaque page. Tant qu'elle
+   * manque, le déploiement refuse la création ouverte à tous : personne, pas même
+   * vous, ne peut lire ce qui est déposé, et seul un signalement permet d'agir.
+   */
+  contact: {
+    abuse: null as string | null,
+  },
+
+  /**
    * Qui peut créer un secret. « public » : tout le monde, depuis la page d'accueil,
    * dans la limite de `limits.creationsPerMinute` par adresse IP. « private » :
    * seulement les personnes admises par Cloudflare Access sur /new ; la page
@@ -50,16 +59,25 @@ export const projectConfig = {
   limits: {
     /**
      * Texte en clair, en octets UTF-8. Un compte rond pour l'affichage (« 64 Ko ») ;
-     * avec ses 4 octets de longueur, il tient dans le palier de 64 Kio.
+     * avec ses 4 octets de longueur, il tient dans `crypto.textPaddedBytes`.
      */
     textMaxBytes: 64_000,
-    /** Fichier en clair. */
-    fileMaxBytes: 500 * 1000 * 1000,
+    /** Fichier en clair : de quoi passer un document ou une archive, pas d'en faire un hébergeur de vidéos. */
+    fileMaxBytes: 100 * 1000 * 1000,
     /**
      * Créations par minute et par adresse IP, quand la création est ouverte à tous.
      * Le compteur est réglé dans wrangler.jsonc ; test/node/config.test.ts vérifie l'accord.
      */
     creationsPerMinute: 10,
+    /**
+     * Plafond de tout le service, par jour UTC : secrets créés et volume chiffré
+     * déposé. Un abus réparti sur beaucoup d'adresses IP bute dessus, et la facture
+     * reste bornée : au plus 7 jours de dépôts sont gardés.
+     */
+    daily: {
+      creations: 10_000,
+      bytes: 20 * 1000 * 1000 * 1000,
+    },
     /** Essais d'ouverture (phrase de passe fausse) avant destruction du secret. */
     openAttempts: 5,
     /** Délai pour terminer l'envoi d'un fichier. */
@@ -77,8 +95,11 @@ export const projectConfig = {
     partRecords: 128,
     /** Réglage recommandé par l'OWASP pour PBKDF2-HMAC-SHA256. */
     pbkdf2Iterations: 600_000,
-    /** Plus petit palier de remplissage d'un texte. */
-    textMinBucketBytes: 1 * KIB,
+    /**
+     * Tout texte est complété jusqu'à cette taille avant d'être chiffré : un code de
+     * quatre chiffres et une page entière donnent un chiffré de même longueur.
+     */
+    textPaddedBytes: 64 * KIB,
   },
 
   /** Préfixes des objets dans R2. */
@@ -99,6 +120,13 @@ export const deployConfig = {
   githubRepo: "ronael/secret-share" as string | null,
   /** Empreinte complète de la clé GPG qui signe chaque étiquette deploy-… (publique par nature). */
   signingKeyFingerprint: "F4F620DCD49573D47F6D3037605694D558931543",
+  /**
+   * Identité sans adresse, ajoutée à cette clé et seule publiée dans `publicKeyFile` :
+   * le contrôle quotidien vérifie la signature des étiquettes sans rendre publique
+   * l'adresse de la clé.
+   */
+  signingKeyIdentity: "secret-share deploy",
+  publicKeyFile: ".github/deploy-key.asc",
   /** Entrée du trousseau macOS qui contient le jeton Cloudflare de déploiement. */
   keychainService: "secret-share-deploy",
 } as const;

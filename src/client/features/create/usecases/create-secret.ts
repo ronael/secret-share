@@ -6,6 +6,7 @@
 import {
   buildLink,
   clampFileName,
+  cleanFileName,
   deriveSecretKeys,
   encryptText,
   FileEncryptor,
@@ -53,7 +54,7 @@ export async function createSecret(
     ));
   } else {
     const { file } = content;
-    const encryptor = new FileEncryptor(keys, file, { name: clampFileName(file.name), type: file.type, size: file.size });
+    const encryptor = new FileEncryptor(keys, file, { name: clampFileName(cleanFileName(file.name)), type: file.type, size: file.size });
     await uploader.startFile(
       {
         id: keys.id,

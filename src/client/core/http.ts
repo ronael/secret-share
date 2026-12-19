@@ -28,6 +28,7 @@ const KNOWN_CODES: ReadonlySet<string> = new Set<ErrorCode>([
   "conflict",
   "too-large",
   "rate-limited",
+  "daily-limit",
   "not-found",
   "unavailable",
 ]);

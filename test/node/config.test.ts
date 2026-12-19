@@ -5,7 +5,7 @@ import {
   FILE_CIPHERTEXT_MAX_BYTES,
   PART_BYTES,
   partCountFor,
-  TEXT_CIPHERTEXT_MAX_BYTES,
+  TEXT_CIPHERTEXT_BYTES,
 } from "../../src/shared/layout";
 
 /** Lit wrangler.jsonc en retirant les commentaires de ligne (aucune chaîne du fichier ne contient « // »). */
@@ -55,13 +55,25 @@ describe("configuration", () => {
     // Plan gratuit : corps de requête de 100 Mo au plus.
     expect(PART_BYTES).toBeLessThan(100 * 1000 * 1000);
     // Un texte chiffré, encodé en base64url dans du JSON, tient dans la limite du corps JSON.
-    expect(Math.ceil((TEXT_CIPHERTEXT_MAX_BYTES * 4) / 3) + 512).toBeLessThan(projectConfig.limits.jsonBodyMaxBytes);
+    expect(Math.ceil((TEXT_CIPHERTEXT_BYTES * 4) / 3) + 512).toBeLessThan(projectConfig.limits.jsonBodyMaxBytes);
   });
 
   it("épingle une clé de signature complète pour les déploiements", () => {
     // Une empreinte complète (40 caractères), jamais un identifiant court qu'on peut contrefaire.
     expect(deployConfig.signingKeyFingerprint).toMatch(/^[0-9A-F]{40}$/);
     expect(deployConfig.keychainService).not.toBe("");
+    // L'identité publiée avec la clé ne porte aucune adresse.
+    expect(deployConfig.signingKeyIdentity).not.toContain("@");
+  });
+
+  it("vérifie chaque jour les étiquettes avec la même clé que le déploiement", () => {
+    const workflow = readFileSync(new URL("../../.github/workflows/integrity.yml", import.meta.url), "utf8");
+    expect(workflow).toContain(`SIGNING_KEY: ${deployConfig.signingKeyFingerprint}`);
+    expect(workflow).toContain(`gpg --batch --quiet --import ${deployConfig.publicKeyFile}`);
+  });
+
+  it("garde de la place pour la longueur d'un texte une fois complété", () => {
+    expect(projectConfig.limits.textMaxBytes + 4).toBeLessThanOrEqual(projectConfig.crypto.textPaddedBytes);
   });
 
   it("propose la durée par défaut parmi les choix", () => {

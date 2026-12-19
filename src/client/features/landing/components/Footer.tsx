@@ -5,7 +5,7 @@ const LINK = "rounded-sm transition-colors duration-150 hover:text-foreground";
 
 /** `onCreate` : la création est sur cette page ; le lien y ramène au lieu d'ouvrir /new. */
 export function Footer({ onCreate }: { onCreate?: () => void }) {
-  const { sourceUrl, creation, paths, name } = projectConfig;
+  const { sourceUrl, creation, paths, name, contact } = projectConfig;
   return (
     <footer className="mx-auto w-full max-w-[76rem] px-5 sm:px-8">
       <div className="flex flex-col gap-6 border-t border-border py-10 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
@@ -23,6 +23,11 @@ export function Footer({ onCreate }: { onCreate?: () => void }) {
                 Signaler une faille
               </a>
             </>
+          )}
+          {contact.abuse === null ? null : (
+            <a href={`mailto:${contact.abuse}`} className={LINK}>
+              Signaler un lien abusif
+            </a>
           )}
           {onCreate === undefined ? (
             <a href={paths.create} className={LINK}>

@@ -5,7 +5,7 @@
   "type": "module",
   "packageManager": "pnpm@10.34.7",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.18"
   },
   "scripts": {
     "build": "node scripts/build.mjs",
@@ -21,6 +21,9 @@
     "onlyBuiltDependencies": [
       "esbuild",
       "workerd"
+    ],
+    "ignoredBuiltDependencies": [
+      "@parcel/watcher"
     ]
   },
   "devDependencies": {

@@ -2,6 +2,7 @@ import { AnimatePresence, m } from "motion/react";
 import type { ChangeEvent, Ref } from "react";
 import { buttonClass } from "./Button";
 import { cn } from "./cn";
+import { splitFileName } from "./file-name";
 import { Icon } from "./Icon";
 import { EASE_EXIT, EASE_OUT, UNFILTERED } from "./motion";
 
@@ -28,12 +29,6 @@ const SWAP = {
   animate: { opacity: 1, scale: 1, filter: "blur(0px)", transition: { duration: 0.28, ease: EASE_OUT }, transitionEnd: UNFILTERED },
   exit: { opacity: 0, scale: 0.985, filter: "blur(3px)", transition: { duration: 0.18, ease: EASE_EXIT } },
 };
-
-/** « rapport-final.pdf » → ["rapport-final", ".pdf"] : l'extension reste visible quand le nom est coupé. */
-function splitName(name: string): [string, string] {
-  const dot = name.lastIndexOf(".");
-  return dot > 0 && name.length - dot <= 10 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
-}
 
 /**
  * Choix d'un fichier : une grande zone tant qu'il n'y en a pas, puis une
@@ -71,7 +66,7 @@ export function FilePicker({
       aria-invalid={invalid || undefined}
     />
   );
-  const [base, extension] = file === null ? ["", ""] : splitName(file.name);
+  const [base, extension] = file === null ? ["", ""] : splitFileName(file.name);
 
   return (
     <AnimatePresence mode="wait" initial={false}>

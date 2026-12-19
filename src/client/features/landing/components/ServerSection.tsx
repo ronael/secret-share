@@ -1,7 +1,7 @@
 import { useInView } from "motion/react";
 import { useRef, useState } from "react";
 import { projectConfig } from "../../../../project/config/index";
-import { GCM_IV_BYTES, GCM_TAG_BYTES } from "../../../../shared/layout";
+import { TEXT_CIPHERTEXT_BYTES } from "../../../../shared/layout";
 import { formatBytes, formatDuration } from "../../../core/format";
 import { CipherText } from "../../../design-system/CipherText";
 import { randomGlyphs } from "../../../design-system/glyphs";
@@ -30,7 +30,7 @@ const LIMITS: readonly { icon: IconName; title: string; body: string }[] = [
   {
     icon: "shield",
     title: "Le code servi à chaque visite",
-    body: "Le chiffrement dépend du code que le site envoie. Il est public, se reconstruit à l'identique et il est comparé chaque jour à la version en ligne.",
+    body: "Le chiffrement dépend du code que le site envoie à chaque visite. Ce code est public et comparé chaque jour à la version en ligne, mais une version piégée servie à une seule personne passerait inaperçue.",
   },
   {
     icon: "server",
@@ -50,7 +50,7 @@ export function ServerSection() {
     { label: "empreinte", value: `${values.hash.slice(0, 22)}…`, note: "Prouve qu'on détient le lien, sans le révéler." },
     {
       label: "contenu",
-      value: formatBytes(projectConfig.crypto.textMinBucketBytes + GCM_IV_BYTES + GCM_TAG_BYTES),
+      value: formatBytes(TEXT_CIPHERTEXT_BYTES),
       note: "Chiffrés. Sans la clé, du bruit.",
     },
     { label: "essais", value: String(projectConfig.limits.openAttempts), note: "Pour la phrase de passe, avant effacement." },
@@ -66,7 +66,7 @@ export function ServerSection() {
             level={2}
             size="heading"
             tone="ink"
-            lead="Un serveur piraté ne livre que du bruit."
+            lead="Volé, le stockage ne livre que du bruit."
             soft="Voici tout ce qu'il garde d'un secret."
             className="max-w-[44rem]"
           />

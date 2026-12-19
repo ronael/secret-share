@@ -58,23 +58,12 @@ export function isValidFileCiphertextSize(size: number): boolean {
   );
 }
 
-/** Taille d'un texte en clair une fois cadré (4 octets de longueur) et complété au palier. */
-export function textBucketBytes(plainBytes: number): number {
-  let bucket = projectConfig.crypto.textMinBucketBytes;
-  while (bucket < 4 + plainBytes) bucket *= 2;
-  return bucket;
-}
+/** Un texte en clair une fois cadré (4 octets de longueur) et complété : toujours la même taille. */
+export const TEXT_PADDED_BYTES = projectConfig.crypto.textPaddedBytes;
 
-/** Taille chiffrée maximale d'un texte : IV, texte complété au plus grand palier, étiquette. */
-export const TEXT_CIPHERTEXT_MAX_BYTES =
-  GCM_IV_BYTES + textBucketBytes(projectConfig.limits.textMaxBytes) + GCM_TAG_BYTES;
+/** Taille de tout texte chiffré : IV, texte complété, étiquette. */
+export const TEXT_CIPHERTEXT_BYTES = GCM_IV_BYTES + TEXT_PADDED_BYTES + GCM_TAG_BYTES;
 
-/** Un texte chiffré valide fait IV + palier + étiquette. */
 export function isValidTextCiphertextSize(size: number): boolean {
-  const bucket = size - GCM_IV_BYTES - GCM_TAG_BYTES;
-  return (
-    bucket >= projectConfig.crypto.textMinBucketBytes &&
-    size <= TEXT_CIPHERTEXT_MAX_BYTES &&
-    (bucket & (bucket - 1)) === 0
-  );
+  return size === TEXT_CIPHERTEXT_BYTES;
 }

@@ -1,8 +1,12 @@
+import { runInDurableObject } from "cloudflare:test";
+import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { deriveSecretKeys, encryptText, newMasterSecret } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config/index";
 import { toBase64Url } from "../../src/shared/base64url";
-import { createWorker, creationLimitKey } from "../../src/worker/index";
+import { TEXT_CIPHERTEXT_BYTES } from "../../src/shared/layout";
+import { secondsToNextUtcDay } from "../../src/worker/http";
+import { createWorker, creationLimitKey, dailyBudget } from "../../src/worker/index";
 import { call, postJson, randomToken, REMOTE } from "./support";
 
 const SOME_ID = "AAAAAAAAAAAAAAAAAAAAAA";
@@ -58,7 +62,7 @@ describe("pages et en-têtes", () => {
 });
 
 describe("création réservée", () => {
-  const reserved = createWorker({ creation: "private" });
+  const reserved = createWorker({ creation: "private", daily: projectConfig.limits.daily });
 
   it("ouvre la page de création en local seulement quand le développement l'autorise", async () => {
     expect((await call("/new", { worker: reserved })).response.status).toBe(200);
@@ -84,7 +88,7 @@ describe("création réservée", () => {
 });
 
 describe("création ouverte", () => {
-  const open = createWorker({ creation: "public" });
+  const open = createWorker({ creation: "public", daily: projectConfig.limits.daily });
 
   /** Le compteur local repart de zéro à chaque minute pleine : un test de limite ne doit pas la chevaucher. */
   async function clearOfMinuteEdge(): Promise<void> {
@@ -143,6 +147,44 @@ describe("création ouverte", () => {
     expect(creationLimitKey("::1")).toBe("0:0:0:0::/64");
     expect(creationLimitKey("203.0.113.7")).toBe("203.0.113.7");
     expect(creationLimitKey("::ffff:203.0.113.7")).toBe("::ffff:203.0.113.7");
+  });
+
+  /** Ce que le compteur du jour a déjà compté, d'autres tests compris. */
+  function usedToday() {
+    return runInDurableObject(dailyBudget(env), (_budget, state) => {
+      const row = state.storage.sql.exec<{ creations: number; bytes: number }>("SELECT creations, bytes FROM usage").toArray()[0];
+      return { creations: row?.creations ?? 0, bytes: row?.bytes ?? 0 };
+    });
+  }
+
+  it("refuse toute création au-delà du plafond du jour, d'où qu'elle vienne", async () => {
+    const before = await usedToday();
+    const capped = createWorker({ creation: "public", daily: { creations: before.creations + 2, bytes: Number.MAX_SAFE_INTEGER } });
+    for (let index = 0; index < 2; index++) {
+      expect((await postJson("/api/new/text", await textPayload(), { base: REMOTE, worker: capped })).response.status).toBe(201);
+    }
+    const refused = await postJson("/api/new/text", await textPayload(), { base: REMOTE, worker: capped });
+    expect(refused.response.status).toBe(503);
+    expect(refused.json()).toEqual({ error: "daily-limit" });
+    const retryAfter = Number(refused.response.headers.get("Retry-After"));
+    expect(retryAfter).toBeGreaterThan(0);
+    expect(retryAfter).toBeLessThanOrEqual(24 * 3600);
+    // Une création refusée ne compte pas.
+    expect((await usedToday()).creations).toBe(before.creations + 2);
+  });
+
+  it("compte aussi le volume déposé dans la journée", async () => {
+    const before = await usedToday();
+    const capped = createWorker({ creation: "public", daily: { creations: Number.MAX_SAFE_INTEGER, bytes: before.bytes + TEXT_CIPHERTEXT_BYTES } });
+    expect((await postJson("/api/new/text", await textPayload(), { base: REMOTE, worker: capped })).response.status).toBe(201);
+    expect((await postJson("/api/new/text", await textPayload(), { base: REMOTE, worker: capped })).response.status).toBe(503);
+    expect((await usedToday()).bytes).toBe(before.bytes + TEXT_CIPHERTEXT_BYTES);
+  });
+
+  it("annonce la reprise pour minuit UTC", () => {
+    expect(secondsToNextUtcDay(Date.UTC(2026, 11, 19, 23, 59, 30))).toBe(30);
+    expect(secondsToNextUtcDay(Date.UTC(2026, 11, 19, 0, 0, 0))).toBe(24 * 3600);
+    expect(secondsToNextUtcDay(Date.UTC(2026, 11, 19, 12, 0, 0, 1))).toBe(12 * 3600);
   });
 });
 

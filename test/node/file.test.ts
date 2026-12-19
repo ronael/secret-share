@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   clampFileName,
+  cleanFileName,
   CryptoError,
   deriveSecretKeys,
   FileDecryptor,
@@ -146,6 +147,20 @@ describe("fichier chiffré", () => {
     const keys = await deriveSecretKeys(newMasterSecret());
     const huge = { size: projectConfig.limits.fileMaxBytes + 1 } as Blob;
     expect(() => new FileEncryptor(keys, huge, { name: "x", type: "", size: huge.size })).toThrow(CryptoError);
+  });
+
+  it("retire d'un nom reçu les caractères qui déguisent son extension", async () => {
+    const keys = await deriveSecretKeys(newMasterSecret());
+    // Un expéditeur malveillant chiffre son en-tête lui-même : le nom se nettoie à la réception.
+    const { parts } = await encryptAll(keys, sampleBytes(10), "rapport\u202Efdp.exe");
+    expect((await decryptAll(keys, concat(parts))).header.name).toBe("rapportfdp.exe");
+  });
+
+  it("ne retire d'un nom que les caractères invisibles ou de sens de lecture", () => {
+    expect(cleanFileName("a\u200Eb\u2067c\u0000d\u0007e\uFEFF.txt")).toBe("abcde.txt");
+    expect(cleanFileName("famille 👨\u200D👩\u200D👧.jpg")).toBe("famille 👨\u200D👩\u200D👧.jpg");
+    expect(cleanFileName("نامه\u200Cها.pdf")).toBe("نامه\u200Cها.pdf");
+    expect(cleanFileName("Été 2026 — photos.zip")).toBe("Été 2026 — photos.zip");
   });
 
   it("raccourcit un nom trop long sans couper un caractère", () => {

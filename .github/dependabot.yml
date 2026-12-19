@@ -1,11 +1,15 @@
 # Propositions de mises à jour, regroupées une fois par mois pour rester lisibles.
-# Chacune passe par la CI, puis par une relecture avant fusion.
+# Chacune passe par la CI, puis par une relecture avant fusion. Une version publiée
+# depuis moins de sept jours attend, comme pour pnpm (minimumReleaseAge) : c'est
+# le temps qu'il faut, en général, pour repérer et retirer une publication piégée.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
     groups:
       actions:
         patterns: ["*"]
@@ -13,6 +17,8 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
     groups:
       outils:
         patterns: ["*"]

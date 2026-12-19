@@ -17,6 +17,8 @@ export function problemMessage(problem: CreateProblem, mode: CreateMode): string
       return "Votre session a expiré. Rechargez la page pour vous reconnecter, puis recommencez.";
     case "rate-limited":
       return `Trop de secrets créés d'un coup depuis cette connexion\u00a0: au plus ${projectConfig.limits.creationsPerMinute} par minute. Réessayez dans une minute.`;
+    case "daily-limit":
+      return "Le service a reçu trop de secrets aujourd'hui. Réessayez demain.";
     case "network":
       return "L'envoi n'a pas abouti. Vérifiez votre connexion, puis réessayez.";
     case "server":

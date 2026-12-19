@@ -1,8 +1,8 @@
 /**
  * Point d'entrée du Worker : pages, création (ouverte à tous dans une limite
- * par adresse IP, ou réservée par Cloudflare Access), ouverture et
- * téléchargement. Le Worker ne voit passer que des données chiffrées ; les clés
- * restent dans le navigateur.
+ * par adresse IP, ou réservée par Cloudflare Access, toujours sous le plafond
+ * du jour), ouverture et téléchargement. Le Worker ne voit passer que des
+ * données chiffrées ; les clés restent dans le navigateur.
  */
 import { projectConfig } from "../project/config/index";
 import { fromBase64Url } from "../shared/base64url";
@@ -14,9 +14,11 @@ import {
 } from "../shared/layout";
 import { isSecretId, isToken, type CreatedResponse, type GoneReason, type OpenResponse, type StatusResponse } from "../shared/protocol";
 import { AccessKeyCache, verifyAccessJwt } from "./access";
+import type { DailyBudget, DailyLimits } from "./daily-budget";
 import { errorResponse, HttpError, isSameOrigin, jsonResponse, readJson, secured, withHeaders } from "./http";
 import type { SecretBox } from "./secret-box";
 
+export { DailyBudget } from "./daily-budget";
 export { SecretBox } from "./secret-box";
 
 /** Variable locale seulement (.dev.vars), jamais dans wrangler.jsonc. */
@@ -36,11 +38,15 @@ const DOWNLOAD_PATH = /^\/api\/download\/([A-Za-z0-9_-]{22})$/;
  * le runtime local ne gère pas les juridictions, d'où « none » en développement et en test.
  * Toute autre valeur bloque le service plutôt que de changer de lieu sans le dire.
  */
-export function secretBoxes(env: Env): DurableObjectNamespace<SecretBox> {
+function inJurisdiction<T extends Rpc.DurableObjectBranded | undefined>(env: Env, namespace: DurableObjectNamespace<T>): DurableObjectNamespace<T> {
   const jurisdiction: string = env.DO_JURISDICTION;
-  if (jurisdiction === "eu") return env.SECRET_BOX.jurisdiction("eu");
-  if (jurisdiction === "none") return env.SECRET_BOX;
+  if (jurisdiction === "eu") return namespace.jurisdiction("eu");
+  if (jurisdiction === "none") return namespace;
   throw new Error("DO_JURISDICTION doit valoir « eu » ou « none »");
+}
+
+export function secretBoxes(env: Env): DurableObjectNamespace<SecretBox> {
+  return inJurisdiction(env, env.SECRET_BOX);
 }
 
 function box(env: Env, id: string): DurableObjectStub<SecretBox> {
@@ -48,9 +54,22 @@ function box(env: Env, id: string): DurableObjectStub<SecretBox> {
   return namespace.get(namespace.idFromName(id));
 }
 
+/** Le compteur du jour UTC : un Durable Object par date, qui repart de zéro le lendemain. */
+export function dailyBudget(env: Env): DurableObjectStub<DailyBudget> {
+  const namespace = inJurisdiction(env, env.DAILY_BUDGET);
+  return namespace.get(namespace.idFromName(new Date().toISOString().slice(0, 10)));
+}
+
 export interface WorkerOptions {
   /** Qui peut créer un secret : voir `projectConfig.creation`. */
   readonly creation: "public" | "private";
+  /** Plafond de tout le service, par jour : voir `projectConfig.limits.daily`. */
+  readonly daily: DailyLimits;
+}
+
+/** Compte la création dans le plafond du jour, ou la refuse s'il est atteint. */
+async function withinDailyBudget(env: Env, bytes: number, limits: DailyLimits): Promise<void> {
+  if (!(await dailyBudget(env).reserve(bytes, limits))) throw new HttpError("daily-limit");
 }
 
 /** Création réservée : jeton Access valide, sauf en développement local explicite. */
@@ -106,7 +125,7 @@ async function serveApp(url: URL, env: Env): Promise<Response> {
   return withHeaders(await env.ASSETS.fetch(new URL("/", url)), { "Cache-Control": "no-store, no-transform" });
 }
 
-async function newText(request: Request, env: Env): Promise<Response> {
+async function newText(request: Request, env: Env, daily: DailyLimits): Promise<Response> {
   const body = await readJson(request);
   const id = field(body, "id");
   const tokenHash = field(body, "tokenHash");
@@ -122,12 +141,13 @@ async function newText(request: Request, env: Env): Promise<Response> {
     throw new HttpError("invalid-request");
   }
   if (!isValidTextCiphertextSize(bytes.byteLength)) throw new HttpError("invalid-request");
+  await withinDailyBudget(env, bytes.byteLength, daily);
   const result = await box(env, id).createText({ id, tokenHash, ttlSeconds, ciphertext: bytes });
   if (result.status === "conflict") throw new HttpError("conflict");
   return jsonResponse({ expiresAt: result.expiresAt ?? 0 } satisfies CreatedResponse, 201);
 }
 
-async function newFile(request: Request, env: Env): Promise<Response> {
+async function newFile(request: Request, env: Env, daily: DailyLimits): Promise<Response> {
   const body = await readJson(request);
   const id = field(body, "id");
   const tokenHash = field(body, "tokenHash");
@@ -138,6 +158,7 @@ async function newFile(request: Request, env: Env): Promise<Response> {
   if (typeof size === "number" && size > FILE_CIPHERTEXT_MAX_BYTES) throw new HttpError("too-large");
   if (typeof size !== "number" || !isValidFileCiphertextSize(size)) throw new HttpError("invalid-request");
   if (partCount !== partCountFor(size)) throw new HttpError("invalid-request");
+  await withinDailyBudget(env, size, daily);
   const result = await box(env, id).createFile({ id, tokenHash, ttlSeconds, size, partCount });
   if (result.status === "conflict") throw new HttpError("conflict");
   return new Response(null, { status: 201 });
@@ -235,8 +256,8 @@ async function route(request: Request, url: URL, env: WorkerEnv, ctx: ExecutionC
         // Seul le début d'une création compte : les morceaux d'un fichier suivent sans limite.
         await withinCreationLimit(request, env);
       }
-      if (pathname === "/api/new/text" && method === "POST") return newText(request, env);
-      if (pathname === "/api/new/file" && method === "POST") return newFile(request, env);
+      if (pathname === "/api/new/text" && method === "POST") return newText(request, env, options.daily);
+      if (pathname === "/api/new/file" && method === "POST") return newFile(request, env, options.daily);
       const part = PART_PATH.exec(pathname);
       if (part?.[1] !== undefined && part[2] !== undefined && method === "PUT") {
         return uploadPart(request, env, part[1], Number(part[2]));
@@ -287,4 +308,4 @@ export function createWorker(options: WorkerOptions) {
   } satisfies ExportedHandler<WorkerEnv>;
 }
 
-export default createWorker({ creation: projectConfig.creation });
+export default createWorker({ creation: projectConfig.creation, daily: projectConfig.limits.daily });

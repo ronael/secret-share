@@ -10,7 +10,7 @@ Une faille de sécurité ne se signale jamais dans une issue publique : voir [SE
 
 ## Préparer votre poste
 
-Il faut Node 22 ou plus récent, et pnpm par Corepack (`corepack enable`).
+Il faut Node 22.18 ou plus récent (`.nvmrc` donne celle de la CI), et pnpm par Corepack (`corepack enable`).
 
 ```bash
 pnpm install

@@ -52,6 +52,19 @@ export function recordNonce(counter: number, last: boolean): Bytes {
   return nonce;
 }
 
+/**
+ * Caractères qui changent le sens de lecture ou ne se voient pas. Dans un nom de
+ * fichier, ils servent à déguiser l'extension : « rapport\u202Efdp.exe » s'affiche
+ * « rapportexe.pdf ». Les jointures dont ont besoin les émojis composés (U+200D)
+ * et certaines écritures (U+200C) restent.
+ */
+const HIDDEN_CHARACTERS = /[\u0000-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
+
+/** Le nom tel qu'on peut l'afficher et l'enregistrer sans tromper personne sur son extension. */
+export function cleanFileName(name: string): string {
+  return name.replace(HIDDEN_CHARACTERS, "");
+}
+
 /** Ramène un nom à `FILE_NAME_MAX_CHARS` caractères, sans couper un caractère en deux. */
 export function clampFileName(name: string): string {
   const characters = Array.from(name);
@@ -86,7 +99,8 @@ function decodeHeader(bytes: Uint8Array): FileHeader {
   ) {
     throw new CryptoError("corrupt", "En-tête de fichier invalide");
   }
-  return { name, type, size };
+  // L'expéditeur chiffre lui-même l'en-tête : le nom se nettoie à la réception.
+  return { name: cleanFileName(name), type, size };
 }
 
 /** Chiffre un fichier morceau par morceau, en ne lisant que les tranches nécessaires. */

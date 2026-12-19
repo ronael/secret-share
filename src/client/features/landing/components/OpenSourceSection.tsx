@@ -1,5 +1,5 @@
 import { m, useInView } from "motion/react";
-import { useRef } from "react";
+import { Fragment, useRef } from "react";
 import { projectConfig } from "../../../../project/config/index";
 import { ButtonLink } from "../../../design-system/Button";
 import { Heading } from "../../../design-system/Heading";
@@ -7,15 +7,32 @@ import { Icon } from "../../../design-system/Icon";
 import { EASE_OUT } from "../../../design-system/motion";
 import { Reveal } from "./Reveal";
 
-/** Les commandes réelles pour comparer ce site-ci à sa version publiée. */
+/**
+ * Une commande coupée seulement entre ses mots : « --abbrev » ne se scinde pas au
+ * tiret. Seul un mot plus large que la ligne (une adresse, sur un téléphone) se coupe.
+ */
+function Words({ text }: { text: string }) {
+  return text.split(" ").map((word, index) => (
+    <Fragment key={index}>
+      {index > 0 ? " " : null}
+      <span className={word.length > 24 ? "[overflow-wrap:anywhere]" : "whitespace-nowrap"}>{word}</span>
+    </Fragment>
+  ));
+}
+
+/**
+ * Les commandes réelles pour comparer ce site-ci à son dernier déploiement, et la
+ * réponse à attendre (la page ne la vérifie pas elle-même).
+ */
 function Terminal({ origin }: { origin: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const seen = useInView(ref, { once: true, margin: "0px 0px -15% 0px" });
   const lines = [
-    { kind: "command", text: `git clone ${projectConfig.sourceUrl ?? "https://github.com/…"}` },
-    { kind: "command", text: "cd secret-share && pnpm install --frozen-lockfile" },
+    { kind: "command", text: `git clone ${projectConfig.sourceUrl ?? "https://github.com/…"} && cd ${projectConfig.id}` },
+    { kind: "command", text: "git checkout $(git describe --tags --match 'deploy-*' --abbrev=0)" },
+    { kind: "command", text: "pnpm install --frozen-lockfile" },
     { kind: "command", text: `pnpm live-check ${origin}` },
-    { kind: "result", text: `Site ${origin} conforme\u00a0: chaque fichier a l'empreinte de la construction.` },
+    { kind: "result", text: "Réponse attendue\u00a0: conforme, chaque fichier a l'empreinte de la construction." },
   ] as const;
 
   return (
@@ -35,7 +52,9 @@ function Terminal({ origin }: { origin: string }) {
           >
             {line.kind === "result" ? <Icon name="check" className="mt-0.5 size-4 shrink-0 text-seal" strokeWidth={2} /> : <span className="shrink-0 select-none text-ink-muted">$</span>}
             {/* Une ligne trop longue passe à la suivante entre deux mots, alignée sur la commande. */}
-            <span className="min-w-0 [overflow-wrap:anywhere]">{line.text}</span>
+            <span className="min-w-0">
+              <Words text={line.text} />
+            </span>
           </m.p>
         ))}
       </div>
@@ -51,7 +70,7 @@ export function OpenSourceSection({ origin }: { origin: string }) {
         <Reveal>
           <Heading id="code-titre" level={2} size="heading" lead="Libre, et vérifiable." soft="Le code est public, la version en ligne aussi." />
           <p className="mt-6 text-muted-foreground">
-            Le code est publié sous licence MIT. Chaque version se reconstruit à l'identique&nbsp;: n'importe qui peut comparer, fichier par fichier, ce que reçoit son navigateur avec ce qui est publié. Une vérification automatique le fait chaque jour.
+            Le code est publié sous licence MIT. Chaque version se reconstruit à l'identique&nbsp;: n'importe qui peut comparer, fichier par fichier, ce que reçoit son navigateur avec le dernier déploiement signé. Une vérification automatique le fait chaque jour.
           </p>
           {creation === "private" ? (
             <p className="mt-4 text-muted-foreground">

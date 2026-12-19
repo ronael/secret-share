@@ -2,6 +2,9 @@
 # deploy-…) reconstruit ici. Un échec envoie un courriel au propriétaire du dépôt.
 # GitHub suspend les tâches planifiées d'un dépôt public sans activité depuis
 # 60 jours : un commit ou un lancement manuel les relance.
+#
+# Ce contrôle voit une version modifiée servie à tout le monde. Il ne peut pas voir
+# une version piégée servie à une seule personne : docs/securite.md en parle.
 name: Intégrité du site en ligne
 
 on:
@@ -21,17 +24,30 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Revenir au dernier déploiement
+      - name: Vérifier la signature du dernier déploiement, puis y revenir
         id: deployed
+        env:
+          # deployConfig.signingKeyFingerprint ; test/node/config.test.ts vérifie l'accord.
+          SIGNING_KEY: F4F620DCD49573D47F6D3037605694D558931543
         run: |
           tag=$(git describe --tags --match 'deploy-*' --abbrev=0 HEAD 2>/dev/null || true)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
           if [ -z "$tag" ]; then
             echo "Aucun déploiement pour l'instant."
-          else
-            git checkout --quiet "$tag"
-            echo "Dernier déploiement : $tag"
+            exit 0
           fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          # La clé vient de main, lue avant de changer de commit : une étiquette forgée
+          # ne peut pas apporter la sienne.
+          export GNUPGHOME="$(mktemp -d)"
+          gpg --batch --quiet --import .github/deploy-key.asc
+          if ! git verify-tag --raw "$tag" 2> "$RUNNER_TEMP/signature" \
+            || ! grep -Eq "^\[GNUPG:\] VALIDSIG .* $SIGNING_KEY\$" "$RUNNER_TEMP/signature"; then
+            cat "$RUNNER_TEMP/signature"
+            echo "::error::$tag n'est pas signée par la clé de déploiement."
+            exit 1
+          fi
+          git checkout --quiet "$tag"
+          echo "Dernier déploiement : $tag, signé par la clé $SIGNING_KEY."
       - if: steps.deployed.outputs.tag != ''
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

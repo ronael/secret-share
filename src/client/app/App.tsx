@@ -25,8 +25,9 @@ export function App({ route }: { route: Route }) {
         </Shell>
       );
     case "open":
+      // Le pied de page dit au destinataire où signaler un lien abusif.
       return (
-        <Shell>
+        <Shell footer={<Footer />}>
           <OpenPage store={route.store} />
         </Shell>
       );

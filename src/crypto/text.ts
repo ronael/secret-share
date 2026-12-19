@@ -1,13 +1,13 @@
 /**
  * Chiffrement d'un texte : AES-256-GCM, IV aléatoire, texte cadré par sa
- * longueur puis complété de zéros jusqu'au palier suivant (1, 2, 4… Kio), pour
- * que la taille chiffrée ne trahisse pas la longueur exacte.
+ * longueur puis complété de zéros jusqu'à une taille unique (64 Kio) : la taille
+ * chiffrée ne dit rien de la longueur du texte.
  *
  *   donnée chiffrée = IV (12 octets) ‖ AES-GCM(clé texte, IV, AAD, longueur u32 ‖ texte ‖ zéros) ‖ étiquette
  *   AAD             = "secret-share/v1/text/" + id
  */
 import { projectConfig } from "../project/config/index";
-import { GCM_IV_BYTES, isValidTextCiphertextSize, textBucketBytes } from "../shared/layout";
+import { GCM_IV_BYTES, isValidTextCiphertextSize, TEXT_PADDED_BYTES } from "../shared/layout";
 import { type Bytes, concatBytes, fromUtf8, randomBytes, utf8 } from "./bytes";
 import { CryptoError } from "./errors";
 import { FORMAT_LABEL, type SecretKeys } from "./keys";
@@ -26,7 +26,7 @@ export async function encryptText(keys: SecretKeys, text: string): Promise<Bytes
   if (plain.length > projectConfig.limits.textMaxBytes) {
     throw new CryptoError("too-large", "Texte trop long");
   }
-  const framed = new Uint8Array(textBucketBytes(plain.length));
+  const framed = new Uint8Array(TEXT_PADDED_BYTES);
   new DataView(framed.buffer).setUint32(0, plain.length);
   framed.set(plain, 4);
   const iv = randomBytes(GCM_IV_BYTES);

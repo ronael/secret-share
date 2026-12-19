@@ -18,6 +18,7 @@ import { SealBadge } from "../../../design-system/SealBadge";
 import { Slab } from "../../../design-system/Slab";
 import { Swap } from "../../../design-system/Swap";
 import { sealedLabel, sealedProblemMessage } from "../messages";
+import { isProgram } from "../program";
 import type { OpenPhase, OpenState, OpenStore } from "../store";
 import { FilePanel } from "./FilePanel";
 import { SecretText } from "./SecretText";
@@ -218,13 +219,16 @@ function FileControls({ store, phase }: { store: OpenStore; phase: Extract<Envel
   }, [saved]);
 
   const progress = phase.name === "file-downloading" ? (phase.size === 0 ? 1 : phase.received / phase.size) : null;
+  const header = phase.name === "file-ready" ? phase.file.header : phase.header;
   return (
     <div>
       <Notice
         message={
           phase.name === "file-failed"
             ? `Le téléchargement s'est arrêté en route. Réessayez dans les ${formatDuration(projectConfig.limits.downloadWindowSeconds)} qui suivent l'ouverture\u00a0: passé ce délai, le fichier est effacé.`
-            : null
+            : header !== null && isProgram(header.name)
+              ? "Ce fichier est un programme. Ne l'ouvrez que si vous l'attendiez."
+              : null
         }
         className="px-1"
       />

@@ -2,7 +2,8 @@
 //
 // Aucun déploiement ne part de GitHub : un accès volé au dépôt ne suffit pas à
 // changer le code servi. Le script refuse tant que la configuration contient des
-// valeurs à renseigner, que l'arbre n'est pas propre sur main à jour avec
+// valeurs à renseigner, que la clé publique publiée n'est pas celle qui signe,
+// que l'arbre n'est pas propre sur main à jour avec
 // origin/main, que la CI de ce commit n'est pas verte, ou que la construction
 // locale diffère de celle de la CI. Il montre ensuite ce qui change depuis le
 // dernier déploiement et demande « oui » ; il signe alors une étiquette deploy-…
@@ -73,6 +74,10 @@ async function checkConfiguration() {
       missing.push("ACCESS_AUD dans wrangler.jsonc : l'« Application Audience (AUD) Tag » de l'application Access");
     }
   }
+  // Création ouverte : personne ne peut lire ce qui est déposé, seul un signalement permet d'agir.
+  if (projectConfig.creation === "public" && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(projectConfig.contact.abuse ?? "")) {
+    missing.push("contact.abuse dans src/project/config/index.ts : l'adresse où signaler un lien abusif, obligatoire quand la création est ouverte à tous");
+  }
   if (deployConfig.githubRepo === null) {
     missing.push("githubRepo dans src/project/config/index.ts : le dépôt GitHub « propriétaire/nom »");
   }
@@ -82,6 +87,49 @@ async function checkConfiguration() {
     console.log("  Attention : DO_JURISDICTION vaut « none », les Durable Objects ne sont pas gardés dans l'UE.");
   }
   return wrangler;
+}
+
+/** La commande qui exporte la clé publique, avec sa seule identité sans adresse. */
+function exportArgs(armor) {
+  return [
+    ...(armor ? ["--armor"] : []),
+    "--export-options",
+    "export-minimal",
+    "--export-filter",
+    `keep-uid=uid = ${deployConfig.signingKeyIdentity}`,
+    "--export",
+    deployConfig.signingKeyFingerprint,
+  ];
+}
+
+/**
+ * Le contrôle quotidien vérifie chaque étiquette avec la clé publique du dépôt :
+ * elle doit être celle qui signe, à jour (une prolongation change sa date
+ * d'expiration), et ne porter aucune adresse.
+ */
+async function checkPublishedKey() {
+  const { signingKeyFingerprint: fingerprint, signingKeyIdentity: identity, publicKeyFile } = deployConfig;
+  // Un filtre qui ne garde aucune identité exporterait quand même la clé, nue : on regarde d'abord si elle a la bonne.
+  const listing = capture("gpg", ["--list-keys", "--with-colons", fingerprint]);
+  const hasIdentity = listing.stdout.split("\n").some((line) => {
+    const fields = line.split(":");
+    return fields[0] === "uid" && fields[1] !== "r" && fields[9] === identity;
+  });
+  if (!hasIdentity) {
+    throw new Refusal(
+      `la clé ${fingerprint} n'a pas encore l'identité « ${identity} », la seule qui sera publiée. Ajoutez-la (gpg demande la phrase de passe de la clé) :\n` +
+        `  gpg --quick-add-uid ${fingerprint} "${identity}"`,
+    );
+  }
+  const fromKeyring = spawnSync("gpg", exportArgs(false), { cwd: root });
+  if (fromKeyring.error || fromKeyring.status !== 0) throw new Refusal(`gpg n'a pas pu exporter la clé ${fingerprint}`);
+  const exportCommand = `gpg ${exportArgs(true)
+    .map((arg) => (arg.includes(" ") ? `"${arg}"` : arg))
+    .join(" ")} > ${publicKeyFile}`;
+  const published = spawnSync("gpg", ["--dearmor"], { cwd: root, input: await readFile(join(root, publicKeyFile)).catch(() => Buffer.alloc(0)) });
+  if (published.status !== 0 || !published.stdout.equals(fromKeyring.stdout)) {
+    throw new Refusal(`${publicKeyFile} manque ou n'est plus à jour. Exportez la clé publique, puis commitez le fichier :\n  ${exportCommand}`);
+  }
 }
 
 function checkGit() {
@@ -168,6 +216,7 @@ function readToken() {
 async function main() {
   step("1. Configuration");
   const wrangler = await checkConfiguration();
+  await checkPublishedKey();
   step("2. Dépôt");
   const head = checkGit();
   console.log(`  main = origin/main = ${head}`);

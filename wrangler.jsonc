@@ -23,10 +23,14 @@
   },
 
   "durable_objects": {
-    "bindings": [{ "name": "SECRET_BOX", "class_name": "SecretBox" }]
+    "bindings": [
+      { "name": "SECRET_BOX", "class_name": "SecretBox" },
+      { "name": "DAILY_BUDGET", "class_name": "DailyBudget" }
+    ]
   },
   "exports": {
-    "SecretBox": { "type": "durable-object", "storage": "sqlite" }
+    "SecretBox": { "type": "durable-object", "storage": "sqlite" },
+    "DailyBudget": { "type": "durable-object", "storage": "sqlite" }
   },
 
   // Création ouverte à tous : au plus 10 secrets par minute et par adresse IP

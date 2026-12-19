@@ -71,6 +71,7 @@ const STATUS_BY_CODE: Record<ErrorCode, number> = {
   conflict: 409,
   "too-large": 413,
   "rate-limited": 429,
+  "daily-limit": 503,
   unavailable: 503,
 };
 
@@ -81,10 +82,17 @@ export function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
+/** Secondes jusqu'au prochain minuit UTC, quand le plafond du jour repart de zéro. */
+export function secondsToNextUtcDay(now: number): number {
+  const day = 24 * 60 * 60 * 1000;
+  return Math.ceil((Math.floor(now / day + 1) * day - now) / 1000);
+}
+
 export function errorResponse(error: ErrorCode, extra: Omit<ErrorResponse, "error"> = {}): Response {
   const response = jsonResponse({ error, ...extra } satisfies ErrorResponse, STATUS_BY_CODE[error]);
-  // Le compteur de créations se remet à zéro chaque minute.
+  // Le compteur par adresse se remet à zéro chaque minute, le plafond du service à minuit UTC.
   if (error === "rate-limited") response.headers.set("Retry-After", "60");
+  if (error === "daily-limit") response.headers.set("Retry-After", String(secondsToNextUtcDay(Date.now())));
   return response;
 }
 

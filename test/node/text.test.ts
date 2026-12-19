@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CryptoError, decryptText, deriveSecretKeys, encryptText, newMasterSecret } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
-import { GCM_IV_BYTES, GCM_TAG_BYTES, TEXT_CIPHERTEXT_MAX_BYTES } from "../../src/shared/layout";
+import { GCM_IV_BYTES, TEXT_CIPHERTEXT_BYTES } from "../../src/shared/layout";
 
 async function freshKeys(passphrase?: string) {
   return deriveSecretKeys(newMasterSecret(), passphrase);
@@ -21,17 +21,16 @@ describe("texte chiffré", () => {
     const keys = await freshKeys();
     const max = "a".repeat(projectConfig.limits.textMaxBytes);
     const sealed = await encryptText(keys, max);
-    expect(sealed.length).toBe(TEXT_CIPHERTEXT_MAX_BYTES);
+    expect(sealed.length).toBe(TEXT_CIPHERTEXT_BYTES);
     expect(await decryptText(keys, sealed)).toBe(max);
     await expect(encryptText(keys, `${max}a`)).rejects.toMatchObject({ code: "too-large" });
   });
 
-  it("ne laisse voir qu'un palier de taille, pas la longueur exacte", async () => {
+  it("donne la même taille chiffrée à tous les textes, du plus court au plus long", async () => {
     const keys = await freshKeys();
-    const overhead = GCM_IV_BYTES + GCM_TAG_BYTES;
-    expect((await encryptText(keys, "")).length).toBe(1024 + overhead);
-    expect((await encryptText(keys, "x".repeat(1020))).length).toBe(1024 + overhead);
-    expect((await encryptText(keys, "x".repeat(1021))).length).toBe(2048 + overhead);
+    for (const text of ["", "4821", "x".repeat(1021), "é".repeat(20_000)]) {
+      expect((await encryptText(keys, text)).length).toBe(TEXT_CIPHERTEXT_BYTES);
+    }
   });
 
   it("tire un IV neuf à chaque chiffrement", async () => {
@@ -62,7 +61,7 @@ describe("texte chiffré", () => {
     await expect(decryptText(await freshKeys(), sealed)).rejects.toMatchObject({ code: "corrupt" });
   });
 
-  it("refuse les tailles qui ne correspondent à aucun palier", async () => {
+  it("refuse un chiffré d'une autre taille", async () => {
     const keys = await freshKeys();
     const sealed = await encryptText(keys, "contenu");
     await expect(decryptText(keys, sealed.slice(0, sealed.length - 1))).rejects.toMatchObject({ code: "corrupt" });

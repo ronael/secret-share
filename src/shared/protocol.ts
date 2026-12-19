@@ -82,6 +82,7 @@ export type ErrorCode =
   | "conflict"
   | "too-large"
   | "rate-limited"
+  | "daily-limit"
   | "not-found"
   | "unavailable";
 

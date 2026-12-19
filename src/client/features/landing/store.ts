@@ -14,7 +14,7 @@ export interface DemoStore extends Store<DemoState> {
   start(): void;
 }
 
-/** Longueur maximale de l'essai : de quoi dépasser le premier palier de taille. */
+/** Longueur maximale de l'essai : de quoi voir que la taille chiffrée ne bouge pas. */
 export const DEMO_MAX_CHARS = 2000;
 
 export function createDemoStore(seal: SealPreviewFn, initialText = "Code de la porte : 4821B"): DemoStore {
