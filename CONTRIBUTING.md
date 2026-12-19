@@ -22,7 +22,7 @@ cp .dev.vars.example .dev.vars
 pnpm dev
 ```
 
-The site runs at http://localhost:8787 and rebuilds on every change.
+The site runs at <http://localhost:8787> and rebuilds on every change.
 
 ## What is checked
 
@@ -32,7 +32,7 @@ The site runs at http://localhost:8787 and rebuilds on every change.
 
 Every library shipped to the browser is code that sees secrets in clear text: do not add one without a solid reason, discussed in the issue. Shipped dependencies are pinned to an exact version, and Dependabot proposes their updates once a month.
 
-The link format (`v1`) does not change in place: a link already sent must open until it expires. A new format becomes `v2`, and reading `v1` remains possible during the 7 days old links can still be used.
+The link format (`v1`) does not change in place: a link already sent must open until it expires. A new format becomes `v2`, and reading `v1` remains possible during the 7 days old links can still be used.
 
 `test/node/architecture.test.ts` enforces the code's boundaries. If it refuses one of your imports, the code is in the wrong place: the README explains what goes where.
 
@@ -48,7 +48,7 @@ The interface exists in English and French. Each feature keeps its texts in `mes
 
 Texts speak to someone who has never seen the code: short sentences, everyday words, no technical terms such as “fragment” or “token”. Put a non-breaking space (` `) between a number and its unit, and in French also before « : ; ! ? ». A title that changes in place (the steps of the opening screen) stays within two lines on a computer, in both languages.
 
-Every component handles all its states: loading, disabled, error, visible keyboard focus, and reduced motion (`prefers-reduced-motion`). An interaction animation lasts less than 300 ms; what disappears fades out completely, without a cut.
+Every component handles all its states: loading, disabled, error, visible keyboard focus, and reduced motion (`prefers-reduced-motion`). An interaction animation lasts less than 300 ms; what disappears fades out completely, without a cut.
 
 Before proposing a visible change, try it in the browser, in both languages, in the light and dark themes, on a phone screen and on a computer screen.
 

@@ -18,9 +18,9 @@ The site speaks English and French: it opens in the browser's language, and a bu
 
 ## How the secret is protected
 
-The browser draws a random 32-byte key and encrypts the content with AES-256-GCM. Every text is padded to 64 KiB, so a four-digit code and a full page have the same encrypted size; a file is encrypted in 64 KiB records, name and size included. The server therefore learns nothing about the length of a text, and the size of a file only to within 64 KiB. From the same key, the browser derives the secret's identifier and an opening token (HKDF-SHA-256): the server knows only the token's hash, which is enough to refuse an opening, never to decrypt.
+The browser draws a random 32-byte key and encrypts the content with AES-256-GCM. Every text is padded to 64 KiB, so a four-digit code and a full page have the same encrypted size; a file is encrypted in 64 KiB records, name and size included. The server therefore learns nothing about the length of a text, and the size of a file only to within 64 KiB. From the same key, the browser derives the secret's identifier and an opening token (HKDF-SHA-256): the server knows only the token's hash, which is enough to refuse an opening, never to decrypt.
 
-An optional passphrase is mixed into the key (PBKDF2-SHA-256, 600,000 iterations). After 5 wrong attempts the secret is destroyed: an intercepted link is no longer enough.
+An optional passphrase is mixed into the key (PBKDF2-SHA-256, 600,000 iterations). After 5 wrong attempts the secret is destroyed: an intercepted link is no longer enough.
 
 Before opening, the page only asks whether the secret is still waiting. A link already read or expired says so right away, with the reason, before anyone has to click.
 
@@ -36,7 +36,7 @@ cp .dev.vars.example .dev.vars
 pnpm dev
 ```
 
-The site opens at http://localhost:8787, with the creation form at the top of the home page. If you restrict creation (see “Host your own instance”), it moves to http://localhost:8787/new; locally only, `.dev.vars` then lifts the Cloudflare Access check, and the Worker accepts that only for a localhost address.
+The site opens at <http://localhost:8787>, with the creation form at the top of the home page. If you restrict creation (see “Host your own instance”), it moves to <http://localhost:8787/new>; locally only, `.dev.vars` then lifts the Cloudflare Access check, and the Worker accepts that only for a localhost address.
 
 ## Verify
 
@@ -71,7 +71,7 @@ Deployment starts from your own machine, and its script speaks your system's lan
 1. Create a Cloudflare account dedicated to the service, with an email address used only for it, a passkey and two-factor authentication.
 2. Buy the domain in that account, or add its zone. In the zone's settings, turn off everything that rewrites pages: Email Address Obfuscation, Rocket Loader, Web Analytics injection, Zaraz. The integrity check would fail otherwise, and that is on purpose.
 3. Choose who can create secrets, with `projectConfig.creation` in `src/project/config/index.ts`.
-   - `"public"`, the shipped setting: anyone, from the home page, at most 10 secrets per minute per IP address, and 10,000 secrets or 20 GB per day for the whole service. The numbers are set in `limits.creationsPerMinute` (and `ratelimits` in `wrangler.jsonc`; a test checks that they agree) and in `limits.daily`. You then need an address for reporting an abusive link, in `contact.abuse`: Cloudflare Email Routing can forward `abuse@<domain>` to your inbox. First read what this commits you to, in [docs/security.md](docs/security.md#open-to-everyone).
+   - `"public"`, the shipped setting: anyone, from the home page, at most 10 secrets per minute per IP address, and 10,000 secrets or 20 GB per day for the whole service. The numbers are set in `limits.creationsPerMinute` (and `ratelimits` in `wrangler.jsonc`; a test checks that they agree) and in `limits.daily`. You then need an address for reporting an abusive link, in `contact.abuse`: Cloudflare Email Routing can forward `abuse@<domain>` to your inbox. First read what this commits you to, in [docs/security.md](docs/security.md#open-to-everyone).
    - `"private"`: only the people Cloudflare Access lets in, on `/new`; the home page then offers a demo that sends nothing. In Zero Trust, create the team, then a “Self-hosted” application on the paths `<domain>/new` and `<domain>/api/new`, with a rule that admits only the people allowed to create secrets. Note the “Application Audience (AUD) Tag”. The Worker checks the Access token itself: a configuration mistake blocks creation, it does not open it.
 4. Create an API token from the “Edit Cloudflare Workers” template, limited to the account and to the domain's zone, with an expiry date. Store it in the keychain (the command asks for the value without showing it):
 

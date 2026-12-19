@@ -12,7 +12,7 @@ Le site servi contient du code et des polices écrits par d'autres. Voici lesque
 | [Tabler Icons](https://github.com/tabler/tabler-icons) | Les tracés des icônes, recopiés dans `src/client/design-system/Icon.tsx` | MIT | Paweł Kuna (2020-2026) |
 | [Geist et Geist Mono](https://github.com/vercel/geist-font) | Les deux polices, jeu de caractères latin | SIL Open Font License 1.1 | The Geist Project Authors (2024) |
 
-La construction publie ces licences avec le site : `assets/app.js.LEGAL.txt` reprend les mentions légales des bibliothèques incluses dans le script, et `assets/fonts/LICENSE.txt` le texte complet de la licence des polices.
+La construction publie ces licences avec le site : `assets/app.js.LEGAL.txt` reprend les mentions légales des bibliothèques incluses dans le script, et `assets/fonts/LICENSE.txt` le texte complet de la licence des polices.
 
 ## Texte de la licence MIT
 
