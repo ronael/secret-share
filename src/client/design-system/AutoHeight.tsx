@@ -5,8 +5,9 @@ import { EASE_OUT } from "./motion";
 
 /**
  * Bloc dont la hauteur suit son contenu en glissant, au lieu de sauter.
- * Le débordement n'est masqué que pendant le mouvement, pour ne pas couper
- * les anneaux de focus ni les ombres du contenu.
+ * Le débordement n'est coupé que pendant le mouvement, et seulement en hauteur,
+ * pour ne pas rogner les anneaux de focus ni les ombres du contenu ; `clip` ne
+ * fait pas du bloc une zone qui défile quand un champ y prend le focus.
  */
 export function AutoHeight({ children, className }: { children: ReactNode; className?: string | undefined }) {
   const inner = useRef<HTMLDivElement>(null);
@@ -28,7 +29,7 @@ export function AutoHeight({ children, className }: { children: ReactNode; class
       transition={{ duration: 0.34, ease: EASE_OUT }}
       onAnimationStart={() => setMoving(true)}
       onAnimationComplete={() => setMoving(false)}
-      className={cn(moving && "overflow-hidden", className)}
+      className={cn(moving && "overflow-y-clip", className)}
     >
       <div ref={inner}>{children}</div>
     </m.div>
