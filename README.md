@@ -1,32 +1,34 @@
 # Pli scellé
 
-Pour transmettre un mot de passe, un texte ou un fichier par un lien qui ne s'ouvre qu'une fois. Le contenu est chiffré dans le navigateur de l'expéditeur, et la clé voyage dans le lien, après le `#` : les navigateurs n'envoient jamais cette partie au serveur. Le serveur ne garde que du chiffré, l'efface à la première lecture ou à l'expiration, et ne peut rien déchiffrer : volé, son stockage ne livre que du bruit.
+English · [Français](README.fr.md)
+
+Send a password, a piece of text or a file through a link that opens only once. The content is encrypted in the sender's browser, and the key travels in the link, after the `#`: browsers never send that part to the server. The server keeps only ciphertext, erases it on the first read or when it expires, and cannot decrypt anything: stolen, its storage yields only noise.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/accueil-sombre.webp">
-  <img src="docs/images/accueil-clair.webp" alt="La page d'accueil : « Un lien, une lecture. Le serveur, lui, ne lit rien. » À côté, le formulaire qui chiffre le secret dans le navigateur avant d'en créer le lien.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.webp">
+  <img src="docs/images/home-light.webp" alt="The home page: “One link, one read. The server reads nothing.” Next to it, the form that encrypts the secret in the browser before creating its link.">
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/enveloppe-sombre.webp">
-  <img src="docs/images/enveloppe-claire.webp" alt="Ce que voit le destinataire : « Un secret vous attend. Il s'effacera une fois lu. » Un pli scellé, l'heure d'expiration et le bouton « Ouvrir le secret ».">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/envelope-dark.webp">
+  <img src="docs/images/envelope-light.webp" alt="What the recipient sees: “A secret awaits you. It's erased once read.” A sealed envelope, the expiry time and the “Open the secret” button.">
 </picture>
 
-« Pli scellé » est un nom de travail. Il se change dans `src/project/config/index.ts`, avec tout ce qui définit l'application.
+The site speaks English and French: it opens in the browser's language, and a button at the top of the page switches to the other one. “Pli scellé” (French for a sealed letter) is a working name. It can be changed in `src/project/config/index.ts`, along with everything else that defines the application.
 
-## Comment le secret est protégé
+## How the secret is protected
 
-Le navigateur tire une clé de 32 octets au hasard et chiffre le contenu en AES-256-GCM. Tout texte est complété jusqu'à 64 Kio, si bien qu'un code de quatre chiffres et une page entière ont la même taille chiffrée ; un fichier est chiffré par blocs de 64 Kio, nom et taille compris. Le serveur ne voit donc rien de la longueur d'un texte, et la taille d'un fichier à 64 Kio près. De la même clé, le navigateur dérive l'identifiant du secret et un jeton d'ouverture (HKDF-SHA-256) : le serveur ne connaît que l'empreinte de ce jeton, ce qui lui suffit pour refuser une ouverture, jamais pour déchiffrer.
+The browser draws a random 32-byte key and encrypts the content with AES-256-GCM. Every text is padded to 64 KiB, so a four-digit code and a full page have the same encrypted size; a file is encrypted in 64 KiB records, name and size included. The server therefore learns nothing about the length of a text, and the size of a file only to within 64 KiB. From the same key, the browser derives the secret's identifier and an opening token (HKDF-SHA-256): the server knows only the token's hash, which is enough to refuse an opening, never to decrypt.
 
-Une phrase de passe facultative s'ajoute à la clé (PBKDF2-SHA-256, 600 000 itérations). Après 5 essais faux, le secret est détruit : un lien intercepté ne suffit plus.
+An optional passphrase is mixed into the key (PBKDF2-SHA-256, 600,000 iterations). After 5 wrong attempts the secret is destroyed: an intercepted link is no longer enough.
 
-Avant d'ouvrir, la page demande seulement si le secret attend encore. Un lien déjà lu ou expiré le dit tout de suite, avec la raison, sans que personne ait à cliquer.
+Before opening, the page only asks whether the secret is still waiting. A link already read or expired says so right away, with the reason, before anyone has to click.
 
-Côté serveur, tout tourne sur Cloudflare : un Worker, un Durable Object par secret, qui compte les essais et efface le contenu au bon moment, et un stockage R2 situé dans l'Union européenne. [docs/securite.md](docs/securite.md) détaille ce qui reste lisible si une partie de la chaîne est compromise, les limites de l'approche et ce qu'il faut vérifier dans la durée.
+On the server side, everything runs on Cloudflare: a Worker, one Durable Object per secret, which counts attempts and erases the content at the right time, and R2 storage located in the European Union. [docs/security.md](docs/security.md) details what remains readable if part of the chain is compromised, the limits of the approach and what to check over time.
 
-## Essayer en local
+## Try it locally
 
-Il faut Node 22.18 ou plus récent (`.nvmrc` donne celle de la CI), et pnpm par Corepack (`corepack enable`), qui prend la version épinglée dans `package.json`.
+You need Node 22.18 or later (`.nvmrc` gives the CI's version), and pnpm through Corepack (`corepack enable`), which picks the version pinned in `package.json`.
 
 ```bash
 pnpm install
@@ -34,48 +36,50 @@ cp .dev.vars.example .dev.vars
 pnpm dev
 ```
 
-Le site s'ouvre sur http://localhost:8787, avec le formulaire de création en haut de la page d'accueil. Si vous réservez la création (voir « Héberger votre instance »), elle passe sur http://localhost:8787/new ; en local seulement, `.dev.vars` lève alors la vérification Cloudflare Access, et le Worker ne l'accepte que pour une adresse localhost.
+The site opens at http://localhost:8787, with the creation form at the top of the home page. If you restrict creation (see “Host your own instance”), it moves to http://localhost:8787/new; locally only, `.dev.vars` then lifts the Cloudflare Access check, and the Worker accepts that only for a localhost address.
 
-## Vérifier
+## Verify
 
-`pnpm check` lance tout ce que la CI lance : les types, les tests du chiffrement et des parcours de création et d'ouverture sous Node, les tests du Worker dans le runtime de Cloudflare, et la construction.
+`pnpm check` runs everything the CI runs: the types, the tests of the encryption and of the creation and opening flows under Node, the Worker tests in Cloudflare's runtime, and the build.
 
-La construction est reproductible : depuis le même commit, n'importe qui obtient exactement les mêmes octets. `dist/manifest.json` liste l'empreinte de chaque fichier servi, la CI publie la sienne à chaque commit, et `pnpm live-check https://<domaine>` compare un site en ligne à votre construction, fichier par fichier, en-têtes de sécurité compris.
+The build is reproducible: from the same commit, anyone gets exactly the same bytes. `dist/manifest.json` lists the hash of every file served, the CI publishes its own on every commit, and `pnpm live-check https://<domain>` compares a live site with your build, file by file, security headers included.
 
-Pour vérifier la version en ligne, construisez le dernier déploiement, pas `main`, qui peut avoir avancé depuis. Chaque déploiement porte une étiquette `deploy-…` signée ; la clé publique qui la vérifie est dans `.github/deploy-key.asc` :
+To verify the live version, build the latest deployment, not `main`, which may have moved on since. Every deployment carries a signed `deploy-…` tag; the public key that verifies it is in `.github/deploy-key.asc`:
 
 ```bash
 tag=$(git describe --tags --match 'deploy-*' --abbrev=0)
 gpg --import .github/deploy-key.asc && git verify-tag "$tag"
-git checkout "$tag" && pnpm install --frozen-lockfile && pnpm live-check https://<domaine>
+git checkout "$tag" && pnpm install --frozen-lockfile && pnpm live-check https://<domain>
 ```
 
-## Comment le code est rangé
+## How the code is organized
 
-Le chiffrement est dans `src/crypto` (WebCrypto seulement, aucune dépendance), le protocole partagé dans `src/shared`, le Worker et le Durable Object dans `src/worker`.
+The encryption is in `src/crypto` (WebCrypto only, no dependency), the shared protocol in `src/shared`, the Worker and the Durable Objects in `src/worker`.
 
-L'interface, dans `src/client`, est écrite en React, avec Motion pour les animations et Tailwind CSS pour le style. Le design system est dans `src/client/design-system` ; chaque écran (`landing`, `create`, `open`) est une feature avec son adaptateur HTTP, ses cas d'usage, son état et ses composants. Seul `src/client/main.tsx` les assemble.
+The interface, in `src/client`, is written in React, with Motion for animation and Tailwind CSS for styling. The design system is in `src/client/design-system`; each screen (`landing`, `create`, `open`) is a feature with its HTTP adapter, its use cases, its state and its components. Only `src/client/main.tsx` assembles them.
 
-`test/node/architecture.test.ts` fait respecter ces frontières : une feature n'en importe pas une autre, seuls les adaptateurs parlent au réseau, aucun HTML n'est inséré par chaîne de caractères, l'aléa et le chiffrement passent par WebCrypto. La politique de sécurité du contenu (CSP) interdit tout script ou style venu d'ailleurs.
+Each feature keeps its texts in `messages/en.ts` and `messages/fr.ts`, side by side. The French file is the reference: the types reject an English dictionary that lacks a text. `src/client/i18n` picks the language, writes sizes, dates and durations the local way, and remembers, on the device, the language chosen with the button.
 
-Tout ce qui définit l'application (nom, textes de présentation, durées, limites, réglages du chiffrement) tient dans `src/project/config/index.ts`. Un test vérifie que le domaine y concorde avec celui de `wrangler.jsonc`.
+`test/node/architecture.test.ts` enforces these boundaries: a feature does not import another, only adapters talk to the network, no HTML is inserted from strings, randomness and encryption go through WebCrypto. The Content Security Policy forbids any script or style from elsewhere.
 
-## Héberger votre instance
+Everything that defines the application (name, languages, durations, limits, encryption settings) lives in `src/project/config/index.ts`. A test checks that the domain there matches the one in `wrangler.jsonc`.
 
-La mise en ligne part de votre poste. Aucun secret n'est dans le dépôt : le jeton Cloudflare vit dans le trousseau macOS. Sur une autre plateforme, adaptez `readToken` dans `scripts/deploy.mjs` à votre gestionnaire de secrets.
+## Host your own instance
 
-1. Créez un compte Cloudflare réservé au service, avec une adresse qui ne sert qu'à lui, une clé d'accès (passkey) et la double authentification.
-2. Achetez le domaine dans ce compte, ou ajoutez sa zone. Dans les options de la zone, désactivez tout ce qui réécrit les pages : Email Address Obfuscation, Rocket Loader, l'injection de Web Analytics, Zaraz. Le contrôle d'intégrité échouerait sinon, et c'est voulu.
-3. Choisissez qui peut créer des secrets, avec `projectConfig.creation` dans `src/project/config/index.ts`.
-   - `"public"`, le réglage livré : tout le monde, depuis la page d'accueil, au plus 10 secrets par minute et par adresse IP, et 10 000 secrets ou 20 Go par jour pour tout le service. Les nombres se règlent dans `limits.creationsPerMinute` (et `ratelimits` de `wrangler.jsonc`, un test vérifie l'accord) et dans `limits.daily`. Il faut alors une adresse où signaler un lien abusif, dans `contact.abuse` : le routage d'e-mails de Cloudflare peut faire suivre `abuse@<domaine>` vers votre boîte. Lisez d'abord ce que cela engage, dans [docs/securite.md](docs/securite.md#création-ouverte-à-tous).
-   - `"private"` : seulement les personnes que Cloudflare Access admet, sur `/new` ; la page d'accueil propose alors un essai qui ne transmet rien. Dans Zero Trust, créez l'équipe, puis une application « Self-hosted » sur les chemins `<domaine>/new` et `<domaine>/api/new`, avec une règle qui n'admet que les personnes autorisées à créer des secrets. Notez l'« Application Audience (AUD) Tag ». Le Worker vérifie lui-même le jeton d'Access : une erreur de réglage bloque la création, elle ne l'ouvre pas.
-4. Créez un jeton d'API à partir du modèle « Edit Cloudflare Workers », limité au compte et à la zone du domaine, avec une date d'expiration. Rangez-le dans le trousseau (la commande demande la valeur sans l'afficher) :
+Deployment starts from your own machine, and its script speaks your system's language, English or French. No secret is in the repository: the Cloudflare token lives in the macOS keychain. On another platform, adapt `readToken` in `scripts/deploy.mjs` to your secret manager.
+
+1. Create a Cloudflare account dedicated to the service, with an email address used only for it, a passkey and two-factor authentication.
+2. Buy the domain in that account, or add its zone. In the zone's settings, turn off everything that rewrites pages: Email Address Obfuscation, Rocket Loader, Web Analytics injection, Zaraz. The integrity check would fail otherwise, and that is on purpose.
+3. Choose who can create secrets, with `projectConfig.creation` in `src/project/config/index.ts`.
+   - `"public"`, the shipped setting: anyone, from the home page, at most 10 secrets per minute per IP address, and 10,000 secrets or 20 GB per day for the whole service. The numbers are set in `limits.creationsPerMinute` (and `ratelimits` in `wrangler.jsonc`; a test checks that they agree) and in `limits.daily`. You then need an address for reporting an abusive link, in `contact.abuse`: Cloudflare Email Routing can forward `abuse@<domain>` to your inbox. First read what this commits you to, in [docs/security.md](docs/security.md#open-to-everyone).
+   - `"private"`: only the people Cloudflare Access lets in, on `/new`; the home page then offers a demo that sends nothing. In Zero Trust, create the team, then a “Self-hosted” application on the paths `<domain>/new` and `<domain>/api/new`, with a rule that admits only the people allowed to create secrets. Note the “Application Audience (AUD) Tag”. The Worker checks the Access token itself: a configuration mistake blocks creation, it does not open it.
+4. Create an API token from the “Edit Cloudflare Workers” template, limited to the account and to the domain's zone, with an expiry date. Store it in the keychain (the command asks for the value without showing it):
 
    ```bash
    security add-generic-password -a "$USER" -s secret-share-deploy -w
    ```
 
-5. Créez le stockage dans l'Union européenne et ses règles de nettoyage, un filet de sécurité puisque le Worker efface chaque secret bien avant :
+5. Create the storage in the European Union and its cleanup rule, a safety net, since the Worker erases each secret much earlier:
 
    ```bash
    CLOUDFLARE_API_TOKEN="$(security find-generic-password -s secret-share-deploy -w)" pnpm exec wrangler r2 bucket create secret-share-blobs --jurisdiction eu
@@ -85,21 +89,21 @@ La mise en ligne part de votre poste. Aucun secret n'est dans le dépôt : le je
    CLOUDFLARE_API_TOKEN="$(security find-generic-password -s secret-share-deploy -w)" pnpm exec wrangler r2 bucket lifecycle add secret-share-blobs purge --expire-days 8 --abort-multipart-days 1 -J eu
    ```
 
-6. Forkez ce dépôt sur GitHub. Sur un fork, GitHub laisse les workflows éteints : ouvrez l'onglet Actions et activez-les, sinon ni la CI ni le contrôle quotidien ne tournent. La CI tourne ensuite à chaque commit sur `main`.
-7. Renseignez les valeurs que le script de mise en ligne réclame : `account_id`, le domaine (dans `wrangler.jsonc` et dans `projectConfig.domain`), `ACCESS_TEAM_DOMAIN` et `ACCESS_AUD` dans `wrangler.jsonc` si la création est réservée, puis, dans `src/project/config/index.ts`, `deployConfig.githubRepo`, `deployConfig.signingKeyFingerprint` (l'empreinte de votre clé GPG) et `projectConfig.sourceUrl`.
+6. Fork this repository on GitHub. On a fork, GitHub leaves workflows off: open the Actions tab and enable them, otherwise neither the CI nor the daily check runs. The CI then runs on every commit to `main`.
+7. Fill in the values the deployment script asks for: `account_id`, the domain (in `wrangler.jsonc` and in `projectConfig.domain`), `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` in `wrangler.jsonc` if creation is restricted, then, in `src/project/config/index.ts`, `deployConfig.githubRepo`, `deployConfig.signingKeyFingerprint` (your GPG key's fingerprint) and `projectConfig.sourceUrl`.
 
-   Le contrôle quotidien vérifie la signature des déploiements avec la clé publique du dépôt. Pour qu'elle ne publie pas votre adresse, ajoutez à votre clé une identité sans adresse, puis exportez cette seule identité :
+   The daily check verifies deployment signatures with the repository's public key. So that this key does not publish your email address, add an identity without an address to your key, then export that identity alone:
 
    ```bash
-   gpg --quick-add-uid <empreinte> "secret-share deploy"
+   gpg --quick-add-uid <fingerprint> "secret-share deploy"
    ```
 
    ```bash
-   gpg --armor --export-options export-minimal --export-filter "keep-uid=uid = secret-share deploy" --export <empreinte> > .github/deploy-key.asc
+   gpg --armor --export-options export-minimal --export-filter "keep-uid=uid = secret-share deploy" --export <fingerprint> > .github/deploy-key.asc
    ```
 
-   Commitez, poussez, attendez la CI verte.
-8. Lancez la simulation, puis la mise en ligne :
+   Commit, push, wait for a green CI.
+8. Run the dry run, then the deployment:
 
    ```bash
    pnpm deploy:dry-run
@@ -109,18 +113,18 @@ La mise en ligne part de votre poste. Aucun secret n'est dans le dépôt : le je
    pnpm deploy:prod
    ```
 
-Si Cloudflare refuse la juridiction européenne des Durable Objects sur votre offre, passez `DO_JURISDICTION` à `none` dans `wrangler.jsonc` et adaptez le test de configuration. Le stockage R2 reste dans l'Union européenne ; les Durable Objects, qui ne contiennent que des empreintes et des dates, ne sont plus épinglés.
+If Cloudflare refuses the European jurisdiction for Durable Objects on your plan, set `DO_JURISDICTION` to `none` in `wrangler.jsonc` and adapt the configuration test. The R2 storage stays in the European Union; the Durable Objects, which hold only hashes and dates, are then no longer kept there.
 
-### Les versions suivantes
+### Later versions
 
-Commitez, poussez sur `main`, attendez la CI verte, puis lancez `pnpm deploy:prod`. Le script refuse si l'arbre n'est pas propre, si `main` n'est pas à jour avec GitHub, si la CI n'est pas verte ou si vos fichiers construits diffèrent des siens. Il affiche les commits depuis le dernier déploiement, attend « oui », signe une étiquette `deploy-…` avec votre clé GPG, déploie, vérifie le site en ligne et pousse l'étiquette.
+Commit, push to `main`, wait for a green CI, then run `pnpm deploy:prod`. The script refuses if the tree is not clean, if `main` is not up to date with GitHub, if the CI is not green or if your built files differ from the CI's. It shows the commits since the last deployment, waits for you to type “yes”, signs a `deploy-…` tag with your GPG key, deploys, checks the live site and pushes the tag.
 
-Chaque jour, `.github/workflows/integrity.yml` vérifie la signature du dernier déploiement, le reconstruit et le compare au site en ligne. En cas d'écart, GitHub vous prévient par courriel.
+Every day, `.github/workflows/integrity.yml` verifies the signature of the latest deployment, rebuilds it and compares it with the live site. If they differ, GitHub warns you by email.
 
-## Contribuer
+## Contributing
 
-Les issues et les propositions de modification sont bienvenues. [CONTRIBUTING.md](CONTRIBUTING.md) explique comment préparer une modification et ce que la CI vérifie. Une faille se signale en privé, jamais dans une issue publique : la marche à suivre est dans [SECURITY.md](SECURITY.md). Les échanges suivent le [code de conduite](CODE_OF_CONDUCT.md).
+Issues and pull requests are welcome, in English or French. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to prepare a change and what the CI checks. A vulnerability is reported privately, never in a public issue: the steps are in [SECURITY.md](SECURITY.md). Exchanges follow the [code of conduct](CODE_OF_CONDUCT.md).
 
-## Licence
+## License
 
-Le code est sous licence MIT, voir [LICENSE](LICENSE). Les composants tiers livrés avec le site (React, Motion, les icônes Tabler, les polices Geist) et leurs licences sont listés dans [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+The code is under the MIT license, see [LICENSE](LICENSE). The third-party components shipped with the site (React, Motion, the Tabler icons, the Geist fonts) and their licenses are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

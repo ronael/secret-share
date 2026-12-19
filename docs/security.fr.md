@@ -1,10 +1,14 @@
 # Sécurité : ce qui est protégé, ce qui ne l'est pas
 
+[English](security.md) · Français
+
 ## Le principe
 
 Le navigateur de l'expéditeur tire une clé de 32 octets au hasard, chiffre le contenu (AES-256-GCM, fichiers par blocs de 64 Kio) et n'envoie au serveur que le chiffré. La clé est placée dans le fragment du lien, après le `#` : les navigateurs ne transmettent jamais cette partie, et la page la retire de la barre d'adresse dès son chargement. Le serveur reçoit seulement une empreinte d'un jeton dérivé de la clé, qui lui permet de vérifier la demande d'ouverture sans pouvoir déchiffrer. À la première ouverture réussie, il efface le contenu ; sans ouverture, il l'efface à l'expiration.
 
 Une phrase de passe facultative s'ajoute à la clé du lien (PBKDF2-SHA-256, 600 000 itérations). Le serveur détruit le secret après 5 essais faux, si bien qu'un lien intercepté ne suffit pas.
+
+La page ne garde rien d'un secret sur l'appareil. Elle ne retient qu'une chose : la langue, quand on la choisit avec le bouton du haut de page.
 
 Le service ne dépend d'aucun serveur que vous administrez : le Worker, les Durable Objects et le stockage sont chez Cloudflare, dans un compte réservé au service. Si l'un de vos serveurs est compromis, ou si quelqu'un d'autre y a accès, le service n'en est pas affecté.
 

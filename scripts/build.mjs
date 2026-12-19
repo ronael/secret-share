@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { build, context } from "esbuild";
 // Node lit directement ce fichier TypeScript (types effacés) : une seule source pour le nom.
 import { projectConfig } from "../src/project/config/index.ts";
+import { say } from "./language.mjs";
 
 const watch = process.argv.includes("--watch");
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -38,7 +39,7 @@ async function copyStatic() {
     .replaceAll("{{lang}}", fallbackLocale)
     .replaceAll("{{name}}", name.display)
     .replaceAll("{{description}}", `${description.fr} ${description.en}`);
-  if (page.includes("{{")) throw new Error("index.html contient un champ non remplacé");
+  if (page.includes("{{")) throw new Error(say("index.html contient un champ non remplacé", "index.html has a field left unreplaced"));
   await writeFile(indexPath, page);
 
   const fonts = join(assets, "fonts");
@@ -77,7 +78,7 @@ function tailwind(extraArgs) {
 function waitFor(child) {
   return new Promise((resolve, reject) => {
     child.on("error", reject);
-    child.on("exit", (code) => (code === 0 ? resolve() : reject(new Error(`tailwindcss a échoué (code ${code})`))));
+    child.on("exit", (code) => (code === 0 ? resolve() : reject(new Error(say(`tailwindcss a échoué (code ${code})`, `tailwindcss failed (code ${code})`)))));
   });
 }
 
@@ -116,9 +117,9 @@ if (watch) {
   };
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
-  console.log("dist/client : reconstruit à chaque modification (Ctrl+C pour arrêter)");
+  console.log(say("dist/client : reconstruit à chaque modification (Ctrl+C pour arrêter)", "dist/client: rebuilt on every change (Ctrl+C to stop)"));
 } else {
   await Promise.all([build(scriptOptions), waitFor(tailwind([]))]);
   const count = await writeManifest();
-  console.log(`dist/client : ${count} fichiers, empreintes dans dist/manifest.json`);
+  console.log(say(`dist/client : ${count} fichiers, empreintes dans dist/manifest.json`, `dist/client: ${count} files, hashes in dist/manifest.json`));
 }

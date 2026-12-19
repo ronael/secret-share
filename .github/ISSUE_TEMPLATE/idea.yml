@@ -1,0 +1,20 @@
+name: Suggest an idea · Proposer une idée
+description: A feature, an improvement, a clearer text. · Une fonction, une amélioration, un texte plus clair.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: The need · Le besoin
+      description: |
+        What situation do you want to make possible or simpler? Start from the use rather than the solution.
+        Quelle situation voulez-vous rendre possible ou plus simple ? Partez de l'usage plutôt que de la solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Your proposal · Votre proposition
+      description: |
+        If you have one. Also say what it changes for security, if anything.
+        Si vous en avez une. Dites aussi ce qu'elle change pour la sécurité, s'il y a lieu.

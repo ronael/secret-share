@@ -2,7 +2,7 @@
 # La CI ne déploie rien : la mise en ligne part du Mac (scripts/deploy.mjs), qui
 # vérifie que ce job est vert et que ses fichiers construits sont identiques.
 # Linux seulement : aucun job macOS ou Windows.
-name: Contrôles
+name: Checks
 
 on:
   push:

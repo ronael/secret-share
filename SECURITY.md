@@ -1,23 +1,25 @@
-# Politique de sécurité
+# Security policy
 
-Ce service sert à transmettre des secrets : une faille peut exposer des mots de passe ou des fichiers réels. Merci de la signaler en privé, sans la publier.
+English · [Français](SECURITY.fr.md)
 
-## Signaler une faille
+This service is used to send secrets: a vulnerability can expose real passwords or files. Please report it privately, without publishing it.
 
-N'ouvrez pas d'issue, de discussion ni de proposition de modification publique. Utilisez le signalement privé de GitHub : onglet « Security » du dépôt, puis « Report a vulnerability ». Seul le mainteneur voit votre rapport.
+## Report a vulnerability
 
-Indiquez ce qui est touché (chiffrement, Worker, interface, mise en ligne), comment le reproduire, ce qu'un attaquant obtiendrait, et si des secrets réels ont pu être exposés. Une preuve de concept contre votre propre instance, ou en local avec `pnpm dev`, suffit : ne testez jamais sur les secrets de quelqu'un d'autre.
+Do not open a public issue, discussion or pull request. Use GitHub's private reporting: the repository's “Security” tab, then “Report a vulnerability”. Only the maintainer sees your report. You can write in English or French.
 
-Le projet est maintenu bénévolement. Vous recevrez une première réponse dès que possible, en général sous quelques jours. Une fois le correctif en ligne, l'avis de sécurité est publié sur GitHub, avec votre nom si vous le souhaitez.
+Say what is affected (encryption, Worker, interface, deployment), how to reproduce it, what an attacker would gain, and whether real secrets may have been exposed. A proof of concept against your own instance, or locally with `pnpm dev`, is enough: never test on someone else's secrets.
 
-## Ce qui nous intéresse
+The project is maintained by a volunteer. You will get a first answer as soon as possible, usually within a few days. Once the fix is live, the security advisory is published on GitHub, with your name if you wish.
 
-Tout ce qui permettrait de lire un secret sans le lien, de lire un secret plus d'une fois, de contourner la limite d'essais de la phrase de passe, de créer des secrets sans y être autorisé, de servir un code modifié sans que le contrôle d'intégrité le voie, ou d'apprendre sur un secret plus que ce que décrit [docs/securite.md](docs/securite.md).
+## What we are looking for
 
-## Ce qui est déjà connu
+Anything that would let someone read a secret without the link, read a secret more than once, get around the limit on passphrase attempts, create secrets without being allowed to, serve modified code without the integrity check noticing, or learn more about a secret than what [docs/security.md](docs/security.md) describes.
 
-Ces limites sont documentées dans [docs/securite.md](docs/securite.md) et ne sont pas des failles : un appareil infecté voit ce qu'il affiche ; quelqu'un qui obtient le lien avant le destinataire peut l'ouvrir, sauf phrase de passe transmise à part ; une phrase de passe faible se devine hors ligne par qui détient à la fois le lien et le chiffré ; Cloudflare voit les métadonnées (adresses IP, heures, tailles arrondies) ; et qui contrôle le compte Cloudflare d'une instance peut y servir un code piégé, ce que le contrôle quotidien rend visible sans l'empêcher.
+## What is already known
 
-## Versions prises en charge
+These limits are documented in [docs/security.md](docs/security.md) and are not vulnerabilities: an infected device sees what it displays; someone who gets the link before the recipient can open it, unless a passphrase was sent separately; a weak passphrase can be guessed offline by whoever holds both the link and the ciphertext; Cloudflare sees metadata (IP addresses, times, rounded sizes); and whoever controls the Cloudflare account of an instance can serve tampered code there, which the daily check makes visible without preventing it.
 
-Seule la branche `main` est maintenue, avec l'instance construite à partir d'elle.
+## Supported versions
+
+Only the `main` branch is maintained, along with the instance built from it.

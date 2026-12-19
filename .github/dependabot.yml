@@ -20,5 +20,5 @@ updates:
     cooldown:
       default-days: 7
     groups:
-      outils:
+      tools:
         patterns: ["*"]

@@ -1,0 +1,58 @@
+# Security: what is protected, what is not
+
+English · [Français](security.fr.md)
+
+## The principle
+
+The sender's browser draws a random 32-byte key, encrypts the content (AES-256-GCM, files in 64 KiB records) and sends the server only the ciphertext. The key is placed in the link's fragment, after the `#`: browsers never transmit that part, and the page removes it from the address bar as soon as it loads. The server receives only a hash of a token derived from the key, which lets it check a request to open without being able to decrypt. On the first successful opening, it erases the content; without an opening, it erases it at expiry.
+
+An optional passphrase is mixed into the link's key (PBKDF2-SHA-256, 600,000 iterations). The server destroys the secret after 5 wrong attempts, so an intercepted link is not enough.
+
+The page keeps nothing about a secret on the device. It remembers only one thing: the language, once someone picks it with the button at the top of the page.
+
+The service depends on no server you administer: the Worker, the Durable Objects and the storage are at Cloudflare, in an account dedicated to the service. If one of your servers is compromised, or someone else has access to it, the service is not affected.
+
+## Depending on what is compromised
+
+| Compromised | What the attacker gets | What stays protected |
+| --- | --- | --- |
+| Another of your servers (a VPS, for example) | Nothing related to this service | Everything |
+| The Cloudflare storage (R2, Durable Objects) | Ciphertext (all texts at the same size, files to within 64 KiB), dates, token hashes | All contents, past and future |
+| The Cloudflare account or the deployment token | The ability to serve modified code that would steal the secrets created or opened afterwards | Secrets already read or expired. The daily check sees a modified version served to everyone, not a version served to a single person |
+| The GitHub account | The ability to push code | Production: nothing is deployed without your machine, your GPG key and your “yes” after review |
+| The channel the link goes through (chat, email) | The link, hence the content if they open it first | Nothing, except with a passphrase sent through another channel; the recipient will see that the secret was already opened and will know the link leaked |
+| The sender's or the recipient's device | What that device sees | Nothing: no encryption protects against an infected device |
+
+## The limits
+
+The code that encrypts is served by the site on every visit. Someone who controlled the Cloudflare account could serve a tampered version; that is the limit of any encryption application in a browser. The reproducible build, the hashes published by the CI and the daily check make a tampered version served to everyone visible. They do not see a version served to a single person, chosen for example by IP address, and they prevent nothing. The dedicated account with a passkey and the token kept in the keychain are therefore the two protections that matter most.
+
+The daily check first verifies the signature of the latest `deploy-…` tag with the public key in `.github/deploy-key.asc`, then rebuilds it and compares it with the site. A tag pushed by someone else, without the key, makes it fail.
+
+Cloudflare sees metadata: IP addresses, times, rounded sizes and, when creation is restricted, the Access identity of the person creating. The Worker's per-request logs are turned off, but Cloudflare's own logs exist.
+
+Anyone who has the link can find out, without opening it, whether the secret is still waiting, whether it is a text or a file, its encrypted size (the same for all texts, rounded to 64 KiB for a file) and its expiry. That is what lets the page say right away that a link has already been used. This information tells nothing more to someone who does not have the link: the secret's identifier is derived from the key.
+
+For a destroyed secret, the server keeps a tombstone: the identifier and the reason (opened, expired without being read, too many attempts), with no date, no size, no content. It prevents recreating a secret under the same identifier, and it avoids a false alarm: an expired link does not say that someone read it before you.
+
+The link stays in the chat app where it was pasted, and in its history. It is useless after opening, but it opens the secret as long as nobody has read it.
+
+A weak passphrase can be guessed offline by someone who has both the link and the stored ciphertext. The 5 attempts limit only guesses made online.
+
+The encryption uses no public-key cryptography: AES-256 and SHA-256 remain secure against known quantum computers. The HTTPS connection to Cloudflare uses hybrid post-quantum key exchange when the browser offers it.
+
+## Open to everyone
+
+With `projectConfig.creation` set to `"public"`, anyone can drop a secret from the home page, without an account. The Worker limits each IP address to 10 creations per minute (`limits.creationsPerMinute`); for IPv6, the limit applies to the /64 block the provider assigns to the subscriber, who can switch addresses within it at will. The address only serves as the key of this counter, kept by Cloudflare; the service records it nowhere. The counter is kept separately in each Cloudflare location and remains approximate: it slows down a script run from one machine, it does not stop abuse spread over many addresses.
+
+A ceiling applies to the whole service, whatever the address: 10,000 secrets and 20 GB dropped per UTC day (`limits.daily`), counted by a Durable Object that receives only sizes. Beyond that, creation is refused until midnight UTC, and the page says so. With at most 7 days of retention, storage never exceeds 140 GB, a few dollars a month. The flip side: someone with many addresses could exhaust the ceiling and block creation until the next day. Opening the secrets already created is never affected.
+
+The risks are those of any anonymous drop service. The domain can be used to spread malicious files, since nobody, not even you, can read what is dropped. That is what shut down Firefox Send in 2020. Files are therefore limited to 100 MB (`limits.fileMaxBytes`), enough for a document or an archive, too little to turn the service into a video host. The recipient is warned when a file is a program, and its name is stripped of the characters that disguise an extension. A reporting address is mandatory (`contact.abuse`): the deployment script refuses open creation without it, and every page shows it. A reported link that has not been used yet can be neutralized by opening it yourself: it is then destroyed, and if it asks for a passphrase, five wrong attempts are enough. Also set a billing alert on the Cloudflare account. To go back, set `creation` to `"private"` and follow the Access step of the README.
+
+## What to check regularly
+
+Every month, review and merge the updates Dependabot proposes, after a green CI, and redeploy. Read the audit logs of the Cloudflare account and of Access: any sign-in or change you do not recognize is an incident. Check that the integrity check still runs (GitHub suspends it after 60 days without activity on a public repository).
+
+Every year, extend the GPG key before it expires, then export its public key again into `.github/deploy-key.asc`: its fingerprint does not change, but its expiry date does. The deployment script gives the command and refuses until the file is up to date. Renew the Cloudflare token before its end date. Move `compatibility_date` forward in `wrangler.jsonc` after reading Cloudflare's changes. Compare the number of PBKDF2 iterations with OWASP's current recommendations. That number is fixed by version 1 of the link format: raising it requires a version 2, with version 1 still readable during the 7 days old links can still be used.
+
+If the integrity check fails, stop using the service until you understand why: either a zone setting rewrites the pages, or someone deployed in your place. If a recipient finds a secret already opened without having opened it, consider the content known to a third party and change it at the source.

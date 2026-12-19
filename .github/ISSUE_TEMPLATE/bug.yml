@@ -1,0 +1,45 @@
+name: Report a problem · Signaler un problème
+description: Something does not work as expected. · Quelque chose ne marche pas comme prévu.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Never paste a real secret link or its content: as long as nobody has read it, the link opens the secret. A security vulnerability is reported privately, as SECURITY.md explains.
+
+        Ne collez jamais un lien de secret réel ni son contenu : tant que personne ne l'a lu, le lien ouvre le secret. Une faille de sécurité se signale en privé, comme l'explique SECURITY.fr.md.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happens · Ce qui se passe
+      description: |
+        What you did, what you expected, and what happened instead.
+        Ce que vous avez fait, ce que vous attendiez, et ce qui s'est passé à la place.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: To reproduce it · Pour le reproduire
+      placeholder: |
+        1. Create a text secret with a passphrase · Créer un secret texte avec une phrase de passe
+        2. Open the link on a phone · Ouvrir le lien sur un téléphone
+        3. …
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device · Navigateur et appareil
+      placeholder: Safari on iPhone, Firefox on Windows… · Safari sur iPhone, Firefox sur Windows…
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where · Où
+      options:
+        - On a live instance · Sur une instance en ligne
+        - Locally, with pnpm dev · En local, avec pnpm dev
+    validations:
+      required: true

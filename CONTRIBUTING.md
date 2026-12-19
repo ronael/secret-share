@@ -1,16 +1,20 @@
-# Contribuer
+# Contributing
 
-Merci de vouloir améliorer le projet. Voici ce qu'il faut savoir pour qu'une modification soit acceptée sans aller-retour.
+English · [Français](CONTRIBUTING.fr.md)
 
-## Avant de commencer
+Thank you for wanting to improve the project. Here is what to know for a change to be accepted without back-and-forth.
 
-Pour une correction simple (une coquille, un bug avec le test qui le montre), proposez directement votre modification. Pour une nouvelle fonction, ou tout ce qui touche au chiffrement, au format du lien ou au protocole entre le navigateur et le Worker, ouvrez d'abord une issue : on en discute avant que vous y passiez du temps.
+## Before you start
 
-Une faille de sécurité ne se signale jamais dans une issue publique : voir [SECURITY.md](SECURITY.md).
+For a simple fix (a typo, a bug with the test that shows it), propose your change directly. For a new feature, or anything that touches the encryption, the link format or the protocol between the browser and the Worker, open an issue first: we discuss it before you spend time on it.
 
-## Préparer votre poste
+Issues and pull requests are welcome in English or French.
 
-Il faut Node 22.18 ou plus récent (`.nvmrc` donne celle de la CI), et pnpm par Corepack (`corepack enable`).
+A security vulnerability is never reported in a public issue: see [SECURITY.md](SECURITY.md).
+
+## Set up your machine
+
+You need Node 22.18 or later (`.nvmrc` gives the CI's version), and pnpm through Corepack (`corepack enable`).
 
 ```bash
 pnpm install
@@ -18,34 +22,38 @@ cp .dev.vars.example .dev.vars
 pnpm dev
 ```
 
-Le site tourne sur http://localhost:8787 et se reconstruit à chaque modification.
+The site runs at http://localhost:8787 and rebuilds on every change.
 
-## Ce qui est vérifié
+## What is checked
 
-`pnpm check` doit passer avant toute proposition : il lance les types, les tests sous Node, les tests du Worker dans le runtime de Cloudflare et la construction, comme la CI. Chaque bug corrigé arrive avec le test qui l'aurait attrapé.
+`pnpm check` must pass before any proposal: it runs the types, the Node tests, the Worker tests in Cloudflare's runtime and the build, like the CI. Every bug fixed comes with the test that would have caught it.
 
-## Règles du code
+## Code rules
 
-Chaque bibliothèque livrée au navigateur est du code qui voit les secrets en clair : n'en ajoutez pas sans une raison solide, à discuter dans l'issue. Les dépendances livrées sont épinglées à une version exacte, et Dependabot propose leurs mises à jour une fois par mois.
+Every library shipped to the browser is code that sees secrets in clear text: do not add one without a solid reason, discussed in the issue. Shipped dependencies are pinned to an exact version, and Dependabot proposes their updates once a month.
 
-Le format du lien (`v1`) ne change pas en place : un lien déjà envoyé doit pouvoir s'ouvrir jusqu'à son expiration. Un nouveau format devient `v2`, et la lecture de `v1` reste possible pendant les 7 jours où d'anciens liens peuvent encore servir.
+The link format (`v1`) does not change in place: a link already sent must open until it expires. A new format becomes `v2`, and reading `v1` remains possible during the 7 days old links can still be used.
 
-`test/node/architecture.test.ts` fait respecter les frontières du code. S'il refuse un de vos imports, c'est que le code est au mauvais endroit : le README explique où va quoi.
+`test/node/architecture.test.ts` enforces the code's boundaries. If it refuses one of your imports, the code is in the wrong place: the README explains what goes where.
 
-La politique de sécurité du contenu (CSP) interdit le HTML inséré par chaîne et les styles en ligne : pas de `dangerouslySetInnerHTML`, pas de `setAttribute("style", …)`. Les propriétés `style` de React restent possibles.
+The Content Security Policy forbids HTML inserted from strings and inline styles: no `dangerouslySetInnerHTML`, no `setAttribute("style", …)`. React `style` properties remain possible.
 
-Tout ce qui définit l'application (nom, durées, limites, réglages) vient de `src/project/config/index.ts`, jamais d'une valeur écrite en dur ailleurs.
+Everything that defines the application (name, languages, durations, limits, settings) comes from `src/project/config/index.ts`, never from a value written out elsewhere.
 
-## L'interface
+Code comments and test names are in French for now. The scripts speak the system's language: each message goes through `say(fr, en)` from `scripts/language.mjs`, in both languages.
 
-Les textes sont en français et s'adressent à quelqu'un qui n'a jamais vu le code : des phrases courtes, des mots de tous les jours, aucun terme technique comme « fragment » ou « jeton ». Mettez une espace insécable (` `) avant « : ; ! ? » et entre un nombre et son unité.
+## The interface
 
-Chaque composant gère tous ses états : chargement, désactivé, erreur, focus visible au clavier, et mouvement réduit (`prefers-reduced-motion`). Une animation d'interaction dure moins de 300 ms ; ce qui disparaît s'efface entièrement, sans coupure.
+The interface exists in English and French. Each feature keeps its texts in `messages/fr.ts` and `messages/en.ts`: a text added or changed in one language is added or changed in the other, in the same change. The design system holds no text; each screen passes it its own.
 
-Avant de proposer un changement visible, essayez-le dans le navigateur, en thème clair et en thème sombre, sur un écran de téléphone et sur un écran d'ordinateur.
+Texts speak to someone who has never seen the code: short sentences, everyday words, no technical terms such as “fragment” or “token”. Put a non-breaking space (` `) between a number and its unit, and in French also before « : ; ! ? ». A title that changes in place (the steps of the opening screen) stays within two lines on a computer, in both languages.
 
-## Proposer la modification
+Every component handles all its states: loading, disabled, error, visible keyboard focus, and reduced motion (`prefers-reduced-motion`). An interaction animation lasts less than 300 ms; what disappears fades out completely, without a cut.
 
-Une proposition traite un seul sujet. Les messages de commit sont en français et disent ce que fait le commit (« Corrige… », « Ajoute… »), comme le reste de l'historique. Dans la description, dites ce qui change pour la personne qui utilise le service et comment vous l'avez vérifié.
+Before proposing a visible change, try it in the browser, in both languages, in the light and dark themes, on a phone screen and on a computer screen.
 
-En contribuant, vous acceptez que votre contribution soit publiée sous la licence MIT du projet.
+## Propose the change
+
+A proposal covers a single topic. Commit messages, in English or French, say what the commit does (“Fix…”, “Add…”). In the description, say what changes for the person using the service and how you checked it.
+
+By contributing, you agree that your contribution is published under the project's MIT license.

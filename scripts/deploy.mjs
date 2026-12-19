@@ -6,7 +6,8 @@
 // que l'arbre n'est pas propre sur main à jour avec
 // origin/main, que la CI de ce commit n'est pas verte, ou que la construction
 // locale diffère de celle de la CI. Il montre ensuite ce qui change depuis le
-// dernier déploiement et demande « oui » ; il signe alors une étiquette deploy-…
+// dernier déploiement et demande « oui » (« yes » si le système est en anglais :
+// le script parle la langue du système) ; il signe alors une étiquette deploy-…
 // avec la clé épinglée, déploie avec le jeton du trousseau macOS, vérifie le
 // site en ligne et pousse l'étiquette.
 //
@@ -20,6 +21,7 @@ import { createInterface } from "node:readline/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { deployConfig, projectConfig } from "../src/project/config/index.ts";
+import { say } from "./language.mjs";
 import { checkLiveSite } from "./live-check.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -30,8 +32,8 @@ class Refusal extends Error {}
 /** Lance une commande et rend sa sortie ; échoue avec son message d'erreur. */
 function run(command, args) {
   const result = spawnSync(command, args, { cwd: root, encoding: "utf8" });
-  if (result.error) throw new Refusal(`${command} introuvable (${result.error.message})`);
-  if (result.status !== 0) throw new Refusal(`${command} ${args[0]} a échoué :\n${result.stderr.trim()}`);
+  if (result.error) throw new Refusal(say(`${command} introuvable (${result.error.message})`, `${command} not found (${result.error.message})`));
+  if (result.status !== 0) throw new Refusal(say(`${command} ${args[0]} a échoué :\n${result.stderr.trim()}`, `${command} ${args[0]} failed:\n${result.stderr.trim()}`));
   return result.stdout.trim();
 }
 
@@ -60,31 +62,51 @@ async function checkConfiguration() {
   const vars = wrangler.vars ?? {};
   const missing = [];
   if (!/^[0-9a-f]{32}$/.test(wrangler.account_id ?? "")) {
-    missing.push("account_id dans wrangler.jsonc : l'identifiant du compte Cloudflare dédié");
+    missing.push(say("account_id dans wrangler.jsonc : l'identifiant du compte Cloudflare dédié", "account_id in wrangler.jsonc: the ID of the dedicated Cloudflare account"));
   }
   if (projectConfig.domain.endsWith(".invalid")) {
-    missing.push("domain dans src/project/config/index.ts et routes dans wrangler.jsonc : le domaine dédié");
+    missing.push(
+      say(
+        "domain dans src/project/config/index.ts et routes dans wrangler.jsonc : le domaine dédié",
+        "domain in src/project/config/index.ts and routes in wrangler.jsonc: the dedicated domain",
+      ),
+    );
   }
   // Création réservée : le Worker vérifie lui-même le jeton d'Access, il lui faut l'équipe et l'audience.
   if (projectConfig.creation === "private") {
     if (!/^[a-z0-9-]+\.cloudflareaccess\.com$/.test(vars.ACCESS_TEAM_DOMAIN ?? "") || vars.ACCESS_TEAM_DOMAIN.startsWith("a-renseigner")) {
-      missing.push("ACCESS_TEAM_DOMAIN dans wrangler.jsonc : le domaine de l'équipe Zero Trust");
+      missing.push(say("ACCESS_TEAM_DOMAIN dans wrangler.jsonc : le domaine de l'équipe Zero Trust", "ACCESS_TEAM_DOMAIN in wrangler.jsonc: the Zero Trust team domain"));
     }
     if (!/^[0-9a-f]{32,}$/.test(vars.ACCESS_AUD ?? "")) {
-      missing.push("ACCESS_AUD dans wrangler.jsonc : l'« Application Audience (AUD) Tag » de l'application Access");
+      missing.push(
+        say(
+          "ACCESS_AUD dans wrangler.jsonc : l'« Application Audience (AUD) Tag » de l'application Access",
+          'ACCESS_AUD in wrangler.jsonc: the Access application\'s "Application Audience (AUD) Tag"',
+        ),
+      );
     }
   }
   // Création ouverte : personne ne peut lire ce qui est déposé, seul un signalement permet d'agir.
   if (projectConfig.creation === "public" && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(projectConfig.contact.abuse ?? "")) {
-    missing.push("contact.abuse dans src/project/config/index.ts : l'adresse où signaler un lien abusif, obligatoire quand la création est ouverte à tous");
+    missing.push(
+      say(
+        "contact.abuse dans src/project/config/index.ts : l'adresse où signaler un lien abusif, obligatoire quand la création est ouverte à tous",
+        "contact.abuse in src/project/config/index.ts: the address for reporting an abusive link, required when creation is open to everyone",
+      ),
+    );
   }
   if (deployConfig.githubRepo === null) {
-    missing.push("githubRepo dans src/project/config/index.ts : le dépôt GitHub « propriétaire/nom »");
+    missing.push(say("githubRepo dans src/project/config/index.ts : le dépôt GitHub « propriétaire/nom »", 'githubRepo in src/project/config/index.ts: the GitHub repository, "owner/name"'));
   }
-  if (missing.length > 0) throw new Refusal(`valeurs à renseigner :\n  ${missing.join("\n  ")}`);
-  if (!["eu", "none"].includes(vars.DO_JURISDICTION)) throw new Refusal("DO_JURISDICTION doit valoir « eu » (ou « none »)");
+  if (missing.length > 0) throw new Refusal(`${say("valeurs à renseigner :", "values to fill in:")}\n  ${missing.join("\n  ")}`);
+  if (!["eu", "none"].includes(vars.DO_JURISDICTION)) throw new Refusal(say("DO_JURISDICTION doit valoir « eu » (ou « none »)", 'DO_JURISDICTION must be "eu" (or "none")'));
   if (vars.DO_JURISDICTION === "none") {
-    console.log("  Attention : DO_JURISDICTION vaut « none », les Durable Objects ne sont pas gardés dans l'UE.");
+    console.log(
+      say(
+        "  Attention : DO_JURISDICTION vaut « none », les Durable Objects ne sont pas gardés dans l'UE.",
+        '  Warning: DO_JURISDICTION is "none", the Durable Objects are not kept in the EU.',
+      ),
+    );
   }
   return wrangler;
 }
@@ -117,29 +139,37 @@ async function checkPublishedKey() {
   });
   if (!hasIdentity) {
     throw new Refusal(
-      `la clé ${fingerprint} n'a pas encore l'identité « ${identity} », la seule qui sera publiée. Ajoutez-la (gpg demande la phrase de passe de la clé) :\n` +
+      say(
+        `la clé ${fingerprint} n'a pas encore l'identité « ${identity} », la seule qui sera publiée. Ajoutez-la (gpg demande la phrase de passe de la clé) :\n`,
+        `key ${fingerprint} does not have the identity "${identity}" yet, the only one that will be published. Add it (gpg asks for the key's passphrase):\n`,
+      ) +
         `  gpg --quick-add-uid ${fingerprint} "${identity}"`,
     );
   }
   const fromKeyring = spawnSync("gpg", exportArgs(false), { cwd: root });
-  if (fromKeyring.error || fromKeyring.status !== 0) throw new Refusal(`gpg n'a pas pu exporter la clé ${fingerprint}`);
+  if (fromKeyring.error || fromKeyring.status !== 0) throw new Refusal(say(`gpg n'a pas pu exporter la clé ${fingerprint}`, `gpg could not export key ${fingerprint}`));
   const exportCommand = `gpg ${exportArgs(true)
     .map((arg) => (arg.includes(" ") ? `"${arg}"` : arg))
     .join(" ")} > ${publicKeyFile}`;
   const published = spawnSync("gpg", ["--dearmor"], { cwd: root, input: await readFile(join(root, publicKeyFile)).catch(() => Buffer.alloc(0)) });
   if (published.status !== 0 || !published.stdout.equals(fromKeyring.stdout)) {
-    throw new Refusal(`${publicKeyFile} manque ou n'est plus à jour. Exportez la clé publique, puis commitez le fichier :\n  ${exportCommand}`);
+    throw new Refusal(
+      say(
+        `${publicKeyFile} manque ou n'est plus à jour. Exportez la clé publique, puis commitez le fichier :\n  ${exportCommand}`,
+        `${publicKeyFile} is missing or out of date. Export the public key, then commit the file:\n  ${exportCommand}`,
+      ),
+    );
   }
 }
 
 function checkGit() {
-  if (run("git", ["status", "--porcelain"]) !== "") throw new Refusal("des changements ne sont pas commités");
+  if (run("git", ["status", "--porcelain"]) !== "") throw new Refusal(say("des changements ne sont pas commités", "some changes are not committed"));
   const branch = run("git", ["rev-parse", "--abbrev-ref", "HEAD"]);
-  if (branch !== "main") throw new Refusal(`on ne déploie que main (branche actuelle : ${branch})`);
+  if (branch !== "main") throw new Refusal(say(`on ne déploie que main (branche actuelle : ${branch})`, `only main is deployed (current branch: ${branch})`));
   run("git", ["fetch", "--quiet", "--tags", "origin", "main"]);
   const head = run("git", ["rev-parse", "HEAD"]);
   if (head !== run("git", ["rev-parse", "origin/main"])) {
-    throw new Refusal("main et origin/main diffèrent : poussez ou récupérez d'abord");
+    throw new Refusal(say("main et origin/main diffèrent : poussez ou récupérez d'abord", "main and origin/main differ: push or pull first"));
   }
   return head;
 }
@@ -150,9 +180,10 @@ async function checkCi(head) {
     run("gh", ["run", "list", "--repo", deployConfig.githubRepo, "--workflow", "ci.yml", "--commit", head, "--event", "push", "--json", "databaseId,status,conclusion", "--limit", "1"]),
   );
   const ci = runs[0];
-  if (ci === undefined) throw new Refusal("la CI n'a pas tourné sur ce commit");
+  if (ci === undefined) throw new Refusal(say("la CI n'a pas tourné sur ce commit", "the CI has not run on this commit"));
   if (ci.status !== "completed" || ci.conclusion !== "success") {
-    throw new Refusal(`la CI de ce commit n'est pas verte (${ci.status}${ci.conclusion ? `, ${ci.conclusion}` : ""})`);
+    const state = `${ci.status}${ci.conclusion ? `, ${ci.conclusion}` : ""}`;
+    throw new Refusal(say(`la CI de ce commit n'est pas verte (${state})`, `this commit's CI is not green (${state})`));
   }
   run(process.execPath, ["scripts/build.mjs"]);
   const directory = await mkdtemp(join(tmpdir(), "secret-share-ci-"));
@@ -160,7 +191,7 @@ async function checkCi(head) {
     run("gh", ["run", "download", String(ci.databaseId), "--repo", deployConfig.githubRepo, "--name", "manifest", "--dir", directory]);
     const fromCi = await readFile(join(directory, "manifest.json"), "utf8");
     const local = await readFile(join(root, "dist", "manifest.json"), "utf8");
-    if (fromCi !== local) throw new Refusal("les fichiers construits ici diffèrent de ceux de la CI");
+    if (fromCi !== local) throw new Refusal(say("les fichiers construits ici diffèrent de ceux de la CI", "the files built here differ from the CI's"));
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -169,28 +200,31 @@ async function checkCi(head) {
 function describeChanges() {
   const last = capture("git", ["describe", "--tags", "--match", "deploy-*", "--abbrev=0", "HEAD"]);
   if (last.status !== 0) {
-    console.log("  Premier déploiement : relisez tout le dépôt avant de signer.");
+    console.log(say("  Premier déploiement : relisez tout le dépôt avant de signer.", "  First deployment: review the whole repository before signing."));
     return;
   }
   const range = `${last.stdout}..HEAD`;
   const commits = run("git", ["log", "--oneline", "--no-decorate", range]);
-  if (commits === "") throw new Refusal(`rien de nouveau depuis ${last.stdout}`);
-  console.log(`  Depuis ${last.stdout} :\n${commits.replace(/^/gm, "    ")}\n`);
+  if (commits === "") throw new Refusal(say(`rien de nouveau depuis ${last.stdout}`, `nothing new since ${last.stdout}`));
+  console.log(`  ${say(`Depuis ${last.stdout} :`, `Since ${last.stdout}:`)}\n${commits.replace(/^/gm, "    ")}\n`);
   console.log(run("git", ["diff", "--stat", range]).replace(/^/gm, "    "));
 }
 
 async function confirm() {
   const prompt = createInterface({ input: process.stdin, output: process.stdout });
-  const answer = await prompt.question("\nTapez « oui » pour signer et déployer cette version : ");
+  const word = say("oui", "yes");
+  const answer = await prompt.question(
+    say(`\nTapez « ${word} » pour signer et déployer cette version : `, `\nType "${word}" to sign and deploy this version: `),
+  );
   prompt.close();
-  if (answer.trim().toLowerCase() !== "oui") throw new Refusal("non confirmé");
+  if (answer.trim().toLowerCase() !== word) throw new Refusal(say("non confirmé", "not confirmed"));
 }
 
 /** Étiquette signée par la clé épinglée : la trace de qui a approuvé quel commit. */
 function signTag(head) {
   const stamp = new Date().toISOString().slice(0, 16).replaceAll("-", "").replace(":", "").replace("T", "-");
   const tag = `deploy-${stamp}`;
-  execFileSync("git", ["tag", "--sign", "--local-user", deployConfig.signingKeyFingerprint, "--message", `Déploiement de ${head}`, tag], {
+  execFileSync("git", ["tag", "--sign", "--local-user", deployConfig.signingKeyFingerprint, "--message", say(`Déploiement de ${head}`, `Deployment of ${head}`), tag], {
     cwd: root,
     stdio: "inherit",
   });
@@ -199,7 +233,7 @@ function signTag(head) {
   const primaryKey = validSig?.trim().split(" ").at(-1);
   if (verified.status !== 0 || primaryKey !== deployConfig.signingKeyFingerprint) {
     capture("git", ["tag", "--delete", tag]);
-    throw new Refusal("la signature de l'étiquette est invalide ou faite avec une autre clé");
+    throw new Refusal(say("la signature de l'étiquette est invalide ou faite avec une autre clé", "the tag's signature is invalid or made with another key"));
   }
   return tag;
 }
@@ -208,7 +242,12 @@ function signTag(head) {
 function readToken() {
   const token = capture("security", ["find-generic-password", "-s", deployConfig.keychainService, "-w"]);
   if (token.status !== 0 || token.stdout === "") {
-    throw new Refusal(`jeton Cloudflare absent du trousseau (service « ${deployConfig.keychainService} »)`);
+    throw new Refusal(
+      say(
+        `jeton Cloudflare absent du trousseau (service « ${deployConfig.keychainService} »)`,
+        `no Cloudflare token in the keychain (service "${deployConfig.keychainService}")`,
+      ),
+    );
   }
   return token.stdout;
 }
@@ -217,24 +256,24 @@ async function main() {
   step("1. Configuration");
   const wrangler = await checkConfiguration();
   await checkPublishedKey();
-  step("2. Dépôt");
+  step(say("2. Dépôt", "2. Repository"));
   const head = checkGit();
   console.log(`  main = origin/main = ${head}`);
-  step("3. CI et construction");
+  step(say("3. CI et construction", "3. CI and build"));
   await checkCi(head);
-  console.log("  CI verte, fichiers identiques à ceux de la CI.");
-  step("4. Ce qui change");
+  console.log(say("  CI verte, fichiers identiques à ceux de la CI.", "  CI green, files identical to the CI's."));
+  step(say("4. Ce qui change", "4. What changes"));
   describeChanges();
   if (dryRun) {
-    console.log("\nSimulation terminée : tout est prêt, rien n'a été signé ni déployé.");
+    console.log(say("\nSimulation terminée : tout est prêt, rien n'a été signé ni déployé.", "\nDry run done: everything is ready, nothing was signed or deployed."));
     return;
   }
   await confirm();
 
   step("5. Signature");
   const tag = signTag(head);
-  console.log(`  ${tag} signée par la clé ${deployConfig.signingKeyFingerprint}.`);
-  step("6. Déploiement");
+  console.log(say(`  ${tag} signée par la clé ${deployConfig.signingKeyFingerprint}.`, `  ${tag} signed with key ${deployConfig.signingKeyFingerprint}.`));
+  step(say("6. Déploiement", "6. Deployment"));
   const token = readToken();
   const deployed = spawnSync(join(root, "node_modules", ".bin", "wrangler"), ["deploy"], {
     cwd: root,
@@ -243,10 +282,10 @@ async function main() {
   });
   if (deployed.status !== 0) {
     capture("git", ["tag", "--delete", tag]);
-    throw new Refusal("wrangler deploy a échoué ; l'étiquette locale est retirée");
+    throw new Refusal(say("wrangler deploy a échoué ; l'étiquette locale est retirée", "wrangler deploy failed; the local tag was removed"));
   }
 
-  step("7. Vérification en ligne");
+  step(say("7. Vérification en ligne", "7. Live check"));
   let problems = [];
   for (let attempt = 1; attempt <= 6; attempt++) {
     problems = await checkLiveSite();
@@ -255,19 +294,23 @@ async function main() {
   }
   if (problems.length > 0) {
     throw new Refusal(
-      `déployé, mais le site ne sert pas la construction attendue :\n  ${problems.join("\n  ")}\n` +
-        `L'étiquette ${tag} reste locale. Cherchez ce qui modifie les réponses (options de la zone Cloudflare, en particulier).`,
+      say(
+        `déployé, mais le site ne sert pas la construction attendue :\n  ${problems.join("\n  ")}\n` +
+          `L'étiquette ${tag} reste locale. Cherchez ce qui modifie les réponses (options de la zone Cloudflare, en particulier).`,
+        `deployed, but the site does not serve the expected build:\n  ${problems.join("\n  ")}\n` +
+          `Tag ${tag} stays local. Look for what changes the responses (the Cloudflare zone's settings, in particular).`,
+      ),
     );
   }
-  console.log("  Chaque fichier servi a l'empreinte de la construction.");
+  console.log(say("  Chaque fichier servi a l'empreinte de la construction.", "  Every file served carries the build's fingerprint."));
   execFileSync("git", ["push", "origin", tag], { cwd: root, stdio: "inherit" });
-  console.log(`\nEn ligne : https://${projectConfig.domain}/ (${tag}).`);
+  console.log(say(`\nEn ligne : https://${projectConfig.domain}/ (${tag}).`, `\nLive: https://${projectConfig.domain}/ (${tag}).`));
 }
 
 try {
   await main();
 } catch (error) {
   if (!(error instanceof Refusal)) throw error;
-  console.error(`\nDéploiement refusé : ${error.message}`);
+  console.error(say(`\nDéploiement refusé : ${error.message}`, `\nDeployment refused: ${error.message}`));
   process.exit(1);
 }

@@ -4,8 +4,8 @@
 # 60 jours : un commit ou un lancement manuel les relance.
 #
 # Ce contrôle voit une version modifiée servie à tout le monde. Il ne peut pas voir
-# une version piégée servie à une seule personne : docs/securite.md en parle.
-name: Intégrité du site en ligne
+# une version piégée servie à une seule personne : docs/security.fr.md en parle.
+name: Live site integrity
 
 on:
   schedule:
@@ -24,7 +24,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Vérifier la signature du dernier déploiement, puis y revenir
+      - name: Verify the latest deployment's signature, then check it out
         id: deployed
         env:
           # deployConfig.signingKeyFingerprint ; test/node/config.test.ts vérifie l'accord.
