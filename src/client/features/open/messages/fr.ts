@@ -1,0 +1,144 @@
+import { projectConfig } from "../../../../project/config/index";
+import type { Format } from "../../../i18n/format";
+import type { OpenPhase, SealedProblem } from "../store";
+import type { SecretInfo } from "../usecases/open-secret";
+
+export type EndPhase = Extract<OpenPhase, { name: "gone" | "corrupt" | "invalid-link" }>;
+
+export interface EndCopy {
+  lead: string;
+  soft: string;
+  body: string;
+}
+
+/** Les textes de l'ouverture d'un secret, en français : la référence des autres langues. */
+export function openFr(f: Format) {
+  const { limits, name } = projectConfig;
+  return {
+    titles: { sealed: "Un secret vous attend", opened: "Secret ouvert" },
+    /**
+     * Chaque titre tient en deux lignes sur un ordinateur, dans chaque langue : les
+     * étapes se remplacent sur place sans que l'écran saute. Sur un téléphone, le pli glisse.
+     */
+    headings: {
+      sealed: { lead: "Un secret vous attend.", soft: "Il s'effacera une fois lu." },
+      text: { lead: "Voici le secret.", soft: "Le serveur l'a effacé." },
+      downloading: { lead: "Le fichier se déchiffre.", soft: "Ici, sur cet appareil." },
+      failed: { lead: "Connexion perdue.", soft: "Vous pouvez réessayer." },
+      ready: { lead: "Le fichier est prêt.", soft: "Le serveur l'a effacé." },
+    },
+    sealed: {
+      content: "Contenu chiffré",
+      /** Ce que le pli annonce avant d'être ouvert. */
+      label(info: SecretInfo): string {
+        if (info.kind === "text") return "Texte chiffré";
+        // Sous 1 Mo, la taille n'aide pas à décider d'un téléchargement : on la tait.
+        return info.approxBytes < 1_000_000 ? "Fichier chiffré" : `Fichier chiffré, environ ${f.size(info.approxBytes)}`;
+      },
+      expires: (deadline: string) => `Expire ${deadline}`,
+      passphrase: "Phrase de passe",
+      passphraseHint: "La personne qui vous a envoyé le lien vous l'a donnée à part.",
+      reveal: "Afficher la phrase de passe",
+      whereFile: "Ouvrez-le sur l'appareil où vous voulez l'enregistrer.",
+      whereText: "Ouvrez-le sur l'appareil où vous en avez besoin.",
+      open: "Ouvrir le secret",
+      opening: "Ouverture…",
+      problem(problem: SealedProblem, attemptsLeft: number | null): string {
+        switch (problem) {
+          case "passphrase-required":
+            return "Saisissez la phrase de passe que l'expéditeur vous a donnée.";
+          case "bad-passphrase":
+            if (attemptsLeft === null) return "Cette phrase de passe ne convient pas.";
+            return `Cette phrase de passe ne convient pas. Encore ${attemptsLeft}\u00a0${attemptsLeft > 1 ? "essais" : "essai"}, puis le secret sera effacé.`;
+          case "network":
+            return "Le serveur ne répond pas. Vérifiez votre connexion, puis réessayez.";
+        }
+      },
+    },
+    text: {
+      decrypted: "Déchiffré sur cet appareil",
+      show: "Afficher",
+      hide: "Masquer",
+      onlyHere: "Il n'existe plus que sur cette page. Copiez-le avant de la fermer.",
+      // Copié, le secret reste dans le presse-papiers (et dans son historique, s'il y en a un).
+      clipboard: "Une fois collé, copiez autre chose pour l'effacer du presse-papiers.",
+      copy: "Copier le secret",
+      copied: "Copié",
+      copiedAnnouncement: "Secret copié.",
+    },
+    file: {
+      encrypted: "Nom et taille chiffrés",
+      failed: `Le téléchargement s'est arrêté en route. Réessayez dans les ${f.duration(limits.downloadWindowSeconds)} qui suivent l'ouverture\u00a0: passé ce délai, le fichier est effacé.`,
+      program: "Ce fichier est un programme. Ne l'ouvrez que si vous l'attendiez.",
+      onlyHere: "Il n'existe plus que sur cet appareil.",
+      notSaved: "Rien n'est enregistré tant que vous ne le demandez pas.",
+      retry: "Réessayer",
+      decrypting: "Déchiffrement",
+      save: "Enregistrer le fichier",
+      saved: "Enregistré",
+    },
+    discover: `Découvrir ${name.display}`,
+    /**
+     * Ce qu'on dit quand il n'y a plus rien à ouvrir, et ce que la personne peut faire.
+     * Chaque titre tient en deux lignes sur un ordinateur : l'écran ne saute pas.
+     */
+    end(phase: EndPhase): EndCopy {
+      if (phase.name === "corrupt") {
+        return {
+          lead: "Ce secret est illisible.",
+          soft: "Il a pu être modifié.",
+          body: "Son contenu ne correspond plus au lien\u00a0: le déchiffrement a échoué. Demandez un nouveau lien à la personne qui vous l'a envoyé.",
+        };
+      }
+      if (phase.name === "invalid-link" && phase.newer) {
+        return {
+          lead: "Ce lien est trop récent.",
+          soft: "Impossible à lire ici.",
+          // La page et ses scripts sont toujours relus à l'ouverture : recharger n'y changerait rien.
+          body: "Rien n'a été ouvert. Il vient d'une version du service plus récente que celle-ci\u00a0: demandez un nouveau lien à la personne qui vous l'a envoyé.",
+        };
+      }
+      if (phase.name === "invalid-link") {
+        return {
+          lead: "Ce lien est incomplet.",
+          soft: "Une partie manque.",
+          body: "Copiez à nouveau le lien en entier, jusqu'au dernier caractère, puis ouvrez-le.",
+        };
+      }
+      switch (phase.reason) {
+        case "opened":
+          return {
+            lead: "Ce secret a déjà été lu.",
+            soft: "Il n'existe plus.",
+            body: "Si ce n'est pas vous qui l'avez ouvert, prévenez la personne qui vous l'a envoyé\u00a0: quelqu'un d'autre a pu le lire avant vous.",
+          };
+        case "expired":
+          return {
+            lead: "Ce secret a expiré.",
+            soft: "Personne ne l'a ouvert.",
+            body: "Il a été effacé à son échéance, sans avoir été lu. Demandez à la personne qui vous l'a envoyé de créer un nouveau lien.",
+          };
+        case "attempts":
+          return {
+            lead: "Ce secret a été effacé.",
+            soft: "Trop d'essais.",
+            body: `Après ${limits.openAttempts}\u00a0phrases de passe fausses, il est effacé par précaution. Demandez à la personne qui vous l'a envoyé de créer un nouveau lien.`,
+          };
+        case "download-window":
+          return {
+            lead: "Le délai est passé.",
+            soft: "Le fichier a été effacé.",
+            body: `Un fichier ouvert doit être téléchargé dans les ${f.duration(limits.downloadWindowSeconds)}. Demandez un nouveau lien à la personne qui vous l'a envoyé.`,
+          };
+        case "unknown":
+          return {
+            lead: "Ce lien ne mène à rien.",
+            soft: "Il a pu être mal copié.",
+            body: "Aucun secret ne correspond à cette adresse. Vérifiez que le lien est complet, ou demandez-en un nouveau.",
+          };
+      }
+    },
+  };
+}
+
+export type OpenMessages = ReturnType<typeof openFr>;

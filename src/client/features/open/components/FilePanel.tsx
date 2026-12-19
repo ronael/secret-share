@@ -1,9 +1,10 @@
 import type { FileHeader } from "../../../../crypto";
-import { formatSize } from "../../../core/format";
 import { CipherText } from "../../../design-system/CipherText";
 import { splitFileName } from "../../../design-system/file-name";
 import { Icon } from "../../../design-system/Icon";
 import { Noise } from "../../../design-system/Noise";
+import { useFormat, useMessages } from "../../../i18n/context";
+import { openMessages } from "../messages";
 
 /**
  * Le fichier reçu. Son nom et sa taille sont chiffrés comme le reste : ils
@@ -13,6 +14,8 @@ import { Noise } from "../../../design-system/Noise";
  */
 export function FilePanel({ header, ready, busy }: { header: FileHeader | null; ready: boolean; busy: boolean }) {
   const [base, extension] = header === null ? ["", ""] : splitFileName(header.name);
+  const t = useMessages(openMessages).file;
+  const format = useFormat();
   return (
     <div className="flex items-center gap-4 p-5 sm:p-7">
       <span className="grid size-12 shrink-0 place-items-center rounded-[14px] bg-ink-raised text-ink-foreground shadow-[inset_0_0_0_1px_var(--ink-border)]">
@@ -22,7 +25,7 @@ export function FilePanel({ header, ready, busy }: { header: FileHeader | null; 
         {header === null ? (
           <>
             <Noise length={18} activity={busy ? "busy" : "calm"} className="h-6 overflow-hidden text-[0.9375rem] leading-6 text-ink-muted" />
-            <p className="text-sm text-ink-muted">Nom et taille chiffrés</p>
+            <p className="text-sm text-ink-muted">{t.encrypted}</p>
           </>
         ) : (
           <>
@@ -36,7 +39,7 @@ export function FilePanel({ header, ready, busy }: { header: FileHeader | null; 
                 </span>
               )}
             </p>
-            <p className="text-sm text-ink-muted tabular-nums">{formatSize(header.size)}</p>
+            <p className="text-sm text-ink-muted tabular-nums">{format.size(header.size)}</p>
           </>
         )}
       </div>

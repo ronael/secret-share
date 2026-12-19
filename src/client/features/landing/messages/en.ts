@@ -1,0 +1,124 @@
+import { projectConfig } from "../../../../project/config/index";
+import type { Format } from "../../../i18n/format";
+import type { LandingMessages } from "./fr";
+
+/** The home page and footer, in English. */
+export function landingEn(f: Format): LandingMessages {
+  return {
+    hero: {
+      lead: "One link, one read.",
+      soft: "The server reads nothing.",
+      intro: "Passwords, keys, files: encrypted in your browser, readable once, then erased.",
+      facts: { source: "Open source", europe: "Stored in Europe", trackers: "No trackers" },
+      learnMore: "How it works",
+      viewSource: "View the source code",
+    },
+    demo: {
+      title: "Try it here",
+      nothingSent: "Nothing is sent",
+      label: "Your secret",
+      placeholder: "Type something",
+      sample: "Door code: 4821B",
+      received: "What the server receives",
+      link: "The link you would send",
+      linkNote: "After the #, the key. Browsers never send it to the server.",
+    },
+    steps: {
+      lead: "The secret only travels encrypted.",
+      soft: "The key never goes through the server.",
+      instead: "Instead of:",
+      items: [
+        {
+          title: "Encrypted before it leaves.",
+          body: "Your browser picks a random key and uses it to encrypt the secret (AES-256). The server only receives the result: noise, always the same size.",
+          instead: "a password pasted into a chat app, readable in the history for years.",
+        },
+        {
+          title: "The key travels in the link.",
+          body: "It sits after the #, a part of the address that browsers never send to the server. You pass the link on however you like.",
+          instead: "an email that keeps the secret in plain text, on several servers at once.",
+        },
+        {
+          title: "One read, then nothing.",
+          body: "The recipient's browser fetches the noise and decrypts it with the key from the link. The server erases its copy right away: a second click finds nothing.",
+          instead: "a shared file that stays open to anyone who finds the link.",
+        },
+      ],
+    },
+    scene: {
+      places: ["Your browser", "Your chat app", "On the recipient's side"],
+      encrypts: "The key encrypts your code before sending.",
+      link: "link",
+      you: "You",
+      recipient: "Recipient",
+      decrypted: "Code decrypted with the link's key.",
+      dead: "This link no longer opens.",
+      server: "Server",
+      noise: "Noise, without the key",
+      erased: "Copy erased",
+    },
+    server: {
+      lead: "Stolen, the storage yields only noise.",
+      soft: "Here is all it keeps about a secret.",
+      record: "A record, exactly as stored",
+      rows: {
+        id: { label: "identifier", note: "Picked at random. It says nothing about the content." },
+        hash: { label: "fingerprint", note: "Proves the opener has the link, without revealing it." },
+        content: { label: "content", note: "Encrypted. Without the key, noise." },
+        attempts: { label: "attempts", note: "Passphrase attempts allowed before erasure." },
+        expiry: { label: "expiry", note: "After this time, everything is erased." },
+      },
+      neverTitle: "What it never sees",
+      never: ["The secret in plain text", "A file's name, type and exact size", "The key, which stays in the link", "The passphrase, if there is one"],
+      fullAccess: "Even with full access to the server and its storage, these records don't let anyone read a single secret.",
+      limitsLead: "Its limits,",
+      limitsSoft: "stated plainly.",
+      limits: {
+        device: {
+          title: "An infected device",
+          body: "Spyware on your computer, or on the recipient's, sees what is on the screen. No encryption can do anything about that.",
+        },
+        link: {
+          title: "An intercepted link",
+          body: "Whoever opens the link first reads the secret. The recipient will know, because they will find a link already used. A passphrase, given another way, closes that door.",
+        },
+        code: {
+          title: "The code served on each visit",
+          body: "Encryption depends on the code the site sends on each visit. That code is public and compared every day with the live version, but a tampered version served to a single person would go unnoticed.",
+        },
+        traces: {
+          title: "Connection traces",
+          body: "Like any host, Cloudflare sees IP addresses and times. The service keeps none of it, and the content stays unreadable to everyone.",
+        },
+      },
+    },
+    files: {
+      lead: "Files too.",
+      soft: `Up to ${f.size(projectConfig.limits.fileMaxBytes)} each.`,
+      body: "The file is split and encrypted piece by piece before it is sent. Its name, type and exact size travel encrypted with it.",
+      sampleName: "signed-contract.pdf",
+      sampleSize: f.size(2_600_000),
+      rounded: "size rounded to the nearest 64\u00a0KB",
+      chunks: (count: number) =>
+        `${count} pieces of 64\u00a0KB, encrypted one by one. The last one carries an end mark: no piece can be altered, reordered or dropped from the end without it showing.`,
+    },
+    openSource: {
+      lead: "Open, and verifiable.",
+      soft: "The code is public, and so is the live version.",
+      body: "The code is published under the MIT license. Every version rebuilds identically: anyone can compare, file by file, what their browser receives with the latest signed deployment. An automatic check does it every day.",
+      private: "On this site, creating secrets is restricted. The code lets you install your own, on your own Cloudflare account.",
+      viewSource: "View the source code",
+      terminal: "Check the live version",
+      expected: "Expected result: a match; every file carries the build's fingerprint.",
+    },
+    footer: {
+      license: "free software, MIT license",
+      nav: "Site links",
+      source: "Source code",
+      security: "Report a vulnerability",
+      abuse: "Report an abusive link",
+      create: "Create a secret",
+      createPrivate: "Create a secret (restricted access)",
+    },
+  };
+}

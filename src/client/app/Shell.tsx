@@ -2,9 +2,13 @@ import type { ReactNode } from "react";
 import { projectConfig } from "../../project/config/index";
 import { ButtonLink } from "../design-system/Button";
 import { Mark } from "../design-system/Mark";
+import { useMessages } from "../i18n/context";
+import { LanguageSwitch } from "./LanguageSwitch";
+import { appMessages } from "./messages";
 
 /** Cadre commun : la marque en haut, le contenu, et rien qui distraie. */
 export function Shell({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
+  const t = useMessages(appMessages);
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="relative z-10 mx-auto flex w-full max-w-[76rem] items-center justify-between px-5 py-4 sm:px-8 sm:py-5">
@@ -15,11 +19,15 @@ export function Shell({ children, footer }: { children: ReactNode; footer?: Reac
           <Mark />
           {projectConfig.name.display}
         </a>
-        {projectConfig.sourceUrl === null ? null : (
-          <ButtonLink href={projectConfig.sourceUrl} variant="ghost" size="sm" icon="github" rel="noopener noreferrer">
-            Code source
-          </ButtonLink>
-        )}
+        <div className="-mr-1.5 flex items-center gap-1">
+          <LanguageSwitch />
+          {projectConfig.sourceUrl === null ? null : (
+            <ButtonLink href={projectConfig.sourceUrl} variant="ghost" size="sm" icon="github" rel="noopener noreferrer" aria-label={t.source} className="max-sm:gap-0 max-sm:px-2">
+              {/* Sur un téléphone, l'icône seule : la marque et la langue gardent leur place. */}
+              <span className="max-sm:hidden">{t.source}</span>
+            </ButtonLink>
+          )}
+        </div>
       </header>
       <main className="flex flex-1 flex-col">{children}</main>
       {footer}

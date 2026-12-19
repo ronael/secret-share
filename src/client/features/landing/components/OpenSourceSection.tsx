@@ -5,6 +5,8 @@ import { ButtonLink } from "../../../design-system/Button";
 import { Heading } from "../../../design-system/Heading";
 import { Icon } from "../../../design-system/Icon";
 import { EASE_OUT } from "../../../design-system/motion";
+import { useMessages } from "../../../i18n/context";
+import { landingMessages } from "../messages";
 import { Reveal } from "./Reveal";
 
 /**
@@ -42,19 +44,20 @@ function Address({ text }: { text: string }) {
 function Terminal({ origin }: { origin: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const seen = useInView(ref, { once: true, margin: "0px 0px -15% 0px" });
+  const { openSource } = useMessages(landingMessages);
   const lines = [
     { kind: "command", text: `git clone ${projectConfig.sourceUrl ?? "https://github.com/…"} && cd ${projectConfig.id}` },
     { kind: "command", text: "git checkout $(git describe --tags --match 'deploy-*' --abbrev=0)" },
     { kind: "command", text: "pnpm install --frozen-lockfile" },
     { kind: "command", text: `pnpm live-check ${origin}` },
-    { kind: "result", text: "Réponse attendue\u00a0: conforme, chaque fichier a l'empreinte de la construction." },
+    { kind: "result", text: openSource.expected },
   ] as const;
 
   return (
     <div ref={ref} className="ink-surface overflow-hidden rounded-[22px] shadow-window">
       <div className="flex items-center gap-2 border-b border-ink-border px-5 py-3 text-[0.8125rem] text-ink-muted">
         <Icon name="shield" className="size-4" />
-        Vérifier la version en ligne
+        {openSource.terminal}
       </div>
       <div className="grid gap-2.5 p-5 font-mono text-[0.8125rem] leading-relaxed sm:p-6">
         {lines.map((line, index) => (
@@ -79,23 +82,18 @@ function Terminal({ origin }: { origin: string }) {
 
 export function OpenSourceSection({ origin }: { origin: string }) {
   const { sourceUrl, creation } = projectConfig;
+  const { openSource } = useMessages(landingMessages);
   return (
     <section aria-labelledby="code-titre" className="mx-auto w-full max-w-[76rem] px-5 pt-8 pb-28 sm:px-8 lg:pb-36">
       <div className="grid gap-12 rounded-window bg-card p-6 shadow-card sm:p-10 lg:grid-cols-[1fr_1.1fr] lg:gap-14 lg:p-14">
         <Reveal>
-          <Heading id="code-titre" level={2} size="heading" lead="Libre, et vérifiable." soft="Le code est public, la version en ligne aussi." />
-          <p className="mt-6 text-muted-foreground">
-            Le code est publié sous licence MIT. Chaque version se reconstruit à l'identique&nbsp;: n'importe qui peut comparer, fichier par fichier, ce que reçoit son navigateur avec le dernier déploiement signé. Une vérification automatique le fait chaque jour.
-          </p>
-          {creation === "private" ? (
-            <p className="mt-4 text-muted-foreground">
-              Sur ce site, la création de secrets est réservée. Le code permet d'installer le vôtre, sur votre propre compte Cloudflare.
-            </p>
-          ) : null}
+          <Heading id="code-titre" level={2} size="heading" lead={openSource.lead} soft={openSource.soft} />
+          <p className="mt-6 text-muted-foreground">{openSource.body}</p>
+          {creation === "private" ? <p className="mt-4 text-muted-foreground">{openSource.private}</p> : null}
           {sourceUrl === null ? null : (
             <div className="mt-8 flex flex-wrap gap-3">
               <ButtonLink href={sourceUrl} variant="primary" icon="github" rel="noopener noreferrer">
-                Voir le code source
+                {openSource.viewSource}
               </ButtonLink>
             </div>
           )}

@@ -1,27 +1,30 @@
 import { useRef } from "react";
-import { formatDeadline, formatSize } from "../../../core/format";
 import { Button } from "../../../design-system/Button";
 import { CopyButton } from "../../../design-system/CopyButton";
 import { splitFileName } from "../../../design-system/file-name";
 import { Heading } from "../../../design-system/Heading";
 import { Icon } from "../../../design-system/Icon";
 import { Slab } from "../../../design-system/Slab";
+import { useFormat, useMessages } from "../../../i18n/context";
+import { createMessages } from "../messages";
 import type { CreatedSecret } from "../usecases/create-secret";
 
 /** Ce qui part avec le lien : le nom (extension toujours visible) et la taille. */
 function SentFile({ file }: { file: { name: string; size: number } }) {
   const [base, extension] = splitFileName(file.name);
+  const t = useMessages(createMessages).result;
+  const format = useFormat();
   return (
     <div className="flex min-w-0 gap-3 sm:col-span-2">
       <Icon name="file" className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
       <div className="min-w-0">
-        <dt className="text-sm text-muted-foreground">Fichier</dt>
+        <dt className="text-sm text-muted-foreground">{t.file}</dt>
         <dd className="flex min-w-0 items-baseline gap-2 font-medium">
           <span className="flex min-w-0" title={file.name}>
             <span className="truncate">{base}</span>
             <span className="shrink-0">{extension}</span>
           </span>
-          <span className="shrink-0 text-sm font-normal text-muted-foreground tabular-nums">{formatSize(file.size)}</span>
+          <span className="shrink-0 text-sm font-normal text-muted-foreground tabular-nums">{format.size(file.size)}</span>
         </dd>
       </div>
     </div>
@@ -38,6 +41,8 @@ function canShare(link: string): boolean {
  */
 export function ResultView({ result, onStartOver, variant = "page" }: { result: CreatedSecret; onStartOver: () => void; variant?: "page" | "embedded" }) {
   const embedded = variant === "embedded";
+  const t = useMessages(createMessages).result;
+  const format = useFormat();
   const linkRef = useRef<HTMLParagraphElement>(null);
   const hash = result.link.indexOf("#");
   const address = result.link.slice(0, hash + 1);
@@ -59,8 +64,8 @@ export function ResultView({ result, onStartOver, variant = "page" }: { result: 
         id="resultat-titre"
         level={embedded ? 2 : 1}
         size={embedded ? "heading" : "title"}
-        lead="Le lien est prêt."
-        soft="À vous de l'envoyer."
+        lead={t.lead}
+        soft={t.soft}
         focusOnMount
       />
 
@@ -68,7 +73,7 @@ export function ResultView({ result, onStartOver, variant = "page" }: { result: 
         <div className="p-5 sm:p-7">
           <p className="flex items-center gap-2 text-sm text-ink-muted">
             <Icon name="link" className="size-4" />
-            Lien à usage unique
+            {t.oneTime}
           </p>
           <p ref={linkRef} className="mt-3 font-mono text-[0.9375rem] leading-[1.7] break-all select-all">
             <span className="text-ink-muted">{address}</span>
@@ -77,10 +82,11 @@ export function ResultView({ result, onStartOver, variant = "page" }: { result: 
           <div className="mt-6 flex flex-wrap gap-3">
             <CopyButton
               value={() => result.link}
-              label="Copier le lien"
-              copiedAnnouncement="Lien copié."
+              label={t.copy}
+              copiedLabel={t.copied}
+              copiedAnnouncement={t.copiedAnnouncement}
               onFallback={selectLink}
-              fallbackAnnouncement="Le lien est sélectionné. Copiez-le avec le raccourci du clavier."
+              fallbackAnnouncement={t.selected}
               variant="inverse"
               className="max-sm:flex-1"
             />
@@ -94,7 +100,7 @@ export function ResultView({ result, onStartOver, variant = "page" }: { result: 
                   navigator.share({ url: result.link }).catch(() => undefined);
                 }}
               >
-                Partager
+                {t.share}
               </Button>
             ) : null}
           </div>
@@ -106,23 +112,23 @@ export function ResultView({ result, onStartOver, variant = "page" }: { result: 
         <div className="flex gap-3">
           <Icon name="clock" className="mt-0.5 size-5 text-muted-foreground" />
           <div>
-            <dt className="text-sm text-muted-foreground">Expire</dt>
-            <dd className="font-medium first-letter:uppercase">{formatDeadline(result.expiresAt)}</dd>
+            <dt className="text-sm text-muted-foreground">{t.expires}</dt>
+            <dd className="font-medium first-letter:uppercase">{format.deadline(result.expiresAt)}</dd>
           </div>
         </div>
         <div className="flex gap-3">
           <Icon name="key" className="mt-0.5 size-5 text-muted-foreground" />
           <div>
-            <dt className="text-sm text-muted-foreground">Phrase de passe</dt>
-            <dd className="font-medium">{result.hasPassphrase ? "À donner à part, jamais avec le lien" : "Aucune"}</dd>
+            <dt className="text-sm text-muted-foreground">{t.passphrase}</dt>
+            <dd className="font-medium">{result.hasPassphrase ? t.passphraseApart : t.passphraseNone}</dd>
           </div>
         </div>
       </dl>
 
       <div className="mt-10 flex flex-col gap-4 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-muted-foreground">Ce lien n'est affiché qu'ici. Copiez-le avant de quitter la page.</p>
+        <p className="text-sm text-muted-foreground">{t.shownOnce}</p>
         <Button variant="ghost" icon="back" onClick={onStartOver} className="-ml-3 self-start sm:ml-0">
-          Créer un autre secret
+          {t.again}
         </Button>
       </div>
     </section>

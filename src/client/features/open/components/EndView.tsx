@@ -2,10 +2,8 @@ import { projectConfig } from "../../../../project/config/index";
 import { ButtonLink } from "../../../design-system/Button";
 import { Heading } from "../../../design-system/Heading";
 import { Icon, type IconName } from "../../../design-system/Icon";
-import { endCopy } from "../messages";
-import type { OpenPhase } from "../store";
-
-type EndPhase = Extract<OpenPhase, { name: "gone" | "corrupt" | "invalid-link" }>;
+import { useMessages } from "../../../i18n/context";
+import { type EndPhase, openMessages } from "../messages";
 
 const GONE_ICONS = {
   opened: "unlock",
@@ -22,7 +20,8 @@ function iconFor(phase: EndPhase): IconName {
 
 /** Plus rien à ouvrir : dire pourquoi, et quoi faire. */
 export function EndView({ phase, focusOnMount }: { phase: EndPhase; focusOnMount: boolean }) {
-  const copy = endCopy(phase);
+  const t = useMessages(openMessages);
+  const copy = t.end(phase);
   return (
     <section aria-labelledby="fin-titre">
       <span className="grid size-12 place-items-center rounded-full bg-raised text-muted-foreground shadow-raised">
@@ -31,7 +30,7 @@ export function EndView({ phase, focusOnMount }: { phase: EndPhase; focusOnMount
       <Heading id="fin-titre" lead={copy.lead} soft={copy.soft} focusOnMount={focusOnMount} className="mt-8" />
       <p className="mt-6 max-w-[34rem] text-lead text-muted-foreground">{copy.body}</p>
       <ButtonLink href={projectConfig.paths.open} variant="secondary" iconEnd="arrow-right" className="mt-10">
-        {`Découvrir ${projectConfig.name.display}`}
+        {t.discover}
       </ButtonLink>
     </section>
   );

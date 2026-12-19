@@ -1,7 +1,5 @@
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
-import { projectConfig } from "../../../../project/config/index";
-import { formatDeadline, formatDuration, formatPercent } from "../../../core/format";
 import { saveFile } from "../../../core/save-file";
 import { AutoHeight } from "../../../design-system/AutoHeight";
 import { Button, ProgressButton } from "../../../design-system/Button";
@@ -17,7 +15,8 @@ import { PasswordInput } from "../../../design-system/PasswordInput";
 import { SealBadge } from "../../../design-system/SealBadge";
 import { Slab } from "../../../design-system/Slab";
 import { Swap } from "../../../design-system/Swap";
-import { sealedLabel, sealedProblemMessage } from "../messages";
+import { useFormat, useMessages } from "../../../i18n/context";
+import { type OpenMessages, openMessages } from "../messages";
 import { isProgram } from "../program";
 import type { OpenPhase, OpenState, OpenStore } from "../store";
 import { FilePanel } from "./FilePanel";
@@ -31,20 +30,20 @@ const FADE = {
   exit: { opacity: 0, filter: "blur(4px)", transition: { duration: 0.2, ease: EASE_EXIT } },
 };
 
-/** Chaque titre tient en deux lignes sur un ordinateur ; sur un téléphone, le pli glisse au lieu de sauter. */
-function headingFor(phase: EnvelopePhase): { key: string; lead: string; soft: string } {
+/** Le titre de chaque étape ; chacun tient en deux lignes sur un ordinateur. */
+function headingFor(phase: EnvelopePhase, headings: OpenMessages["headings"]): { key: string; lead: string; soft: string } {
   switch (phase.name) {
     case "sealed":
     case "opening":
-      return { key: "scelle", lead: "Un secret vous attend.", soft: "Il s'effacera une fois lu." };
+      return { key: "scelle", ...headings.sealed };
     case "text":
-      return { key: "texte", lead: "Voici le secret.", soft: "Le serveur l'a effacé." };
+      return { key: "texte", ...headings.text };
     case "file-downloading":
-      return { key: "arrive", lead: "Le fichier se déchiffre.", soft: "Ici, sur cet appareil." };
+      return { key: "arrive", ...headings.downloading };
     case "file-failed":
-      return { key: "coupe", lead: "Connexion perdue.", soft: "Vous pouvez réessayer." };
+      return { key: "coupe", ...headings.failed };
     case "file-ready":
-      return { key: "pret", lead: "Le fichier est prêt.", soft: "Le serveur l'a effacé." };
+      return { key: "pret", ...headings.ready };
   }
 }
 
@@ -59,7 +58,7 @@ function slabKey(phase: EnvelopePhase): "scelle" | "texte" | "fichier" {
  */
 export function Envelope({ store, state, firstView }: { store: OpenStore; state: OpenState; firstView: boolean }) {
   const phase = state.phase as EnvelopePhase;
-  const heading = headingFor(phase);
+  const heading = headingFor(phase, useMessages(openMessages).headings);
   const key = slabKey(phase);
 
   return (
@@ -122,15 +121,17 @@ export function Envelope({ store, state, firstView }: { store: OpenStore; state:
  * Si la vérification a tardé, l'information arrive en fondu, sans rien déplacer.
  */
 function SealedHeader({ info }: { info: OpenState["info"] }) {
+  const t = useMessages(openMessages).sealed;
+  const format = useFormat();
   return (
     <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-5 pt-4 text-sm text-ink-muted sm:px-7 sm:pt-5">
       <p className="flex items-center gap-2">
         <Icon name="lock" className="size-4" />
-        <Swap align="start" showAlt={info !== null} main="Contenu chiffré" alt={info === null ? null : sealedLabel(info)} />
+        <Swap align="start" showAlt={info !== null} main={t.content} alt={info === null ? null : t.label(info)} />
       </p>
       <p aria-hidden={info === null || undefined} className={cn("flex items-center gap-2 transition-opacity duration-300 ease-out", info === null && "opacity-0")}>
         <Icon name="clock" className="size-4" />
-        {info === null ? null : `Expire ${formatDeadline(info.expiresAt)}`}
+        {info === null ? null : t.expires(format.deadline(info.expiresAt))}
       </p>
     </div>
   );
@@ -141,7 +142,8 @@ function SealedControls({ store, state }: { store: OpenStore; state: OpenState }
   const opening = phase.name === "opening";
   const problem = phase.name === "sealed" ? phase.problem : null;
   const attemptsLeft = phase.name === "sealed" ? phase.attemptsLeft : null;
-  const message = problem === null ? null : sealedProblemMessage(problem, attemptsLeft);
+  const t = useMessages(openMessages).sealed;
+  const message = problem === null ? null : t.problem(problem, attemptsLeft);
   const input = useRef<HTMLInputElement>(null);
   const field = useRef<HTMLDivElement>(null);
   const reduce = useReducedMotion() ?? false;
@@ -174,7 +176,7 @@ function SealedControls({ store, state }: { store: OpenStore; state: OpenState }
       }}
     >
       {hasPassphrase ? (
-        <Field label="Phrase de passe" hint="La personne qui vous a envoyé le lien vous l'a donnée à part." invalid={problem === "bad-passphrase" || problem === "passphrase-required"}>
+        <Field label={t.passphrase} hint={t.passphraseHint} invalid={problem === "bad-passphrase" || problem === "passphrase-required"}>
           {(control) => (
             <div ref={field}>
               <PasswordInput
@@ -182,7 +184,7 @@ function SealedControls({ store, state }: { store: OpenStore; state: OpenState }
                 {...control}
                 value={state.passphrase}
                 onValueChange={(value) => store.setPassphrase(value)}
-                revealLabel="Afficher la phrase de passe"
+                revealLabel={t.reveal}
               />
             </div>
           )}
@@ -191,10 +193,10 @@ function SealedControls({ store, state }: { store: OpenStore; state: OpenState }
       <Notice message={message} className="px-1" />
       <div className="mt-6 flex flex-col-reverse gap-4 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-muted-foreground">
-          {state.info?.kind === "file" ? "Ouvrez-le sur l'appareil où vous voulez l'enregistrer." : "Ouvrez-le sur l'appareil où vous en avez besoin."}
+          {state.info?.kind === "file" ? t.whereFile : t.whereText}
         </p>
-        <Button type="submit" size="lg" icon="unlock" busy={opening} busyLabel="Ouverture…" className="max-sm:w-full sm:min-w-48">
-          Ouvrir le secret
+        <Button type="submit" size="lg" icon="unlock" busy={opening} busyLabel={t.opening} className="max-sm:w-full sm:min-w-48">
+          {t.open}
         </Button>
       </div>
     </form>
@@ -204,20 +206,22 @@ function SealedControls({ store, state }: { store: OpenStore; state: OpenState }
 function TextControls({ text }: { text: string }) {
   // Copié, le secret reste dans le presse-papiers (et dans son historique, s'il y en a un).
   const [copied, setCopied] = useState(false);
+  const t = useMessages(openMessages).text;
   return (
     <div className="mt-6 flex flex-col-reverse gap-4 sm:flex-row sm:items-center sm:justify-between">
       <p className="text-sm text-muted-foreground">
         <Swap
           align="start"
           showAlt={copied}
-          main={<span>Il n'existe plus que sur cette page. Copiez-le avant de la fermer.</span>}
-          alt={<span>Une fois collé, copiez autre chose pour l'effacer du presse-papiers.</span>}
+          main={<span>{t.onlyHere}</span>}
+          alt={<span>{t.clipboard}</span>}
         />
       </p>
       <CopyButton
         value={() => text}
-        label="Copier le secret"
-        copiedAnnouncement="Secret copié."
+        label={t.copy}
+        copiedLabel={t.copied}
+        copiedAnnouncement={t.copiedAnnouncement}
         onCopied={() => setCopied(true)}
         className="max-sm:w-full sm:min-w-48"
       />
@@ -227,6 +231,8 @@ function TextControls({ text }: { text: string }) {
 
 function FileControls({ store, phase }: { store: OpenStore; phase: Extract<EnvelopePhase, { name: "file-downloading" | "file-failed" | "file-ready" }> }) {
   const [saved, setSaved] = useState(false);
+  const t = useMessages(openMessages).file;
+  const format = useFormat();
   useEffect(() => {
     if (!saved) return;
     const timer = setTimeout(() => setSaved(false), 2500);
@@ -239,28 +245,24 @@ function FileControls({ store, phase }: { store: OpenStore; phase: Extract<Envel
     <div>
       <Notice
         message={
-          phase.name === "file-failed"
-            ? `Le téléchargement s'est arrêté en route. Réessayez dans les ${formatDuration(projectConfig.limits.downloadWindowSeconds)} qui suivent l'ouverture\u00a0: passé ce délai, le fichier est effacé.`
-            : header !== null && isProgram(header.name)
-              ? "Ce fichier est un programme. Ne l'ouvrez que si vous l'attendiez."
-              : null
+          phase.name === "file-failed" ? t.failed : header !== null && isProgram(header.name) ? t.program : null
         }
         className="px-1"
       />
       <div className="mt-6 flex flex-col-reverse gap-4 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-muted-foreground">
-          {phase.name === "file-ready" ? "Il n'existe plus que sur cet appareil." : "Rien n'est enregistré tant que vous ne le demandez pas."}
+          {phase.name === "file-ready" ? t.onlyHere : t.notSaved}
         </p>
         {phase.name === "file-failed" ? (
           <Button size="lg" icon="retry" onClick={() => void store.retryDownload()} className="max-sm:w-full sm:min-w-48">
-            Réessayer
+            {t.retry}
           </Button>
         ) : (
           <ProgressButton
             busy={phase.name === "file-downloading"}
-            busyLabel="Déchiffrement"
+            busyLabel={t.decrypting}
             progress={progress}
-            progressLabel={progress === null ? undefined : formatPercent(progress)}
+            progressLabel={progress === null ? undefined : format.percent(progress)}
             onClick={() => {
               if (phase.name !== "file-ready") return;
               saveFile(phase.file.blob, phase.file.header.name);
@@ -274,13 +276,13 @@ function FileControls({ store, phase }: { store: OpenStore; phase: Extract<Envel
               main={
                 <>
                   <Icon name="download" className="size-5" />
-                  Enregistrer le fichier
+                  {t.save}
                 </>
               }
               alt={
                 <>
                   <Icon name="check" className="size-5" strokeWidth={2} />
-                  Enregistré
+                  {t.saved}
                 </>
               }
             />

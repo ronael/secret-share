@@ -6,16 +6,14 @@ import { cn } from "../../../design-system/cn";
 import { Heading } from "../../../design-system/Heading";
 import { Icon, type IconName } from "../../../design-system/Icon";
 import { EASE_OUT, UNFILTERED } from "../../../design-system/motion";
+import { useMessages } from "../../../i18n/context";
+import { landingMessages } from "../messages";
 import { demoPulse, type Pulse } from "../pulse";
 import type { DemoStore } from "../store";
 import { CipherField } from "./CipherField";
 import { DemoWindow } from "./DemoWindow";
 
-const FACTS: readonly { icon: IconName; label: string }[] = [
-  { icon: "github", label: "Code ouvert" },
-  { icon: "server", label: "Stocké en Europe" },
-  { icon: "eye-off", label: "Aucun traceur" },
-];
+const FACT_ICONS = { source: "github", europe: "server", trackers: "eye-off" } as const satisfies Record<string, IconName>;
 
 const rise = (delay: number) => ({
   initial: { opacity: 0, y: 16, filter: "blur(8px)" },
@@ -29,16 +27,19 @@ const rise = (delay: number) => ({
  */
 export type HeroStart = { kind: "tool"; tool: ReactNode; pulse: Pulse } | { kind: "demo"; demo: DemoStore };
 
-const TITLE = <Heading level={1} size="display" lead="Un lien, une lecture." soft="Le serveur, lui, ne lit rien." />;
-const LEAD = "Mots de passe, clés, fichiers : chiffrés dans votre navigateur, lisibles une seule fois, puis effacés.";
+function Title() {
+  const { hero } = useMessages(landingMessages);
+  return <Heading level={1} size="display" lead={hero.lead} soft={hero.soft} />;
+}
 
 function Facts({ className }: { className?: string }) {
+  const { facts } = useMessages(landingMessages).hero;
   return (
     <ul className={className}>
-      {FACTS.map((fact) => (
-        <li key={fact.label} className="flex items-center gap-2">
-          <Icon name={fact.icon} className="size-4" />
-          {fact.label}
+      {(Object.keys(FACT_ICONS) as (keyof typeof FACT_ICONS)[]).map((key) => (
+        <li key={key} className="flex items-center gap-2">
+          <Icon name={FACT_ICONS[key]} className="size-4" />
+          {facts[key]}
         </li>
       ))}
     </ul>
@@ -59,6 +60,7 @@ export function Hero({ start, onLearnMore }: { start: HeroStart; onLearnMore: ()
 /** Création ouverte : le titre, puis le formulaire tout de suite, sans détour. */
 function ToolHero({ start, onLearnMore }: { start: Extract<HeroStart, { kind: "tool" }>; onLearnMore: () => void }) {
   const toolRef = useRef<HTMLDivElement>(null);
+  const { hero } = useMessages(landingMessages);
   return (
     <section className="relative isolate">
       <CipherField pulse={start.pulse} origin={toolRef} className={FIELD_MASK} />
@@ -66,16 +68,16 @@ function ToolHero({ start, onLearnMore }: { start: Extract<HeroStart, { kind: "t
       <div className="mx-auto grid w-full max-w-[76rem] gap-x-12 gap-y-8 px-5 pt-6 pb-24 sm:px-8 sm:pt-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] lg:grid-rows-[auto_1fr] lg:gap-y-7 lg:pt-16 lg:pb-32 xl:grid-cols-[minmax(0,1fr)_minmax(0,33rem)] xl:gap-x-16">
         {/* Le titre suit la largeur de sa colonne : quatre lignes, jamais six, vers 1024 px. */}
         <m.div {...rise(0.05)} className={cn(TITLE_FIT, "lg:col-start-1 lg:row-start-1 lg:pt-10")}>
-          {TITLE}
+          <Title />
         </m.div>
         <m.div {...rise(0.18)} ref={toolRef} className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
           {start.tool}
         </m.div>
         <m.div {...rise(0.26)} className="lg:col-start-1 lg:row-start-2">
-          <p className="max-w-[31rem] text-lead text-muted-foreground">{LEAD}</p>
+          <p className="max-w-[31rem] text-lead text-muted-foreground">{hero.intro}</p>
           <Facts className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground lg:mt-10" />
           <Button variant="secondary" size="lg" iconEnd="arrow-down" onClick={onLearnMore} className="mt-8">
-            Comment ça marche
+            {hero.learnMore}
           </Button>
         </m.div>
       </div>
@@ -88,9 +90,10 @@ function DemoHero({ demo, onLearnMore }: { demo: DemoStore; onLearnMore: () => v
   const demoRef = useRef<HTMLDivElement>(null);
   const pulse = useMemo(() => demoPulse(demo), [demo]);
   const { sourceUrl } = projectConfig;
+  const { hero } = useMessages(landingMessages);
   const learnMore = (variant: "primary" | "secondary") => (
     <Button variant={variant} size="lg" iconEnd="arrow-down" onClick={onLearnMore}>
-      Comment ça marche
+      {hero.learnMore}
     </Button>
   );
 
@@ -99,9 +102,11 @@ function DemoHero({ demo, onLearnMore }: { demo: DemoStore; onLearnMore: () => v
       <CipherField pulse={pulse} origin={demoRef} className={FIELD_MASK} />
       <div className="mx-auto grid w-full max-w-[76rem] items-center gap-14 px-5 pt-10 pb-24 sm:px-8 sm:pt-16 lg:grid-cols-[1.08fr_0.92fr] lg:gap-16 lg:pt-20 lg:pb-36">
         <div className={TITLE_FIT}>
-          <m.div {...rise(0.05)}>{TITLE}</m.div>
+          <m.div {...rise(0.05)}>
+            <Title />
+          </m.div>
           <m.p {...rise(0.16)} className="mt-7 max-w-[31rem] text-lead text-muted-foreground">
-            {LEAD}
+            {hero.intro}
           </m.p>
           <m.div {...rise(0.26)} className="mt-9 flex flex-wrap gap-3">
             {sourceUrl === null ? (
@@ -109,7 +114,7 @@ function DemoHero({ demo, onLearnMore }: { demo: DemoStore; onLearnMore: () => v
             ) : (
               <>
                 <ButtonLink href={sourceUrl} size="lg" icon="github" rel="noopener noreferrer">
-                  Voir le code source
+                  {hero.viewSource}
                 </ButtonLink>
                 {learnMore("secondary")}
               </>

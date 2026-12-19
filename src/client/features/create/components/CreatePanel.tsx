@@ -3,6 +3,8 @@ import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "reac
 import { useDocumentTitle } from "../../../core/use-document-title";
 import { useStore } from "../../../core/use-store";
 import { EASE_EXIT, EASE_OUT, UNFILTERED } from "../../../design-system/motion";
+import { useMessages } from "../../../i18n/context";
+import { createMessages } from "../messages";
 import type { CreateStore } from "../store";
 import { Composer, type ComposerHandle } from "./Composer";
 import { DropOverlay } from "./DropOverlay";
@@ -67,7 +69,8 @@ export function CreatePanel({ store, variant, ref }: CreatePanelProps) {
   };
 
   const { phase } = state;
-  useDocumentTitle(phase.name === "done" ? "Le lien est prêt" : variant === "page" ? "Créer un secret" : null);
+  const { titles } = useMessages(createMessages);
+  useDocumentTitle(phase.name === "done" ? titles.ready : variant === "page" ? titles.create : null);
   const showResult = phase.name === "done" && (sealing === null || sealing.finished);
   const sealingText = sealing !== null && phase.name !== "editing" ? sealing.text : null;
 

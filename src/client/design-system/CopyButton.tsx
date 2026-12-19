@@ -10,7 +10,8 @@ export interface CopyButtonProps {
   /** Texte à copier, lu au moment du clic. */
   value: () => string;
   label: string;
-  copiedLabel?: string;
+  /** Le libellé une fois copié (« Copié ») : le design system ne porte aucun texte. */
+  copiedLabel: string;
   /** Phrase annoncée aux lecteurs d'écran une fois copié. */
   copiedAnnouncement: string;
   /** Appelé après une copie réussie, pour la suite du geste (un conseil, par exemple). */
@@ -36,7 +37,7 @@ const ICON = {
 export function CopyButton({
   value,
   label,
-  copiedLabel = "Copié",
+  copiedLabel,
   copiedAnnouncement,
   onCopied,
   onFallback,

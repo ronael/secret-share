@@ -85,7 +85,14 @@ describe("frontières", () => {
 
   it("garde le design system indépendant des écrans", () => {
     for (const file of where((path) => path.startsWith("client/design-system/"))) {
-      for (const target of imports(file.code)) expect(target, file.path).not.toMatch(/features\/|\/app\/|core\/|crypto|adapters/);
+      // Aucun texte non plus : chaque écran lui passe les siens, dans la langue de la page.
+      for (const target of imports(file.code)) expect(target, file.path).not.toMatch(/features\/|\/app\/|core\/|crypto|adapters|i18n/);
+    }
+  });
+
+  it("garde les langues indépendantes des écrans qui les emploient", () => {
+    for (const file of where((path) => path.startsWith("client/i18n/"))) {
+      for (const target of imports(file.code)) expect(target, file.path).not.toMatch(/features\/|\/app\/|design-system|crypto|adapters/);
     }
   });
 

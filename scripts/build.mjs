@@ -30,12 +30,14 @@ const FONTS = [
 async function copyStatic() {
   await cp(join(root, "public"), client, { recursive: true });
 
-  // La page reprend le nom, la langue et la description de la configuration.
+  // La page reprend le nom et la description de la configuration. Sa langue avant
+  // le script est celle par défaut ; le script la remplace par celle du visiteur.
   const indexPath = join(client, "index.html");
+  const { name, fallbackLocale, description } = projectConfig;
   const page = (await readFile(indexPath, "utf8"))
-    .replaceAll("{{lang}}", projectConfig.lang)
-    .replaceAll("{{name}}", projectConfig.name.display)
-    .replaceAll("{{description}}", projectConfig.description);
+    .replaceAll("{{lang}}", fallbackLocale)
+    .replaceAll("{{name}}", name.display)
+    .replaceAll("{{description}}", `${description.fr} ${description.en}`);
   if (page.includes("{{")) throw new Error("index.html contient un champ non remplacé");
   await writeFile(indexPath, page);
 

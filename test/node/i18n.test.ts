@@ -1,0 +1,140 @@
+/**
+ * Les deux langues du site : la détection, les mises en forme, et des
+ * dictionnaires complets, sans texte vide ni français resté dans l'anglais.
+ */
+import { describe, expect, it } from "vitest";
+import { appMessages } from "../../src/client/app/messages";
+import { createMessages } from "../../src/client/features/create/messages";
+import type { CreateMode, CreateProblem } from "../../src/client/features/create/store";
+import { landingMessages } from "../../src/client/features/landing/messages";
+import { type EndPhase, openMessages } from "../../src/client/features/open/messages";
+import type { SealedProblem } from "../../src/client/features/open/store";
+import type { Dictionary } from "../../src/client/i18n/dictionary";
+import { createFormat } from "../../src/client/i18n/format";
+import { detectLocale, type Locale, regionalTag } from "../../src/client/i18n/locale";
+import { projectConfig } from "../../src/project/config";
+
+const NBSP = "\u00a0";
+
+describe("choix de la langue", () => {
+  it("prend la première langue du navigateur que parle le site", () => {
+    expect(detectLocale(["de-DE", "fr-CA", "en-US"])).toBe("fr");
+    expect(detectLocale(["EN-us", "fr"])).toBe("en");
+  });
+
+  it("se rabat sur la langue de secours", () => {
+    expect(detectLocale(["de-DE", "it"])).toBe(projectConfig.fallbackLocale);
+    expect(detectLocale([])).toBe(projectConfig.fallbackLocale);
+  });
+
+  it("garde la variante régionale du navigateur pour les dates", () => {
+    expect(regionalTag("fr", ["en-US", "fr-ca"])).toBe("fr-CA");
+    expect(regionalTag("en", ["en-us"])).toBe("en-US");
+    expect(regionalTag("en", ["en", "fr-FR"])).toBe("en-GB");
+    expect(regionalTag("fr", ["fr-not a tag", "fr"])).toBe("fr-FR");
+  });
+});
+
+describe("mises en forme", () => {
+  const fr = createFormat("fr", "fr-FR");
+  const en = createFormat("en", "en-GB");
+
+  it("écrit les tailles avec les unités et la virgule de chaque langue", () => {
+    expect(fr.size(2_600_000)).toBe(`2,6${NBSP}Mo`);
+    expect(en.size(2_600_000)).toBe(`2.6${NBSP}MB`);
+    expect(fr.size(1)).toBe(`1${NBSP}octet`);
+    expect(en.size(0)).toBe(`0${NBSP}bytes`);
+    expect(en.bytes(65_564)).toBe(`65,564${NBSP}bytes`);
+    expect(fr.bytes(65_564)).toBe(`65\u202f564${NBSP}octets`);
+  });
+
+  it("dit les durées et les échéances proches comme on les dit", () => {
+    expect(fr.duration(3600)).toBe(`1${NBSP}heure`);
+    expect(en.duration(7 * 86_400)).toBe(`7${NBSP}days`);
+    expect(en.duration(900)).toBe(`15${NBSP}minutes`);
+    const now = new Date(2026, 11, 19, 22, 0).getTime();
+    const tomorrow = new Date(2026, 11, 20, 9, 30).getTime();
+    expect(fr.deadline(tomorrow, now)).toBe("demain à 09:30");
+    expect(en.deadline(tomorrow, now)).toBe("tomorrow at 09:30");
+    expect(en.deadline(new Date(2026, 11, 19, 23, 5).getTime(), now)).toBe("today at 23:05");
+  });
+});
+
+/** Tous les textes d'un dictionnaire, appels compris, avec leur chemin. */
+function strings(value: unknown, path: string): [string, string][] {
+  if (typeof value === "string") return [[path, value]];
+  if (Array.isArray(value)) return value.flatMap((item, index) => strings(item, `${path}[${index}]`));
+  if (value !== null && typeof value === "object") return Object.entries(value).flatMap(([key, item]) => strings(item, `${path}.${key}`));
+  return [];
+}
+
+const CREATE_PROBLEMS: Record<CreateProblem, true> = {
+  empty: true,
+  "text-too-long": true,
+  "file-too-large": true,
+  "passphrase-empty": true,
+  "session-expired": true,
+  "rate-limited": true,
+  "daily-limit": true,
+  network: true,
+  server: true,
+};
+const SEALED_PROBLEMS: Record<SealedProblem, true> = { "passphrase-required": true, "bad-passphrase": true, network: true };
+const END_PHASES: EndPhase[] = [
+  { name: "corrupt" },
+  { name: "invalid-link", newer: false },
+  { name: "invalid-link", newer: true },
+  ...(["opened", "expired", "attempts", "download-window", "unknown"] as const).map((reason) => ({ name: "gone" as const, reason })),
+];
+
+function build<M>(dictionary: Dictionary<M>, locale: Locale): M {
+  return dictionary[locale](createFormat(locale, regionalTag(locale, [])));
+}
+
+function everyText(locale: Locale): [string, string][] {
+  const create = build(createMessages, locale);
+  const open = build(openMessages, locale);
+  const landing = build(landingMessages, locale);
+  const modes: CreateMode[] = ["text", "file"];
+  const calls = {
+    problems: Object.keys(CREATE_PROBLEMS).flatMap((problem) => modes.map((mode) => create.problem(problem as CreateProblem, mode))),
+    counter: [create.composer.over("1 KB"), create.composer.usage("1 KB", "64 KB")],
+    sealed: [
+      open.sealed.label({ kind: "text", expiresAt: 0 }),
+      open.sealed.label({ kind: "file", expiresAt: 0, approxBytes: 5_000_000 }),
+      open.sealed.expires("x"),
+      ...Object.keys(SEALED_PROBLEMS).flatMap((problem) => [1, 3, null].map((left) => open.sealed.problem(problem as SealedProblem, left))),
+    ],
+    ends: END_PHASES.flatMap((phase) => Object.values(open.end(phase))),
+    chunks: [landing.files.chunks(40)],
+  };
+  return [
+    ...strings(build(appMessages, locale), "app"),
+    ...strings(create, "create"),
+    ...strings(open, "open"),
+    ...strings(landing, "landing"),
+    ...strings(calls, "calls"),
+  ];
+}
+
+describe("dictionnaires", () => {
+  it.each(projectConfig.locales)("n'ont aucun texte vide ni d'espace en trop (%s)", (locale) => {
+    for (const [path, text] of everyText(locale)) {
+      expect(text.trim(), path).not.toBe("");
+      expect(text, path).toBe(text.trim());
+      expect(text, path).not.toMatch(/ {2}/);
+    }
+  });
+
+  it("ne laissent pas de français dans l'anglais", () => {
+    // Le nom du service, lui, reste le même dans toutes les langues.
+    for (const [path, text] of everyText("en")) {
+      expect(text.replaceAll(projectConfig.name.display, ""), path).not.toMatch(/[àâçéèêëîïôûùüÿœ«»\u202f]/i);
+    }
+  });
+
+  it("disent bien les essais qui restent", () => {
+    expect(build(openMessages, "fr").sealed.problem("bad-passphrase", 1)).toContain(`1${NBSP}essai,`);
+    expect(build(openMessages, "en").sealed.problem("bad-passphrase", 3)).toContain(`3${NBSP}attempts left`);
+  });
+});

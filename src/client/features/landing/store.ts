@@ -12,13 +12,16 @@ export interface DemoStore extends Store<DemoState> {
   setText(text: string): void;
   /** Premier chiffrement, à l'affichage de l'essai. */
   start(): void;
+  /** Vrai pour le texte de départ, dans l'une des langues : il peut alors suivre la langue choisie. */
+  isSample(text: string): boolean;
 }
 
 /** Longueur maximale de l'essai : de quoi voir que la taille chiffrée ne bouge pas. */
 export const DEMO_MAX_CHARS = 2000;
 
-export function createDemoStore(seal: SealPreviewFn, initialText = "Code de la porte : 4821B"): DemoStore {
-  const store = createStore<DemoState>({ text: initialText, preview: null, revision: 0 });
+/** `samples` : le texte de départ dans chaque langue, celui de la langue de la page en premier. */
+export function createDemoStore(seal: SealPreviewFn, samples: readonly string[]): DemoStore {
+  const store = createStore<DemoState>({ text: samples[0] ?? "", preview: null, revision: 0 });
   let latest = 0;
 
   async function run(text: string): Promise<void> {
@@ -44,5 +47,6 @@ export function createDemoStore(seal: SealPreviewFn, initialText = "Code de la p
     start() {
       if (store.get().preview === null) void run(store.get().text);
     },
+    isSample: (text) => samples.includes(text),
   };
 }

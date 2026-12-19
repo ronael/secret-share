@@ -8,14 +8,19 @@ import { createRoot } from "react-dom/client";
 import { LINK_FORMAT, linkFormatOf, parseLinkFragment } from "../crypto";
 import { projectConfig } from "../project/config/index";
 import { App, type Route } from "./app/App";
+import { createStore } from "./core/store";
 import { HttpSecretUploader } from "./features/create/adapters/http-uploader";
 import { createCreateStore } from "./features/create/store";
 import { createSecret } from "./features/create/usecases/create-secret";
+import { landingMessages } from "./features/landing/messages";
 import { createDemoStore } from "./features/landing/store";
 import { createSealPreview } from "./features/landing/usecases/seal-preview";
 import { HttpSecretFetcher } from "./features/open/adapters/http-fetcher";
 import { createOpenStore } from "./features/open/store";
 import { peekSecret, unsealSecret } from "./features/open/usecases/open-secret";
+import { I18nProvider } from "./i18n/context";
+import { createFormat } from "./i18n/format";
+import { detectLocale, isLocale, type Locale, regionalTag } from "./i18n/locale";
 
 // La clé est dans le fragment : on la lit, puis on la retire aussitôt de la
 // barre d'adresse et de l'historique de l'onglet.
@@ -26,6 +31,37 @@ if (fragment !== "") window.history.replaceState(null, "", window.location.pathn
 // ne recharge pas la page. On la recharge pour le lire et le retirer pareil.
 // (Aucun lien interne de ce site n'utilise de fragment.)
 window.addEventListener("hashchange", () => window.location.reload());
+
+// La langue : celle choisie sur ce site la dernière fois, sinon la première que
+// préfère le navigateur. Seul un choix explicite est retenu, sur cet appareil.
+const LOCALE_KEY = `${projectConfig.id}.locale`;
+const preferred = navigator.languages.length > 0 ? navigator.languages : [navigator.language];
+
+function savedLocale(): Locale | null {
+  try {
+    const value = localStorage.getItem(LOCALE_KEY);
+    return isLocale(value) ? value : null;
+  } catch {
+    return null; // Stockage refusé par le navigateur : on s'en passe.
+  }
+}
+
+const locale = createStore<Locale>(savedLocale() ?? detectLocale(preferred));
+document.documentElement.lang = locale.get();
+locale.subscribe((next) => {
+  try {
+    localStorage.setItem(LOCALE_KEY, next);
+  } catch {
+    // Le choix vaudra pour cette page seulement.
+  }
+});
+
+/** Le texte de départ de l'essai, dans chaque langue, celle de la page en premier. */
+function demoSamples(): string[] {
+  const first = locale.get();
+  const order = [first, ...projectConfig.locales.filter((other) => other !== first)];
+  return order.map((each) => landingMessages[each](createFormat(each, regionalTag(each, preferred))).demo.sample);
+}
 
 function chooseRoute(): Route {
   const origin = window.location.origin;
@@ -55,18 +91,20 @@ function chooseRoute(): Route {
   }
   if (projectConfig.creation === "public") return { name: "home", origin, start: { kind: "tool", store: creator() } };
   // Création réservée : l'essai de la page d'accueil chiffre sur place, avec une clé tirée pour cette visite.
-  return { name: "home", origin, start: { kind: "demo", demo: createDemoStore(createSealPreview(origin)) } };
+  return { name: "home", origin, start: { kind: "demo", demo: createDemoStore(createSealPreview(origin), demoSamples()) } };
 }
 
 const container = document.getElementById("app");
 if (container === null) throw new Error("Élément #app introuvable");
 createRoot(container).render(
   <StrictMode>
-    {/* Mouvements sans glisser-déposer ni animation de mise en page : le script reste léger. */}
-    <LazyMotion features={domAnimation} strict>
-      <MotionConfig reducedMotion="user">
-        <App route={chooseRoute()} />
-      </MotionConfig>
-    </LazyMotion>
+    <I18nProvider locale={locale} preferred={preferred}>
+      {/* Mouvements sans glisser-déposer ni animation de mise en page : le script reste léger. */}
+      <LazyMotion features={domAnimation} strict>
+        <MotionConfig reducedMotion="user">
+          <App route={chooseRoute()} />
+        </MotionConfig>
+      </LazyMotion>
+    </I18nProvider>
   </StrictMode>,
 );

@@ -2,6 +2,8 @@ import { AnimatePresence, m } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../../design-system/Icon";
 import { EASE_EXIT, EASE_OUT } from "../../../design-system/motion";
+import { useMessages } from "../../../i18n/context";
+import { createMessages } from "../messages";
 
 function carriesFiles(event: DragEvent): boolean {
   return event.dataTransfer?.types.includes("Files") ?? false;
@@ -14,6 +16,7 @@ function carriesFiles(event: DragEvent): boolean {
  */
 export function DropOverlay({ enabled, onFile }: { enabled: boolean; onFile: (file: File) => void }) {
   const [over, setOver] = useState(false);
+  const t = useMessages(createMessages).drop;
   const depth = useRef(0);
   const drop = useRef(onFile);
   useEffect(() => {
@@ -77,8 +80,8 @@ export function DropOverlay({ enabled, onFile }: { enabled: boolean; onFile: (fi
             <span className="grid size-14 place-items-center rounded-full bg-seal text-seal-foreground">
               <Icon name="upload" className="size-6" strokeWidth={1.9} />
             </span>
-            <p className="text-heading">Lâchez le fichier ici.</p>
-            <p className="text-muted-foreground">Il sera chiffré sur cet appareil, son nom aussi.</p>
+            <p className="text-heading">{t.title}</p>
+            <p className="text-muted-foreground">{t.body}</p>
           </m.div>
         </m.div>
       ) : null}

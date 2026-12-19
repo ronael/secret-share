@@ -5,17 +5,16 @@ import { cn } from "../../../design-system/cn";
 import { randomGlyphs } from "../../../design-system/glyphs";
 import { Icon, type IconName } from "../../../design-system/Icon";
 import { EASE_EXIT, EASE_IN_OUT, EASE_OUT } from "../../../design-system/motion";
+import { useMessages } from "../../../i18n/context";
+import { landingMessages } from "../messages";
 
 export type Step = 0 | 1 | 2;
 
 /** Le secret de l'exemple : un digicode, assez court pour se lire d'un coup d'œil. */
 const PLAIN = "4821B";
 
-const PLACES: Record<Step, { icon: IconName; label: string }> = {
-  0: { icon: "laptop", label: "Votre navigateur" },
-  1: { icon: "link", label: "Votre messagerie" },
-  2: { icon: "unlock", label: "Chez le destinataire" },
-};
+/** Où l'on se trouve à chaque étape ; le nom du lieu vient des textes. */
+const PLACE_ICONS: Record<Step, IconName> = { 0: "laptop", 1: "link", 2: "unlock" };
 
 /** Cinq lignes de bruit, plus nettes au milieu ; trop longues exprès, leurs bouts se fondent. */
 const NOISE_OPACITY = [0.22, 0.42, 0.82, 0.6, 0.26] as const;
@@ -56,7 +55,7 @@ export function StepScene({ step, className }: { step: Step; className?: string 
   // La scène qui s'ouvre directement sur la lecture montre d'abord le bruit et la clé, puis les efface.
   const [firstStep] = useState(step);
   const read = step === 2;
-  const place = PLACES[step];
+  const { scene } = useMessages(landingMessages);
 
   return (
     <div
@@ -94,7 +93,7 @@ export function StepScene({ step, className }: { step: Step; className?: string 
         <AnimatePresence initial={false}>
           {seen && read ? (
             <m.div key="vide" {...appear(firstStep === 2 ? 0.55 : 0.2)} className="absolute inset-x-0 top-[24%] flex h-[48%] items-center justify-center">
-              <span className="text-[clamp(19px,5.7cqi,32px)] font-[510] tracking-[-0.033em]">Ce lien ne s'ouvre plus.</span>
+              <span className="text-[clamp(19px,5.7cqi,32px)] font-[510] tracking-[-0.033em]">{scene.dead}</span>
             </m.div>
           ) : null}
         </AnimatePresence>
@@ -102,7 +101,7 @@ export function StepScene({ step, className }: { step: Step; className?: string 
         <div className="absolute inset-x-0 bottom-0 flex h-[28%] items-center justify-between px-[5.7cqi] text-[clamp(14px,3cqi,17px)] font-[530] @max-[400px]:px-[5.25cqi]">
           <span className="inline-flex items-center gap-[0.45em]">
             <Icon name="server" className="size-[1.28em]" />
-            Serveur
+            {scene.server}
           </span>
           <span className="relative grid justify-items-end text-[clamp(13px,2.85cqi,16px)] font-[410]">
             <AnimatePresence initial={false}>
@@ -112,7 +111,7 @@ export function StepScene({ step, className }: { step: Step; className?: string 
                 className="col-start-1 row-start-1 inline-flex items-center gap-[0.45em] whitespace-nowrap"
               >
                 <Icon name={read ? "trash" : "eye-off"} className="size-[1.28em] text-ink-muted" />
-                {read ? "Copie effacée" : "Du bruit, sans la clé"}
+                {read ? scene.erased : scene.noise}
               </m.span>
             </AnimatePresence>
           </span>
@@ -125,8 +124,8 @@ export function StepScene({ step, className }: { step: Step; className?: string 
           <AnimatePresence initial>
             <m.div key={step} {...appear(0, 0, 0.2)} className="absolute inset-x-0 top-0 h-[20%] @max-[400px]:h-[21%]">
               <Band className="h-full gap-[0.45em] text-[clamp(14px,3.25cqi,19px)] font-[540]">
-                <Icon name={place.icon} className="size-[1.28em]" />
-                {place.label}
+                <Icon name={PLACE_ICONS[step]} className="size-[1.28em]" />
+                {scene.places[step]}
               </Band>
             </m.div>
           </AnimatePresence>
@@ -152,7 +151,8 @@ export function StepScene({ step, className }: { step: Step; className?: string 
                 exit={{ opacity: 0, transition: { duration: 0.18, ease: EASE_EXIT } }}
                 className="absolute top-[28.9%] right-[46.8%] -translate-y-1/2 font-mono text-[14.64cqi] leading-none font-medium tracking-[-0.045em]"
               >
-                lien<span className="text-seal">#</span>
+                {scene.link}
+                <span className="text-seal">#</span>
               </m.div>
             ) : (
               <m.div
@@ -185,12 +185,12 @@ export function StepScene({ step, className }: { step: Step; className?: string 
           <AnimatePresence initial>
             {step === 0 ? (
               <m.div key="chiffre" {...appear(0.1)} className="absolute inset-x-0 top-[38%] h-[11%] @max-[400px]:top-[37%]">
-                <Band className="h-full gap-[0.45em] text-[clamp(13px,3cqi,17px)] text-muted-foreground">La clé chiffre votre code avant l'envoi.</Band>
+                <Band className="h-full gap-[0.45em] text-[clamp(13px,3cqi,17px)] text-muted-foreground">{scene.encrypts}</Band>
               </m.div>
             ) : step === 1 ? (
               <m.div key="trajet" {...appear(0)} className="absolute inset-x-0 top-[38%] h-[11%] @max-[400px]:top-[37%]">
                 <Band className="h-full gap-[1em] text-[clamp(13px,3cqi,17px)] @max-[400px]:gap-[0.8em]">
-                  Vous
+                  {scene.you}
                   <m.svg
                     viewBox="0 0 96 20"
                     className="h-5 w-[17cqi] overflow-visible fill-none stroke-muted-foreground"
@@ -200,7 +200,7 @@ export function StepScene({ step, className }: { step: Step; className?: string 
                     <path d="M1 10H94M87 3l7 7-7 7" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                   </m.svg>
                   <m.span {...appear(0.24)} className="font-[540]">
-                    Destinataire
+                    {scene.recipient}
                   </m.span>
                 </Band>
               </m.div>
@@ -208,7 +208,7 @@ export function StepScene({ step, className }: { step: Step; className?: string 
               <m.div key="dechiffre" {...appear(firstStep === 2 ? 0.8 : 0.54)} className="absolute inset-x-0 top-[38%] h-[11%] @max-[400px]:top-[37%]">
                 <Band className="h-full gap-[0.45em] text-[clamp(13px,3cqi,17px)] text-muted-foreground">
                   <Icon name="key" className="size-[1.28em] text-seal-text" />
-                  Code déchiffré avec la clé du lien.
+                  {scene.decrypted}
                 </Band>
               </m.div>
             )}

@@ -16,11 +16,20 @@ export const projectConfig = {
   name: {
     display: "Pli scellé",
   },
-  tagline: "Un secret, une seule lecture.",
-  /** Résumé de la page, pour les moteurs et les aperçus de lien. */
-  description:
-    "Partagez un mot de passe ou un fichier par un lien qui ne s'ouvre qu'une fois. Tout est chiffré dans votre navigateur\u00a0: le serveur ne peut rien lire.",
-  lang: "fr",
+  /**
+   * Langues du site. La page prend la première que préfère le navigateur, sinon
+   * `fallbackLocale` ; un bouton en haut de page passe à l'autre, et le choix est retenu.
+   */
+  locales: ["fr", "en"] as const,
+  fallbackLocale: "en" as "fr" | "en",
+  /**
+   * Résumé de la page pour les aperçus de lien, dans les deux langues : celui qui
+   * reçoit un lien peut parler l'une ou l'autre.
+   */
+  description: {
+    fr: "Partagez un mot de passe ou un fichier par un lien qui ne s'ouvre qu'une fois, chiffré dans votre navigateur.",
+    en: "Share a password or a file through a link that opens only once, encrypted in your browser.",
+  },
 
   /** Domaine dédié. Reste en `.invalid` tant qu'il n'est pas acheté : le déploiement le refuse. */
   domain: "secret-share.invalid",

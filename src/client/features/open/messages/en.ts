@@ -1,0 +1,121 @@
+import { projectConfig } from "../../../../project/config/index";
+import type { Format } from "../../../i18n/format";
+import type { OpenMessages } from "./fr";
+
+/** Opening a secret, in English. */
+export function openEn(f: Format): OpenMessages {
+  const { limits, name } = projectConfig;
+  return {
+    titles: { sealed: "A secret awaits you", opened: "Secret opened" },
+    headings: {
+      sealed: { lead: "A secret awaits you.", soft: "It's erased once read." },
+      text: { lead: "Here is the secret.", soft: "The server has erased it." },
+      downloading: { lead: "Decrypting the file.", soft: "Here, on this device." },
+      failed: { lead: "Connection lost.", soft: "You can try again." },
+      ready: { lead: "The file is ready.", soft: "The server has erased it." },
+    },
+    sealed: {
+      content: "Encrypted content",
+      label(info) {
+        if (info.kind === "text") return "Encrypted text";
+        return info.approxBytes < 1_000_000 ? "Encrypted file" : `Encrypted file, about ${f.size(info.approxBytes)}`;
+      },
+      expires: (deadline: string) => `Expires ${deadline}`,
+      passphrase: "Passphrase",
+      passphraseHint: "The person who sent you the link gave it to you separately.",
+      reveal: "Show the passphrase",
+      whereFile: "Open it on the device where you want to save it.",
+      whereText: "Open it on the device where you need it.",
+      open: "Open the secret",
+      opening: "Opening…",
+      problem(problem, attemptsLeft) {
+        switch (problem) {
+          case "passphrase-required":
+            return "Enter the passphrase the sender gave you.";
+          case "bad-passphrase":
+            if (attemptsLeft === null) return "This passphrase is not the right one.";
+            return `This passphrase is not the right one. ${attemptsLeft}\u00a0${attemptsLeft > 1 ? "attempts" : "attempt"} left, then the secret will be erased.`;
+          case "network":
+            return "The server is not responding. Check your connection, then try again.";
+        }
+      },
+    },
+    text: {
+      decrypted: "Decrypted on this device",
+      show: "Show",
+      hide: "Hide",
+      onlyHere: "It now exists only on this page. Copy it before closing the page.",
+      clipboard: "Once pasted, copy something else to clear it from the clipboard.",
+      copy: "Copy the secret",
+      copied: "Copied",
+      copiedAnnouncement: "Secret copied.",
+    },
+    file: {
+      encrypted: "Name and size encrypted",
+      failed: `The download stopped partway. Try again within ${f.duration(limits.downloadWindowSeconds)} of opening: after that, the file is erased.`,
+      program: "This file is a program. Only open it if you were expecting it.",
+      onlyHere: "It now exists only on this device.",
+      notSaved: "Nothing is saved until you ask.",
+      retry: "Try again",
+      decrypting: "Decrypting",
+      save: "Save the file",
+      saved: "Saved",
+    },
+    discover: `Discover ${name.display}`,
+    end(phase) {
+      if (phase.name === "corrupt") {
+        return {
+          lead: "This secret can't be read.",
+          soft: "It may have been altered.",
+          body: "Its content no longer matches the link: decryption failed. Ask the person who sent it to you for a new link.",
+        };
+      }
+      if (phase.name === "invalid-link" && phase.newer) {
+        return {
+          lead: "This link is too recent.",
+          soft: "This page cannot read it.",
+          body: "Nothing was opened. It comes from a newer version of the service than this one: ask the person who sent it to you for a new link.",
+        };
+      }
+      if (phase.name === "invalid-link") {
+        return {
+          lead: "This link is incomplete.",
+          soft: "Part of it is missing.",
+          body: "Copy the whole link again, down to the last character, then open it.",
+        };
+      }
+      switch (phase.reason) {
+        case "opened":
+          return {
+            lead: "Already opened.",
+            soft: "This secret is gone.",
+            body: "If you are not the one who opened it, warn the person who sent it to you: someone else may have read it first.",
+          };
+        case "expired":
+          return {
+            lead: "This secret has expired.",
+            soft: "Nobody opened it.",
+            body: "It was erased when its time ran out, without being read. Ask the person who sent it to you to create a new link.",
+          };
+        case "attempts":
+          return {
+            lead: "This secret was erased.",
+            soft: "Too many attempts.",
+            body: `After ${limits.openAttempts}\u00a0wrong passphrases, it is erased as a precaution. Ask the person who sent it to you to create a new link.`,
+          };
+        case "download-window":
+          return {
+            lead: "Time is up.",
+            soft: "The file was erased.",
+            body: `An opened file must be downloaded within ${f.duration(limits.downloadWindowSeconds)}. Ask the person who sent it to you for a new link.`,
+          };
+        case "unknown":
+          return {
+            lead: "This link leads nowhere.",
+            soft: "Perhaps a copying error.",
+            body: "No secret matches this address. Check that the link is complete, or ask for a new one.",
+          };
+      }
+    },
+  };
+}

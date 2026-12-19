@@ -265,6 +265,9 @@
     padding: 0 1.5rem;
     color: var(--muted-foreground);
   }
+  .noscript + .noscript {
+    margin-top: 1rem;
+  }
 }
 
 /* ---- Pièces qui ne s'écrivent pas en classes -------------------------------- */
