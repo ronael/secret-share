@@ -141,8 +141,12 @@
 
 /* ---- Typographie ----------------------------------------------------------- */
 
+/*
+ * --display-cap : plafond optionnel posé par une colonne étroite, par exemple
+ * 17.5cqi dans un conteneur, pour que la plus longue ligne du titre y tienne.
+ */
 @utility text-display {
-  font-size: clamp(2.75rem, 1.55rem + 4.9vw, 5.5rem);
+  font-size: min(clamp(2.75rem, 1.55rem + 4.9vw, 5.5rem), var(--display-cap, 5.5rem));
   line-height: 0.98;
   letter-spacing: -0.045em;
   font-weight: 560;
@@ -215,6 +219,43 @@
   p,
   li {
     text-wrap: pretty;
+  }
+
+  /*
+   * Contraste élevé (couleurs forcées de Windows) : les ombres et les fonds sont
+   * effacés. Ce qu'ils dessinaient revient en traits de couleur système : le
+   * contour des champs et des boutons, l'état des interrupteurs, le choix entre
+   * texte et fichier.
+   */
+  @media (forced-colors: active) {
+    input:not([type="radio"], [type="checkbox"], [type="file"]),
+    textarea,
+    button {
+      border: 1px solid ButtonText;
+    }
+    [role="switch"],
+    [role="switch"] > span {
+      forced-color-adjust: none;
+      background: Canvas;
+    }
+    [role="switch"] > span {
+      background: ButtonText;
+    }
+    [role="switch"][aria-checked="true"] {
+      background: Highlight;
+    }
+    [role="switch"][aria-checked="true"] > span {
+      background: HighlightText;
+    }
+    label[data-checked="true"] {
+      outline: 2px solid Highlight;
+      outline-offset: -3px;
+    }
+    /* Les surfaces que seule une ombre délimitait gardent un bord. */
+    .shadow-card,
+    .shadow-window {
+      outline: 1px solid CanvasText;
+    }
   }
 
   /* Avant que le script ne se charge (ou sans lui). */

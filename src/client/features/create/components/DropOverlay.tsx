@@ -78,7 +78,7 @@ export function DropOverlay({ enabled, onFile }: { enabled: boolean; onFile: (fi
               <Icon name="upload" className="size-6" strokeWidth={1.9} />
             </span>
             <p className="text-heading">Lâchez le fichier ici.</p>
-            <p className="text-muted-foreground">Il sera chiffré sur cet appareil, nom compris.</p>
+            <p className="text-muted-foreground">Il sera chiffré sur cet appareil, son nom aussi.</p>
           </m.div>
         </m.div>
       ) : null}

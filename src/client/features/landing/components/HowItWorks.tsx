@@ -64,7 +64,7 @@ export function HowItWorks({ ref }: { ref?: Ref<HTMLElement> }) {
                 items.current[index] = element;
               }}
               className={cn(
-                "transition-opacity duration-500 ease-out lg:flex lg:min-h-[72vh] lg:flex-col lg:justify-center",
+                "transition-opacity duration-500 ease-out lg:flex lg:min-h-[55vh] lg:flex-col lg:justify-center",
                 active === index ? "lg:opacity-100" : "lg:opacity-35",
               )}
             >
@@ -74,7 +74,7 @@ export function HowItWorks({ ref }: { ref?: Ref<HTMLElement> }) {
               </p>
               <h3 className="mt-3 text-[1.625rem] leading-tight font-medium tracking-[-0.03em] text-balance">{step.title}</h3>
               <p className="mt-4 max-w-[30rem] text-lead text-muted-foreground">{step.body}</p>
-              <p className="mt-5 max-w-[30rem] border-t border-border pt-4 text-sm text-muted-foreground">
+              <p className="mt-5 max-w-[30rem] border-t border-border pt-4 text-base text-muted-foreground">
                 <span className="font-medium text-foreground">Au lieu de&nbsp;:</span> {step.instead}
               </p>
             </li>

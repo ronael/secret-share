@@ -1,11 +1,32 @@
 import { useRef } from "react";
-import { formatDeadline } from "../../../core/format";
+import { formatDeadline, formatSize } from "../../../core/format";
 import { Button } from "../../../design-system/Button";
 import { CopyButton } from "../../../design-system/CopyButton";
+import { splitFileName } from "../../../design-system/file-name";
 import { Heading } from "../../../design-system/Heading";
 import { Icon } from "../../../design-system/Icon";
 import { Slab } from "../../../design-system/Slab";
 import type { CreatedSecret } from "../usecases/create-secret";
+
+/** Ce qui part avec le lien : le nom (extension toujours visible) et la taille. */
+function SentFile({ file }: { file: { name: string; size: number } }) {
+  const [base, extension] = splitFileName(file.name);
+  return (
+    <div className="flex min-w-0 gap-3 sm:col-span-2">
+      <Icon name="file" className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
+      <div className="min-w-0">
+        <dt className="text-sm text-muted-foreground">Fichier</dt>
+        <dd className="flex min-w-0 items-baseline gap-2 font-medium">
+          <span className="flex min-w-0" title={file.name}>
+            <span className="truncate">{base}</span>
+            <span className="shrink-0">{extension}</span>
+          </span>
+          <span className="shrink-0 text-sm font-normal text-muted-foreground tabular-nums">{formatSize(file.size)}</span>
+        </dd>
+      </div>
+    </div>
+  );
+}
 
 function canShare(link: string): boolean {
   return typeof navigator.share === "function" && (navigator.canShare?.({ url: link }) ?? true);
@@ -81,6 +102,7 @@ export function ResultView({ result, onStartOver, variant = "page" }: { result: 
       </Slab>
 
       <dl className="mt-8 grid gap-5 px-1 sm:grid-cols-2">
+        {result.file === null ? null : <SentFile file={result.file} />}
         <div className="flex gap-3">
           <Icon name="clock" className="mt-0.5 size-5 text-muted-foreground" />
           <div>

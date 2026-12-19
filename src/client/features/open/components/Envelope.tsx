@@ -202,10 +202,25 @@ function SealedControls({ store, state }: { store: OpenStore; state: OpenState }
 }
 
 function TextControls({ text }: { text: string }) {
+  // Copié, le secret reste dans le presse-papiers (et dans son historique, s'il y en a un).
+  const [copied, setCopied] = useState(false);
   return (
     <div className="mt-6 flex flex-col-reverse gap-4 sm:flex-row sm:items-center sm:justify-between">
-      <p className="text-sm text-muted-foreground">Il n'existe plus que sur cette page. Copiez-le avant de la fermer.</p>
-      <CopyButton value={() => text} label="Copier le secret" copiedAnnouncement="Secret copié." className="max-sm:w-full sm:min-w-48" />
+      <p className="text-sm text-muted-foreground">
+        <Swap
+          align="start"
+          showAlt={copied}
+          main={<span>Il n'existe plus que sur cette page. Copiez-le avant de la fermer.</span>}
+          alt={<span>Une fois collé, copiez autre chose pour l'effacer du presse-papiers.</span>}
+        />
+      </p>
+      <CopyButton
+        value={() => text}
+        label="Copier le secret"
+        copiedAnnouncement="Secret copié."
+        onCopied={() => setCopied(true)}
+        className="max-sm:w-full sm:min-w-48"
+      />
     </div>
   );
 }

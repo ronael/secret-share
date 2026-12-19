@@ -1,7 +1,9 @@
 import { AnimatePresence, m } from "motion/react";
 import { useEffect, useRef } from "react";
+import { useDocumentTitle } from "../../../core/use-document-title";
 import { useStore } from "../../../core/use-store";
 import { EASE_EXIT, EASE_OUT, UNFILTERED } from "../../../design-system/motion";
+import { endCopy } from "../messages";
 import type { OpenStore } from "../store";
 import { EndView } from "./EndView";
 import { Envelope } from "./Envelope";
@@ -25,6 +27,8 @@ export function OpenPage({ store }: { store: OpenStore }) {
   }, [checking]);
 
   const ended = phase.name === "gone" || phase.name === "corrupt" || phase.name === "invalid-link";
+  const opened = phase.name === "text" || phase.name.startsWith("file-");
+  useDocumentTitle(ended ? endCopy(phase).lead.replace(/\.$/, "") : opened ? "Secret ouvert" : "Un secret vous attend");
   return (
     <div className="mx-auto w-full max-w-[42rem] px-5 pt-10 pb-24 sm:px-8 sm:pt-20">
       <AnimatePresence mode="wait" initial={false}>

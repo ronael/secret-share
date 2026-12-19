@@ -325,7 +325,11 @@ describe("écran d'ouverture (store)", () => {
 
   it("refuse d'ouvrir avec un lien invalide", () => {
     const store = createOpenStore(null, false);
-    expect(store.get().phase).toEqual({ name: "invalid-link" });
+    expect(store.get().phase).toEqual({ name: "invalid-link", newer: false });
+  });
+
+  it("dit qu'un lien d'un format plus récent vient d'une autre version", () => {
+    expect(createOpenStore("newer", false).get().phase).toEqual({ name: "invalid-link", newer: true });
   });
 
   it("garde le secret scellé si la connexion manque", async () => {

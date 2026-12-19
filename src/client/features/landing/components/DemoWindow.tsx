@@ -41,7 +41,7 @@ export function DemoWindow({ demo, ref }: { demo: DemoStore; ref?: Ref<HTMLDivEl
           onChange={(event) => demo.setText(event.target.value)}
           placeholder="Écrivez quelque chose"
           {...SECRET_FIELD}
-          className="mt-0.5 block w-full bg-transparent font-mono text-[0.9375rem] text-foreground outline-none placeholder:font-sans placeholder:text-muted-foreground"
+          className="mt-0.5 block w-full bg-transparent font-mono text-[0.9375rem] text-foreground focus-visible:outline-hidden placeholder:font-sans placeholder:text-muted-foreground"
         />
       </div>
 

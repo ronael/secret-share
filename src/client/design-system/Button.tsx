@@ -4,7 +4,7 @@ import { Icon, type IconName } from "./Icon";
 import { Spinner } from "./Spinner";
 import { Swap } from "./Swap";
 
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "inverse" | "inverse-soft";
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "inverse" | "inverse-soft" | "track";
 export type ButtonSize = "sm" | "md" | "lg";
 
 const BASE =
@@ -20,6 +20,8 @@ const VARIANTS: Record<ButtonVariant, string> = {
   inverse: "bg-ink-foreground text-ink hover:bg-[color-mix(in_oklab,var(--ink-foreground)_86%,var(--ink))]",
   "inverse-soft":
     "bg-[oklch(1_0_0/0.07)] text-ink-foreground shadow-[inset_0_0_0_1px_var(--ink-border)] hover:bg-[oklch(1_0_0/0.12)]",
+  // Le fond d'une jauge (ProgressButton) : la couleur pleine la remplit par-dessus.
+  track: "bg-muted text-foreground shadow-raised",
 };
 
 const SIZES: Record<ButtonSize, string> = {
@@ -142,6 +144,7 @@ export function ProgressButton({
   busy = false,
   busyLabel,
   size = "lg",
+  variant = "primary",
   icon,
   className,
   children,
@@ -160,11 +163,13 @@ export function ProgressButton({
     <Button
       {...rest}
       size={size}
+      // Pendant le remplissage, le fond est la jauge vide : une seule couleur de fond, sans conflit de classes.
+      variant={filling ? "track" : variant}
       busy={busy}
       busyLabel={undefined}
       aria-busy={busy || undefined}
       style={style}
-      className={cn(filling && "bg-muted text-foreground shadow-raised hover:bg-muted", className)}
+      className={className}
     >
       <Swap
         showAlt={busy}

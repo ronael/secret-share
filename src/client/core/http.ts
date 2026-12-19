@@ -62,20 +62,59 @@ export async function send(path: string, init: RequestInit): Promise<Response> {
   }
   if (response.type === "opaqueredirect") throw new ApiError("session-expired", 0);
   if (response.ok) return response;
+  throw errorFor(response.status, await response.text().catch(() => ""));
+}
 
+/** L'erreur d'une réponse refusée, d'après son code et son corps JSON s'il y en a un. */
+function errorFor(status: number, text: string): ApiError {
   let body: Partial<ErrorResponse> = {};
   try {
-    body = (await response.json()) as Partial<ErrorResponse>;
+    body = JSON.parse(text) as Partial<ErrorResponse>;
   } catch {
     // Réponse sans JSON (page d'erreur de Cloudflare, par exemple).
   }
-  const code = typeof body.error === "string" && KNOWN_CODES.has(body.error) ? body.error : codeForStatus(response.status);
-  throw new ApiError(
-    code,
-    response.status,
-    typeof body.attemptsLeft === "number" ? body.attemptsLeft : null,
-    isGoneReason(body.reason) ? body.reason : null,
-  );
+  const code = typeof body.error === "string" && KNOWN_CODES.has(body.error) ? body.error : codeForStatus(status);
+  return new ApiError(code, status, typeof body.attemptsLeft === "number" ? body.attemptsLeft : null, isGoneReason(body.reason) ? body.reason : null);
+}
+
+export interface BinaryUpload {
+  method: "PUT" | "POST";
+  headers: Record<string, string>;
+  body: Uint8Array<ArrayBuffer>;
+  signal?: AbortSignal | undefined;
+}
+
+/**
+ * Envoie un corps binaire en disant où en est l'envoi : fetch ne le dit pas,
+ * XMLHttpRequest si. Mêmes erreurs que `send` ; une redirection d'Access, que
+ * XMLHttpRequest suit sans le dire, finit en erreur réseau.
+ */
+export function sendWithProgress(path: string, upload: BinaryUpload, onSent: (bytes: number) => void): Promise<void> {
+  const { signal } = upload;
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const request = new XMLHttpRequest();
+    const abort = () => request.abort();
+    const settle = () => signal?.removeEventListener("abort", abort);
+    request.open(upload.method, path);
+    for (const [name, value] of Object.entries(upload.headers)) request.setRequestHeader(name, value);
+    request.upload.addEventListener("progress", (event) => onSent(event.loaded));
+    request.addEventListener("load", () => {
+      settle();
+      if (request.status >= 200 && request.status < 300) resolve();
+      else reject(errorFor(request.status, request.responseText));
+    });
+    request.addEventListener("error", () => {
+      settle();
+      reject(new ApiError("network", 0));
+    });
+    request.addEventListener("abort", () => {
+      settle();
+      reject(signal?.reason ?? new DOMException("Envoi annulé", "AbortError"));
+    });
+    signal?.addEventListener("abort", abort, { once: true });
+    request.send(upload.body);
+  });
 }
 
 export async function sendJson(path: string, method: string, payload: unknown, signal?: AbortSignal): Promise<Response> {

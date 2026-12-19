@@ -9,13 +9,28 @@ import { Reveal } from "./Reveal";
 
 /**
  * Une commande coupée seulement entre ses mots : « --abbrev » ne se scinde pas au
- * tiret. Seul un mot plus large que la ligne (une adresse, sur un téléphone) se coupe.
+ * tiret. Une adresse, plus large qu'une ligne de téléphone, se coupe après ses
+ * barres obliques, jamais au milieu d'un nom (« secr / et-share »).
  */
 function Words({ text }: { text: string }) {
   return text.split(" ").map((word, index) => (
     <Fragment key={index}>
       {index > 0 ? " " : null}
-      <span className={word.length > 24 ? "[overflow-wrap:anywhere]" : "whitespace-nowrap"}>{word}</span>
+      {word.includes("/") ? (
+        <Address text={word} />
+      ) : (
+        <span className={word.length > 24 ? "[overflow-wrap:anywhere]" : "whitespace-nowrap"}>{word}</span>
+      )}
+    </Fragment>
+  ));
+}
+
+function Address({ text }: { text: string }) {
+  // « https:// », « github.com/ », « ronael/ », « secret-share » : une coupure possible entre chaque.
+  return text.split(/(?<=\/)(?!\/)/).map((part, index) => (
+    <Fragment key={index}>
+      {index > 0 ? <wbr /> : null}
+      <span className="whitespace-nowrap">{part}</span>
     </Fragment>
   ));
 }

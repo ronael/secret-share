@@ -31,6 +31,8 @@ export interface CreatedSecret {
   link: string;
   expiresAt: number;
   hasPassphrase: boolean;
+  /** Le fichier envoyé, rappelé à côté du lien ; null pour un texte. */
+  file: { name: string; size: number } | null;
 }
 
 export async function createSecret(
@@ -45,6 +47,7 @@ export async function createSecret(
   signal?.throwIfAborted();
 
   let expiresAt: number;
+  let sent: CreatedSecret["file"] = null;
   if (content.kind === "text") {
     const ciphertext = await encryptText(keys, content.text);
     signal?.throwIfAborted();
@@ -54,7 +57,8 @@ export async function createSecret(
     ));
   } else {
     const { file } = content;
-    const encryptor = new FileEncryptor(keys, file, { name: clampFileName(cleanFileName(file.name)), type: file.type, size: file.size });
+    sent = { name: clampFileName(cleanFileName(file.name)), size: file.size };
+    const encryptor = new FileEncryptor(keys, file, { name: sent.name, type: file.type, size: file.size });
     await uploader.startFile(
       {
         id: keys.id,
@@ -65,15 +69,24 @@ export async function createSecret(
       },
       signal,
     );
+    // L'avancement suit les octets partis, pas seulement les morceaux finis : un
+    // fichier d'un seul morceau avance aussi. Il ne recule pas quand un morceau repart.
+    let sentBefore = 0;
+    let shown = 0;
+    const report = (sent: number) => {
+      shown = Math.max(shown, Math.min(sent / encryptor.ciphertextBytes, 1));
+      options.onProgress?.(shown);
+    };
     for (let part = 1; part <= encryptor.partCount; part++) {
       signal?.throwIfAborted();
       // Chiffré une seule fois : un nouvel essai renvoie exactement ces octets.
       const bytes = await encryptor.encryptPart(part);
-      await uploader.uploadPart(keys.id, part, bytes, signal);
-      options.onProgress?.(part / encryptor.partCount);
+      await uploader.uploadPart(keys.id, part, bytes, signal, (sent) => report(sentBefore + sent));
+      sentBefore += bytes.byteLength;
+      report(sentBefore);
     }
     ({ expiresAt } = await uploader.completeFile(keys.id, signal));
   }
   options.onProgress?.(1);
-  return { link: buildLink(options.origin, master, passphrase !== undefined), expiresAt, hasPassphrase: passphrase !== undefined };
+  return { link: buildLink(options.origin, master, passphrase !== undefined), expiresAt, hasPassphrase: passphrase !== undefined, file: sent };
 }

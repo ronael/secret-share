@@ -7,6 +7,8 @@ import { fromBase64Url, toBase64Url } from "../shared/base64url";
 import type { Bytes } from "./bytes";
 import { MASTER_BYTES } from "./keys";
 
+/** Format des liens que ce code sait lire. Un format plus récent n'est jamais deviné. */
+export const LINK_FORMAT = 1;
 const FRAGMENT_PATTERN = /^v1\.([A-Za-z0-9_-]{43})(\.p)?$/;
 
 export interface SecretLink {
@@ -21,6 +23,15 @@ export function linkFragment(master: Uint8Array, hasPassphrase: boolean): string
 
 export function buildLink(origin: string, master: Uint8Array, hasPassphrase: boolean): string {
   return `${origin}/#${linkFragment(master, hasPassphrase)}`;
+}
+
+/**
+ * Le format qu'annonce un fragment (« v2.… » : 2), même s'il est illisible ; null
+ * s'il n'en annonce aucun. Sert à dire qu'un lien vient d'une version plus récente.
+ */
+export function linkFormatOf(fragment: string): number | null {
+  const match = /^#?v(\d{1,3})\./.exec(fragment);
+  return match?.[1] === undefined ? null : Number(match[1]);
 }
 
 /** Lit un fragment (avec ou sans #). Renvoie null s'il n'est pas un lien valide. */

@@ -130,17 +130,29 @@ export function CipherField({ pulse, origin, className }: { pulse: Pulse; origin
       });
     });
 
-    let visible = true;
+    // La boucle ne tourne que si le fond est à l'écran : hors champ, aucune image n'est demandée.
+    let frame = 0;
+    let running = false;
+    let last = 0;
+    const start = () => {
+      if (running) return;
+      running = true;
+      frame = requestAnimationFrame(tick);
+    };
+    const stop = () => {
+      running = false;
+      cancelAnimationFrame(frame);
+    };
     const seen = new IntersectionObserver((entries) => {
-      visible = entries.some((entry) => entry.isIntersecting);
+      if (entries.some((entry) => entry.isIntersecting)) start();
+      else stop();
     });
     seen.observe(canvas);
 
-    let frame = 0;
-    let last = 0;
     const tick = (now: number) => {
+      if (!running) return;
       frame = requestAnimationFrame(tick);
-      if (!ready || !visible || document.hidden || now - last < FRAME_MS) return;
+      if (!ready || now - last < FRAME_MS) return;
       last = now;
       const count = cols * rows;
       if (count === 0) return;
@@ -188,10 +200,9 @@ export function CipherField({ pulse, origin, className }: { pulse: Pulse; origin
         drawCell(index);
       }
     };
-    frame = requestAnimationFrame(tick);
 
     return () => {
-      cancelAnimationFrame(frame);
+      stop();
       unsubscribe();
       seen.disconnect();
       resize.disconnect();

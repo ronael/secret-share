@@ -31,7 +31,7 @@ export function EndView({ phase, focusOnMount }: { phase: EndPhase; focusOnMount
       <Heading id="fin-titre" lead={copy.lead} soft={copy.soft} focusOnMount={focusOnMount} className="mt-8" />
       <p className="mt-6 max-w-[34rem] text-lead text-muted-foreground">{copy.body}</p>
       <ButtonLink href={projectConfig.paths.open} variant="secondary" iconEnd="arrow-right" className="mt-10">
-        {`Qu'est-ce que ${projectConfig.name.withArticle} ?`}
+        {`Découvrir ${projectConfig.name.display}`}
       </ButtonLink>
     </section>
   );

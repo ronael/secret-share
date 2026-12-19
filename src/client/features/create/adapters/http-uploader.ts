@@ -1,4 +1,4 @@
-import { ApiError, type ApiErrorCode, send, sendJson } from "../../../core/http";
+import { ApiError, type ApiErrorCode, send, sendJson, sendWithProgress } from "../../../core/http";
 import { apiPaths, type CreatedResponse, type NewFileRequest, type NewTextRequest } from "../../../../shared/protocol";
 import type { SecretUploader } from "../ports";
 
@@ -30,15 +30,20 @@ export class HttpSecretUploader implements SecretUploader {
     await sendJson(apiPaths.newFile, "POST", request, signal);
   }
 
-  async uploadPart(id: string, partNumber: number, bytes: Uint8Array<ArrayBuffer>, signal?: AbortSignal): Promise<void> {
+  async uploadPart(
+    id: string,
+    partNumber: number,
+    bytes: Uint8Array<ArrayBuffer>,
+    signal?: AbortSignal,
+    onSent?: (bytes: number) => void,
+  ): Promise<void> {
     for (let attempt = 1; ; attempt++) {
       try {
-        await send(apiPaths.filePart(id, partNumber), {
-          method: "PUT",
-          headers: { "Content-Type": "application/octet-stream" },
-          body: bytes,
-          signal: signal ?? null,
-        });
+        await sendWithProgress(
+          apiPaths.filePart(id, partNumber),
+          { method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body: bytes, signal },
+          (sent) => onSent?.(sent),
+        );
         return;
       } catch (error) {
         if (attempt >= PART_ATTEMPTS || !(error instanceof ApiError) || !RETRYABLE.has(error.code)) throw error;

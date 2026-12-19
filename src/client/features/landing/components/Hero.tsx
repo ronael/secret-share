@@ -2,6 +2,7 @@ import { m } from "motion/react";
 import { type ReactNode, useMemo, useRef } from "react";
 import { projectConfig } from "../../../../project/config/index";
 import { Button, ButtonLink } from "../../../design-system/Button";
+import { cn } from "../../../design-system/cn";
 import { Heading } from "../../../design-system/Heading";
 import { Icon, type IconName } from "../../../design-system/Icon";
 import { EASE_OUT, UNFILTERED } from "../../../design-system/motion";
@@ -44,6 +45,9 @@ function Facts({ className }: { className?: string }) {
   );
 }
 
+/** La colonne du titre est un conteneur : la taille du titre s'y plafonne (voir text-display). */
+const TITLE_FIT = "@container [--display-cap:17.5cqi]";
+
 /** La zone de fond : le bruit s'éclaire autour de la colonne de droite. */
 const FIELD_MASK =
   "-z-10 [mask-image:linear-gradient(to_bottom,transparent_44%,#000_66%,#000_88%,transparent)] lg:[mask-image:radial-gradient(ellipse_62%_78%_at_74%_46%,#000_25%,transparent_78%)]";
@@ -59,8 +63,9 @@ function ToolHero({ start, onLearnMore }: { start: Extract<HeroStart, { kind: "t
     <section className="relative isolate">
       <CipherField pulse={start.pulse} origin={toolRef} className={FIELD_MASK} />
       {/* Sur téléphone : le titre, le formulaire, puis l'explication. Sur grand écran, le formulaire passe à droite. */}
-      <div className="mx-auto grid w-full max-w-[76rem] gap-x-16 gap-y-8 px-5 pt-6 pb-24 sm:px-8 sm:pt-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,33rem)] lg:grid-rows-[auto_1fr] lg:gap-y-7 lg:pt-16 lg:pb-32">
-        <m.div {...rise(0.05)} className="lg:col-start-1 lg:row-start-1 lg:pt-10">
+      <div className="mx-auto grid w-full max-w-[76rem] gap-x-12 gap-y-8 px-5 pt-6 pb-24 sm:px-8 sm:pt-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] lg:grid-rows-[auto_1fr] lg:gap-y-7 lg:pt-16 lg:pb-32 xl:grid-cols-[minmax(0,1fr)_minmax(0,33rem)] xl:gap-x-16">
+        {/* Le titre suit la largeur de sa colonne : quatre lignes, jamais six, vers 1024 px. */}
+        <m.div {...rise(0.05)} className={cn(TITLE_FIT, "lg:col-start-1 lg:row-start-1 lg:pt-10")}>
           {TITLE}
         </m.div>
         <m.div {...rise(0.18)} ref={toolRef} className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
@@ -93,7 +98,7 @@ function DemoHero({ demo, onLearnMore }: { demo: DemoStore; onLearnMore: () => v
     <section className="relative isolate">
       <CipherField pulse={pulse} origin={demoRef} className={FIELD_MASK} />
       <div className="mx-auto grid w-full max-w-[76rem] items-center gap-14 px-5 pt-10 pb-24 sm:px-8 sm:pt-16 lg:grid-cols-[1.08fr_0.92fr] lg:gap-16 lg:pt-20 lg:pb-36">
-        <div>
+        <div className={TITLE_FIT}>
           <m.div {...rise(0.05)}>{TITLE}</m.div>
           <m.p {...rise(0.16)} className="mt-7 max-w-[31rem] text-lead text-muted-foreground">
             {LEAD}

@@ -1,5 +1,6 @@
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { useDocumentTitle } from "../../../core/use-document-title";
 import { useStore } from "../../../core/use-store";
 import { EASE_EXIT, EASE_OUT, UNFILTERED } from "../../../design-system/motion";
 import type { CreateStore } from "../store";
@@ -66,6 +67,7 @@ export function CreatePanel({ store, variant, ref }: CreatePanelProps) {
   };
 
   const { phase } = state;
+  useDocumentTitle(phase.name === "done" ? "Le lien est prêt" : variant === "page" ? "Créer un secret" : null);
   const showResult = phase.name === "done" && (sealing === null || sealing.finished);
   const sealingText = sealing !== null && phase.name !== "editing" ? sealing.text : null;
 

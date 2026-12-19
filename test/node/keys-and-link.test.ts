@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildLink, deriveSecretKeys, newMasterSecret, parseLinkFragment } from "../../src/crypto";
+import { buildLink, deriveSecretKeys, LINK_FORMAT, linkFormatOf, newMasterSecret, parseLinkFragment } from "../../src/crypto";
 import { fromBase64Url, toBase64Url } from "../../src/shared/base64url";
 import { isSecretId, isToken } from "../../src/shared/protocol";
 
@@ -69,6 +69,14 @@ describe("lien", () => {
     "#v1.AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh9", // bits de fin non nuls : écriture non canonique
   ])("refuse le fragment %j", (fragment) => {
     expect(parseLinkFragment(fragment)).toBeNull();
+  });
+
+  it("lit le format annoncé, même dans un lien illisible", () => {
+    expect(linkFormatOf(new URL(buildLink("https://exemple.test", MASTER, false)).hash)).toBe(LINK_FORMAT);
+    expect(linkFormatOf("#v2.quelque-chose")).toBe(2);
+    expect(linkFormatOf("v12.x")).toBe(12);
+    expect(linkFormatOf("#AAECAwQ")).toBeNull();
+    expect(linkFormatOf("#v.x")).toBeNull();
   });
 });
 

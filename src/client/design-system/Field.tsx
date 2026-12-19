@@ -65,10 +65,19 @@ export const SECRET_FIELD = {
   "data-lpignore": "true",
 } as const;
 
+/**
+ * Le focus d'un champ : un anneau dessiné en ombre, qui suit l'arrondi. Le contour
+ * du navigateur reste caché, mais transparent plutôt qu'absent : en contraste élevé
+ * (couleurs forcées), où les ombres disparaissent, il réapparaît.
+ */
+export const FIELD_FOCUS =
+  "focus-visible:outline-hidden focus-visible:shadow-[0_0_0_1.5px_var(--ring),0_0_0_5px_color-mix(in_oklab,var(--ring)_18%,transparent)]";
+
 export const FIELD_CLASS =
-  "w-full rounded-field bg-card px-4 text-[0.9375rem] text-foreground shadow-raised outline-none " +
+  "w-full rounded-field bg-card px-4 text-[0.9375rem] text-foreground shadow-raised " +
   "placeholder:text-muted-foreground transition-[box-shadow,background-color] duration-150 ease-out " +
   "hover:shadow-[0_0_0_1px_var(--border-strong),0_1px_1px_hsl(var(--shadow-tint)/0.06)] " +
-  "focus-visible:shadow-[0_0_0_1.5px_var(--ring),0_0_0_5px_color-mix(in_oklab,var(--ring)_18%,transparent)] " +
+  FIELD_FOCUS +
+  " " +
   "aria-invalid:shadow-[0_0_0_1.5px_var(--seal),0_0_0_5px_color-mix(in_oklab,var(--seal)_14%,transparent)] " +
   "read-only:bg-muted read-only:text-muted-foreground";

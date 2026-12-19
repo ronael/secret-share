@@ -70,7 +70,7 @@ export function FilesSection() {
     <section aria-labelledby="fichiers-titre" className="mx-auto w-full max-w-[76rem] px-5 py-24 sm:px-8 lg:py-36">
       <div className="grid items-center gap-14 lg:grid-cols-[1fr_1.05fr] lg:gap-20">
         <Reveal>
-          <Heading id="fichiers-titre" level={2} size="heading" lead="Des fichiers aussi." soft={`Jusqu'à ${formatSize(projectConfig.limits.fileMaxBytes)}, nom compris.`} />
+          <Heading id="fichiers-titre" level={2} size="heading" lead="Des fichiers aussi." soft={`Jusqu'à ${formatSize(projectConfig.limits.fileMaxBytes)} chacun.`} />
           <p className="mt-6 max-w-[30rem] text-lead text-muted-foreground">
             Le fichier est découpé et chiffré morceau par morceau avant l'envoi. Son nom, son type et sa taille exacte voyagent chiffrés avec lui.
           </p>

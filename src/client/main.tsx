@@ -5,7 +5,7 @@
 import { domAnimation, LazyMotion, MotionConfig } from "motion/react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { parseLinkFragment } from "../crypto";
+import { LINK_FORMAT, linkFormatOf, parseLinkFragment } from "../crypto";
 import { projectConfig } from "../project/config/index";
 import { App, type Route } from "./app/App";
 import { HttpSecretUploader } from "./features/create/adapters/http-uploader";
@@ -39,7 +39,10 @@ function chooseRoute(): Route {
   }
   if (fragment !== "") {
     const link = parseLinkFragment(fragment);
-    if (link === null) return { name: "open", store: createOpenStore(null, false) };
+    if (link === null) {
+      const newer = (linkFormatOf(fragment) ?? 0) > LINK_FORMAT;
+      return { name: "open", store: createOpenStore(newer ? "newer" : null, false) };
+    }
     const fetcher = new HttpSecretFetcher();
     const store = createOpenStore(
       (passphrase) => unsealSecret(fetcher, link, passphrase),

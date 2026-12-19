@@ -7,7 +7,7 @@ import { Button, ProgressButton } from "../../../design-system/Button";
 import { CipherText } from "../../../design-system/CipherText";
 import { cn } from "../../../design-system/cn";
 import { Collapse } from "../../../design-system/Collapse";
-import { SECRET_FIELD } from "../../../design-system/Field";
+import { FIELD_FOCUS, SECRET_FIELD } from "../../../design-system/Field";
 import { FilePicker } from "../../../design-system/FilePicker";
 import { Heading } from "../../../design-system/Heading";
 import { Icon } from "../../../design-system/Icon";
@@ -175,10 +175,11 @@ export function Composer({ handle, variant, store, state, sealingText, onSealed,
                       }}
                       {...SECRET_FIELD}
                       className={cn(
-                        "block w-full resize-none rounded-field bg-transparent px-3 py-2.5 font-mono text-[0.9375rem] leading-[1.65] text-foreground outline-none",
+                        "block w-full resize-none rounded-field bg-transparent px-3 py-2.5 font-mono text-[0.9375rem] leading-[1.65] text-foreground",
+                        FIELD_FOCUS,
                         embedded ? "min-h-36 sm:min-h-40" : "min-h-44 sm:min-h-52",
                         "placeholder:font-sans placeholder:text-muted-foreground",
-                        "focus-visible:bg-muted/40 transition-[background-color,opacity] duration-200",
+                        "focus-visible:bg-muted/40 transition-[background-color,box-shadow,opacity] duration-200",
                         sealingText !== null && "opacity-0",
                       )}
                     />

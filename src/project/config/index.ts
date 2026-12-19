@@ -12,10 +12,9 @@ export const projectConfig = {
   /** Identifiant technique : nom du Worker et du dépôt. */
   id: "secret-share",
 
-  /** Nom affiché et ses formes en français. Nom de travail, à confirmer. */
+  /** Nom affiché, le même dans toutes les langues. Nom de travail, à confirmer. */
   name: {
     display: "Pli scellé",
-    withArticle: "le Pli scellé",
   },
   tagline: "Un secret, une seule lecture.",
   /** Résumé de la page, pour les moteurs et les aperçus de lien. */

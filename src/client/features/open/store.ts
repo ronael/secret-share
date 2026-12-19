@@ -22,7 +22,8 @@ export type OpenPhase =
    */
   | { name: "gone"; reason: GoneReason | "download-window" | "unknown" }
   | { name: "corrupt" }
-  | { name: "invalid-link" };
+  /** `newer` : le lien vient d'une version plus récente du service, que cette page ne sait pas lire. */
+  | { name: "invalid-link"; newer: boolean };
 
 export interface OpenState {
   hasPassphrase: boolean;
@@ -49,14 +50,20 @@ export const CHECK_PATIENCE_MS = 700;
 const SEALED: OpenPhase = { name: "sealed", problem: null, attemptsLeft: null };
 
 /**
- * `unseal` null : le lien est invalide, rien ne peut être ouvert.
+ * `unseal` null : le lien est invalide, rien ne peut être ouvert ; « newer » s'il annonce
+ * un format plus récent que celui que cette page sait lire.
  * `peek` : vérification sans consommer ; sans elle, le pli s'affiche aussitôt.
  */
-export function createOpenStore(unseal: UnsealFn | null, hasPassphrase: boolean, peek: PeekFn | null = null, patienceMs = CHECK_PATIENCE_MS): OpenStore {
+export function createOpenStore(
+  unseal: UnsealFn | null | "newer",
+  hasPassphrase: boolean,
+  peek: PeekFn | null = null,
+  patienceMs = CHECK_PATIENCE_MS,
+): OpenStore {
   const store = createStore<OpenState>({
     hasPassphrase,
     passphrase: "",
-    phase: unseal === null ? { name: "invalid-link" } : peek === null ? SEALED : { name: "checking" },
+    phase: typeof unseal !== "function" ? { name: "invalid-link", newer: unseal === "newer" } : peek === null ? SEALED : { name: "checking" },
     info: null,
   });
   let pendingFile: Extract<UnsealedSecret, { kind: "file" }> | null = null;
@@ -123,7 +130,7 @@ export function createOpenStore(unseal: UnsealFn | null, hasPassphrase: boolean,
 
     async open() {
       const state = store.get();
-      if (state.phase.name !== "sealed" || unseal === null) return;
+      if (state.phase.name !== "sealed" || typeof unseal !== "function") return;
       if (state.hasPassphrase && state.passphrase === "") {
         store.set({ ...state, phase: { ...state.phase, problem: "passphrase-required" } });
         return;

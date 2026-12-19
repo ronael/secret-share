@@ -40,6 +40,14 @@ export function endCopy(phase: Extract<OpenPhase, { name: "gone" | "corrupt" | "
       body: "Son contenu ne correspond plus au lien\u00a0: le déchiffrement a échoué. Demandez un nouveau lien à la personne qui vous l'a envoyé.",
     };
   }
+  if (phase.name === "invalid-link" && phase.newer) {
+    return {
+      lead: "Ce lien est trop récent.",
+      soft: "Cette page ne sait pas le lire.",
+      // La page et ses scripts sont toujours relus à l'ouverture : recharger n'y changerait rien.
+      body: "Rien n'a été ouvert. Il vient d'une version du service plus récente que celle-ci\u00a0: demandez un nouveau lien à la personne qui vous l'a envoyé.",
+    };
+  }
   if (phase.name === "invalid-link") {
     return {
       lead: "Ce lien est incomplet.",

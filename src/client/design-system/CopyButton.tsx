@@ -13,6 +13,8 @@ export interface CopyButtonProps {
   copiedLabel?: string;
   /** Phrase annoncée aux lecteurs d'écran une fois copié. */
   copiedAnnouncement: string;
+  /** Appelé après une copie réussie, pour la suite du geste (un conseil, par exemple). */
+  onCopied?: () => void;
   /** Si le presse-papiers refuse : sélectionner le texte pour une copie à la main. */
   onFallback?: () => void;
   fallbackAnnouncement?: string;
@@ -36,6 +38,7 @@ export function CopyButton({
   label,
   copiedLabel = "Copié",
   copiedAnnouncement,
+  onCopied,
   onFallback,
   fallbackAnnouncement = "",
   variant = "primary",
@@ -62,6 +65,7 @@ export function CopyButton({
           try {
             await navigator.clipboard.writeText(value());
             settle("copied");
+            onCopied?.();
           } catch {
             onFallback?.();
             settle("selected");
