@@ -22,3 +22,9 @@ updates:
     groups:
       tools:
         patterns: ["*"]
+    ignore:
+      # Les types de Node suivent la plus ancienne version prise en charge
+      # (engines : Node 22.18). Ceux d'une version plus récente laisseraient
+      # passer du code qui casse sous Node 22.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
