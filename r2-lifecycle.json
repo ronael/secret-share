@@ -1,0 +1,11 @@
+{
+  "rules": [
+    {
+      "id": "purge",
+      "enabled": true,
+      "conditions": {},
+      "deleteObjectsTransition": { "condition": { "type": "Age", "maxAge": 691200 } },
+      "abortMultipartUploadsTransition": { "condition": { "type": "Age", "maxAge": 86400 } }
+    }
+  ]
+}

@@ -35,6 +35,18 @@ describe("configuration", () => {
     expect(buckets.every((bucket) => bucket.jurisdiction === "eu")).toBe(true);
   });
 
+  it("laisse R2 effacer de lui-même ce que le service aurait oublié, jamais avant l'heure", () => {
+    const day = 24 * 3600;
+    const { rules } = JSON.parse(readFileSync(new URL("../../r2-lifecycle.json", import.meta.url), "utf8")) as { rules: unknown };
+    const after = (days: number) => ({ condition: { type: "Age", maxAge: days * day } });
+    expect(rules).toEqual([
+      { id: "purge", enabled: true, conditions: {}, deleteObjectsTransition: after(8), abortMultipartUploadsTransition: after(1) },
+    ]);
+    const { ttl, limits } = projectConfig;
+    expect(Math.max(...ttl.optionsSeconds) + limits.receiveWindowSeconds).toBeLessThan(8 * day);
+    expect(limits.uploadWindowSeconds).toBeLessThan(day);
+  });
+
   it("règle le compteur de créations comme projectConfig", () => {
     const limits = readWranglerConfig().ratelimits as { name: string; simple: { limit: number; period: number } }[];
     expect(limits.map(({ name, simple }) => ({ name, simple }))).toEqual([

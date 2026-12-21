@@ -18,13 +18,13 @@ The site speaks English and French: it opens in the browser's language, and a bu
 
 ## How the secret is protected
 
-The browser draws a random 32-byte key and encrypts the content with AES-256-GCM. Every text is padded to 64 KiB, so a four-digit code and a full page have the same encrypted size; a file is encrypted in 64 KiB records, name and size included. The server therefore learns nothing about the length of a text, and the size of a file only to within 64 KiB. From the same key, the browser derives an opening token (HKDF-SHA-256): the server knows only the token's hash, which is enough to refuse an opening, never to decrypt.
+The browser draws a random 32-byte key and encrypts the content with AES-256-GCM. Every text is padded to 64 KiB, so a four-digit code and a full page have the same encrypted size; a file is encrypted in 64 KiB records, name and size included. The server therefore learns nothing about the length of a text, and the size of a file only to within 64 KiB. From the same key, the browser derives an opening token (HKDF-SHA-256). The server keeps only its hash and receives the token itself only at opening: enough to refuse it, never enough to decrypt.
 
 A secret's address is drawn at random by the server. Nobody chooses it, not even the person who creates the secret: a link that has been used can never be used again to deliver something else.
 
 An optional passphrase is mixed into the key (PBKDF2-SHA-256, 600,000 iterations). After 5 wrong attempts the secret is destroyed: an intercepted link is no longer enough.
 
-Before opening, the page only asks whether the secret is still waiting. A link already read or expired says so right away, with the reason, before anyone has to click. If the connection drops during the opening, the same page can try again for 15 minutes; for any other, the secret has already been opened.
+Before opening, the page only asks whether the secret is still waiting. A link already read or expired says so right away, with the reason, before anyone has to click. If the connection drops during the opening, the same page can try again for 15 minutes; for any other, the secret has already been opened. The server erases the content as soon as the page confirms it has received it, or when that time runs out.
 
 On the server side, everything runs on Cloudflare: a Worker, one Durable Object per secret, which counts attempts and erases the content at the right time, and R2 storage located in the European Union. [docs/security.md](docs/security.md) details what remains readable if part of the chain is compromised, the limits of the approach and what to check over time.
 
@@ -71,7 +71,7 @@ Everything that defines the application (name, languages, durations, limits, enc
 Deployment starts from your own machine, and its script speaks your system's language, English or French. No secret is in the repository: the Cloudflare token lives in the macOS keychain. On another platform, adapt `readToken` in `scripts/deploy.mjs` to your secret manager.
 
 1. Create a Cloudflare account dedicated to the service, with an email address used only for it, a passkey and two-factor authentication. The free plan is enough to start: [docs/security.md](docs/security.md#open-to-everyone) says what it allows.
-2. Buy the domain in that account, or add its zone. In the zone's settings, turn off everything that rewrites pages: Email Address Obfuscation, Rocket Loader, Web Analytics injection, Zaraz. The integrity check would fail otherwise, and that is on purpose. Require at least TLS 1.2, turn on DNSSEC and, since the domain sends no email, publish a DMARC policy of `p=reject`: nobody will be able to write in its name.
+2. Buy the domain in that account, or add its zone. In the zone's settings, turn off everything that rewrites pages or adds something to them: Email Address Obfuscation, Rocket Loader, Web Analytics, Zaraz, Bot Fight Mode, Speed Brain, and Network Error Logging, which makes the visitors' browser send reports to Cloudflare. The integrity check would fail otherwise, and that is on purpose. Require at least TLS 1.2, turn on DNSSEC and, since the domain sends no email, publish a DMARC policy of `p=reject`: nobody will be able to write in its name.
 3. Choose who can create secrets, with `projectConfig.creation` in `src/project/config/index.ts`.
    - `"public"`, the shipped setting: anyone, from the home page, at most 10 secrets per minute per IP address, and 3,000 secrets per day for the whole service, including 20 GB of files. The numbers are set in `limits.creationsPerMinute` (and `ratelimits` in `wrangler.jsonc`; a test checks that they agree) and in `limits.daily`. You then need an address for reporting an abusive link, in `contact.abuse`: Cloudflare Email Routing can forward `abuse@<domain>` to your inbox. First read what this commits you to, in [docs/security.md](docs/security.md#open-to-everyone).
    - `"private"`: only the people Cloudflare Access lets in, on `/new`; the home page then offers a demo that sends nothing. In Zero Trust, create the team, then a “Self-hosted” application on the paths `<domain>/new` and `<domain>/api/new`, with a rule that admits only the people allowed to create secrets. Note the “Application Audience (AUD) Tag”. The Worker checks the Access token itself: a configuration mistake blocks creation, it does not open it.
@@ -81,15 +81,13 @@ Deployment starts from your own machine, and its script speaks your system's lan
    security add-generic-password -a "$USER" -s secret-share-deploy -w
    ```
 
-5. Create the storage in the European Union and its cleanup rule, a safety net, since the Worker erases each secret much earlier:
+5. Create the storage in the European Union:
 
    ```bash
    CLOUDFLARE_API_TOKEN="$(security find-generic-password -s secret-share-deploy -w)" pnpm exec wrangler r2 bucket create secret-share-blobs --jurisdiction eu
    ```
 
-   ```bash
-   CLOUDFLARE_API_TOKEN="$(security find-generic-password -s secret-share-deploy -w)" pnpm exec wrangler r2 bucket lifecycle add secret-share-blobs purge --expire-days 8 --abort-multipart-days 1 -J eu
-   ```
+   Every deployment applies the rule in `r2-lifecycle.json` to it: the storage itself deletes anything older than 8 days. It is only a safety net, since the Worker erases each secret much earlier.
 
 6. Fork this repository on GitHub. On a fork, GitHub leaves workflows off: open the Actions tab and enable them, otherwise neither the CI nor the daily check runs. The CI then runs on every commit to `main`.
 7. Fill in the values the deployment script asks for: `account_id`, the domain (in `wrangler.jsonc` and in `projectConfig.domain`), `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` in `wrangler.jsonc` if creation is restricted, then, in `src/project/config/index.ts`, `deployConfig.githubRepo`, `deployConfig.signingKeyFingerprint` (your GPG key's fingerprint) and `projectConfig.sourceUrl`.
@@ -121,7 +119,9 @@ If Cloudflare refuses the European jurisdiction for Durable Objects on your plan
 
 ### Later versions
 
-Commit, push to `main`, wait for a green CI, then run `pnpm deploy:prod`. The script refuses if the tree is not clean, if `main` is not up to date with GitHub, if the CI is not green or if your built files differ from the CI's. It shows the commits since the last deployment, waits for you to type “yes”, signs a `deploy-…` tag with your GPG key, deploys, checks the live site and pushes the tag.
+Commit, push to `main`, wait for a green CI, then run `pnpm deploy:prod`. The script refuses if the tree is not clean or if `main` is not up to date with GitHub. It shows the commits since the last deployment, whose signature it verifies, and waits for you to type “yes”. Only then does it run the tests, refuse if the CI is not green or if your built files differ from the CI's, sign a `deploy-…` tag with your GPG key, deploy, check the live site and push the tag.
+
+The script itself comes from the repository. If someone else may have pushed code to it, look at what is coming before you pull it: `git fetch`, then `git diff HEAD origin/main`.
 
 Every day, `.github/workflows/integrity.yml` verifies the signature of the latest deployment, rebuilds it and compares it with the live site. If they differ, GitHub warns you by email.
 

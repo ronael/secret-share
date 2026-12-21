@@ -3,17 +3,18 @@
 // Aucun déploiement ne part de GitHub : un accès volé au dépôt ne suffit pas à
 // changer le code servi. Le script refuse tant que la configuration contient des
 // valeurs à renseigner, que la clé publique publiée n'est pas celle qui signe,
-// que l'arbre n'est pas propre sur main à jour avec
-// origin/main, que la CI de ce commit n'est pas verte, ou que la construction
-// locale diffère de celle de la CI. Il montre ensuite ce qui change depuis le
-// dernier déploiement et demande « oui » (« yes » si le système est en anglais :
-// le script parle la langue du système) ; il signe alors une étiquette deploy-…
-// avec la clé épinglée, déploie avec le jeton du trousseau macOS, vérifie le
-// site en ligne et pousse l'étiquette.
+// ou que l'arbre n'est pas propre sur main à jour avec origin/main. Il montre
+// ensuite ce qui change depuis le dernier déploiement signé et demande « oui »
+// (« yes » si le système est en anglais : le script parle la langue du système) :
+// rien de ce qui a été récupéré ne tourne sur ce Mac avant cette relecture, à part
+// ce script lui-même. Il lance alors pnpm check, exige que la CI de ce commit soit
+// verte et ait construit les mêmes fichiers, signe une étiquette deploy-… avec la
+// clé épinglée, déploie avec le jeton du trousseau macOS, vérifie le site en ligne
+// et pousse l'étiquette.
 //
 // Usage : pnpm deploy:dry-run   toutes les vérifications, rien n'est signé ni déployé
-//         pnpm deploy:prod      la mise en ligne (pnpm check passe avant, via package.json)
-import { execFileSync, spawnSync } from "node:child_process";
+//         pnpm deploy:prod      la mise en ligne
+import { spawnSync } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,7 +28,10 @@ import { checkLiveSite } from "./live-check.mjs";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const dryRun = process.argv.includes("--dry-run");
 
+/** Rien n'est parti. */
 class Refusal extends Error {}
+/** Le site est en ligne, mais quelque chose reste à régler. */
+class Incident extends Error {}
 
 /** Lance une commande et rend sa sortie ; échoue avec son message d'erreur. */
 function run(command, args) {
@@ -45,6 +49,18 @@ function capture(command, args) {
 
 function step(message) {
   console.log(`\n${message}`);
+}
+
+/** Un titre de commit peut contenir des caractères invisibles, qui effaceraient des lignes à l'écran. */
+function printable(text) {
+  return text.replace(/[^\P{C}\n]/gu, "\ufffd");
+}
+
+/** Vrai si l'étiquette est signée par la clé épinglée. */
+function isSigned(tag) {
+  const { status, stderr } = capture("git", ["verify-tag", "--raw", tag]);
+  const validSig = stderr.split("\n").find((line) => line.startsWith("[GNUPG:] VALIDSIG "));
+  return status === 0 && validSig?.trim().split(" ").at(-1) === deployConfig.signingKeyFingerprint;
 }
 
 /** wrangler.jsonc sans ses commentaires de ligne (aucune de ses chaînes ne contient « // »). */
@@ -162,8 +178,13 @@ async function checkPublishedKey() {
   }
 }
 
-function checkGit() {
+/** wrangler envoie les fichiers tels qu'ils sont sur le disque : ils doivent être ceux du commit. */
+function checkClean() {
   if (run("git", ["status", "--porcelain"]) !== "") throw new Refusal(say("des changements ne sont pas commités", "some changes are not committed"));
+}
+
+function checkGit() {
+  checkClean();
   const branch = run("git", ["rev-parse", "--abbrev-ref", "HEAD"]);
   if (branch !== "main") throw new Refusal(say(`on ne déploie que main (branche actuelle : ${branch})`, `only main is deployed (current branch: ${branch})`));
   run("git", ["fetch", "--quiet", "--tags", "origin", "main"]);
@@ -203,18 +224,33 @@ function describeChanges() {
     console.log(say("  Premier déploiement : relisez tout le dépôt avant de signer.", "  First deployment: review the whole repository before signing."));
     return;
   }
-  const range = `${last.stdout}..HEAD`;
+  const tag = last.stdout;
+  // Qui tient le compte GitHub peut pousser une étiquette. Posée sur un commit piégé, une fausse
+  // le ferait disparaître de la liste ci-dessous.
+  if (!isSigned(tag)) {
+    const key = deployConfig.signingKeyFingerprint;
+    throw new Refusal(
+      say(
+        `l'étiquette ${tag} n'est pas signée par la clé ${key}. Quelqu'un d'autre l'a posée : cherchez qui avant de déployer quoi que ce soit`,
+        `tag ${tag} is not signed with key ${key}. Someone else created it: find out who before deploying anything`,
+      ),
+    );
+  }
+  const range = `${tag}..HEAD`;
   const commits = run("git", ["log", "--oneline", "--no-decorate", range]);
-  if (commits === "") throw new Refusal(say(`rien de nouveau depuis ${last.stdout}`, `nothing new since ${last.stdout}`));
-  console.log(`  ${say(`Depuis ${last.stdout} :`, `Since ${last.stdout}:`)}\n${commits.replace(/^/gm, "    ")}\n`);
-  console.log(run("git", ["diff", "--stat", range]).replace(/^/gm, "    "));
+  if (commits === "") throw new Refusal(say(`rien de nouveau depuis ${tag}`, `nothing new since ${tag}`));
+  console.log(`  ${say(`Depuis ${tag} :`, `Since ${tag}:`)}\n${printable(commits).replace(/^/gm, "    ")}\n`);
+  console.log(printable(run("git", ["diff", "--stat", range])).replace(/^/gm, "    "));
+  console.log(`\n  ${say("Le détail :", "In detail:")} git diff ${range}`);
 }
 
 async function confirm() {
   const prompt = createInterface({ input: process.stdin, output: process.stdout });
   const word = say("oui", "yes");
   const answer = await prompt.question(
-    say(`\nTapez « ${word} » pour signer et déployer cette version : `, `\nType "${word}" to sign and deploy this version: `),
+    dryRun
+      ? say(`\nTapez « ${word} » si vous avez relu ces changements : leurs tests vont tourner ici. `, `\nType "${word}" if you have reviewed these changes: their tests are about to run here. `)
+      : say(`\nTapez « ${word} » si vous avez relu ces changements, pour les tester, les signer et les déployer : `, `\nType "${word}" if you have reviewed these changes, to test, sign and deploy them: `),
   );
   prompt.close();
   if (answer.trim().toLowerCase() !== word) throw new Refusal(say("non confirmé", "not confirmed"));
@@ -224,14 +260,12 @@ async function confirm() {
 function signTag(head) {
   const stamp = new Date().toISOString().slice(0, 16).replaceAll("-", "").replace(":", "").replace("T", "-");
   const tag = `deploy-${stamp}`;
-  execFileSync("git", ["tag", "--sign", "--local-user", deployConfig.signingKeyFingerprint, "--message", say(`Déploiement de ${head}`, `Deployment of ${head}`), tag], {
+  const signed = spawnSync("git", ["tag", "--sign", "--local-user", deployConfig.signingKeyFingerprint, "--message", say(`Déploiement de ${head}`, `Deployment of ${head}`), tag], {
     cwd: root,
     stdio: "inherit",
   });
-  const verified = capture("git", ["verify-tag", "--raw", tag]);
-  const validSig = verified.stderr.split("\n").find((line) => line.startsWith("[GNUPG:] VALIDSIG "));
-  const primaryKey = validSig?.trim().split(" ").at(-1);
-  if (verified.status !== 0 || primaryKey !== deployConfig.signingKeyFingerprint) {
+  if (signed.status !== 0) throw new Refusal(say("l'étiquette n'a pas été signée", "the tag was not signed"));
+  if (!isSigned(tag)) {
     capture("git", ["tag", "--delete", tag]);
     throw new Refusal(say("la signature de l'étiquette est invalide ou faite avec une autre clé", "the tag's signature is invalid or made with another key"));
   }
@@ -259,31 +293,35 @@ async function main() {
   step(say("2. Dépôt", "2. Repository"));
   const head = checkGit();
   console.log(`  main = origin/main = ${head}`);
-  step(say("3. CI et construction", "3. CI and build"));
-  await checkCi(head);
-  console.log(say("  CI verte, fichiers identiques à ceux de la CI.", "  CI green, files identical to the CI's."));
-  step(say("4. Ce qui change", "4. What changes"));
+  step(say("3. Ce qui change", "3. What changes"));
   describeChanges();
+  await confirm();
+  step(say("4. Tests, CI et construction", "4. Tests, CI and build"));
+  if (spawnSync("pnpm", ["check"], { cwd: root, stdio: "inherit" }).status !== 0) throw new Refusal(say("pnpm check a échoué", "pnpm check failed"));
+  await checkCi(head);
+  // Rien n'a bougé pendant les tests : ce qui part est ce qui est signé.
+  checkClean();
+  console.log(say("  CI verte, fichiers identiques à ceux de la CI.", "  CI green, files identical to the CI's."));
   if (dryRun) {
     console.log(say("\nSimulation terminée : tout est prêt, rien n'a été signé ni déployé.", "\nDry run done: everything is ready, nothing was signed or deployed."));
     return;
   }
-  await confirm();
 
   step("5. Signature");
   const tag = signTag(head);
   console.log(say(`  ${tag} signée par la clé ${deployConfig.signingKeyFingerprint}.`, `  ${tag} signed with key ${deployConfig.signingKeyFingerprint}.`));
   step(say("6. Déploiement", "6. Deployment"));
-  const token = readToken();
-  const deployed = spawnSync(join(root, "node_modules", ".bin", "wrangler"), ["deploy"], {
-    cwd: root,
-    stdio: "inherit",
-    env: { ...process.env, CLOUDFLARE_API_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: wrangler.account_id, WRANGLER_SEND_METRICS: "false" },
-  });
-  if (deployed.status !== 0) {
+  const env = { ...process.env, CLOUDFLARE_API_TOKEN: readToken(), CLOUDFLARE_ACCOUNT_ID: wrangler.account_id, WRANGLER_SEND_METRICS: "false" };
+  const wranglerDoes = (args) => {
+    if (spawnSync(join(root, "node_modules", ".bin", "wrangler"), args, { cwd: root, stdio: "inherit", env }).status === 0) return;
     capture("git", ["tag", "--delete", tag]);
-    throw new Refusal(say("wrangler deploy a échoué ; l'étiquette locale est retirée", "wrangler deploy failed; the local tag was removed"));
-  }
+    const command = `wrangler ${args.slice(0, 4).join(" ")}`;
+    throw new Refusal(say(`${command} a échoué ; l'étiquette locale est retirée`, `${command} failed; the local tag was removed`));
+  };
+  // Le dernier filet d'abord : R2 efface de lui-même ce que le service aurait oublié.
+  const [bucket] = wrangler.r2_buckets;
+  wranglerDoes(["r2", "bucket", "lifecycle", "set", bucket.bucket_name, "--file", "r2-lifecycle.json", "--jurisdiction", bucket.jurisdiction, "--force"]);
+  wranglerDoes(["deploy"]);
 
   step(say("7. Vérification en ligne", "7. Live check"));
   let problems = [];
@@ -293,24 +331,32 @@ async function main() {
     await sleep(10_000);
   }
   if (problems.length > 0) {
-    throw new Refusal(
+    throw new Incident(
       say(
-        `déployé, mais le site ne sert pas la construction attendue :\n  ${problems.join("\n  ")}\n` +
+        `Déployé, mais le site ne sert pas la construction attendue :\n  ${problems.join("\n  ")}\n` +
           `L'étiquette ${tag} reste locale. Cherchez ce qui modifie les réponses (options de la zone Cloudflare, en particulier).`,
-        `deployed, but the site does not serve the expected build:\n  ${problems.join("\n  ")}\n` +
+        `Deployed, but the site does not serve the expected build:\n  ${problems.join("\n  ")}\n` +
           `Tag ${tag} stays local. Look for what changes the responses (the Cloudflare zone's settings, in particular).`,
       ),
     );
   }
   console.log(say("  Chaque fichier servi a l'empreinte de la construction.", "  Every file served carries the build's fingerprint."));
-  execFileSync("git", ["push", "origin", tag], { cwd: root, stdio: "inherit" });
+  if (spawnSync("git", ["push", "origin", tag], { cwd: root, stdio: "inherit" }).status !== 0) {
+    throw new Incident(
+      say(
+        `Déployé et vérifié, mais l'étiquette n'est pas partie sur GitHub : le contrôle quotidien échouera sans elle. À relancer :\n  git push origin ${tag}`,
+        `Deployed and checked, but the tag did not reach GitHub: the daily check will fail without it. Run again:\n  git push origin ${tag}`,
+      ),
+    );
+  }
   console.log(say(`\nEn ligne : https://${projectConfig.domain}/ (${tag}).`, `\nLive: https://${projectConfig.domain}/ (${tag}).`));
 }
 
 try {
   await main();
 } catch (error) {
-  if (!(error instanceof Refusal)) throw error;
-  console.error(say(`\nDéploiement refusé : ${error.message}`, `\nDeployment refused: ${error.message}`));
+  if (error instanceof Refusal) console.error(say(`\nDéploiement refusé : ${error.message}`, `\nDeployment refused: ${error.message}`));
+  else if (error instanceof Incident) console.error(`\n${error.message}`);
+  else throw error;
   process.exit(1);
 }

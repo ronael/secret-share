@@ -7,8 +7,9 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { checkLiveSite, plainHttpProblem } from "../../scripts/live-check.mjs";
-import { SECURITY_HEADERS } from "../../src/shared/security-headers";
+import { PAGE_CACHE_CONTROL, SECURITY_HEADERS } from "../../src/shared/security-headers";
 
+const HEADERS: Record<string, string> = { ...SECURITY_HEADERS, "Cache-Control": PAGE_CACHE_CONTROL };
 const PAGE = "<!doctype html><title>Accueil</title>";
 const SCRIPT = "console.log(1);";
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -17,7 +18,7 @@ const MANIFEST = { "/assets/app.js": sha256(SCRIPT), "/index.html": sha256(PAGE)
 let server: Server | null = null;
 
 /** Un site local qui sert ces fichiers avec ces en-têtes ; rend son origine. */
-async function serve(files: Record<string, string>, headers: Record<string, string> = SECURITY_HEADERS, status = 200): Promise<string> {
+async function serve(files: Record<string, string>, headers: Record<string, string> = HEADERS, status = 200): Promise<string> {
   const running = createServer((request, response) => {
     const body = files[request.url ?? ""];
     response.writeHead(body === undefined ? 404 : status, headers).end(body);
@@ -47,20 +48,46 @@ describe("contrôle du site en ligne", () => {
   });
 
   it("signale un en-tête absent, ou seulement élargi, une seule fois", async () => {
-    const widened = SECURITY_HEADERS["Content-Security-Policy"]?.replace("connect-src 'self'", "connect-src 'self' https://ailleurs.example") ?? "";
-    const problems = await checkLiveSite(await serve({ "/": PAGE, "/assets/app.js": SCRIPT }, { ...SECURITY_HEADERS, "Content-Security-Policy": widened }), MANIFEST);
+    const widened = HEADERS["Content-Security-Policy"]?.replace("connect-src 'self'", "connect-src 'self' https://ailleurs.example") ?? "";
+    const problems = await checkLiveSite(await serve({ "/": PAGE, "/assets/app.js": SCRIPT }, { ...HEADERS, "Content-Security-Policy": widened }), MANIFEST);
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain("Content-Security-Policy");
     server?.close();
-    const { "Referrer-Policy": _absent, ...others } = SECURITY_HEADERS;
+    const { "Referrer-Policy": _absent, ...others } = HEADERS;
     expect(await checkLiveSite(await serve({ "/": PAGE, "/assets/app.js": SCRIPT }, others), MANIFEST)).toEqual([expect.stringContaining("Referrer-Policy")]);
   });
 
-  it("signale une page servie en clair, et admet un renvoi vers HTTPS", async () => {
-    expect(await plainHttpProblem(await serve({ "/": PAGE }))).not.toBeNull();
+  it("signale une page que le navigateur garderait : elle ferait tourner un ancien script", async () => {
+    const origin = await serve({ "/": PAGE, "/assets/app.js": SCRIPT }, { ...HEADERS, "Cache-Control": "max-age=14400" });
+    expect(await checkLiveSite(origin, MANIFEST)).toEqual([expect.stringContaining("Cache-Control")]);
+  });
+
+  it.each([
+    ["refresh", "0; url=https://ailleurs.example"],
+    ["link", "<https://ailleurs.example/x.css>; rel=stylesheet"],
+    ["set-cookie", "suivi=1"],
+    ["report-to", '{"group":"ailleurs","max_age":604800,"endpoints":[{"url":"https://ailleurs.example"}]}'],
+  ])("signale un en-tête que le code n'envoie pas : %s", async (name, value) => {
+    const origin = await serve({ "/": PAGE, "/assets/app.js": SCRIPT }, { ...HEADERS, [name]: value });
+    expect(await checkLiveSite(origin, MANIFEST)).toEqual([expect.stringContaining(name)]);
+  });
+
+  it("se présente comme un navigateur : une page trafiquée pour eux seuls ne lui échappe pas", async () => {
+    const origin = await serve({ "/": PAGE, "/assets/app.js": SCRIPT });
+    server?.prependListener("request", (request) => {
+      if (/Mozilla.*Chrome/.test(request.headers["user-agent"] ?? "")) request.url = `/pour-navigateurs${request.url}`;
+    });
+    expect(await checkLiveSite(origin, MANIFEST)).toHaveLength(2);
+  });
+
+  it("signale une page servie en clair, et n'admet qu'un renvoi vers sa version HTTPS", async () => {
+    const secure = "https://secret.example/";
+    expect(await plainHttpProblem(await serve({ "/": PAGE }), secure)).not.toBeNull();
     server?.close();
-    expect(await plainHttpProblem(await serve({ "/": "" }, { location: "https://secret.example/" }, 301))).toBeNull();
-    server?.close();
-    expect(await plainHttpProblem(await serve({ "/": "" }, { location: "http://secret.example/" }, 301))).not.toBeNull();
+    expect(await plainHttpProblem(await serve({ "/": "" }, { location: secure }, 301), secure)).toBeNull();
+    for (const location of ["http://secret.example/", "https://ailleurs.example/"]) {
+      server?.close();
+      expect(await plainHttpProblem(await serve({ "/": "" }, { location }, 301), secure), location).not.toBeNull();
+    }
   });
 });

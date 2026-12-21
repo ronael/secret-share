@@ -18,13 +18,13 @@ Le site parle français et anglais : il s'ouvre dans la langue du navigateur, e
 
 ## Comment le secret est protégé
 
-Le navigateur tire une clé de 32 octets au hasard et chiffre le contenu en AES-256-GCM. Tout texte est complété jusqu'à 64 Kio, si bien qu'un code de quatre chiffres et une page entière ont la même taille chiffrée ; un fichier est chiffré par blocs de 64 Kio, nom et taille compris. Le serveur ne voit donc rien de la longueur d'un texte, et la taille d'un fichier à 64 Kio près. De la même clé, le navigateur dérive un jeton d'ouverture (HKDF-SHA-256) : le serveur ne connaît que l'empreinte de ce jeton, ce qui lui suffit pour refuser une ouverture, jamais pour déchiffrer.
+Le navigateur tire une clé de 32 octets au hasard et chiffre le contenu en AES-256-GCM. Tout texte est complété jusqu'à 64 Kio, si bien qu'un code de quatre chiffres et une page entière ont la même taille chiffrée ; un fichier est chiffré par blocs de 64 Kio, nom et taille compris. Le serveur ne voit donc rien de la longueur d'un texte, et la taille d'un fichier à 64 Kio près. De la même clé, le navigateur dérive un jeton d'ouverture (HKDF-SHA-256). Le serveur n'en garde que l'empreinte et ne reçoit le jeton qu'à l'ouverture : de quoi la refuser, jamais de quoi déchiffrer.
 
 L'adresse d'un secret est tirée au hasard par le serveur. Personne ne la choisit, pas même la personne qui crée le secret : un lien qui a servi ne pourra jamais resservir à livrer autre chose.
 
 Une phrase de passe facultative s'ajoute à la clé (PBKDF2-SHA-256, 600 000 itérations). Après 5 essais faux, le secret est détruit : un lien intercepté ne suffit plus.
 
-Avant d'ouvrir, la page demande seulement si le secret attend encore. Un lien déjà lu ou expiré le dit tout de suite, avec la raison, sans que personne ait à cliquer. Si la connexion lâche pendant l'ouverture, la même page peut réessayer pendant 15 minutes ; pour toute autre, le secret est déjà ouvert.
+Avant d'ouvrir, la page demande seulement si le secret attend encore. Un lien déjà lu ou expiré le dit tout de suite, avec la raison, sans que personne ait à cliquer. Si la connexion lâche pendant l'ouverture, la même page peut réessayer pendant 15 minutes ; pour toute autre, le secret est déjà ouvert. Le serveur efface le contenu dès que la page confirme l'avoir reçu, ou au bout de ce délai.
 
 Côté serveur, tout tourne sur Cloudflare : un Worker, un Durable Object par secret, qui compte les essais et efface le contenu au bon moment, et un stockage R2 situé dans l'Union européenne. [docs/security.fr.md](docs/security.fr.md) détaille ce qui reste lisible si une partie de la chaîne est compromise, les limites de l'approche et ce qu'il faut vérifier dans la durée.
 
@@ -71,7 +71,7 @@ Tout ce qui définit l'application (nom, langues, durées, limites, réglages du
 La mise en ligne part de votre poste, et son script parle la langue du système, français ou anglais. Aucun secret n'est dans le dépôt : le jeton Cloudflare vit dans le trousseau macOS. Sur une autre plateforme, adaptez `readToken` dans `scripts/deploy.mjs` à votre gestionnaire de secrets.
 
 1. Créez un compte Cloudflare réservé au service, avec une adresse qui ne sert qu'à lui, une clé d'accès (passkey) et la double authentification. L'offre gratuite suffit pour commencer : [docs/security.fr.md](docs/security.fr.md#création-ouverte-à-tous) dit ce qu'elle permet.
-2. Achetez le domaine dans ce compte, ou ajoutez sa zone. Dans les options de la zone, désactivez tout ce qui réécrit les pages : Email Address Obfuscation, Rocket Loader, l'injection de Web Analytics, Zaraz. Le contrôle d'intégrité échouerait sinon, et c'est voulu. Exigez au moins TLS 1.2, activez DNSSEC et, comme le domaine n'envoie aucun courriel, publiez une règle DMARC `p=reject` : personne ne pourra écrire en son nom.
+2. Achetez le domaine dans ce compte, ou ajoutez sa zone. Dans les options de la zone, désactivez tout ce qui réécrit les pages ou y ajoute quelque chose : Email Address Obfuscation, Rocket Loader, Web Analytics, Zaraz, Bot Fight Mode, Speed Brain, et Network Error Logging, qui fait envoyer à Cloudflare des rapports par le navigateur des visiteurs. Le contrôle d'intégrité échouerait sinon, et c'est voulu. Exigez au moins TLS 1.2, activez DNSSEC et, comme le domaine n'envoie aucun courriel, publiez une règle DMARC `p=reject` : personne ne pourra écrire en son nom.
 3. Choisissez qui peut créer des secrets, avec `projectConfig.creation` dans `src/project/config/index.ts`.
    - `"public"`, le réglage livré : tout le monde, depuis la page d'accueil, au plus 10 secrets par minute et par adresse IP, et 3 000 secrets par jour pour tout le service, dont 20 Go de fichiers. Les nombres se règlent dans `limits.creationsPerMinute` (et `ratelimits` de `wrangler.jsonc`, un test vérifie l'accord) et dans `limits.daily`. Il faut alors une adresse où signaler un lien abusif, dans `contact.abuse` : le routage d'e-mails de Cloudflare peut faire suivre `abuse@<domaine>` vers votre boîte. Lisez d'abord ce que cela engage, dans [docs/security.fr.md](docs/security.fr.md#création-ouverte-à-tous).
    - `"private"` : seulement les personnes que Cloudflare Access admet, sur `/new` ; la page d'accueil propose alors un essai qui ne transmet rien. Dans Zero Trust, créez l'équipe, puis une application « Self-hosted » sur les chemins `<domaine>/new` et `<domaine>/api/new`, avec une règle qui n'admet que les personnes autorisées à créer des secrets. Notez l'« Application Audience (AUD) Tag ». Le Worker vérifie lui-même le jeton d'Access : une erreur de réglage bloque la création, elle ne l'ouvre pas.
@@ -81,15 +81,13 @@ La mise en ligne part de votre poste, et son script parle la langue du système,
    security add-generic-password -a "$USER" -s secret-share-deploy -w
    ```
 
-5. Créez le stockage dans l'Union européenne et sa règle de nettoyage, un filet de sécurité, puisque le Worker efface chaque secret bien avant :
+5. Créez le stockage dans l'Union européenne :
 
    ```bash
    CLOUDFLARE_API_TOKEN="$(security find-generic-password -s secret-share-deploy -w)" pnpm exec wrangler r2 bucket create secret-share-blobs --jurisdiction eu
    ```
 
-   ```bash
-   CLOUDFLARE_API_TOKEN="$(security find-generic-password -s secret-share-deploy -w)" pnpm exec wrangler r2 bucket lifecycle add secret-share-blobs purge --expire-days 8 --abort-multipart-days 1 -J eu
-   ```
+   Chaque mise en ligne y pose la règle de `r2-lifecycle.json` : le stockage supprime de lui-même tout ce qui a plus de 8 jours. Ce n'est qu'un filet de sécurité, puisque le Worker efface chaque secret bien avant.
 
 6. Forkez ce dépôt sur GitHub. Sur un fork, GitHub laisse les workflows éteints : ouvrez l'onglet Actions et activez-les, sinon ni la CI ni le contrôle quotidien ne tournent. La CI tourne ensuite à chaque commit sur `main`.
 7. Renseignez les valeurs que le script de mise en ligne réclame : `account_id`, le domaine (dans `wrangler.jsonc` et dans `projectConfig.domain`), `ACCESS_TEAM_DOMAIN` et `ACCESS_AUD` dans `wrangler.jsonc` si la création est réservée, puis, dans `src/project/config/index.ts`, `deployConfig.githubRepo`, `deployConfig.signingKeyFingerprint` (l'empreinte de votre clé GPG) et `projectConfig.sourceUrl`.
@@ -121,7 +119,9 @@ Si Cloudflare refuse la juridiction européenne des Durable Objects sur votre of
 
 ### Les versions suivantes
 
-Commitez, poussez sur `main`, attendez la CI verte, puis lancez `pnpm deploy:prod`. Le script refuse si l'arbre n'est pas propre, si `main` n'est pas à jour avec GitHub, si la CI n'est pas verte ou si vos fichiers construits diffèrent des siens. Il affiche les commits depuis le dernier déploiement, attend que vous tapiez « oui », signe une étiquette `deploy-…` avec votre clé GPG, déploie, vérifie le site en ligne et pousse l'étiquette.
+Commitez, poussez sur `main`, attendez la CI verte, puis lancez `pnpm deploy:prod`. Le script refuse si l'arbre n'est pas propre ou si `main` n'est pas à jour avec GitHub. Il affiche les commits depuis le dernier déploiement, dont il vérifie la signature, et attend que vous tapiez « oui ». Ensuite seulement, il lance les tests, refuse si la CI n'est pas verte ou si vos fichiers construits diffèrent des siens, signe une étiquette `deploy-…` avec votre clé GPG, déploie, vérifie le site en ligne et pousse l'étiquette.
+
+Le script vient lui-même du dépôt. Si quelqu'un d'autre a pu y pousser du code, regardez ce qui arrive avant de le récupérer : `git fetch`, puis `git diff HEAD origin/main`.
 
 Chaque jour, `.github/workflows/integrity.yml` vérifie la signature du dernier déploiement, le reconstruit et le compare au site en ligne. En cas d'écart, GitHub vous prévient par courriel.
 

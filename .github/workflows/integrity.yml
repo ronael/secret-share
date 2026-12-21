@@ -4,7 +4,7 @@
 # 60 jours : un commit ou un lancement manuel les relance.
 #
 # Ce contrôle voit une version modifiée servie à tout le monde. Il ne peut pas voir
-# une version piégée servie à une seule personne : docs/security.fr.md en parle.
+# une version piégée réservée à certains visiteurs : docs/security.fr.md en parle.
 name: Live site integrity
 
 on:
@@ -33,8 +33,13 @@ jobs:
           tag=$(git describe --tags --match 'deploy-*' --abbrev=0 HEAD 2>/dev/null || true)
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           if [ -z "$tag" ]; then
-            echo "Aucun déploiement pour l'instant."
-            exit 0
+            # Sans domaine, rien n'est encore en ligne. Avec un domaine, l'étiquette a disparu.
+            if grep -q '"pattern": "[^"]*\.invalid"' wrangler.jsonc; then
+              echo "Aucun déploiement pour l'instant."
+              exit 0
+            fi
+            echo "::error::Aucune étiquette deploy-… : le site en ligne n'est plus comparé à rien."
+            exit 1
           fi
           # La clé vient de main, lue avant de changer de commit : une étiquette forgée
           # ne peut pas apporter la sienne.

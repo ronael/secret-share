@@ -45,6 +45,12 @@ export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   "Cross-Origin-Resource-Policy": "same-origin",
 };
 
+/**
+ * Le navigateur ne garde rien de la page : c'est elle qui désigne le script à exécuter. En
+ * cache, elle ferait tourner l'ancien après une correction.
+ */
+export const PAGE_CACHE_CONTROL = "no-store, no-transform";
+
 /** En HTTPS seulement : pendant deux ans, le navigateur ne demande plus jamais ce domaine en clair. */
 export const HTTPS_ONLY_HEADERS: Readonly<Record<string, string>> = {
   "Strict-Transport-Security": "max-age=63072000; includeSubDomains; preload",

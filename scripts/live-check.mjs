@@ -12,25 +12,39 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { projectConfig } from "../src/project/config/index.ts";
-import { HTTPS_ONLY_HEADERS, SECURITY_HEADERS } from "../src/shared/security-headers.ts";
+import { HTTPS_ONLY_HEADERS, PAGE_CACHE_CONTROL, SECURITY_HEADERS } from "../src/shared/security-headers.ts";
 import { say } from "./language.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
+
+/** Les en-têtes d'un navigateur courant : un site trafiqué n'aurait sinon qu'à bien se tenir devant un script. */
+const AS_BROWSER = {
+  "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36",
+  accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+  "accept-language": "fr-FR,fr;q=0.9,en;q=0.8",
+  "cache-control": "no-cache",
+};
+
+/**
+ * Le code n'envoie jamais ces en-têtes. Ils mènent ailleurs, chargent autre chose, suivent le
+ * visiteur ou font partir de son navigateur des rapports vers un autre site.
+ */
+const UNWANTED_HEADERS = ["refresh", "link", "speculation-rules", "set-cookie", "nel", "report-to", "reporting-endpoints"];
 
 async function readManifest() {
   return JSON.parse(await readFile(join(root, "dist", "manifest.json"), "utf8"));
 }
 
-/** En clair, une page se modifie en route : le site ne doit que renvoyer vers HTTPS. Null si c'est le cas. */
-export async function plainHttpProblem(url) {
+/** En clair, une page se modifie en route : le site ne doit que renvoyer vers `secure`. Null si c'est le cas. */
+export async function plainHttpProblem(url, secure) {
   let response;
   try {
-    response = await fetch(url, { redirect: "manual" });
+    response = await fetch(url, { redirect: "manual", headers: AS_BROWSER });
   } catch {
     return null; // Rien ne répond en clair : c'est encore mieux.
   }
-  const redirected = response.status >= 300 && response.status < 400 && (response.headers.get("location") ?? "").startsWith("https://");
-  return redirected ? null : say(`${url} : servi en clair au lieu de renvoyer vers HTTPS`, `${url}: served in the clear instead of redirecting to HTTPS`);
+  const redirected = response.status >= 300 && response.status < 400 && response.headers.get("location") === secure;
+  return redirected ? null : say(`${url} : devrait seulement renvoyer vers ${secure}`, `${url}: should only redirect to ${secure}`);
 }
 
 /**
@@ -42,18 +56,20 @@ export async function plainHttpProblem(url) {
  */
 export async function checkLiveSite(origin = `https://${projectConfig.domain}`, manifest = readManifest()) {
   const secure = origin.startsWith("https:");
-  const expectedHeaders = Object.entries({ ...SECURITY_HEADERS, ...(secure ? HTTPS_ONLY_HEADERS : {}) });
+  const everywhere = Object.entries({ ...SECURITY_HEADERS, ...(secure ? HTTPS_ONLY_HEADERS : {}) });
   const wrongHeaders = new Set();
   const problems = [];
   if (secure) {
-    const problem = await plainHttpProblem(new URL("/", origin.replace(/^https:/, "http:")).toString());
+    const home = new URL("/", origin).toString();
+    const problem = await plainHttpProblem(home.replace(/^https:/, "http:"), home);
     if (problem !== null) problems.push(problem);
   }
   for (const [path, expected] of Object.entries(await manifest)) {
-    const url = new URL(path === "/index.html" ? "/" : path, origin);
+    const isPage = path === "/index.html";
+    const url = new URL(isPage ? "/" : path, origin);
     let response;
     try {
-      response = await fetch(url, { redirect: "manual", headers: { "cache-control": "no-cache" } });
+      response = await fetch(url, { redirect: "manual", headers: AS_BROWSER });
     } catch (error) {
       const reason = error.cause?.code ?? error.message;
       problems.push(say(`${url.pathname} : injoignable (${reason})`, `${url.pathname}: unreachable (${reason})`));
@@ -69,10 +85,15 @@ export async function checkLiveSite(origin = `https://${projectConfig.domain}`, 
     if (actual !== expected) problems.push(say(`${url.pathname} : contenu différent de la construction`, `${url.pathname}: content differs from the build`));
 
     // Un en-tête faux l'est le plus souvent partout : on le signale une fois.
-    for (const [name, value] of expectedHeaders) {
+    for (const [name, value] of isPage ? [...everywhere, ["Cache-Control", PAGE_CACHE_CONTROL]] : everywhere) {
       if (response.headers.get(name) === value || wrongHeaders.has(name)) continue;
       wrongHeaders.add(name);
       problems.push(say(`${url.pathname} : en-tête ${name} absent ou différent de celui du code`, `${url.pathname}: ${name} header missing or different from the code's`));
+    }
+    for (const name of UNWANTED_HEADERS) {
+      if (!response.headers.has(name) || wrongHeaders.has(name)) continue;
+      wrongHeaders.add(name);
+      problems.push(say(`${url.pathname} : en-tête ${name} ajouté par quelqu'un d'autre que le code`, `${url.pathname}: ${name} header added by something other than the code`));
     }
   }
   return problems;
