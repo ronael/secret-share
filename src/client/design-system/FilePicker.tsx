@@ -81,7 +81,7 @@ export function FilePicker({
             "group flex min-h-56 flex-col items-center justify-center gap-1 rounded-field px-6 py-10 text-center",
             "bg-muted/70 shadow-[inset_0_0_0_1px_var(--border)] transition-[background-color,box-shadow] duration-200 ease-out hover:bg-muted",
             "has-focus-visible:outline-2 has-focus-visible:outline-offset-3 has-focus-visible:outline-ring",
-            invalid && "shadow-[inset_0_0_0_1.5px_var(--seal)]",
+            invalid && "shadow-[inset_0_0_0_1.5px_var(--danger)]",
             disabled && "pointer-events-none opacity-60",
           )}
         >
@@ -101,7 +101,7 @@ export function FilePicker({
           exit="exit"
           className={cn(
             "flex items-center gap-4 rounded-field bg-muted/70 p-3 pr-2 shadow-[inset_0_0_0_1px_var(--border)] sm:p-4 sm:pr-3",
-            invalid && "shadow-[inset_0_0_0_1.5px_var(--seal)]",
+            invalid && "shadow-[inset_0_0_0_1.5px_var(--danger)]",
           )}
         >
           <span className="grid size-11 shrink-0 place-items-center rounded-[12px] bg-raised shadow-raised">

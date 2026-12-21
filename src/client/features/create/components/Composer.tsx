@@ -139,7 +139,7 @@ export function Composer({ handle, variant, store, state, sealingText, onSealed,
                   exit="exit"
                   className={cn(
                     "pr-2 text-sm tabular-nums transition-colors duration-200",
-                    over ? "font-medium text-seal-text" : "text-muted-foreground",
+                    over ? "font-medium text-danger-text" : "text-muted-foreground",
                   )}
                 >
                   {over ? c.over(format.size(usage.bytes - usage.limit)) : c.usage(format.size(usage.bytes), format.size(usage.limit))}

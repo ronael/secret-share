@@ -151,8 +151,7 @@ export function StepScene({ step, className }: { step: Step; className?: string 
                 exit={{ opacity: 0, transition: { duration: 0.18, ease: EASE_EXIT } }}
                 className="absolute top-[28.9%] right-[46.8%] -translate-y-1/2 font-mono text-[14.64cqi] leading-none font-medium tracking-[-0.045em]"
               >
-                {scene.link}
-                <span className="text-seal">#</span>
+                {scene.link}#
               </m.div>
             ) : (
               <m.div

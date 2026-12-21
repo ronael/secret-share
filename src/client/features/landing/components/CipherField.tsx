@@ -44,13 +44,13 @@ export function CipherField({ pulse, origin, className }: { pulse: Pulse; origin
     let glow = new Float32Array(0);
     let tint = new Uint8Array(0);
     let ink = "#000";
-    let seal = "#c33";
+    let seal = ink;
     const waves: Wave[] = [];
 
     const readColors = () => {
       const style = getComputedStyle(canvas);
       ink = style.color;
-      seal = style.getPropertyValue("--seal").trim() || seal;
+      seal = style.getPropertyValue("--seal").trim() || ink;
     };
 
     const drawCell = (index: number) => {

@@ -79,5 +79,5 @@ export const FIELD_CLASS =
   "hover:shadow-[0_0_0_1px_var(--border-strong),0_1px_1px_hsl(var(--shadow-tint)/0.06)] " +
   FIELD_FOCUS +
   " " +
-  "aria-invalid:shadow-[0_0_0_1.5px_var(--seal),0_0_0_5px_color-mix(in_oklab,var(--seal)_14%,transparent)] " +
+  "aria-invalid:shadow-[0_0_0_1.5px_var(--danger),0_0_0_5px_color-mix(in_oklab,var(--danger)_14%,transparent)] " +
   "read-only:bg-muted read-only:text-muted-foreground";

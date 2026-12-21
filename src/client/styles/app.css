@@ -22,7 +22,7 @@
   font-display: swap;
 }
 
-/* ---- Couleurs : papier et encre, un seul accent (le cachet) ---------------- */
+/* ---- Couleurs : papier et encre, un seul accent (l'ambre) ------------------- */
 
 :root {
   color-scheme: light dark;
@@ -41,11 +41,15 @@
   --primary: oklch(0.205 0.005 84);
   --primary-foreground: oklch(0.985 0.002 84);
   --primary-hover: oklch(0.29 0.006 84);
-  --seal: oklch(0.6 0.19 33);
-  /* Le cachet en texte courant : assez foncé pour se lire sur le papier. */
-  --seal-text: oklch(0.52 0.18 31);
-  --seal-foreground: oklch(0.99 0.004 84);
-  /* Le focus reste neutre : en vermillon, un champ actif aurait l'air en erreur. */
+  /* L'ambre du cachet de cire, de la clé et de l'iris : trop clair pour écrire sur le papier, il porte de l'encre. */
+  --seal: oklch(0.8 0.16 75);
+  /* L'ambre en texte courant : assez foncé pour se lire sur le papier. */
+  --seal-text: oklch(0.5 0.11 68);
+  --seal-foreground: oklch(0.205 0.005 84);
+  /* Le rouge est réservé aux erreurs : la couleur de la marque ne signale jamais un problème. */
+  --danger: oklch(0.58 0.2 27);
+  --danger-text: oklch(0.51 0.19 27);
+  /* Le focus reste neutre : en ambre, il se verrait mal sur le papier. */
   --ring: oklch(0.56 0.012 84);
 
   /* Le pli : surfaces d'encre posées sur le papier. */
@@ -72,9 +76,11 @@
     --primary: oklch(0.955 0.004 84);
     --primary-foreground: oklch(0.18 0.004 84);
     --primary-hover: oklch(0.88 0.004 84);
-    --seal: oklch(0.68 0.17 36);
-    --seal-text: oklch(0.74 0.15 38);
+    --seal: oklch(0.82 0.155 77);
+    --seal-text: oklch(0.84 0.14 80);
     --seal-foreground: oklch(0.16 0.004 84);
+    --danger: oklch(0.66 0.19 25);
+    --danger-text: oklch(0.76 0.13 22);
     --ring: oklch(0.74 0.012 84);
 
     --ink: oklch(0.125 0.004 84);
@@ -120,6 +126,8 @@
   --color-seal: var(--seal);
   --color-seal-text: var(--seal-text);
   --color-seal-foreground: var(--seal-foreground);
+  --color-danger: var(--danger);
+  --color-danger-text: var(--danger-text);
   --color-ring: var(--ring);
   --color-ink: var(--ink);
   --color-ink-raised: var(--ink-raised);
