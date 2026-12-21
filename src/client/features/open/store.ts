@@ -26,8 +26,8 @@ export type OpenPhase =
   /** `newer` : le lien vient d'une version plus récente du service, que cette page ne sait pas lire. */
   | { name: "invalid-link"; newer: boolean };
 
-/** Pourquoi le texte ouvert est caché : on l'a demandé. */
-export type Mask = "asked";
+/** Pourquoi le texte ouvert est caché : on l'a demandé, on a quitté la page, ou on vient de le copier. */
+export type Mask = "asked" | "away" | "copied";
 
 export interface OpenState {
   hasPassphrase: boolean;

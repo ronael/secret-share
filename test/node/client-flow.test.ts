@@ -227,6 +227,23 @@ describe("écran d'ouverture (store)", () => {
     expect(store.get().passphrase).toBe("");
   });
 
+  it("cache le texte ouvert, puis le remontre tel quel", async () => {
+    const server = new MemorySecretServer();
+    const store = openStoreFor(server, (await create(server, "le code : 4721")).link);
+    // Rien à cacher tant que rien n'est ouvert.
+    store.hideText("away");
+    expect(store.get().mask).toBeNull();
+    await store.open();
+    store.hideText("asked");
+    // Quitter ensuite la page ne change pas la raison affichée.
+    store.hideText("away");
+    expect(store.get().mask).toBe("asked");
+    store.showText();
+    expect(store.get()).toMatchObject({ mask: null, phase: { name: "text", text: "le code : 4721" } });
+    store.hideText("away");
+    expect(store.get().mask).toBe("away");
+  });
+
   it("annonce un secret déjà ouvert", async () => {
     const server = new MemorySecretServer();
     const { link } = await create(server, "une fois");

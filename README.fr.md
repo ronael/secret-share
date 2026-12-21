@@ -24,7 +24,7 @@ L'adresse d'un secret est tirée au hasard par le serveur. Personne ne la choisi
 
 Une phrase de passe facultative s'ajoute à la clé (PBKDF2-SHA-256, 600 000 itérations). Après 5 essais faux, le secret est détruit : un lien intercepté ne suffit plus.
 
-Avant d'ouvrir, la page demande seulement si le secret attend encore. Un lien déjà lu ou expiré le dit tout de suite, avec la raison, sans que personne ait à cliquer. Si la connexion lâche pendant l'ouverture, la même page peut réessayer pendant 15 minutes ; pour toute autre, le secret est déjà ouvert. Le serveur efface le contenu dès que la page confirme l'avoir reçu, ou au bout de ce délai.
+Avant d'ouvrir, la page demande seulement si le secret attend encore. Un lien déjà lu ou expiré le dit tout de suite, avec la raison, sans que personne ait à cliquer. Si la connexion lâche pendant l'ouverture, la même page peut réessayer pendant 15 minutes ; pour toute autre, le secret est déjà ouvert. Le serveur efface le contenu dès que la page confirme l'avoir reçu, ou au bout de ce délai. Un texte ouvert se masque dès qu'on passe à un autre onglet ou à une autre application, et il faut un clic pour le revoir.
 
 Côté serveur, tout tourne sur Cloudflare : un Worker, un Durable Object par secret, qui compte les essais et efface le contenu au bon moment, et un stockage R2 situé dans l'Union européenne. [docs/security.fr.md](docs/security.fr.md) détaille ce qui reste lisible si une partie de la chaîne est compromise, les limites de l'approche et ce qu'il faut vérifier dans la durée.
 

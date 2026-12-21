@@ -65,7 +65,8 @@ export function openFr(f: Format) {
       /** Nom du texte pour un lecteur d'écran, quand il défile. */
       region: "Secret déchiffré",
       hide: "Masquer",
-      hidden: { asked: "Secret masqué" } satisfies Record<Mask, string>,
+      /** Le secret n'est plus affiché : on dit pourquoi, surtout au retour sur la page. */
+      hidden: { asked: "Secret masqué", away: "Masqué pendant votre absence", copied: "Copié, puis masqué" } satisfies Record<Mask, string>,
       show: "Afficher le secret",
       onlyHere: "Il n'est plus lisible que sur cette page. Copiez-\u2060le avant de la fermer.",
       // Copié, le secret reste dans le presse-papiers (et dans son historique, s'il y en a un).

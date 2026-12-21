@@ -46,7 +46,7 @@ export function openEn(f: Format): OpenMessages {
     text: {
       region: "Decrypted secret",
       hide: "Hide",
-      hidden: { asked: "Secret hidden" },
+      hidden: { asked: "Secret hidden", away: "Hidden while you were away", copied: "Copied, then hidden" },
       show: "Show the secret",
       onlyHere: "It can now be read only on this page. Copy it before closing the page.",
       clipboard: "Once pasted, copy something else to clear it from the clipboard.",

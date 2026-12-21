@@ -1,10 +1,11 @@
 import { AnimatePresence, m } from "motion/react";
-import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useCallback, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { projectConfig } from "../../../../project/config/index";
 import { IN_PLACE } from "../../../core/links";
 import { saveFile } from "../../../core/save-file";
 import { selectText } from "../../../core/select-text";
+import { isPhotographedOnLeave, useLeaving } from "../../../core/use-leaving";
 import { ActionBar, BAR_ACTION } from "../../../design-system/ActionBar";
 import { AutoHeight } from "../../../design-system/AutoHeight";
 import { Button, ButtonLink, ProgressButton } from "../../../design-system/Button";
@@ -85,6 +86,13 @@ export function Envelope({ store, state, firstView }: { store: OpenStore; state:
   const step = STEPS[phase.name];
   const formId = useId();
   const secretRef = useRef<HTMLParagraphElement>(null);
+
+  // Un secret ouvert ne reste pas affiché quand on quitte la page : ni dans l'aperçu des
+  // onglets, ni pour la personne qui reprend l'appareil.
+  useLeaving(
+    phase.name === "text",
+    useCallback(() => store.hideText("away"), [store]),
+  );
 
   return (
     <section aria-labelledby="pli-titre">
@@ -175,16 +183,21 @@ function Footer({ store, state, phase, formId, secretRef }: FooterProps) {
         </Button>
       );
       break;
-    case "text":
+    case "text": {
       note = outcome === "done" ? t.text.clipboard : t.text.onlyHere;
       if (outcome === "refused") error = t.text.copyRefused;
+      const photographed = isPhotographedOnLeave();
       action = (
         <CopyButton
           value={() => phase.text}
           label={t.text.copy}
           copiedLabel={t.text.copied}
-          copiedAnnouncement={t.text.copiedAnnouncement}
-          onCopied={() => setOutcome("done")}
+          copiedAnnouncement={photographed ? t.text.hidden.copied : t.text.copiedAnnouncement}
+          onCopied={() => {
+            setOutcome("done");
+            // On part coller ailleurs : la photo que l'appareil prendra ne doit pas montrer le secret.
+            if (photographed) store.hideText("copied");
+          }}
           onRefused={() => {
             flushSync(() => {
               store.showText();
@@ -196,6 +209,7 @@ function Footer({ store, state, phase, formId, secretRef }: FooterProps) {
         />
       );
       break;
+    }
     case "file-failed":
       note = "";
       error = t.file.failed;
