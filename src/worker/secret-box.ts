@@ -3,9 +3,10 @@
  *
  * Il ne stocke jamais le contenu (qui vit chiffré dans R2) ni aucune clé :
  * seulement l'empreinte du jeton d'ouverture, des tailles et des échéances.
- * Après destruction, il reste une pierre tombale « gone » : elle dit pourquoi le
- * secret n'est plus là et empêche d'en recréer un sous le même identifiant. À son
- * terme (`limits.tombstoneSeconds`), l'objet s'efface en entier.
+ * Après destruction, il reste une pierre tombale « gone », qui dit pourquoi le
+ * secret n'est plus là. À son terme (`limits.tombstoneSeconds`), l'objet s'efface en
+ * entier. Rien ne reviendra à cette adresse : le Worker en tire une nouvelle au hasard
+ * pour chaque secret.
  *
  * Chercher un identifiant inconnu n'écrit rien, et un objet où rien n'a été écrit
  * disparaît de lui-même. Sans cela, chaque faux lien visité laisserait une trace

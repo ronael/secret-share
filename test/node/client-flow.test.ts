@@ -6,6 +6,7 @@ import { createOpenStore } from "../../src/client/features/open/store";
 import { type PeekResult, peekSecret, unsealSecret } from "../../src/client/features/open/usecases/open-secret";
 import { parseLinkFragment, type SecretLink } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
+import { toBase64Url } from "../../src/shared/base64url";
 import { PART_BYTES } from "../../src/shared/layout";
 import { MemorySecretServer } from "./support/memory-server";
 
@@ -42,10 +43,12 @@ describe("créer puis ouvrir (cas d'usage)", () => {
     expect(created.link.startsWith(`${ORIGIN}/#v1.`)).toBe(true);
     expect(created.hasPassphrase).toBe(false);
 
-    // Le serveur n'a reçu ni le texte, ni la clé.
-    const [stored] = [...server.secrets.values()];
+    // Le serveur a donné l'identifiant ; il n'a reçu ni le texte, ni la clé.
+    const { id, master } = linkOf(created.link);
+    expect([...server.secrets.keys()]).toEqual([id]);
+    const stored = server.secrets.get(id);
     expect(Buffer.from(stored?.ciphertext ?? []).toString("latin1")).not.toContain("marie");
-    expect(JSON.stringify([...server.secrets.keys()])).not.toContain(new URL(created.link).hash.slice(4, 20));
+    expect(JSON.stringify(stored)).not.toContain(toBase64Url(master));
 
     const opened = await unsealSecret(server, linkOf(created.link), null);
     expect(opened).toEqual({ kind: "text", text: "identifiant : marie / mot de passe : 8hT!q2" });
@@ -142,6 +145,15 @@ describe("écran de création (store)", () => {
     expect(store.get().phase).toEqual({ name: "editing", problem: "file-too-large" });
     store.setFile(null);
     expect(store.get().phase).toEqual({ name: "editing", problem: null });
+  });
+
+  it("ne rend pas de lien si le serveur donne un identifiant mal formé", async () => {
+    const server = new MemorySecretServer();
+    server.createText = async () => ({ id: "ailleurs", expiresAt: Date.now() });
+    const store = storeWith(server);
+    store.setText("à renvoyer");
+    await store.submit();
+    expect(store.get()).toMatchObject({ text: "à renvoyer", phase: { name: "editing", problem: "server" } });
   });
 
   it("dit quand la connexion manque, en gardant ce qui a été saisi", async () => {

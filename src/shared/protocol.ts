@@ -1,13 +1,24 @@
 /**
  * Contrat HTTP entre le navigateur et le Worker. Les valeurs binaires circulent
- * en base64url. Le serveur ne reçoit jamais une clé : seulement un identifiant,
- * l'empreinte d'un jeton d'ouverture et des données chiffrées.
+ * en base64url. Le serveur ne reçoit jamais une clé : seulement l'empreinte d'un
+ * jeton d'ouverture et des données chiffrées. En retour, il donne au secret son
+ * identifiant.
  */
+import { toBase64Url } from "./base64url";
 
-/** Identifiant d'un secret : 16 octets en base64url. */
+/** Identifiant d'un secret, qui lui sert d'adresse : 16 octets en base64url. */
 export const SECRET_ID_PATTERN = /^[A-Za-z0-9_-]{22}$/;
 /** Jeton (ou empreinte de jeton) : 32 octets en base64url. */
 export const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+
+/**
+ * Tire au hasard l'identifiant d'un nouveau secret. C'est le travail du serveur, jamais
+ * celui de la personne qui crée : si elle pouvait le choisir, un vieux lien resservirait
+ * à livrer un autre contenu, que le destinataire croirait venu de l'expéditeur.
+ */
+export function newSecretId(): string {
+  return toBase64Url(crypto.getRandomValues(new Uint8Array(16)));
+}
 
 export function isSecretId(value: unknown): value is string {
   return typeof value === "string" && SECRET_ID_PATTERN.test(value);
@@ -28,7 +39,6 @@ export const apiPaths = {
 } as const;
 
 export interface NewTextRequest {
-  id: string;
   tokenHash: string;
   ttlSeconds: number;
   /** IV, texte chiffré et étiquette, en base64url. */
@@ -36,7 +46,6 @@ export interface NewTextRequest {
 }
 
 export interface NewFileRequest {
-  id: string;
   tokenHash: string;
   ttlSeconds: number;
   /** Taille totale du fichier chiffré, en octets. */
@@ -44,7 +53,13 @@ export interface NewFileRequest {
   partCount: number;
 }
 
+/** Le fichier est attendu à cet identifiant, morceau par morceau. */
+export interface StartedFileResponse {
+  id: string;
+}
+
 export interface CreatedResponse {
+  id: string;
   /** Date d'expiration, en millisecondes depuis l'époque Unix. */
   expiresAt: number;
 }

@@ -4,7 +4,7 @@ English · [Français](security.fr.md)
 
 ## The principle
 
-The sender's browser draws a random 32-byte key, encrypts the content (AES-256-GCM, files in 64 KiB records) and sends the server only the ciphertext. The key is placed in the link's fragment, after the `#`: browsers never transmit that part, and the page removes it from the address bar as soon as it loads. The server receives only a hash of a token derived from the key, which lets it check a request to open without being able to decrypt. On the first successful opening, it erases the content; without an opening, it erases it at expiry.
+The sender's browser draws a random 32-byte key, encrypts the content (AES-256-GCM, files in 64 KiB records) and sends the server only the ciphertext. The server stores it at an address it draws at random, and returns that address. The link carries the address and the key in its fragment, after the `#`: browsers never transmit that part, and the page removes it from the address bar as soon as it loads. To open the secret, the page sends the address, never the key. All the server receives from the key is the hash of a token derived from it, which lets it check a request to open without being able to decrypt. On the first successful opening, it erases the content; without an opening, it erases it at expiry.
 
 An optional passphrase is mixed into the link's key (PBKDF2-SHA-256, 600,000 iterations). The server destroys the secret after 5 wrong attempts, so an intercepted link is not enough.
 
@@ -31,11 +31,13 @@ The daily check first verifies the signature of the latest `deploy-…` tag with
 
 Cloudflare sees metadata: IP addresses, times, rounded sizes and, when creation is restricted, the Access identity of the person creating. The Worker's per-request logs are turned off, but Cloudflare's own logs exist.
 
-Anyone who has the link can find out, without opening it, whether the secret is still waiting, whether it is a text or a file, its encrypted size (the same for all texts, rounded to 64 KiB for a file) and its expiry. That is what lets the page say right away that a link has already been used. This information tells nothing more to someone who does not have the link: the secret's identifier is derived from the key.
+Anyone who has the link can find out, without opening it, whether the secret is still waiting, whether it is a text or a file, its encrypted size (the same for all texts, rounded to 64 KiB for a file) and its expiry. That is what lets the page say right away that a link has already been used. Someone who does not have the link learns nothing: a secret's address, 16 bytes drawn at random by the server, cannot be guessed.
 
-For a destroyed secret, the server keeps a tombstone for 30 days (`limits.tombstoneSeconds`): the identifier, the reason (opened, expired without being read, too many attempts) and the day it will itself be erased, with no size and no content. It prevents recreating a secret under the same identifier, and it avoids a false alarm: an expired link does not say that someone read it before you.
+For a destroyed secret, the server keeps a tombstone for 30 days (`limits.tombstoneSeconds`): the address, the reason (opened, expired without being read, too many attempts) and the day it will itself be erased, with no size and no content. It avoids a false alarm: an expired link does not say that someone read it before you.
 
-After those 30 days, nothing is left, and the link answers as if it had never existed. Whoever opens it then no longer learns whether it was read. And someone who kept the link could drop other content there: an old link that starts working again does not necessarily come from the person who first sent it. Visiting an unknown link writes nothing either, otherwise a script would fill the storage with fake links.
+After those 30 days, the tombstone disappears, and the link answers as if it had never existed: whoever opens it then no longer learns whether it was read. It will never work again, though. Every secret gets a new address, which nobody chooses, not even the person who creates it: keeping an old link does not let anyone drop something else there. Visiting an unknown link writes nothing either, otherwise a script would fill the storage with fake links.
+
+Cloudflare itself keeps the history of Durable Objects for 30 days: whoever controls the account could find the past state of a secret there, that is a hash, a size and dates. The content is never in it: it lives in R2, where a deletion is final.
 
 The link stays in the chat app where it was pasted, and in its history. It is useless after opening, but it opens the secret as long as nobody has read it.
 

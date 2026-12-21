@@ -1,5 +1,11 @@
 import { ApiError, type ApiErrorCode, send, sendJson, sendWithProgress } from "../../../core/http";
-import { apiPaths, type CreatedResponse, type NewFileRequest, type NewTextRequest } from "../../../../shared/protocol";
+import {
+  apiPaths,
+  type CreatedResponse,
+  type NewFileRequest,
+  type NewTextRequest,
+  type StartedFileResponse,
+} from "../../../../shared/protocol";
 import type { SecretUploader } from "../ports";
 
 /** Un morceau est renvoyé tel quel (mêmes octets chiffrés) si la connexion a lâché. */
@@ -27,8 +33,9 @@ export class HttpSecretUploader implements SecretUploader {
     return (await response.json()) as CreatedResponse;
   }
 
-  async startFile(request: NewFileRequest, signal?: AbortSignal): Promise<void> {
-    await sendJson(apiPaths.newFile, "POST", request, signal);
+  async startFile(request: NewFileRequest, signal?: AbortSignal): Promise<StartedFileResponse> {
+    const response = await sendJson(apiPaths.newFile, "POST", request, signal);
+    return (await response.json()) as StartedFileResponse;
   }
 
   async uploadPart(

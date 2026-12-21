@@ -12,7 +12,15 @@ import {
   isValidTextCiphertextSize,
   partCountFor,
 } from "../shared/layout";
-import { isSecretId, isToken, type CreatedResponse, type GoneReason, type OpenResponse, type StatusResponse } from "../shared/protocol";
+import {
+  type CreatedResponse,
+  type GoneReason,
+  isToken,
+  newSecretId,
+  type OpenResponse,
+  type StartedFileResponse,
+  type StatusResponse,
+} from "../shared/protocol";
 import { AccessKeyCache, verifyAccessJwt } from "./access";
 import type { DailyBudget, DailyLimits } from "./daily-budget";
 import { errorResponse, HttpError, isSameOrigin, jsonResponse, readJson, secured, withHeaders } from "./http";
@@ -127,11 +135,10 @@ async function serveApp(url: URL, env: Env): Promise<Response> {
 
 async function newText(request: Request, env: Env, daily: DailyLimits): Promise<Response> {
   const body = await readJson(request);
-  const id = field(body, "id");
   const tokenHash = field(body, "tokenHash");
   const ttlSeconds = field(body, "ttlSeconds");
   const ciphertext = field(body, "ciphertext");
-  if (!isSecretId(id) || !isToken(tokenHash) || !isTtl(ttlSeconds) || typeof ciphertext !== "string") {
+  if (!isToken(tokenHash) || !isTtl(ttlSeconds) || typeof ciphertext !== "string") {
     throw new HttpError("invalid-request");
   }
   let bytes: Uint8Array;
@@ -142,26 +149,27 @@ async function newText(request: Request, env: Env, daily: DailyLimits): Promise<
   }
   if (!isValidTextCiphertextSize(bytes.byteLength)) throw new HttpError("invalid-request");
   await withinDailyBudget(env, bytes.byteLength, daily);
+  const id = newSecretId();
   const result = await box(env, id).createText({ id, tokenHash, ttlSeconds, ciphertext: bytes });
   if (result.status === "conflict") throw new HttpError("conflict");
-  return jsonResponse({ expiresAt: result.expiresAt ?? 0 } satisfies CreatedResponse, 201);
+  return jsonResponse({ id, expiresAt: result.expiresAt ?? 0 } satisfies CreatedResponse, 201);
 }
 
 async function newFile(request: Request, env: Env, daily: DailyLimits): Promise<Response> {
   const body = await readJson(request);
-  const id = field(body, "id");
   const tokenHash = field(body, "tokenHash");
   const ttlSeconds = field(body, "ttlSeconds");
   const size = field(body, "size");
   const partCount = field(body, "partCount");
-  if (!isSecretId(id) || !isToken(tokenHash) || !isTtl(ttlSeconds)) throw new HttpError("invalid-request");
+  if (!isToken(tokenHash) || !isTtl(ttlSeconds)) throw new HttpError("invalid-request");
   if (typeof size === "number" && size > FILE_CIPHERTEXT_MAX_BYTES) throw new HttpError("too-large");
   if (typeof size !== "number" || !isValidFileCiphertextSize(size)) throw new HttpError("invalid-request");
   if (partCount !== partCountFor(size)) throw new HttpError("invalid-request");
   await withinDailyBudget(env, size, daily);
+  const id = newSecretId();
   const result = await box(env, id).createFile({ id, tokenHash, ttlSeconds, size, partCount });
   if (result.status === "conflict") throw new HttpError("conflict");
-  return new Response(null, { status: 201 });
+  return jsonResponse({ id } satisfies StartedFileResponse, 201);
 }
 
 async function uploadPart(request: Request, env: Env, id: string, partNumber: number): Promise<Response> {
@@ -183,7 +191,7 @@ async function completeFile(env: Env, id: string): Promise<Response> {
   if (result.status === "gone") throw new HttpError("gone");
   if (result.status === "incomplete") throw new HttpError("conflict");
   if (result.status === "invalid") throw new HttpError("invalid-request");
-  return jsonResponse({ expiresAt: result.expiresAt } satisfies CreatedResponse, 201);
+  return jsonResponse({ id, expiresAt: result.expiresAt } satisfies CreatedResponse, 201);
 }
 
 /** « gone », avec sa raison quand on la connaît : le destinataire saura s'il doit s'inquiéter. */

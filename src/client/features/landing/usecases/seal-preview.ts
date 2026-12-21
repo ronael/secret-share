@@ -5,6 +5,7 @@
  */
 import { buildLink, deriveSecretKeys, encryptText, newMasterSecret, type SecretKeys } from "../../../../crypto";
 import { toBase64Url } from "../../../../shared/base64url";
+import { newSecretId } from "../../../../shared/protocol";
 
 export interface SealedPreview {
   /** Ce que recevrait le serveur, en base64url. */
@@ -17,10 +18,13 @@ export interface SealedPreview {
 
 export type SealPreviewFn = (text: string) => Promise<SealedPreview>;
 
-/** Une clé est tirée pour la visite ; chaque appel chiffre avec un nouvel IV. */
+/**
+ * Une clé est tirée pour la visite ; chaque appel chiffre avec un nouvel IV. L'identifiant,
+ * que donnerait le serveur, est tiré ici de la même façon : ce lien ne mène à rien.
+ */
 export function createSealPreview(origin: string): SealPreviewFn {
   const master = newMasterSecret();
-  const link = buildLink(origin, master, false);
+  const link = buildLink(origin, { id: newSecretId(), master, hasPassphrase: false });
   let keys: Promise<SecretKeys> | null = null;
   return async (text) => {
     keys ??= deriveSecretKeys(master);

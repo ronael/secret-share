@@ -5,7 +5,6 @@
 import {
   decryptText,
   type DecryptedFile,
-  deriveSecretId,
   deriveSecretKeys,
   FileDecryptor,
   type FileHeader,
@@ -30,7 +29,7 @@ export type PeekResult = { state: "sealed"; info: SecretInfo } | { state: "gone"
 
 /** Regarder sans ouvrir : seul l'identifiant part au serveur, ni jeton ni clé. */
 export async function peekSecret(fetcher: SecretFetcher, link: SecretLink): Promise<PeekResult> {
-  const status = await fetcher.status(await deriveSecretId(link.master));
+  const status = await fetcher.status(link.id);
   if (status.state === "gone") return { state: "gone", reason: status.reason ?? null };
   const info: SecretInfo =
     status.kind === "file"
@@ -60,7 +59,7 @@ export async function unsealSecret(
     throw new RangeError("Ce secret demande une phrase de passe");
   }
   const keys = await deriveSecretKeys(link.master, link.hasPassphrase && passphrase !== null ? passphrase : undefined);
-  const opened = await fetcher.open(keys.id, keys.token);
+  const opened = await fetcher.open(link.id, keys.token);
   if (opened.kind === "text") {
     return { kind: "text", text: await decryptText(keys, fromBase64Url(opened.ciphertext)) };
   }
@@ -70,7 +69,7 @@ export async function unsealSecret(
     async download(onProgress) {
       const decryptor = new FileDecryptor(keys);
       let received = 0;
-      await fetcher.download(keys.id, opened.downloadToken, async (chunk) => {
+      await fetcher.download(link.id, opened.downloadToken, async (chunk) => {
         await decryptor.push(chunk);
         received += chunk.byteLength;
         onProgress(received, decryptor.pendingHeader);

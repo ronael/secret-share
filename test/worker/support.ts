@@ -3,6 +3,7 @@ import { env } from "cloudflare:workers";
 import { expect } from "vitest";
 import { deriveSecretKeys, encryptText, newMasterSecret, type SecretKeys } from "../../src/crypto";
 import { toBase64Url } from "../../src/shared/base64url";
+import type { CreatedResponse } from "../../src/shared/protocol";
 import worker, { secretBoxes, type SecretBox } from "../../src/worker/index";
 import { RECORD_KEY } from "../../src/worker/secret-box";
 
@@ -58,17 +59,15 @@ export function stubFor(id: string): DurableObjectStub<SecretBox> {
   return namespace.get(namespace.idFromName(id));
 }
 
-export async function createTextSecret(text: string, ttlSeconds = 3600): Promise<SecretKeys> {
+/** Un secret déposé : ses clés, et l'identifiant que le serveur lui a donné. */
+export type StoredSecret = SecretKeys & { readonly id: string };
+
+export async function createTextSecret(text: string, ttlSeconds = 3600): Promise<StoredSecret> {
   const keys = await deriveSecretKeys(newMasterSecret());
   const ciphertext = toBase64Url(await encryptText(keys, text));
-  const { response } = await postJson("/api/new/text", {
-    id: keys.id,
-    tokenHash: keys.tokenHash,
-    ttlSeconds,
-    ciphertext,
-  });
+  const { response, json } = await postJson("/api/new/text", { tokenHash: keys.tokenHash, ttlSeconds, ciphertext });
   expect(response.status).toBe(201);
-  return keys;
+  return { ...keys, id: (json() as CreatedResponse).id };
 }
 
 export function openSecret(id: string, token: string): Promise<CallResult> {

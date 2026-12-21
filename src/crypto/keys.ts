@@ -1,17 +1,17 @@
 /**
  * Dérivation des clés d'un secret.
  *
- * Tout part de M, 32 octets aléatoires qui ne quittent jamais le navigateur
- * (ils voyagent dans le fragment du lien, après le #).
+ * Tout part de M, 32 octets que le navigateur tire au hasard et n'envoie jamais au
+ * serveur (ils voyagent dans le fragment du lien, après le #).
  *
- *   id        = HKDF-SHA-256(M, "secret-share/v1/id"), 16 octets   → public, sert d'adresse
  *   IKM       = M, ou M ‖ PBKDF2(phrase de passe) si une phrase est choisie
  *   jeton     = HKDF-SHA-256(IKM, "secret-share/v1/open-token")     → prouve qu'on détient le lien
  *   clé texte = HKDF-SHA-256(IKM, "secret-share/v1/text-key")       → AES-256-GCM, non extractible
  *   clé fichier = HKDF-SHA-256(IKM, "secret-share/v1/file-key")     → AES-256-GCM, non extractible
  *
- * Le serveur ne reçoit que l'id et SHA-256(jeton). HKDF étant à sens unique,
- * il ne peut remonter ni à M, ni aux clés.
+ * Le serveur ne reçoit que SHA-256(jeton), puis le jeton au moment d'ouvrir. HKDF
+ * étant à sens unique, il ne peut remonter ni à M, ni aux clés. L'adresse du secret
+ * ne doit rien à M : le serveur la tire au hasard (`newSecretId`).
  */
 import { projectConfig } from "../project/config/index";
 import { toBase64Url } from "../shared/base64url";
@@ -22,8 +22,6 @@ export const FORMAT_LABEL = "secret-share/v1";
 export const MASTER_BYTES = 32;
 
 export interface SecretKeys {
-  /** Identifiant public du secret : base64url de 16 octets. */
-  readonly id: string;
   /** Jeton d'ouverture, en base64url. Envoyé seulement au moment d'ouvrir. */
   readonly token: string;
   /** SHA-256 du jeton, en base64url : la seule trace que garde le serveur. */
@@ -79,19 +77,13 @@ async function stretchPassphrase(master: Bytes, passphrase: string): Promise<Byt
   return new Uint8Array(bits);
 }
 
-export async function deriveSecretId(master: Bytes): Promise<string> {
-  if (master.length !== MASTER_BYTES) throw new RangeError("Le secret maître doit faire 32 octets");
-  return toBase64Url(await hkdfBytes(master, "id", 16));
-}
-
 export async function deriveSecretKeys(master: Bytes, passphrase?: string): Promise<SecretKeys> {
-  const id = await deriveSecretId(master);
+  if (master.length !== MASTER_BYTES) throw new RangeError("Le secret maître doit faire 32 octets");
   if (passphrase === "") throw new RangeError("Une phrase de passe vide n'est pas une phrase de passe");
   const ikm = passphrase === undefined ? master : concatBytes(master, await stretchPassphrase(master, passphrase));
   const token = await hkdfBytes(ikm, "open-token", 32);
   const tokenHash = new Uint8Array(await crypto.subtle.digest("SHA-256", token));
   return {
-    id,
     token: toBase64Url(token),
     tokenHash: toBase64Url(tokenHash),
     textKey: await hkdfAesKey(ikm, "text-key"),

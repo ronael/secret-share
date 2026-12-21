@@ -18,7 +18,9 @@ Le site parle français et anglais : il s'ouvre dans la langue du navigateur, e
 
 ## Comment le secret est protégé
 
-Le navigateur tire une clé de 32 octets au hasard et chiffre le contenu en AES-256-GCM. Tout texte est complété jusqu'à 64 Kio, si bien qu'un code de quatre chiffres et une page entière ont la même taille chiffrée ; un fichier est chiffré par blocs de 64 Kio, nom et taille compris. Le serveur ne voit donc rien de la longueur d'un texte, et la taille d'un fichier à 64 Kio près. De la même clé, le navigateur dérive l'identifiant du secret et un jeton d'ouverture (HKDF-SHA-256) : le serveur ne connaît que l'empreinte de ce jeton, ce qui lui suffit pour refuser une ouverture, jamais pour déchiffrer.
+Le navigateur tire une clé de 32 octets au hasard et chiffre le contenu en AES-256-GCM. Tout texte est complété jusqu'à 64 Kio, si bien qu'un code de quatre chiffres et une page entière ont la même taille chiffrée ; un fichier est chiffré par blocs de 64 Kio, nom et taille compris. Le serveur ne voit donc rien de la longueur d'un texte, et la taille d'un fichier à 64 Kio près. De la même clé, le navigateur dérive un jeton d'ouverture (HKDF-SHA-256) : le serveur ne connaît que l'empreinte de ce jeton, ce qui lui suffit pour refuser une ouverture, jamais pour déchiffrer.
+
+L'adresse d'un secret est tirée au hasard par le serveur. Personne ne la choisit, pas même la personne qui crée le secret : un lien qui a servi ne pourra jamais resservir à livrer autre chose.
 
 Une phrase de passe facultative s'ajoute à la clé (PBKDF2-SHA-256, 600 000 itérations). Après 5 essais faux, le secret est détruit : un lien intercepté ne suffit plus.
 

@@ -4,7 +4,7 @@
 
 ## Le principe
 
-Le navigateur de l'expéditeur tire une clé de 32 octets au hasard, chiffre le contenu (AES-256-GCM, fichiers par blocs de 64 Kio) et n'envoie au serveur que le chiffré. La clé est placée dans le fragment du lien, après le `#` : les navigateurs ne transmettent jamais cette partie, et la page la retire de la barre d'adresse dès son chargement. Le serveur reçoit seulement une empreinte d'un jeton dérivé de la clé, qui lui permet de vérifier la demande d'ouverture sans pouvoir déchiffrer. À la première ouverture réussie, il efface le contenu ; sans ouverture, il l'efface à l'expiration.
+Le navigateur de l'expéditeur tire une clé de 32 octets au hasard, chiffre le contenu (AES-256-GCM, fichiers par blocs de 64 Kio) et n'envoie au serveur que le chiffré. Le serveur le range à une adresse qu'il tire au hasard, et la donne en retour. Le lien porte cette adresse et la clé dans son fragment, après le `#` : les navigateurs ne transmettent jamais cette partie, et la page la retire de la barre d'adresse dès son chargement. Pour ouvrir le secret, elle envoie l'adresse, jamais la clé. De la clé, le serveur ne reçoit que l'empreinte d'un jeton qui en est dérivé : elle lui permet de vérifier la demande d'ouverture sans pouvoir déchiffrer. À la première ouverture réussie, il efface le contenu ; sans ouverture, il l'efface à l'expiration.
 
 Une phrase de passe facultative s'ajoute à la clé du lien (PBKDF2-SHA-256, 600 000 itérations). Le serveur détruit le secret après 5 essais faux, si bien qu'un lien intercepté ne suffit pas.
 
@@ -31,11 +31,13 @@ Le contrôle quotidien vérifie d'abord la signature de la dernière étiquette 
 
 Cloudflare voit les métadonnées : adresses IP, heures, tailles arrondies et, quand la création est réservée, l'identité Access de la personne qui crée. Les journaux par requête du Worker sont désactivés, mais ceux de Cloudflare existent.
 
-Toute personne qui a le lien peut savoir, sans l'ouvrir, si le secret attend encore, s'il s'agit d'un texte ou d'un fichier, sa taille chiffrée (la même pour tous les textes, arrondie à 64 Kio pour un fichier) et son échéance. C'est ce qui permet à la page de dire tout de suite qu'un lien a déjà servi. Ces informations n'apprennent rien de plus à qui n'a pas le lien : l'identifiant du secret est tiré de la clé.
+Toute personne qui a le lien peut savoir, sans l'ouvrir, si le secret attend encore, s'il s'agit d'un texte ou d'un fichier, sa taille chiffrée (la même pour tous les textes, arrondie à 64 Kio pour un fichier) et son échéance. C'est ce qui permet à la page de dire tout de suite qu'un lien a déjà servi. Qui n'a pas le lien n'apprend rien : l'adresse d'un secret, 16 octets tirés au hasard par le serveur, ne se devine pas.
 
-D'un secret détruit, le serveur garde pendant 30 jours (`limits.tombstoneSeconds`) une pierre tombale : l'identifiant, la raison (ouvert, expiré sans avoir été lu, trop d'essais) et le jour où elle s'effacera à son tour, sans taille ni contenu. Elle empêche de recréer un secret sous le même identifiant, et elle évite une fausse alerte : un lien expiré ne dit pas « quelqu'un l'a lu avant vous ».
+D'un secret détruit, le serveur garde pendant 30 jours (`limits.tombstoneSeconds`) une pierre tombale : l'adresse, la raison (ouvert, expiré sans avoir été lu, trop d'essais) et le jour où elle s'effacera à son tour, sans taille ni contenu. Elle évite une fausse alerte : un lien expiré ne dit pas « quelqu'un l'a lu avant vous ».
 
-Au bout de ces 30 jours, il ne reste rien, et le lien répond comme s'il n'avait jamais existé. Qui l'ouvre à ce moment-là n'apprend plus s'il a été lu. Et quelqu'un qui aurait gardé le lien pourrait y déposer un autre contenu : un vieux lien qui se remet à marcher ne vient pas forcément de la personne qui l'avait envoyé. Visiter un lien inconnu n'écrit rien non plus, sans quoi un script remplirait le stockage avec de faux liens.
+Au bout de ces 30 jours, la pierre tombale disparaît, et le lien répond comme s'il n'avait jamais existé : qui l'ouvre à ce moment-là n'apprend plus s'il a été lu. Il ne resservira pas pour autant. Chaque secret reçoit une adresse neuve, que personne ne choisit, pas même la personne qui le crée : garder un vieux lien ne permet pas d'y déposer autre chose. Visiter un lien inconnu n'écrit rien non plus, sans quoi un script remplirait le stockage avec de faux liens.
+
+Cloudflare conserve de son côté l'historique des Durable Objects pendant 30 jours : qui contrôle le compte pourrait y retrouver l'état passé d'un secret, c'est-à-dire une empreinte, une taille et des dates. Le contenu n'y est jamais : il est dans R2, où une suppression est définitive.
 
 Le lien reste dans la messagerie où il a été collé, et dans l'historique de celle-ci. Il ne sert plus après l'ouverture, mais il ouvre le secret tant que personne ne l'a lu.
 

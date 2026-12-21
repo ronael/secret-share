@@ -7,7 +7,7 @@ import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { projectConfig } from "../../src/project/config";
-import { toBase64Url } from "../../src/shared/base64url";
+import { newSecretId } from "../../src/shared/protocol";
 import { call, createTextSecret, expireNow, openSecret, randomToken, storedState, stubFor } from "./support";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -32,7 +32,7 @@ async function setDeleteFails(id: string, fails: boolean): Promise<void> {
 
 describe("traces laissées dans le stockage", () => {
   it("n'écrit rien pour un lien inconnu, quoi qu'on lui demande", async () => {
-    const id = toBase64Url(crypto.getRandomValues(new Uint8Array(16)));
+    const id = newSecretId();
     const answers = [
       await call(`/api/status/${id}`, { origin: null }),
       await openSecret(id, randomToken()),
@@ -45,10 +45,10 @@ describe("traces laissées dans le stockage", () => {
   });
 
   it("dit pendant 30 jours pourquoi un secret n'est plus là, puis n'en garde rien", async () => {
-    const keys = await createTextSecret("lu une fois");
-    const stub = stubFor(keys.id);
+    const secret = await createTextSecret("lu une fois");
+    const stub = stubFor(secret.id);
     const openedAt = Date.now();
-    await openSecret(keys.id, keys.token);
+    await openSecret(secret.id, secret.token);
 
     // Le terme tombe à minuit UTC : l'heure de l'ouverture ne s'en déduit pas.
     const { alarm } = await footprint(stub);
@@ -59,34 +59,34 @@ describe("traces laissées dans le stockage", () => {
 
     // Une alarme venue trop tôt n'efface rien.
     expect(await runDurableObjectAlarm(stub)).toBe(true);
-    expect((await openSecret(keys.id, keys.token)).json()).toEqual({ error: "gone", reason: "opened" });
+    expect((await openSecret(secret.id, secret.token)).json()).toEqual({ error: "gone", reason: "opened" });
 
-    await expireNow(keys.id);
+    await expireNow(secret.id);
     expect(await runDurableObjectAlarm(stub)).toBe(true);
     expect(await footprint(stub)).toEqual(NOTHING);
-    expect((await call(`/api/status/${keys.id}`, { origin: null })).json()).toEqual({ state: "gone" });
+    expect((await call(`/api/status/${secret.id}`, { origin: null })).json()).toEqual({ state: "gone" });
     // Répondre à ce vieux lien n'a rien réécrit.
     expect(await footprint(stub)).toEqual(NOTHING);
   });
 
   it("recommence à effacer le contenu tant que R2 ne répond pas", async () => {
-    const keys = await createTextSecret("à effacer");
-    const stub = stubFor(keys.id);
-    const key = projectConfig.storage.textPrefix + keys.id;
-    await setDeleteFails(keys.id, true);
-    expect((await openSecret(keys.id, keys.token)).response.status).toBe(200);
+    const secret = await createTextSecret("à effacer");
+    const stub = stubFor(secret.id);
+    const key = projectConfig.storage.textPrefix + secret.id;
+    await setDeleteFails(secret.id, true);
+    expect((await openSecret(secret.id, secret.token)).response.status).toBe(200);
 
     // Fermé à la lecture, mais encore dans R2 : un essai après une minute, puis un par
     // heure, autant qu'il en faut. Plus souvent, une panne épuiserait le quota d'écritures.
     for (const minutes of [1, ...Array<number>(9).fill(60)]) {
-      expect(await storedState(keys.id)).toBe("gone");
+      expect(await storedState(secret.id)).toBe("gone");
       expect(await env.BLOBS.head(key)).not.toBeNull();
       const { alarm } = await footprint(stub);
       expect(Math.round(((alarm ?? 0) - Date.now()) / 60_000)).toBe(minutes);
       expect(await runDurableObjectAlarm(stub)).toBe(true);
     }
 
-    await setDeleteFails(keys.id, false);
+    await setDeleteFails(secret.id, false);
     expect(await runDurableObjectAlarm(stub)).toBe(true);
     expect(await env.BLOBS.head(key)).toBeNull();
     expect((await footprint(stub)).alarm).toBeGreaterThan(Date.now() + DAY_MS);

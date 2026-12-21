@@ -99,7 +99,7 @@ describe("création ouverte", () => {
 
   async function textPayload() {
     const keys = await deriveSecretKeys(newMasterSecret());
-    return { id: keys.id, tokenHash: keys.tokenHash, ttlSeconds: 3600, ciphertext: toBase64Url(await encryptText(keys, "4821B")) };
+    return { tokenHash: keys.tokenHash, ttlSeconds: 3600, ciphertext: toBase64Url(await encryptText(keys, "4821B")) };
   }
 
   it("crée un secret depuis n'importe où, sans Access", async () => {

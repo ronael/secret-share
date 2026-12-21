@@ -1,7 +1,7 @@
 /**
  * Serveur en mémoire qui se comporte comme le Worker sur ce qui compte pour le
- * navigateur : lecture unique, essais limités, empreinte du jeton, tailles de
- * morceaux. Il ne voit, comme le vrai, que des données chiffrées.
+ * navigateur : identifiant tiré ici, lecture unique, essais limités, empreinte du
+ * jeton, tailles de morceaux. Il ne voit, comme le vrai, que des données chiffrées.
  */
 import { ApiError } from "../../../src/client/core/http";
 import type { SecretUploader } from "../../../src/client/features/create/ports";
@@ -9,7 +9,16 @@ import type { SecretFetcher } from "../../../src/client/features/open/ports";
 import { projectConfig } from "../../../src/project/config";
 import { fromBase64Url, toBase64Url } from "../../../src/shared/base64url";
 import { expectedPartBytes, isValidFileCiphertextSize, isValidTextCiphertextSize } from "../../../src/shared/layout";
-import type { CreatedResponse, GoneReason, NewFileRequest, NewTextRequest, OpenResponse, StatusResponse } from "../../../src/shared/protocol";
+import {
+  type CreatedResponse,
+  type GoneReason,
+  type NewFileRequest,
+  type NewTextRequest,
+  newSecretId,
+  type OpenResponse,
+  type StartedFileResponse,
+  type StatusResponse,
+} from "../../../src/shared/protocol";
 
 interface StoredSecret {
   kind: "text" | "file";
@@ -43,10 +52,10 @@ export class MemorySecretServer implements SecretUploader, SecretFetcher {
 
   async createText(request: NewTextRequest): Promise<CreatedResponse> {
     this.check();
-    if (this.secrets.has(request.id)) throw new ApiError("conflict", 409);
     const ciphertext = fromBase64Url(request.ciphertext);
     if (!isValidTextCiphertextSize(ciphertext.length)) throw new ApiError("invalid-request", 400);
-    this.secrets.set(request.id, {
+    const id = newSecretId();
+    this.secrets.set(id, {
       kind: "text",
       tokenHash: request.tokenHash,
       state: "ready",
@@ -60,14 +69,14 @@ export class MemorySecretServer implements SecretUploader, SecretFetcher {
       downloadToken: null,
       goneReason: null,
     });
-    return { expiresAt: Date.now() + request.ttlSeconds * 1000 };
+    return { id, expiresAt: Date.now() + request.ttlSeconds * 1000 };
   }
 
-  async startFile(request: NewFileRequest): Promise<void> {
+  async startFile(request: NewFileRequest): Promise<StartedFileResponse> {
     this.check();
-    if (this.secrets.has(request.id)) throw new ApiError("conflict", 409);
     if (!isValidFileCiphertextSize(request.size)) throw new ApiError("invalid-request", 400);
-    this.secrets.set(request.id, {
+    const id = newSecretId();
+    this.secrets.set(id, {
       kind: "file",
       tokenHash: request.tokenHash,
       state: "uploading",
@@ -81,6 +90,7 @@ export class MemorySecretServer implements SecretUploader, SecretFetcher {
       downloadToken: null,
       goneReason: null,
     });
+    return { id };
   }
 
   async uploadPart(id: string, partNumber: number, bytes: Uint8Array): Promise<void> {
@@ -109,7 +119,7 @@ export class MemorySecretServer implements SecretUploader, SecretFetcher {
     }
     secret.state = "ready";
     secret.expiresAt = Date.now() + secret.ttlSeconds * 1000;
-    return { expiresAt: secret.expiresAt };
+    return { id, expiresAt: secret.expiresAt };
   }
 
   /** Comme le Worker : « gone », avec la raison quand elle est connue. */

@@ -4,9 +4,10 @@
  * Flux en clair : longueur de l'en-tête (u32) ‖ en-tête JSON {name, type, size}
  *                 ‖ contenu du fichier ‖ zéros jusqu'à la fin du dernier bloc.
  * Chaque bloc de 64 Kio est chiffré en AES-256-GCM avec un nonce formé du
- * numéro du bloc et d'un octet « dernier bloc ». Un bloc modifié,
- * déplacé, retiré ou ajouté fait échouer le déchiffrement. Comme tous les blocs
- * sont pleins, le serveur ne voit qu'une taille arrondie à 64 Kio près.
+ * numéro du bloc et d'un octet « dernier bloc », et « secret-share/v1/file »
+ * comme donnée authentifiée. Un bloc modifié, déplacé, retiré ou ajouté fait
+ * échouer le déchiffrement. Comme tous les blocs sont pleins, le serveur ne voit
+ * qu'une taille arrondie à 64 Kio près.
  */
 import { projectConfig } from "../project/config/index";
 import {
@@ -37,9 +38,7 @@ export interface DecryptedFile {
   readonly blob: Blob;
 }
 
-function fileAad(id: string): Bytes {
-  return utf8(`${FORMAT_LABEL}/file/${id}`);
-}
+const FILE_AAD = utf8(`${FORMAT_LABEL}/file`);
 
 /** Nonce de 96 bits : 3 octets nuls, compteur sur 8 octets, drapeau « dernier bloc ». */
 export function recordNonce(counter: number, last: boolean): Bytes {
@@ -109,7 +108,6 @@ export class FileEncryptor {
   readonly ciphertextBytes: number;
   readonly partCount: number;
   private readonly prefix: Bytes;
-  private readonly aad: Bytes;
 
   constructor(
     private readonly keys: SecretKeys,
@@ -119,7 +117,6 @@ export class FileEncryptor {
     if (header.size !== file.size) throw new RangeError("La taille de l'en-tête ne correspond pas au fichier");
     if (file.size > projectConfig.limits.fileMaxBytes) throw new CryptoError("too-large", "Fichier trop volumineux");
     this.prefix = encodeHeader(header);
-    this.aad = fileAad(keys.id);
     this.recordCount = recordCountFor(this.prefix.length + file.size);
     this.ciphertextBytes = this.recordCount * ENCRYPTED_RECORD_BYTES;
     this.partCount = partCountFor(this.ciphertextBytes);
@@ -141,7 +138,7 @@ export class FileEncryptor {
     for (let index = first; index < end; index++) {
       const offset = (index - first) * recordBytes;
       const sealed = await crypto.subtle.encrypt(
-        { name: "AES-GCM", iv: recordNonce(index, index === this.recordCount - 1), additionalData: this.aad },
+        { name: "AES-GCM", iv: recordNonce(index, index === this.recordCount - 1), additionalData: FILE_AAD },
         this.keys.fileKey,
         plain.subarray(offset, offset + recordBytes),
       );
@@ -174,7 +171,6 @@ export class FileEncryptor {
  */
 export class FileDecryptor {
   private readonly queue = new ByteQueue();
-  private readonly aad: Bytes;
   private pending: Bytes | null = null;
   private counter = 0;
   private header: FileHeader | null = null;
@@ -185,9 +181,7 @@ export class FileDecryptor {
   private chunkBytes = 0;
   private finished = false;
 
-  constructor(private readonly keys: SecretKeys) {
-    this.aad = fileAad(keys.id);
-  }
+  constructor(private readonly keys: SecretKeys) {}
 
   /** En-tête (nom, type, taille), connu dès le premier bloc déchiffré ; à confirmer par `finish()`. */
   get pendingHeader(): FileHeader | null {
@@ -229,7 +223,7 @@ export class FileDecryptor {
     try {
       plain = new Uint8Array(
         await crypto.subtle.decrypt(
-          { name: "AES-GCM", iv: recordNonce(this.counter, last), additionalData: this.aad },
+          { name: "AES-GCM", iv: recordNonce(this.counter, last), additionalData: FILE_AAD },
           this.keys.fileKey,
           record,
         ),

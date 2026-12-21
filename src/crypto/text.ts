@@ -4,7 +4,7 @@
  * chiffrée ne dit rien de la longueur du texte.
  *
  *   donnée chiffrée = IV (12 octets) ‖ AES-GCM(clé texte, IV, AAD, longueur u32 ‖ texte ‖ zéros) ‖ étiquette
- *   AAD             = "secret-share/v1/text/" + id
+ *   AAD             = "secret-share/v1/text"
  */
 import { projectConfig } from "../project/config/index";
 import { GCM_IV_BYTES, isValidTextCiphertextSize, TEXT_PADDED_BYTES } from "../shared/layout";
@@ -12,9 +12,7 @@ import { type Bytes, concatBytes, fromUtf8, randomBytes, utf8 } from "./bytes";
 import { CryptoError } from "./errors";
 import { FORMAT_LABEL, type SecretKeys } from "./keys";
 
-function textAad(id: string): Bytes {
-  return utf8(`${FORMAT_LABEL}/text/${id}`);
-}
+const TEXT_AAD = utf8(`${FORMAT_LABEL}/text`);
 
 /** Longueur du texte une fois encodé, pour vérifier la limite avant de chiffrer. */
 export function textByteLength(text: string): number {
@@ -31,7 +29,7 @@ export async function encryptText(keys: SecretKeys, text: string): Promise<Bytes
   framed.set(plain, 4);
   const iv = randomBytes(GCM_IV_BYTES);
   const sealed = await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv, additionalData: textAad(keys.id) },
+    { name: "AES-GCM", iv, additionalData: TEXT_AAD },
     keys.textKey,
     framed,
   );
@@ -46,7 +44,7 @@ export async function decryptText(keys: SecretKeys, data: Uint8Array): Promise<s
   try {
     framed = new Uint8Array(
       await crypto.subtle.decrypt(
-        { name: "AES-GCM", iv: data.slice(0, GCM_IV_BYTES), additionalData: textAad(keys.id) },
+        { name: "AES-GCM", iv: data.slice(0, GCM_IV_BYTES), additionalData: TEXT_AAD },
         keys.textKey,
         data.slice(GCM_IV_BYTES),
       ),

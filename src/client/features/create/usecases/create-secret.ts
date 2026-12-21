@@ -1,7 +1,7 @@
 /**
  * Créer un secret : tirer une clé, chiffrer sur l'appareil, n'envoyer que du
- * chiffré, rendre le lien. La clé ne quitte jamais cette fonction autrement
- * que dans le lien.
+ * chiffré, rendre le lien, à l'adresse que donne le serveur. La clé ne quitte
+ * jamais cette fonction autrement que dans le lien.
  */
 import {
   buildLink,
@@ -13,6 +13,7 @@ import {
   newMasterSecret,
 } from "../../../../crypto";
 import { toBase64Url } from "../../../../shared/base64url";
+import type { CreatedResponse } from "../../../../shared/protocol";
 import type { SecretUploader } from "../ports";
 
 export type SecretContent = { kind: "text"; text: string } | { kind: "file"; file: File };
@@ -46,22 +47,21 @@ export async function createSecret(
   const keys = await deriveSecretKeys(master, passphrase);
   signal?.throwIfAborted();
 
-  let expiresAt: number;
+  let created: CreatedResponse;
   let sent: CreatedSecret["file"] = null;
   if (content.kind === "text") {
     const ciphertext = await encryptText(keys, content.text);
     signal?.throwIfAborted();
-    ({ expiresAt } = await uploader.createText(
-      { id: keys.id, tokenHash: keys.tokenHash, ttlSeconds: options.ttlSeconds, ciphertext: toBase64Url(ciphertext) },
+    created = await uploader.createText(
+      { tokenHash: keys.tokenHash, ttlSeconds: options.ttlSeconds, ciphertext: toBase64Url(ciphertext) },
       signal,
-    ));
+    );
   } else {
     const { file } = content;
     sent = { name: clampFileName(cleanFileName(file.name)), size: file.size };
     const encryptor = new FileEncryptor(keys, file, { name: sent.name, type: file.type, size: file.size });
-    await uploader.startFile(
+    const { id } = await uploader.startFile(
       {
-        id: keys.id,
         tokenHash: keys.tokenHash,
         ttlSeconds: options.ttlSeconds,
         size: encryptor.ciphertextBytes,
@@ -81,12 +81,14 @@ export async function createSecret(
       signal?.throwIfAborted();
       // Chiffré une seule fois : un nouvel essai renvoie exactement ces octets.
       const bytes = await encryptor.encryptPart(part);
-      await uploader.uploadPart(keys.id, part, bytes, signal, (sent) => report(sentBefore + sent));
+      await uploader.uploadPart(id, part, bytes, signal, (sent) => report(sentBefore + sent));
       sentBefore += bytes.byteLength;
       report(sentBefore);
     }
-    ({ expiresAt } = await uploader.completeFile(keys.id, signal));
+    created = await uploader.completeFile(id, signal);
   }
   options.onProgress?.(1);
-  return { link: buildLink(options.origin, master, passphrase !== undefined), expiresAt, hasPassphrase: passphrase !== undefined, file: sent };
+  const hasPassphrase = passphrase !== undefined;
+  const link = buildLink(options.origin, { id: created.id, master, hasPassphrase });
+  return { link, expiresAt: created.expiresAt, hasPassphrase, file: sent };
 }

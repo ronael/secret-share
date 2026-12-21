@@ -1,26 +1,25 @@
 import { describe, expect, it } from "vitest";
 import { buildLink, deriveSecretKeys, LINK_FORMAT, linkFormatOf, newMasterSecret, parseLinkFragment } from "../../src/crypto";
 import { fromBase64Url, toBase64Url } from "../../src/shared/base64url";
-import { isSecretId, isToken } from "../../src/shared/protocol";
+import { isSecretId, isToken, newSecretId } from "../../src/shared/protocol";
 
 const MASTER = new Uint8Array(32).map((_, index) => index);
+const ID = "4DMitiiOCu-ef8XwyqDKQw";
+const KEY = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
 
 describe("dérivation des clés", () => {
   it("donne toujours les mêmes valeurs pour un même secret maître (vecteur figé)", async () => {
     const keys = await deriveSecretKeys(MASTER);
     // Valeurs figées : si elles changent, les liens déjà envoyés ne s'ouvrent plus.
-    expect(keys.id).toMatchInlineSnapshot(`"4DMitiiOCu-ef8XwyqDKQw"`);
     expect(keys.token).toMatchInlineSnapshot(`"ss5XQV5_uAncErrpTEHQY-AweEqH0k8FRn4fra20CqY"`);
     expect(keys.tokenHash).toMatchInlineSnapshot(`"G2-6cYrEdwxx0QzzXa8mxZenLom5T9_oK_ESdJoBIKM"`);
-    expect(isSecretId(keys.id)).toBe(true);
     expect(isToken(keys.token)).toBe(true);
     expect(isToken(keys.tokenHash)).toBe(true);
   });
 
-  it("garde le même identifiant avec une phrase de passe, mais change le jeton", async () => {
+  it("change le jeton avec une phrase de passe", async () => {
     const plain = await deriveSecretKeys(MASTER);
     const protectedKeys = await deriveSecretKeys(MASTER, "cheval correct agrafe batterie");
-    expect(protectedKeys.id).toBe(plain.id);
     expect(protectedKeys.token).not.toBe(plain.token);
     expect(protectedKeys.tokenHash).not.toBe(plain.tokenHash);
   });
@@ -47,32 +46,46 @@ describe("dérivation des clés", () => {
   });
 });
 
-describe("lien", () => {
-  it("met le secret maître dans le fragment, avec ou sans phrase de passe", () => {
-    const link = buildLink("https://exemple.test", MASTER, false);
-    expect(link).toBe(`https://exemple.test/#v1.${toBase64Url(MASTER)}`);
-    const parsed = parseLinkFragment(new URL(link).hash);
-    expect(parsed?.hasPassphrase).toBe(false);
-    expect(parsed && toBase64Url(parsed.master)).toBe(toBase64Url(MASTER));
+describe("identifiant", () => {
+  it("est tiré au hasard, jamais deux fois le même", () => {
+    const drawn = Array.from({ length: 1000 }, newSecretId);
+    expect(drawn.every(isSecretId)).toBe(true);
+    expect(new Set(drawn).size).toBe(1000);
+  });
+});
 
-    const withPassphrase = parseLinkFragment(new URL(buildLink("https://exemple.test", MASTER, true)).hash);
-    expect(withPassphrase?.hasPassphrase).toBe(true);
+describe("lien", () => {
+  it("met l'identifiant et le secret maître dans le fragment, avec ou sans phrase de passe", () => {
+    const link = buildLink("https://exemple.test", { id: ID, master: MASTER, hasPassphrase: false });
+    expect(link).toBe(`https://exemple.test/#v1.${ID}.${KEY}`);
+    expect(parseLinkFragment(new URL(link).hash)).toEqual({ id: ID, master: MASTER, hasPassphrase: false });
+
+    const withPassphrase = buildLink("https://exemple.test", { id: ID, master: MASTER, hasPassphrase: true });
+    expect(withPassphrase).toBe(`${link}.p`);
+    expect(parseLinkFragment(new URL(withPassphrase).hash)).toEqual({ id: ID, master: MASTER, hasPassphrase: true });
+  });
+
+  it.each(["", "court", `${ID}A`, "../../../api/new/text", undefined])("ne se construit pas avec l'identifiant %j", (id) => {
+    expect(() => buildLink("https://exemple.test", { id: id as string, master: MASTER, hasPassphrase: false })).toThrow(RangeError);
   });
 
   it.each([
     "",
     "#",
-    "#v2.AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
-    "#v1.AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh",
-    "#v1.AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8.x",
-    "#v1.AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
-    "#v1.AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh9", // bits de fin non nuls : écriture non canonique
+    `#v2.${ID}.${KEY}`,
+    `#v1.${KEY}`,
+    `#v1.${KEY}.${ID}`,
+    `#v1.${ID.slice(1)}.${KEY}`,
+    `#v1.${ID}.${KEY.slice(1)}`,
+    `#v1.${ID}.${KEY}.x`,
+    `#v1.${ID}.${KEY}=`,
+    `#v1.${ID}.${KEY.slice(0, -1)}9`, // bits de fin non nuls : écriture non canonique
   ])("refuse le fragment %j", (fragment) => {
     expect(parseLinkFragment(fragment)).toBeNull();
   });
 
   it("lit le format annoncé, même dans un lien illisible", () => {
-    expect(linkFormatOf(new URL(buildLink("https://exemple.test", MASTER, false)).hash)).toBe(LINK_FORMAT);
+    expect(linkFormatOf(`#v1.${ID}.${KEY}`)).toBe(LINK_FORMAT);
     expect(linkFormatOf("#v2.quelque-chose")).toBe(2);
     expect(linkFormatOf("v12.x")).toBe(12);
     expect(linkFormatOf("#AAECAwQ")).toBeNull();
