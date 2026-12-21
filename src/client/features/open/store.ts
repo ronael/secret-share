@@ -69,6 +69,8 @@ export function createOpenStore(
     info: null,
   });
   let pendingFile: Extract<UnsealedSecret, { kind: "file" }> | null = null;
+  /** On a déjà demandé à l'ouvrir ici, même si la réponse s'est perdue. */
+  let attempted = false;
 
   async function download(file: Extract<UnsealedSecret, { kind: "file" }>): Promise<void> {
     pendingFile = file;
@@ -110,7 +112,7 @@ export function createOpenStore(
         const { phase } = store.get();
         if (result.state === "sealed") {
           store.set((state) => ({ ...state, info: result.info, phase: phase.name === "checking" ? SEALED : state.phase }));
-        } else if (phase.name === "checking" || (phase.name === "sealed" && phase.problem !== "network")) {
+        } else if (!attempted) {
           // Ouvert ou expiré : inutile d'attendre un clic pour le dire. Une ouverture déjà
           // tentée ici, elle, le découvrira d'elle-même : « ouvert » parle peut-être d'elle.
           store.set((state) => ({ ...state, phase: { name: "gone", reason: result.reason ?? "unknown" } }));
@@ -137,6 +139,7 @@ export function createOpenStore(
         store.set({ ...state, phase: { ...state.phase, problem: "passphrase-required" } });
         return;
       }
+      attempted = true;
       store.set({ ...state, phase: { name: "opening" } });
       let unsealed: UnsealedSecret;
       try {

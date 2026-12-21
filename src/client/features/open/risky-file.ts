@@ -1,8 +1,9 @@
 /**
  * Fichiers qui agissent sur l'appareil dès qu'on les ouvre : programmes, scripts,
- * raccourcis, réglages, images disque, documents à macros, pages web. Un lien de
- * secret est un bon déguisement pour en envoyer un ; le destinataire est prévenu
- * avant d'enregistrer. La liste part de celle que Gmail refuse en pièce jointe.
+ * raccourcis, réglages, images disque, documents à macros, pages web et images SVG,
+ * qui portent aussi des scripts. Un lien de secret est un bon déguisement pour en
+ * envoyer un ; le destinataire est prévenu avant d'enregistrer. La liste part de celle
+ * que Gmail refuse en pièce jointe.
  */
 const RISKY_EXTENSIONS: ReadonlySet<string> = new Set(
   `
@@ -20,8 +21,9 @@ const RISKY_EXTENSIONS: ReadonlySet<string> = new Set(
   iso img vhd vhdx
 
   docm dotm xlsm xltm xlam xlsb pptm potm ppsm ppam sldm ade adp mdb mde accdb accde one
+  doc dot xls xlt xla ppt pot pps ppa
 
-  html htm xhtml xht shtml mht mhtml
+  html htm xhtml xht shtml mht mhtml svg svgz
   `
     .trim()
     .split(/\s+/),

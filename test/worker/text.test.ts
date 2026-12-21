@@ -22,7 +22,7 @@ import {
 } from "./support";
 
 const key = (id: string) => projectConfig.storage.textPrefix + id;
-const status = (id: string) => call(`/api/status/${id}`, { origin: null });
+const status = (id: string) => call("/api/status", { id, origin: null });
 
 /** Ce que cette réponse donne à lire, une fois déchiffré. */
 async function textIn(answer: { json: () => unknown }, secret: StoredSecret): Promise<string> {
@@ -62,11 +62,17 @@ describe("secret texte", () => {
     expect((await openSecret(secret.id, secret.token, page)).response.status).toBe(200);
   });
 
-  it("compte encore les jetons faux de la page qui l'a ouvert", async () => {
-    const secret = await createTextSecret("phrase retapée de travers");
+  it("ne laisse pas la page qui l'a lu faire passer sa lecture pour trop d'essais", async () => {
+    const secret = await createTextSecret("intercepté");
     const page = randomToken();
     await openSecret(secret.id, secret.token, page);
-    expect((await openSecret(secret.id, randomToken(), page)).json()).toEqual({ error: "bad-token", attemptsLeft: 4 });
+    // Le bon jeton a déjà été donné : les suivants ne comptent plus, et n'effacent rien.
+    for (let attempt = 0; attempt <= projectConfig.limits.openAttempts; attempt++) {
+      expect((await openSecret(secret.id, randomToken(), page)).json()).toEqual({ error: "bad-token" });
+    }
+    expect((await status(secret.id)).json()).toEqual({ state: "gone", reason: "opened" });
+    expect((await openSecret(secret.id, secret.token)).json()).toEqual({ error: "gone", reason: "opened" });
+    // Une phrase de passe retapée de travers après une coupure ne coûte donc pas le secret.
     expect((await openSecret(secret.id, secret.token, page)).response.status).toBe(200);
   });
 
@@ -103,11 +109,12 @@ describe("secret texte", () => {
   it("refuse une demande mal formée sans rien coûter au secret", async () => {
     const secret = await createTextSecret("intact");
     const valid = { token: secret.token, readerToken: randomToken() };
+    const { id } = secret;
     for (const invalid of [{}, { ...valid, token: "court" }, { token: secret.token }, { ...valid, readerToken: "court" }, { ...valid, readerToken: 1 }]) {
-      expect((await postJson(`/api/open/${secret.id}`, invalid)).response.status).toBe(400);
+      expect((await postJson("/api/open", invalid, { id })).response.status).toBe(400);
     }
-    expect((await postJson(`/api/received/${secret.id}`, {})).response.status).toBe(400);
-    expect((await postJson(`/api/open/${secret.id}`, valid)).response.status).toBe(200);
+    expect((await postJson("/api/received", {}, { id })).response.status).toBe(400);
+    expect((await postJson("/api/open", valid, { id })).response.status).toBe(200);
   });
 
   it("reste intact si R2 ne répond pas au moment de l'ouvrir", async () => {
@@ -207,8 +214,11 @@ describe("secret texte", () => {
       ttlSeconds: 3600,
       ciphertext: toBase64Url(await encryptText(keys, "x")),
     };
+    // Une empreinte écrite autrement que le serveur ne l'écrirait : le secret ne s'ouvrirait jamais.
+    const otherSpelling = `${"A".repeat(42)}B`;
     for (const invalid of [
       { ...valid, tokenHash: "pas-un-jeton" },
+      { ...valid, tokenHash: otherSpelling },
       { ...valid, ttlSeconds: 60 },
       { ...valid, ciphertext: "a+b/" },
       { ...valid, ciphertext: toBase64Url(new Uint8Array(100)) },

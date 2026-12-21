@@ -40,7 +40,7 @@ export function landingFr(f: Format) {
         },
         {
           title: "Une lecture, puis plus rien.",
-          body: "Le navigateur du destinataire récupère le bruit et le déchiffre avec la clé du lien. Le serveur efface aussitôt sa copie\u00a0: un second clic ne trouve plus rien.",
+          body: "Le navigateur du destinataire récupère le bruit et le déchiffre avec la clé du lien. Dès que c'est fait, le serveur efface sa copie\u00a0: un second clic ne trouve plus rien.",
           instead: "un fichier partagé qui reste ouvert à quiconque retrouve le lien.",
         },
       ],
@@ -60,8 +60,8 @@ export function landingFr(f: Format) {
     },
     server: {
       lead: "Volé, le stockage ne livre que du bruit.",
-      soft: "Voici tout ce qu'il garde d'un secret.",
-      record: "Une fiche, telle qu'elle est stockée",
+      soft: "Voici ce qu'il garde d'un secret.",
+      record: "La fiche d'un texte qui attend d'être lu",
       rows: {
         id: { label: "identifiant", note: "Tiré au hasard. Il ne dit rien du contenu." },
         hash: { label: "empreinte", note: "Prouve qu'on détient le lien, sans le révéler." },
@@ -76,7 +76,7 @@ export function landingFr(f: Format) {
         "La clé, qui reste dans le lien",
         "La phrase de passe, s'il y en a une",
       ],
-      fullAccess: "Même avec un accès complet au serveur et à son stockage, ces fiches ne permettent de lire aucun secret.",
+      fullAccess: `Même avec un accès complet au serveur et à son stockage, ces fiches ne permettent de lire aucun secret. Après la lecture, il n'en reste qu'une trace, sans contenu, pendant ${f.duration(projectConfig.limits.tombstoneSeconds)}\u00a0: elle permet de dire pourquoi le lien ne marche plus.`,
       limitsLead: "Ses limites,",
       limitsSoft: "sans détour.",
       limits: {
@@ -90,7 +90,7 @@ export function landingFr(f: Format) {
         },
         code: {
           title: "Le code servi à chaque visite",
-          body: "Le chiffrement dépend du code que le site envoie à chaque visite. Ce code est public et comparé chaque jour à la version en ligne, mais une version piégée servie à une seule personne passerait inaperçue.",
+          body: "Le chiffrement dépend du code que le site envoie à chaque visite. Ce code est public et comparé chaque jour à la version en ligne, mais une version piégée réservée à certains visiteurs passerait inaperçue.",
         },
         traces: {
           title: "Les traces de connexion",

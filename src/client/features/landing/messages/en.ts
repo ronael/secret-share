@@ -40,7 +40,7 @@ export function landingEn(f: Format): LandingMessages {
         },
         {
           title: "One read, then nothing.",
-          body: "The recipient's browser fetches the noise and decrypts it with the key from the link. The server erases its copy right away: a second click finds nothing.",
+          body: "The recipient's browser fetches the noise and decrypts it with the key from the link. As soon as that is done, the server erases its copy: a second click finds nothing.",
           instead: "a shared file that stays open to anyone who finds the link.",
         },
       ],
@@ -59,8 +59,8 @@ export function landingEn(f: Format): LandingMessages {
     },
     server: {
       lead: "Stolen, the storage yields only noise.",
-      soft: "Here is all it keeps about a secret.",
-      record: "A record, exactly as stored",
+      soft: "Here is what it keeps about a secret.",
+      record: "The record of a text waiting to be read",
       rows: {
         id: { label: "identifier", note: "Picked at random. It says nothing about the content." },
         hash: { label: "fingerprint", note: "Proves the opener has the link, without revealing it." },
@@ -70,7 +70,7 @@ export function landingEn(f: Format): LandingMessages {
       },
       neverTitle: "What it never sees",
       never: ["The secret in plain text", "A file's name, type and exact size", "The key, which stays in the link", "The passphrase, if there is one"],
-      fullAccess: "Even with full access to the server and its storage, these records don't let anyone read a single secret.",
+      fullAccess: `Even with full access to the server and its storage, these records don't let anyone read a single secret. Once a secret is read, only a trace remains for ${f.duration(projectConfig.limits.tombstoneSeconds)}, without the content: it lets the page say why the link no longer works.`,
       limitsLead: "Its limits,",
       limitsSoft: "stated plainly.",
       limits: {
@@ -84,7 +84,7 @@ export function landingEn(f: Format): LandingMessages {
         },
         code: {
           title: "The code served on each visit",
-          body: "Encryption depends on the code the site sends on each visit. That code is public and compared every day with the live version, but a tampered version served to a single person would go unnoticed.",
+          body: "Encryption depends on the code the site sends on each visit. That code is public and compared every day with the live version, but a tampered version reserved for certain visitors would go unnoticed.",
         },
         traces: {
           title: "Connection traces",

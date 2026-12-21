@@ -307,7 +307,8 @@ describe("écran d'ouverture (store)", () => {
     await store.open();
     store.setPassphrase("jsute");
     await store.open();
-    expect(store.get().phase).toEqual({ name: "sealed", problem: "bad-passphrase", attemptsLeft: 4 });
+    // Le serveur ne compte plus les erreurs de la page qui l'a ouvert : rien à annoncer.
+    expect(store.get().phase).toEqual({ name: "sealed", problem: "bad-passphrase", attemptsLeft: null });
     store.setPassphrase("juste");
     await store.open();
     expect(store.get().phase).toEqual({ name: "text", text: "gardé", erased: true });
@@ -409,6 +410,26 @@ describe("écran d'ouverture (store)", () => {
     slow.answer({ state: "gone", reason: "opened" });
     await checking;
     expect(store.get().phase).toEqual({ name: "sealed", problem: "network", attemptsLeft: null });
+    await store.open();
+    expect(store.get().phase).toEqual({ name: "text", text: "toujours à moi", erased: true });
+  });
+
+  it.each([["", "passphrase-required"], ["jsute", "bad-passphrase"]])("ne s'y trompe pas non plus après la phrase « %s »", async (typed, problem) => {
+    const server = new MemorySecretServer();
+    const { link } = await create(server, "toujours à moi", "juste");
+    const slow = slowPeek();
+    const store = createOpenStore(createUnsealer(server, linkOf(link)), true, slow.peek, 5);
+    const checking = store.check();
+    await pause(30);
+    store.setPassphrase("juste");
+    server.loseNextAnswer = "open";
+    await store.open();
+    store.setPassphrase(typed);
+    await store.open();
+    slow.answer({ state: "gone", reason: "opened" });
+    await checking;
+    expect(store.get().phase).toMatchObject({ name: "sealed", problem });
+    store.setPassphrase("juste");
     await store.open();
     expect(store.get().phase).toEqual({ name: "text", text: "toujours à moi", erased: true });
   });

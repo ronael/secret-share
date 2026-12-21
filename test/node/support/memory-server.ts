@@ -170,6 +170,8 @@ export class MemorySecretServer implements SecretUploader, SecretFetcher {
     const secret = this.secrets.get(id);
     if (secret === undefined || (secret.state !== "ready" && this.openedBy(id, readerToken) === null)) throw this.gone(secret, readerToken);
     if ((await sha256(token)) !== secret.tokenHash) {
+      // La page qui l'a ouvert a déjà donné le bon jeton : ses erreurs ne comptent plus.
+      if (secret.state === "opened") throw new ApiError("bad-token", 403);
       secret.attemptsLeft -= 1;
       if (secret.attemptsLeft <= 0) this.destroy(secret, "attempts");
       throw new ApiError("bad-token", 403, secret.attemptsLeft);

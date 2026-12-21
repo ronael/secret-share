@@ -104,13 +104,13 @@ export function openEn(f: Format): OpenMessages {
           return {
             lead: "This secret was erased.",
             soft: "Too many attempts.",
-            body: `After ${limits.openAttempts}\u00a0wrong passphrases, it is erased as a precaution. Ask the person who sent it to you to create a new link.`,
+            body: `After ${limits.openAttempts}\u00a0failed attempts, it is erased as a precaution, without being read. Ask the person who sent it to you for a new link. If those attempts were not yours, tell them: someone else has had the link.`,
           };
         case "unreceived":
           return {
             lead: "Time is up.",
             soft: "The secret was erased.",
-            body: `You opened it, but it did not arrive in full within ${f.duration(limits.receiveWindowSeconds)}. Nobody else has read it. Ask the person who sent it to you for a new link.`,
+            body: `You opened it, but it did not arrive in full within ${f.duration(limits.receiveWindowSeconds)}. Nobody else has read it. Ask the person who sent it to you for a new link, and open it on a better connection.`,
           };
         case "unknown":
           return {

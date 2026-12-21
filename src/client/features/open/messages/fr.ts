@@ -127,13 +127,13 @@ export function openFr(f: Format) {
           return {
             lead: "Ce secret a été effacé.",
             soft: "Trop d'essais.",
-            body: `Après ${limits.openAttempts}\u00a0phrases de passe fausses, il est effacé par précaution. Demandez à la personne qui vous l'a envoyé de créer un nouveau lien.`,
+            body: `Après ${limits.openAttempts}\u00a0essais ratés, il s'efface par précaution, sans avoir été lu. Demandez un nouveau lien à la personne qui vous l'a envoyé. Si ces essais ne viennent pas de vous, dites-\u2060le-\u2060lui\u00a0: quelqu'un d'autre a eu le lien.`,
           };
         case "unreceived":
           return {
             lead: "Le délai est passé.",
             soft: "Le secret a été effacé.",
-            body: `Vous l'avez ouvert, mais il n'est pas arrivé en entier dans les ${f.duration(limits.receiveWindowSeconds)}. Personne d'autre ne l'a lu. Demandez un nouveau lien à la personne qui vous l'a envoyé.`,
+            body: `Vous l'avez ouvert, mais il n'est pas arrivé en entier dans les ${f.duration(limits.receiveWindowSeconds)}. Personne d'autre ne l'a lu. Demandez un nouveau lien à la personne qui vous l'a envoyé, et ouvrez-\u2060le avec une meilleure connexion.`,
           };
         case "unknown":
           return {

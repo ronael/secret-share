@@ -9,7 +9,7 @@ import { SECURITY_HEADERS } from "../../src/shared/security-headers";
 import { secondsToNextUtcDay } from "../../src/worker/http";
 import { type DailyUsage, USAGE_KEY } from "../../src/worker/daily-budget";
 import { createWorker, creationLimitKey, dailyBudget } from "../../src/worker/index";
-import { call, postJson, randomToken, REMOTE } from "./support";
+import { call, JSON_HEADERS, postJson, randomToken, REMOTE } from "./support";
 
 const SOME_ID = "AAAAAAAAAAAAAAAAAAAAAA";
 
@@ -53,8 +53,8 @@ describe("pages et en-têtes", () => {
     expectSecurityHeaders(page.response);
     // Un autre port en clair ramène au port normal.
     expect((await call("/", { base: `${plain}:8080` })).response.headers.get("Location")).toBe(`${REMOTE}/`);
-    for (const path of ["/api/new/text", `/api/open/${SOME_ID}`]) {
-      expect((await postJson(path, {}, { base: plain })).response.status, path).toBe(301);
+    for (const path of ["/api/new/text", "/api/open"]) {
+      expect((await postJson(path, {}, { base: plain, id: SOME_ID })).response.status, path).toBe(301);
     }
   });
 
@@ -221,28 +221,47 @@ describe("création ouverte", () => {
 describe("requêtes d'un autre site", () => {
   it("refuse une ouverture sans en-tête Origin ou venue d'ailleurs", async () => {
     const payload = { token: randomToken() };
-    expect((await postJson(`/api/open/${SOME_ID}`, payload, { origin: null })).response.status).toBe(403);
-    expect((await postJson(`/api/open/${SOME_ID}`, payload, { origin: "https://ailleurs.example" })).response.status).toBe(
-      403,
-    );
+    for (const origin of [null, "https://ailleurs.example"]) {
+      expect((await postJson("/api/open", payload, { id: SOME_ID, origin })).response.status).toBe(403);
+    }
+  });
+});
+
+describe("identifiant du secret visé", () => {
+  const routes = [
+    ["GET", "/api/status"],
+    ["POST", "/api/open"],
+    ["GET", "/api/download"],
+    ["POST", "/api/received"],
+    ["PUT", "/api/new/file/parts/1"],
+    ["POST", "/api/new/file/complete"],
+  ] as const;
+
+  it.each(routes)("est refusé s'il manque ou s'il est mal écrit : %s %s", async (method, path) => {
+    expect((await call(path, { method })).response.status).toBe(400);
+    // Seize octets n'ont qu'une écriture : « B » à la fin en serait une autre.
+    for (const id of ["court", `${SOME_ID}A`, `${SOME_ID.slice(0, 21)}B`]) {
+      expect((await call(path, { method, id })).response.status, id).toBe(400);
+    }
+  });
+
+  it.each(routes)("n'est jamais lu dans l'adresse, qui finit dans des journaux : %s %s", async (method, path) => {
+    expect((await call(`${path}/${SOME_ID}`, { method, id: SOME_ID })).response.status).toBe(404);
   });
 });
 
 describe("validation des corps JSON", () => {
   it("refuse un autre type de contenu, un JSON invalide et un corps trop long", async () => {
-    const wrongType = await call(`/api/open/${SOME_ID}`, { method: "POST", body: "{}" });
+    const id = SOME_ID;
+    const wrongType = await call("/api/open", { id, method: "POST", body: "{}" });
     expect(wrongType.response.status).toBe(400);
-    const broken = await call(`/api/open/${SOME_ID}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: "{",
-    });
+    const broken = await call("/api/open", { id, method: "POST", headers: JSON_HEADERS, body: "{" });
     expect(broken.response.status).toBe(400);
-    const huge = await postJson(`/api/open/${SOME_ID}`, { token: "x".repeat(300 * 1024) });
+    const huge = await postJson("/api/open", { token: "x".repeat(300 * 1024) }, { id });
     expect(huge.response.status).toBe(413);
   });
 
   it("refuse un jeton mal formé", async () => {
-    expect((await postJson(`/api/open/${SOME_ID}`, { token: "court" })).response.status).toBe(400);
+    expect((await postJson("/api/open", { token: "court" }, { id: SOME_ID })).response.status).toBe(400);
   });
 });

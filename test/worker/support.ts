@@ -3,7 +3,7 @@ import { env } from "cloudflare:workers";
 import { expect } from "vitest";
 import { deriveSecretKeys, encryptText, newMasterSecret, type SecretKeys } from "../../src/crypto";
 import { toBase64Url } from "../../src/shared/base64url";
-import type { CreatedResponse } from "../../src/shared/protocol";
+import { type CreatedResponse, SECRET_ID_HEADER } from "../../src/shared/protocol";
 import worker, { secretBoxes, type SecretBox } from "../../src/worker/index";
 import { RECORD_KEY } from "../../src/worker/secret-box";
 
@@ -20,6 +20,8 @@ export interface CallInit extends RequestInit {
   origin?: string | null;
   /** Le Worker appelé : celui de projectConfig par défaut. */
   worker?: Handler;
+  /** Le secret visé, que la page désigne par un en-tête. */
+  id?: string;
 }
 
 /**
@@ -38,8 +40,9 @@ export interface CallResult {
 
 /** Appelle le Worker comme le ferait Cloudflare. */
 export async function call(path: string, init: CallInit = {}): Promise<CallResult> {
-  const { base = LOCAL, origin, worker: handler = worker, ...requestInit } = init;
+  const { base = LOCAL, origin, worker: handler = worker, id, ...requestInit } = init;
   const headers = new Headers(requestInit.headers);
+  if (id !== undefined) headers.set(SECRET_ID_HEADER, id);
   if (origin !== null && !headers.has("Origin")) headers.set("Origin", origin ?? base);
   if (!headers.has("CF-Connecting-IP")) headers.set("CF-Connecting-IP", randomAddress());
   const request = new Request(base + path, { ...requestInit, headers, redirect: "manual" });
@@ -70,12 +73,12 @@ export async function createTextSecret(text: string, ttlSeconds = 3600): Promise
 
 /** Chaque appel est une autre page, sauf à lui redonner le même `readerToken`. */
 export function openSecret(id: string, token: string, readerToken = randomToken()): Promise<CallResult> {
-  return postJson(`/api/open/${id}`, { token, readerToken });
+  return postJson("/api/open", { token, readerToken }, { id });
 }
 
 /** Cette page dit avoir tout reçu. */
 export function confirmReceived(id: string, readerToken: string): Promise<CallResult> {
-  return postJson(`/api/received/${id}`, { readerToken });
+  return postJson("/api/received", { readerToken }, { id });
 }
 
 /** Une page ouvre le secret, le reçoit et le confirme : il n'en reste que la pierre tombale. */
@@ -96,16 +99,36 @@ export async function expireNow(id: string, deadline = 0): Promise<void> {
   });
 }
 
-/** Pour ce secret, ces appels à R2 échouent ; aucun, s'il se remet à répondre. */
-export async function breakStorage(id: string, ...methods: ("get" | "delete")[]): Promise<void> {
+/**
+ * Pour ce secret, ces appels à R2 échouent ; aucun, s'il se remet à répondre.
+ * « complete-answer » : le fichier est bien assemblé, mais la réponse se perd.
+ */
+export async function breakStorage(id: string, ...failing: ("get" | "delete" | "complete" | "complete-answer")[]): Promise<void> {
   const { BLOBS } = env;
   const fails = () => Promise.reject(new Error("R2 ne répond pas"));
   const storage = {
-    get: methods.includes("get") ? fails : (key: string) => BLOBS.get(key),
-    delete: methods.includes("delete") ? fails : (key: string) => BLOBS.delete(key),
+    get: failing.includes("get") ? fails : (key: string) => BLOBS.get(key),
+    head: (key: string) => BLOBS.head(key),
+    delete: failing.includes("delete") ? fails : (key: string) => BLOBS.delete(key),
+    resumeMultipartUpload(key: string, uploadId: string) {
+      const upload = BLOBS.resumeMultipartUpload(key, uploadId);
+      return {
+        abort: () => upload.abort(),
+        async complete(parts: R2UploadedPart[]) {
+          if (failing.includes("complete")) return fails();
+          const object = await upload.complete(parts);
+          return failing.includes("complete-answer") ? fails() : object;
+        },
+      };
+    },
   };
+  await replaceStorage(id, failing.length === 0 ? BLOBS : storage);
+}
+
+/** Ce secret, et lui seul, parle à ce R2-là. */
+export async function replaceStorage(id: string, storage: object): Promise<void> {
   await runInDurableObject(stubFor(id), (instance) => {
-    Object.assign(instance, { env: { ...env, BLOBS: methods.length === 0 ? BLOBS : storage } });
+    Object.assign(instance, { env: { ...env, BLOBS: storage } });
   });
 }
 

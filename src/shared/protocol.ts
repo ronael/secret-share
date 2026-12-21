@@ -6,10 +6,13 @@
  */
 import { toBase64Url } from "./base64url";
 
-/** Identifiant d'un secret, qui lui sert d'adresse : 16 octets en base64url. */
-export const SECRET_ID_PATTERN = /^[A-Za-z0-9_-]{22}$/;
+/**
+ * Identifiant d'un secret, qui lui sert d'adresse : 16 octets en base64url. Le dernier
+ * caractère n'a que quatre valeurs possibles : une valeur a une seule écriture.
+ */
+export const SECRET_ID_PATTERN = /^[A-Za-z0-9_-]{21}[AQgw]$/;
 /** Jeton (ou empreinte de jeton) : 32 octets en base64url. */
-export const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+export const TOKEN_PATTERN = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
 
 /**
  * Tire au hasard l'identifiant d'un nouveau secret. C'est le travail du serveur, jamais
@@ -39,13 +42,24 @@ export function isToken(value: unknown): value is string {
 export const apiPaths = {
   newText: "/api/new/text",
   newFile: "/api/new/file",
-  filePart: (id: string, partNumber: number) => `/api/new/file/${id}/parts/${partNumber}`,
-  fileComplete: (id: string) => `/api/new/file/${id}/complete`,
-  status: (id: string) => `/api/status/${id}`,
-  open: (id: string) => `/api/open/${id}`,
-  download: (id: string) => `/api/download/${id}`,
-  received: (id: string) => `/api/received/${id}`,
+  filePart: (partNumber: number) => `/api/new/file/parts/${partNumber}`,
+  fileComplete: "/api/new/file/complete",
+  status: "/api/status",
+  open: "/api/open",
+  download: "/api/download",
+  received: "/api/received",
 } as const;
+
+export const SECRET_ID_HEADER = "Secret-Id";
+
+/**
+ * Désigne un secret au serveur par un en-tête, jamais dans l'adresse demandée. Les adresses
+ * finissent dans des journaux, comme ceux d'une entreprise qui inspecte ses connexions, et
+ * l'identifiant suffit à épuiser les essais d'un secret, donc à le détruire.
+ */
+export function secretHeader(id: string): Record<string, string> {
+  return { [SECRET_ID_HEADER]: id };
+}
 
 export interface NewTextRequest {
   tokenHash: string;

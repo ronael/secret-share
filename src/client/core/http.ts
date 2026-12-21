@@ -128,11 +128,11 @@ export async function sendForJson<T>(path: string, init: RequestInit): Promise<T
   }
 }
 
-export function postJson<T>(path: string, payload: unknown, init: RequestInit = {}): Promise<T> {
+export function postJson<T>(path: string, payload: unknown, init: RequestInit & { headers?: Record<string, string> } = {}): Promise<T> {
   return sendForJson<T>(path, {
     ...init,
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { ...init.headers, "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
 }

@@ -12,10 +12,10 @@ describe("nom d'un fichier reçu", () => {
   });
 
   it("prévient d'un fichier qui agit à l'ouverture, quelle que soit la casse, et de rien d'autre", () => {
-    for (const name of ["facture.exe", "Facture.PDF.EXE", "outil.msi", "script.ps1", "lettre.docm", "image.iso", "App.dmg", "maj.command", "wifi.mobileconfig", "facture.html"]) {
+    for (const name of ["facture.exe", "Facture.PDF.EXE", "outil.msi", "script.ps1", "lettre.docm", "image.iso", "App.dmg", "maj.command", "wifi.mobileconfig", "facture.html", "facture.svg", "facture.xls"]) {
       expect(isRiskyFile(name), name).toBe(true);
     }
-    for (const name of ["facture.pdf", "photos.zip", "exe", "notes.txt", "clé.pem", "archive.tar.gz", "logo.svg", ".env", "...", ""]) {
+    for (const name of ["facture.pdf", "photos.zip", "exe", "notes.txt", "clé.pem", "archive.tar.gz", "budget.xlsx", "logo.png", ".env", "...", ""]) {
       expect(isRiskyFile(name), name).toBe(false);
     }
   });

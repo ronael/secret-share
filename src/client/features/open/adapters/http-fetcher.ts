@@ -5,29 +5,32 @@ import {
   type OpenResponse,
   type ReceivedRequest,
   type ReceivedResponse,
+  secretHeader,
   type StatusResponse,
 } from "../../../../shared/protocol";
 import type { SecretFetcher } from "../ports";
 
 export class HttpSecretFetcher implements SecretFetcher {
   status(id: string): Promise<StatusResponse> {
-    return sendForJson(apiPaths.status(id), { method: "GET" });
+    return sendForJson(apiPaths.status, { method: "GET", headers: secretHeader(id) });
   }
 
   open(id: string, token: string, readerToken: string): Promise<OpenResponse> {
-    return postJson(apiPaths.open(id), { token, readerToken } satisfies OpenRequest);
+    return postJson(apiPaths.open, { token, readerToken } satisfies OpenRequest, { headers: secretHeader(id) });
   }
 
   async received(id: string, readerToken: string): Promise<boolean> {
     // `keepalive` : la demande part même si la page se ferme aussitôt.
     const request = { readerToken } satisfies ReceivedRequest;
-    const { erased } = await postJson<ReceivedResponse>(apiPaths.received(id), request, { keepalive: true });
+    const { erased } = await postJson<ReceivedResponse>(apiPaths.received, request, { headers: secretHeader(id), keepalive: true });
     return erased;
   }
 
   async download(id: string, readerToken: string, size: number, onChunk: (chunk: Uint8Array) => Promise<void>): Promise<void> {
-    // Le jeton voyage dans un en-tête, jamais dans l'adresse.
-    const response = await send(apiPaths.download(id), { method: "GET", headers: { Authorization: `Bearer ${readerToken}` } });
+    const response = await send(apiPaths.download, {
+      method: "GET",
+      headers: { ...secretHeader(id), Authorization: `Bearer ${readerToken}` },
+    });
     if (response.body === null) throw new ApiError("network", response.status);
     const reader = response.body.getReader();
     let received = 0;

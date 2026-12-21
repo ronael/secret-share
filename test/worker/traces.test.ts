@@ -25,12 +25,12 @@ describe("traces laissées dans le stockage", () => {
   it("n'écrit rien pour un lien inconnu, quoi qu'on lui demande", async () => {
     const id = newSecretId();
     const answers = [
-      await call(`/api/status/${id}`, { origin: null }),
+      await call("/api/status", { id, origin: null }),
       await openSecret(id, randomToken()),
       await confirmReceived(id, randomToken()),
-      await call(`/api/download/${id}`, { headers: { Authorization: `Bearer ${randomToken()}` } }),
-      await call(`/api/new/file/${id}/parts/1`, { method: "PUT", headers: { "Content-Length": "4" }, body: new Uint8Array(4) }),
-      await call(`/api/new/file/${id}/complete`, { method: "POST" }),
+      await call("/api/download", { id, headers: { Authorization: `Bearer ${randomToken()}` } }),
+      await call("/api/new/file/parts/1", { id, method: "PUT", headers: { "Content-Length": "4" }, body: new Uint8Array(4) }),
+      await call("/api/new/file/complete", { id, method: "POST" }),
     ];
     expect(answers.map(({ response }) => response.status)).toEqual([200, 404, 200, 404, 404, 404]);
     expect(await footprint(stubFor(id))).toEqual(NOTHING);
@@ -56,7 +56,7 @@ describe("traces laissées dans le stockage", () => {
     await expireNow(secret.id);
     expect(await runDurableObjectAlarm(stub)).toBe(true);
     expect(await footprint(stub)).toEqual(NOTHING);
-    expect((await call(`/api/status/${secret.id}`, { origin: null })).json()).toEqual({ state: "gone" });
+    expect((await call("/api/status", { id: secret.id, origin: null })).json()).toEqual({ state: "gone" });
     // Répondre à ce vieux lien n'a rien réécrit.
     expect(await footprint(stub)).toEqual(NOTHING);
   });
@@ -85,6 +85,23 @@ describe("traces laissées dans le stockage", () => {
     expect(await runDurableObjectAlarm(stub)).toBe(true);
     expect(await env.BLOBS.head(key)).toBeNull();
     expect((await footprint(stub)).alarm).toBeGreaterThan(Date.now() + DAY_MS);
+  });
+
+  it("efface le contenu à l'échéance même quand l'objet ne peut plus rien écrire", async () => {
+    // Quota d'écritures du jour épuisé : la pierre tombale attendra, l'effacement non.
+    const secret = await createTextSecret("à effacer");
+    const stub = stubFor(secret.id);
+    await expireNow(secret.id);
+    await runInDurableObject(stub, (instance) => {
+      Object.assign(instance, {
+        save: () => {
+          throw new Error("quota épuisé");
+        },
+      });
+    });
+    await expect(runDurableObjectAlarm(stub)).rejects.toThrow("quota épuisé");
+    expect(await env.BLOBS.head(projectConfig.storage.textPrefix + secret.id)).toBeNull();
+    expect((await call("/api/status", { id: secret.id, origin: null })).json()).toEqual({ state: "gone", reason: "expired" });
   });
 
   it("n'écrit rien dans le compteur du jour pour une création refusée", async () => {

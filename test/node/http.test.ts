@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpSecretUploader } from "../../src/client/features/create/adapters/http-uploader";
 import { HttpSecretFetcher } from "../../src/client/features/open/adapters/http-fetcher";
-import { apiPaths, newReaderToken, newSecretId } from "../../src/shared/protocol";
+import { apiPaths, newReaderToken, newSecretId, SECRET_ID_HEADER } from "../../src/shared/protocol";
 
 type Answer = () => Promise<Response>;
 
@@ -44,7 +44,7 @@ describe("connexion qui lâche", () => {
     const done = new HttpSecretUploader().completeFile(id);
     await vi.advanceTimersByTimeAsync(3000);
     expect(await done).toEqual(created);
-    expect(requests.map(({ path }) => path)).toEqual(Array(3).fill(apiPaths.fileComplete(id)));
+    expect(requests.map(({ path }) => path)).toEqual(Array(3).fill(apiPaths.fileComplete));
   });
 
   it("n'insiste pas quand le serveur refuse, ni sans fin quand il se tait", async () => {
@@ -84,6 +84,31 @@ describe("connexion qui lâche", () => {
   it("confirme la réception même si la page se ferme aussitôt", async () => {
     const requests = network(answers({ erased: true }));
     expect(await new HttpSecretFetcher().received(id, newReaderToken())).toBe(true);
-    expect(requests).toMatchObject([{ path: apiPaths.received(id), init: { method: "POST", keepalive: true } }]);
+    expect(requests).toMatchObject([{ path: apiPaths.received, init: { method: "POST", keepalive: true } }]);
+  });
+});
+
+describe("identifiant du secret", () => {
+  it("part dans un en-tête, jamais dans l'adresse, qui finit dans des journaux", async () => {
+    const id = newSecretId();
+    const requests = network(
+      answers({ state: "gone" }),
+      answers({ kind: "file", size: 1 }),
+      () => Promise.resolve(new Response(new Uint8Array(1))),
+      answers({ erased: true }),
+      answers({ id, expiresAt: 1 }, 201),
+    );
+    const page = newReaderToken();
+    const fetcher = new HttpSecretFetcher();
+    await fetcher.status(id);
+    await fetcher.open(id, newReaderToken(), page);
+    await fetcher.download(id, page, 1, async () => {});
+    await fetcher.received(id, page);
+    await new HttpSecretUploader().completeFile(id);
+    expect(requests).toHaveLength(5);
+    for (const { path, init } of requests) {
+      expect(path).not.toContain(id);
+      expect(new Headers(init.headers).get(SECRET_ID_HEADER), path).toBe(id);
+    }
   });
 });

@@ -4,6 +4,7 @@ import {
   type CreatedResponse,
   type NewFileRequest,
   type NewTextRequest,
+  secretHeader,
   type StartedFileResponse,
 } from "../../../../shared/protocol";
 import type { SecretUploader } from "../ports";
@@ -55,12 +56,14 @@ export class HttpSecretUploader implements SecretUploader {
     signal?: AbortSignal,
     onSent?: (bytes: number) => void,
   ): Promise<void> {
-    const upload = { method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body: bytes, signal } as const;
-    return withRetries(() => sendWithProgress(apiPaths.filePart(id, partNumber), upload, (sent) => onSent?.(sent)), signal);
+    const headers = { ...secretHeader(id), "Content-Type": "application/octet-stream" };
+    const upload = { method: "PUT", headers, body: bytes, signal } as const;
+    return withRetries(() => sendWithProgress(apiPaths.filePart(partNumber), upload, (sent) => onSent?.(sent)), signal);
   }
 
   /** Redemander la fin d'un envoi déjà terminé rend la même réponse : un gros fichier n'est pas à renvoyer pour elle. */
   completeFile(id: string, signal?: AbortSignal): Promise<CreatedResponse> {
-    return withRetries(() => sendForJson<CreatedResponse>(apiPaths.fileComplete(id), { method: "POST", signal: signal ?? null }), signal);
+    const request = { method: "POST", headers: secretHeader(id), signal: signal ?? null };
+    return withRetries(() => sendForJson<CreatedResponse>(apiPaths.fileComplete, request), signal);
   }
 }

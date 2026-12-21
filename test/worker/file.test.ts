@@ -5,12 +5,24 @@ import { deriveSecretKeys, FileDecryptor, FileEncryptor, newMasterSecret, type S
 import { projectConfig } from "../../src/project/config";
 import { ENCRYPTED_RECORD_BYTES, PART_BYTES, partCountFor } from "../../src/shared/layout";
 import { type CreatedResponse, newSecretId, type StartedFileResponse, type StatusResponse } from "../../src/shared/protocol";
-import { call, confirmReceived, expireNow, openSecret, postJson, randomToken, storedState, stubFor } from "./support";
+import {
+  breakStorage,
+  call,
+  confirmReceived,
+  expireNow,
+  openSecret,
+  postJson,
+  randomToken,
+  replaceStorage,
+  storedState,
+  stubFor,
+} from "./support";
 
 const key = (id: string) => projectConfig.storage.filePrefix + id;
 
 function putPart(id: string, partNumber: number, bytes: Uint8Array) {
-  return call(`/api/new/file/${id}/parts/${partNumber}`, {
+  return call(`/api/new/file/parts/${partNumber}`, {
+    id,
     method: "PUT",
     headers: { "Content-Type": "application/octet-stream", "Content-Length": String(bytes.byteLength) },
     body: bytes,
@@ -18,7 +30,7 @@ function putPart(id: string, partNumber: number, bytes: Uint8Array) {
 }
 
 function download(id: string, token: string) {
-  return call(`/api/download/${id}`, { headers: { Authorization: `Bearer ${token}` } });
+  return call("/api/download", { id, headers: { Authorization: `Bearer ${token}` } });
 }
 
 function announceFile(keys: SecretKeys, size: number, partCount = partCountFor(size), extra: object = {}) {
@@ -33,7 +45,7 @@ async function startFile(keys: SecretKeys, size: number): Promise<string> {
 }
 
 function completeFile(id: string) {
-  return call(`/api/new/file/${id}/complete`, { method: "POST" });
+  return call("/api/new/file/complete", { id, method: "POST" });
 }
 
 /** Données quelconques : le serveur ne voit jamais que des octets chiffrés. */
@@ -109,7 +121,7 @@ describe("secret fichier", () => {
     const file = new Blob([content]);
     const encryptor = new FileEncryptor(keys, file, { name: "plan.bin", type: "", size: file.size });
     const id = await startFile(keys, encryptor.ciphertextBytes);
-    const status = () => call(`/api/status/${id}`, { origin: null });
+    const status = () => call("/api/status", { id, origin: null });
 
     expect((await status()).json()).toEqual({ state: "gone" });
     for (let part = 1; part <= encryptor.partCount; part++) await putPart(id, part, await encryptor.encryptPart(part));
@@ -154,8 +166,8 @@ describe("secret fichier", () => {
     const size = PART_BYTES + ENCRYPTED_RECORD_BYTES;
     const last = opaque(ENCRYPTED_RECORD_BYTES);
     const id = await startFile(keys, size);
-    // Le compte porte sur le fichier : un morceau peut prendre les essais des autres.
-    for (let sent = 0; sent < 2 * projectConfig.limits.sendsPerPart; sent++) {
+    // Le compte porte sur le fichier, assemblage compris : un morceau peut prendre les essais des autres.
+    for (let sent = 0; sent < 3 * projectConfig.limits.sendsPerPart; sent++) {
       expect((await putPart(id, 2, last)).response.status).toBe(204);
     }
     expect((await putPart(id, 1, opaque(PART_BYTES))).response.status).toBe(404);
@@ -163,6 +175,63 @@ describe("secret fichier", () => {
     expect(await storedState(id)).toBe("gone");
     expect((await completeFile(id)).response.status).toBe(404);
     expect((await openSecret(id, keys.token)).json()).toEqual({ error: "gone" });
+  });
+
+  it("reprend un assemblage que R2 a manqué, pas sans fin", async () => {
+    const keys = await deriveSecretKeys(newMasterSecret());
+    const upload = async () => {
+      const id = await startFile(keys, ENCRYPTED_RECORD_BYTES);
+      await putPart(id, 1, opaque(ENCRYPTED_RECORD_BYTES));
+      await breakStorage(id, "complete");
+      return id;
+    };
+
+    const id = await upload();
+    expect((await completeFile(id)).response.status).toBe(503);
+    await breakStorage(id);
+    expect((await completeFile(id)).response.status).toBe(201);
+
+    // Le premier envoi du morceau a déjà pris un essai.
+    const stuck = await upload();
+    for (let asked = 1; asked < 2 * projectConfig.limits.sendsPerPart; asked++) {
+      expect((await completeFile(stuck)).response.status).toBe(503);
+    }
+    expect((await completeFile(stuck)).response.status).toBe(404);
+    expect(await storedState(stuck)).toBe("gone");
+  });
+
+  it("reconnaît un fichier que R2 a assemblé, même si sa réponse s'est perdue", async () => {
+    const keys = await deriveSecretKeys(newMasterSecret());
+    const data = opaque(ENCRYPTED_RECORD_BYTES);
+    const id = await startFile(keys, ENCRYPTED_RECORD_BYTES);
+    await putPart(id, 1, data);
+    await breakStorage(id, "complete-answer");
+    expect((await completeFile(id)).response.status).toBe(201);
+    expect((await download(id, await openFile(id, keys))).body).toEqual(data);
+  });
+
+  it("n'oublie rien dans R2 si l'échéance passe pendant l'assemblage", async () => {
+    const keys = await deriveSecretKeys(newMasterSecret());
+    const id = await startFile(keys, ENCRYPTED_RECORD_BYTES);
+    await putPart(id, 1, opaque(ENCRYPTED_RECORD_BYTES));
+    const { BLOBS } = env;
+    await replaceStorage(id, {
+      head: (name: string) => BLOBS.head(name),
+      delete: (name: string) => BLOBS.delete(name),
+      resumeMultipartUpload: (name: string, uploadId: string) => ({
+        abort: () => Promise.reject(new Error("R2 ne répond pas")),
+        async complete(parts: R2UploadedPart[]) {
+          // L'alarme efface tout, puis R2 finit quand même, et sa réponse se perd.
+          await expireNow(id);
+          expect(await runDurableObjectAlarm(stubFor(id))).toBe(true);
+          await BLOBS.resumeMultipartUpload(name, uploadId).complete(parts);
+          throw new Error("réponse perdue");
+        },
+      }),
+    });
+    expect((await completeFile(id)).response.status).toBe(404);
+    expect(await storedState(id)).toBe("gone");
+    expect(await BLOBS.head(key(id))).toBeNull();
   });
 
   it("refuse une taille invalide ou trop grande et un nombre de morceaux faux", async () => {
@@ -188,7 +257,7 @@ describe("secret fichier", () => {
     await completeFile(id);
     const token = await openFile(id, keys);
     expect((await download(id, randomToken())).response.status).toBe(404);
-    expect((await call(`/api/download/${id}`)).response.status).toBe(404);
+    expect((await call("/api/download", { id })).response.status).toBe(404);
     expect((await download(id, token)).response.status).toBe(200);
   });
 

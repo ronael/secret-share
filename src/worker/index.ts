@@ -13,12 +13,15 @@ import {
   partCountFor,
 } from "../shared/layout";
 import {
+  apiPaths,
   type CreatedResponse,
   type GoneReason,
+  isSecretId,
   isToken,
   newSecretId,
   type OpenResponse,
   type ReceivedResponse,
+  SECRET_ID_HEADER,
   type StartedFileResponse,
   type StatusResponse,
 } from "../shared/protocol";
@@ -36,12 +39,8 @@ type WorkerEnv = Env & { DEV_SKIP_ACCESS?: string };
 const accessKeys = new AccessKeyCache();
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-const PART_PATH = /^\/api\/new\/file\/([A-Za-z0-9_-]{22})\/parts\/([1-9][0-9]{0,4})$/;
-const COMPLETE_PATH = /^\/api\/new\/file\/([A-Za-z0-9_-]{22})\/complete$/;
-const STATUS_PATH = /^\/api\/status\/([A-Za-z0-9_-]{22})$/;
-const OPEN_PATH = /^\/api\/open\/([A-Za-z0-9_-]{22})$/;
-const DOWNLOAD_PATH = /^\/api\/download\/([A-Za-z0-9_-]{22})$/;
-const RECEIVED_PATH = /^\/api\/received\/([A-Za-z0-9_-]{22})$/;
+/** `apiPaths.filePart`, avec le numéro du morceau. */
+const PART_PATH = /^\/api\/new\/file\/parts\/([1-9][0-9]{0,4})$/;
 
 /**
  * Espace des Durable Objects. En production, ils restent dans l'Union européenne ;
@@ -128,6 +127,13 @@ function isTtl(value: unknown): value is number {
 
 function field(body: unknown, name: string): unknown {
   return typeof body === "object" && body !== null ? (body as Record<string, unknown>)[name] : undefined;
+}
+
+/** Le secret que vise la demande. */
+function secretIdOf(request: Request): string {
+  const id = request.headers.get(SECRET_ID_HEADER);
+  if (!isSecretId(id)) throw new HttpError("invalid-request");
+  return id;
 }
 
 /** La page unique de l'application, jamais gardée en cache. */
@@ -222,7 +228,7 @@ async function openSecret(request: Request, env: Env, id: string): Promise<Respo
     case "gone":
       throw goneError(result.reason);
     case "bad-token":
-      return errorResponse("bad-token", { attemptsLeft: result.attemptsLeft });
+      return errorResponse("bad-token", result.attemptsLeft === null ? {} : { attemptsLeft: result.attemptsLeft });
     case "text":
       return jsonResponse({ kind: "text", ciphertext: result.ciphertext } satisfies OpenResponse);
     case "file":
@@ -247,40 +253,44 @@ async function secretReceived(request: Request, env: Env, id: string): Promise<R
   return jsonResponse({ erased: await box(env, id).received(readerToken) } satisfies ReceivedResponse);
 }
 
+async function create(request: Request, url: URL, env: WorkerEnv, options: WorkerOptions): Promise<Response> {
+  const asked = `${request.method} ${url.pathname}`;
+  if (options.creation === "private") {
+    if (!(await isCreator(request, url, env))) throw new HttpError("unauthorized");
+  } else if (asked === `POST ${apiPaths.newText}` || asked === `POST ${apiPaths.newFile}`) {
+    // Seul le début d'une création compte : les morceaux d'un fichier suivent sans limite.
+    await withinCreationLimit(request, env);
+  }
+  switch (asked) {
+    case `POST ${apiPaths.newText}`:
+      return newText(request, env, options.daily);
+    case `POST ${apiPaths.newFile}`:
+      return newFile(request, env, options.daily);
+    case `POST ${apiPaths.fileComplete}`:
+      return completeFile(env, secretIdOf(request));
+  }
+  const part = PART_PATH.exec(url.pathname)?.[1];
+  if (part === undefined || request.method !== "PUT") throw new HttpError("not-found");
+  return uploadPart(request, env, secretIdOf(request), Number(part));
+}
+
 async function route(request: Request, url: URL, env: WorkerEnv, options: WorkerOptions): Promise<Response> {
   const { pathname } = url;
-  const method = request.method;
+  const { method } = request;
 
   if (pathname.startsWith("/api/")) {
     if (method !== "GET" && !isSameOrigin(request, url)) throw new HttpError("forbidden");
-
-    if (pathname.startsWith("/api/new/")) {
-      const starts = method === "POST" && (pathname === "/api/new/text" || pathname === "/api/new/file");
-      if (options.creation === "private") {
-        if (!(await isCreator(request, url, env))) throw new HttpError("unauthorized");
-      } else if (starts) {
-        // Seul le début d'une création compte : les morceaux d'un fichier suivent sans limite.
-        await withinCreationLimit(request, env);
-      }
-      if (pathname === "/api/new/text" && method === "POST") return newText(request, env, options.daily);
-      if (pathname === "/api/new/file" && method === "POST") return newFile(request, env, options.daily);
-      const part = PART_PATH.exec(pathname);
-      if (part?.[1] !== undefined && part[2] !== undefined && method === "PUT") {
-        return uploadPart(request, env, part[1], Number(part[2]));
-      }
-      const complete = COMPLETE_PATH.exec(pathname);
-      if (complete?.[1] !== undefined && method === "POST") return completeFile(env, complete[1]);
-      throw new HttpError("not-found");
+    if (pathname.startsWith("/api/new/")) return create(request, url, env, options);
+    switch (`${method} ${pathname}`) {
+      case `GET ${apiPaths.status}`:
+        return secretStatus(env, secretIdOf(request));
+      case `POST ${apiPaths.open}`:
+        return openSecret(request, env, secretIdOf(request));
+      case `GET ${apiPaths.download}`:
+        return download(request, env, secretIdOf(request));
+      case `POST ${apiPaths.received}`:
+        return secretReceived(request, env, secretIdOf(request));
     }
-
-    const status = STATUS_PATH.exec(pathname);
-    if (status?.[1] !== undefined && method === "GET") return secretStatus(env, status[1]);
-    const open = OPEN_PATH.exec(pathname);
-    if (open?.[1] !== undefined && method === "POST") return openSecret(request, env, open[1]);
-    const file = DOWNLOAD_PATH.exec(pathname);
-    if (file?.[1] !== undefined && method === "GET") return download(request, env, file[1]);
-    const received = RECEIVED_PATH.exec(pathname);
-    if (received?.[1] !== undefined && method === "POST") return secretReceived(request, env, received[1]);
     throw new HttpError("not-found");
   }
 

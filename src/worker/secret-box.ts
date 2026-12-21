@@ -59,7 +59,7 @@ type OpenedRecord = WholeSecret & { state: "opened"; readerHash: string };
 type SecretRecord =
   | { state: "creating"; kind: "text"; key: string; deadline: number }
   | {
-      state: "uploading" | "completing";
+      state: "uploading";
       kind: "file";
       key: string;
       tokenHash: string;
@@ -70,7 +70,7 @@ type SecretRecord =
       uploadId: string | null;
       /** Numéro de morceau → etag renvoyé par R2. */
       parts: Record<string, string>;
-      /** Envois encore permis, tous morceaux confondus. */
+      /** Envois encore permis, tous morceaux confondus, assemblage compris. */
       sendsLeft: number;
       deadline: number;
     }
@@ -86,7 +86,8 @@ export type Gone = { status: "gone"; reason: GoneReason | null };
 export type OpenResult =
   | { status: "text"; ciphertext: string }
   | { status: "file"; size: number }
-  | { status: "bad-token"; attemptsLeft: number }
+  /** `attemptsLeft` null : ce jeton faux n'a pas compté. */
+  | { status: "bad-token"; attemptsLeft: number | null }
   | Gone;
 export type PartResult =
   | { status: "ok"; key: string; uploadId: string; expectedBytes: number }
@@ -96,6 +97,7 @@ export type CompleteResult =
   | { status: "created"; expiresAt: number }
   | { status: "gone" }
   | { status: "incomplete" }
+  /** L'assemblage est en cours, ou R2 l'a manqué : à redemander. */
   | { status: "busy" }
   | { status: "invalid" };
 export type DownloadResult = { status: "ok"; key: string } | Gone;
@@ -166,6 +168,12 @@ function isOpenedBy(record: SecretRecord | null, reader: Uint8Array<ArrayBuffer>
 }
 
 export class SecretBox extends DurableObject<Env> {
+  /**
+   * Un fichier est en train d'être assemblé. Seulement en mémoire : si l'objet redémarre au
+   * milieu, plus personne n'y travaille, et la demande suivante reprend au lieu d'attendre.
+   */
+  private assembling = false;
+
   // --- Création ------------------------------------------------------------
 
   async createText(input: NewTextInput): Promise<CreateResult> {
@@ -213,7 +221,7 @@ export class SecretBox extends DurableObject<Env> {
       partCount: input.partCount,
       uploadId: null,
       parts: {},
-      sendsLeft: input.partCount * projectConfig.limits.sendsPerPart,
+      sendsLeft: (input.partCount + 1) * projectConfig.limits.sendsPerPart,
       deadline,
     };
     this.save(record);
@@ -240,7 +248,7 @@ export class SecretBox extends DurableObject<Env> {
    */
   async beginPart(partNumber: number): Promise<PartResult> {
     const record = this.load();
-    if (record?.state !== "uploading" || record.uploadId === null) return { status: "gone" };
+    if (record?.state !== "uploading" || record.uploadId === null || this.assembling) return { status: "gone" };
     if (Date.now() >= record.deadline || record.sendsLeft <= 0) {
       await this.destroy(this.cleanupFor(record));
       return { status: "gone" };
@@ -253,18 +261,19 @@ export class SecretBox extends DurableObject<Env> {
 
   async recordPart(partNumber: number, etag: string): Promise<{ status: "ok" | "gone" }> {
     const record = this.load();
-    if (record?.state !== "uploading") return { status: "gone" };
+    if (record?.state !== "uploading" || this.assembling) return { status: "gone" };
     this.save({ ...record, parts: { ...record.parts, [String(partNumber)]: etag } });
     return { status: "ok" };
   }
 
+  /** Assemble le fichier. Compte comme un envoi : R2 facture cette opération, et l'échec ne se répète pas sans fin. */
   async completeFile(): Promise<CompleteResult> {
     const record = this.load();
     // La réponse s'est perdue, et le navigateur redemande : c'est déjà fait, ou en cours.
     if (record?.state === "ready" && record.kind === "file") return { status: "created", expiresAt: record.deadline };
-    if (record?.state === "completing") return { status: "busy" };
     if (record?.state !== "uploading" || record.uploadId === null) return { status: "gone" };
-    if (Date.now() >= record.deadline) {
+    if (this.assembling) return { status: "busy" };
+    if (Date.now() >= record.deadline || record.sendsLeft <= 0) {
       await this.destroy(this.cleanupFor(record));
       return { status: "gone" };
     }
@@ -274,20 +283,18 @@ export class SecretBox extends DurableObject<Env> {
       if (etag === undefined) return { status: "incomplete" };
       parts.push({ partNumber, etag });
     }
-    this.save({ ...record, state: "completing" });
-    let object: R2Object;
-    try {
-      object = await this.env.BLOBS.resumeMultipartUpload(record.key, record.uploadId).complete(parts);
-    } catch (error) {
-      if (this.load()?.state === "completing") this.save(record);
-      throw error;
-    }
-    if (this.load()?.state !== "completing") {
-      await this.destroy({ key: record.key, uploadId: null });
+    this.save({ ...record, sendsLeft: record.sendsLeft - 1 });
+    this.assembling = true;
+    const size = await this.assemble(record.key, record.uploadId, parts);
+    this.assembling = false;
+    // L'échéance a pu passer pendant ce temps : ce que R2 vient peut-être d'assembler s'efface aussi.
+    if (this.load()?.state !== "uploading") {
+      await this.destroy(this.cleanupFor(record));
       return { status: "gone" };
     }
-    if (object.size !== record.size) {
-      await this.destroy({ key: record.key, uploadId: null });
+    if (size === null) return { status: "busy" };
+    if (size !== record.size) {
+      await this.destroy(this.cleanupFor(record));
       return { status: "invalid" };
     }
     const expiresAt = Date.now() + record.ttlSeconds * 1000;
@@ -302,6 +309,17 @@ export class SecretBox extends DurableObject<Env> {
     });
     await this.ctx.storage.setAlarm(expiresAt);
     return { status: "created", expiresAt };
+  }
+
+  /** La taille du fichier assemblé ; null si R2 n'y est pas arrivé. */
+  private async assemble(key: string, uploadId: string, parts: R2UploadedPart[]): Promise<number | null> {
+    try {
+      return (await this.env.BLOBS.resumeMultipartUpload(key, uploadId).complete(parts)).size;
+    } catch {
+      // R2 a pu finir et sa réponse se perdre : le fichier est alors là, en entier.
+      const object = await this.env.BLOBS.head(key).catch(() => null);
+      return object?.size ?? null;
+    }
   }
 
   // --- Ouverture -------------------------------------------------------------
@@ -353,6 +371,10 @@ export class SecretBox extends DurableObject<Env> {
 
   /** Un jeton faux coûte un essai ; au dernier, le secret s'efface. */
   private async refuse(record: ReadyRecord | OpenedRecord): Promise<OpenResult> {
+    // Cette page l'a déjà ouvert, avec le bon jeton : les suivants ne comptent plus. Sinon, qui
+    // intercepte le lien n'aurait qu'à se tromper cinq fois après sa lecture pour que le
+    // destinataire lise « trop d'essais » au lieu de « déjà lu ».
+    if (record.state === "opened") return { status: "bad-token", attemptsLeft: null };
     const attemptsLeft = record.attemptsLeft - 1;
     if (attemptsLeft <= 0) await this.destroy(this.cleanupFor(record), "attempts");
     else this.save({ ...record, attemptsLeft });
@@ -396,7 +418,14 @@ export class SecretBox extends DurableObject<Env> {
     }
     // Fin de la pierre tombale : l'objet n'a plus rien en stockage, il cesse d'exister.
     if (record.state === "gone") return this.ctx.storage.deleteAll();
-    await this.expire(record);
+    try {
+      await this.expire(record);
+    } catch (error) {
+      // L'objet ne peut plus écrire, quota du jour épuisé par exemple. Le contenu part quand
+      // même : l'échéance suffit à fermer l'accès, et la pierre tombale attendra.
+      await this.runCleanup(this.cleanupFor(record));
+      throw error;
+    }
   }
 
   // --- Interne -------------------------------------------------------------
@@ -412,8 +441,7 @@ export class SecretBox extends DurableObject<Env> {
   }
 
   private cleanupFor(record: LiveRecord): Cleanup {
-    const uploadId = record.state === "uploading" || record.state === "completing" ? record.uploadId : null;
-    return { key: record.key, uploadId };
+    return { key: record.key, uploadId: record.state === "uploading" ? record.uploadId : null };
   }
 
   /** L'échéance est passée : tout s'efface, et la pierre tombale dit pourquoi. */
