@@ -120,6 +120,22 @@ describe("secret fichier", () => {
     expect((await openSecret(keys.id, keys.token)).response.status).toBe(404);
   });
 
+  it("laisse repartir un morceau après une coupure, pas sans fin", async () => {
+    const keys = await deriveSecretKeys(newMasterSecret());
+    const size = PART_BYTES + ENCRYPTED_RECORD_BYTES;
+    const last = opaque(ENCRYPTED_RECORD_BYTES);
+    expect((await startFile(keys, size)).response.status).toBe(201);
+    // Le compte porte sur le fichier : un morceau peut prendre les essais des autres.
+    for (let sent = 0; sent < 2 * projectConfig.limits.sendsPerPart; sent++) {
+      expect((await putPart(keys.id, 2, last)).response.status).toBe(204);
+    }
+    expect((await putPart(keys.id, 1, opaque(PART_BYTES))).response.status).toBe(404);
+    // L'envoi est abandonné : plus rien à finir, ni à ouvrir.
+    expect(await storedState(keys.id)).toBe("gone");
+    expect((await call(`/api/new/file/${keys.id}/complete`, { method: "POST" })).response.status).toBe(404);
+    expect((await openSecret(keys.id, keys.token)).json()).toEqual({ error: "gone" });
+  });
+
   it("refuse une taille invalide ou trop grande et un nombre de morceaux faux", async () => {
     const keys = await deriveSecretKeys(newMasterSecret());
     expect((await startFile(keys, ENCRYPTED_RECORD_BYTES + 1)).response.status).toBe(400);

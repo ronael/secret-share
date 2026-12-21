@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { PART_ATTEMPTS } from "../../src/client/features/create/adapters/http-uploader";
 import { deployConfig, projectConfig } from "../../src/project/config";
 import {
   FILE_CIPHERTEXT_MAX_BYTES,
@@ -56,6 +57,21 @@ describe("configuration", () => {
     expect(PART_BYTES).toBeLessThan(100 * 1000 * 1000);
     // Un texte chiffré, encodé en base64url dans du JSON, tient dans la limite du corps JSON.
     expect(Math.ceil((TEXT_CIPHERTEXT_BYTES * 4) / 3) + 512).toBeLessThan(projectConfig.limits.jsonBodyMaxBytes);
+  });
+
+  it("tient dans l'offre gratuite des Durable Objects, même au plafond du jour", () => {
+    const { creations, bytes } = projectConfig.limits.daily;
+    // Une quinzaine d'écritures par secret, de sa création à la fin de sa trace, et 2 par
+    // morceau de fichier : l'offre en permet 100 000 par jour.
+    const parts = creations + Math.ceil(bytes / PART_BYTES);
+    expect(creations * 15 + parts * 2).toBeLessThan(100_000);
+    // Environ 12 Ko pendant tout ce temps, un jour de plus pour l'arrondi, pour 5 Go en tout.
+    const seconds = Math.max(...projectConfig.ttl.optionsSeconds) + projectConfig.limits.tombstoneSeconds + 24 * 3600;
+    expect(creations * (seconds / (24 * 3600)) * 12 * 1024).toBeLessThan(5_000_000_000);
+  });
+
+  it("laisse au navigateur tous ses essais pour envoyer un morceau", () => {
+    expect(projectConfig.limits.sendsPerPart).toBeGreaterThan(PART_ATTEMPTS);
   });
 
   it("épingle une clé de signature complète pour les déploiements", () => {

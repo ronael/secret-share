@@ -3,8 +3,13 @@
  *
  * Il ne stocke jamais le contenu (qui vit chiffré dans R2) ni aucune clé :
  * seulement l'empreinte du jeton d'ouverture, des tailles et des échéances.
- * Après destruction, il ne reste qu'une pierre tombale « gone » qui empêche de
- * recréer un secret sous le même identifiant.
+ * Après destruction, il reste une pierre tombale « gone » : elle dit pourquoi le
+ * secret n'est plus là et empêche d'en recréer un sous le même identifiant. À son
+ * terme (`limits.tombstoneSeconds`), l'objet s'efface en entier.
+ *
+ * Chercher un identifiant inconnu n'écrit rien, et un objet où rien n'a été écrit
+ * disparaît de lui-même. Sans cela, chaque faux lien visité laisserait une trace
+ * définitive, et un script finirait par remplir le stockage.
  *
  * Concurrence : un appel peut s'intercaler pendant une attente réseau (R2).
  * Chaque transition est donc écrite avant toute attente de ce type, et les
@@ -22,6 +27,15 @@ interface Cleanup {
   readonly uploadId: string | null;
 }
 
+/** Ce qui reste d'un secret détruit, jusqu'à `deadline`. */
+interface Tombstone {
+  readonly state: "gone";
+  /** Ce qu'il reste à effacer dans R2 ; null une fois que c'est fait. */
+  readonly cleanup: Cleanup | null;
+  readonly reason: GoneReason | null;
+  readonly deadline: number;
+}
+
 type SecretRecord =
   | { state: "creating"; kind: "text"; key: string; deadline: number }
   | {
@@ -36,6 +50,8 @@ type SecretRecord =
       uploadId: string | null;
       /** Numéro de morceau → etag renvoyé par R2. */
       parts: Record<string, string>;
+      /** Envois encore permis, tous morceaux confondus. */
+      sendsLeft: number;
       deadline: number;
     }
   | {
@@ -49,7 +65,7 @@ type SecretRecord =
     }
   | { state: "opening"; kind: "text"; key: string; deadline: number }
   | { state: "downloading"; kind: "file"; key: string; downloadTokenHash: string; size: number; deadline: number }
-  | { state: "gone"; cleanup: Cleanup | null; reason?: GoneReason | null };
+  | Tombstone;
 
 export type CreateResult = { status: "created"; expiresAt: number | null } | { status: "conflict" };
 /** Plus de secret ; la raison est null quand elle est inconnue (aucun secret à cette adresse). */
@@ -89,9 +105,23 @@ export interface NewFileInput {
 }
 
 /** Délai avant une nouvelle tentative de nettoyage de R2. */
-const CLEANUP_RETRY_MS = 60 * 1000;
+const CLEANUP_FIRST_RETRY_MS = 60 * 1000;
+/** Les suivants : une panne qui dure ne doit pas épuiser le quota d'écritures du compte. */
+const CLEANUP_NEXT_RETRY_MS = 60 * 60 * 1000;
 /** Délai pour déposer un texte chiffré dans R2. */
 const CREATE_WINDOW_MS = 5 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Clé du seul enregistrement de l'objet. */
+export const RECORD_KEY = "record";
+
+/**
+ * Terme d'une pierre tombale, arrondi au minuit UTC suivant : elle ne dit que le
+ * jour où le secret a été détruit, pas l'heure.
+ */
+function tombstoneDeadline(now: number): number {
+  return Math.ceil((now + projectConfig.limits.tombstoneSeconds * 1000) / DAY_MS) * DAY_MS;
+}
 
 async function sha256(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {
   return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
@@ -102,20 +132,13 @@ function sameBytes(left: Uint8Array<ArrayBuffer>, right: Uint8Array<ArrayBuffer>
 }
 
 /** À l'échéance : expiré s'il attendait encore, ouvert s'il l'était déjà ; rien à dire d'un envoi inachevé. */
-function reasonAtDeadline(record: Exclude<SecretRecord, { state: "gone" }>): GoneReason | null {
+function reasonAtDeadline(record: Exclude<SecretRecord, Tombstone>): GoneReason | null {
   if (record.state === "ready") return "expired";
   if (record.state === "opening" || record.state === "downloading") return "opened";
   return null;
 }
 
 export class SecretBox extends DurableObject<Env> {
-  constructor(ctx: DurableObjectState, env: Env) {
-    super(ctx, env);
-    ctx.storage.sql.exec(
-      "CREATE TABLE IF NOT EXISTS secret (slot INTEGER PRIMARY KEY CHECK (slot = 1), record TEXT NOT NULL)",
-    );
-  }
-
   // --- Création ------------------------------------------------------------
 
   async createText(input: NewTextInput): Promise<CreateResult> {
@@ -163,6 +186,7 @@ export class SecretBox extends DurableObject<Env> {
       partCount: input.partCount,
       uploadId: null,
       parts: {},
+      sendsLeft: input.partCount * projectConfig.limits.sendsPerPart,
       deadline,
     };
     this.save(record);
@@ -182,16 +206,21 @@ export class SecretBox extends DurableObject<Env> {
     return { status: "created", expiresAt: null };
   }
 
-  /** Autorise l'envoi du morceau `partNumber` et donne sa taille attendue. */
+  /**
+   * Autorise l'envoi du morceau `partNumber` et donne sa taille attendue. Chaque envoi
+   * autorisé compte, qu'il aboutisse ou non : un morceau peut repartir après une
+   * coupure, pas sans fin. Au-delà, le fichier est abandonné.
+   */
   async beginPart(partNumber: number): Promise<PartResult> {
     const record = this.load();
     if (record?.state !== "uploading" || record.uploadId === null) return { status: "gone" };
-    if (Date.now() >= record.deadline) {
+    if (Date.now() >= record.deadline || record.sendsLeft <= 0) {
       await this.destroy(this.cleanupFor(record));
       return { status: "gone" };
     }
     const expectedBytes = expectedPartBytes(record.size, partNumber);
     if (expectedBytes === null) return { status: "invalid" };
+    this.save({ ...record, sendsLeft: record.sendsLeft - 1 });
     return { status: "ok", key: record.key, uploadId: record.uploadId, expectedBytes };
   }
 
@@ -337,17 +366,14 @@ export class SecretBox extends DurableObject<Env> {
   override async alarm(): Promise<void> {
     const record = this.load();
     if (record === null) return;
-    if (record.state === "gone") {
-      if (record.cleanup !== null) {
-        await this.runCleanup(record.cleanup);
-        this.save({ ...record, cleanup: null });
-      }
-      return;
-    }
+    // R2 n'avait pas répondu : on recommence.
+    if (record.state === "gone" && record.cleanup !== null) return this.clearContent(record, CLEANUP_NEXT_RETRY_MS);
     if (Date.now() < record.deadline) {
       await this.ctx.storage.setAlarm(record.deadline);
       return;
     }
+    // Fin de la pierre tombale : l'objet n'a plus rien en stockage, il cesse d'exister.
+    if (record.state === "gone") return this.ctx.storage.deleteAll();
     await this.destroy(this.cleanupFor(record), reasonAtDeadline(record));
   }
 
@@ -356,30 +382,36 @@ export class SecretBox extends DurableObject<Env> {
   /** Pourquoi le secret n'est plus là, sans rien modifier. */
   private gone(record: SecretRecord | null): Gone {
     if (record === null) return { status: "gone", reason: null };
-    if (record.state === "gone") return { status: "gone", reason: record.reason ?? null };
+    if (record.state === "gone") return { status: "gone", reason: record.reason };
     return { status: "gone", reason: reasonAtDeadline(record) };
   }
 
-  private cleanupFor(record: Exclude<SecretRecord, { state: "gone" }>): Cleanup {
+  private cleanupFor(record: Exclude<SecretRecord, Tombstone>): Cleanup {
     const uploadId = record.state === "uploading" || record.state === "completing" ? record.uploadId : null;
     return { key: record.key, uploadId };
   }
 
-  /**
-   * Efface le secret : la pierre tombale est écrite d'abord, puis R2 est nettoyé.
-   * Si R2 ne répond pas, l'alarme réessaie ; la règle de cycle de vie du bucket
-   * reste le dernier filet. La pierre tombale ne garde que la raison.
-   */
+  /** Efface le secret : la pierre tombale, écrite d'abord, ferme l'accès, puis le contenu part. */
   private async destroy(cleanup: Cleanup, reason: GoneReason | null = null): Promise<void> {
-    this.save({ state: "gone", cleanup, reason });
-    await this.ctx.storage.setAlarm(Date.now() + CLEANUP_RETRY_MS);
+    const tombstone: Tombstone = { state: "gone", cleanup, reason, deadline: tombstoneDeadline(Date.now()) };
+    this.save(tombstone);
+    await this.clearContent(tombstone, CLEANUP_FIRST_RETRY_MS);
+  }
+
+  /**
+   * Efface le contenu dans R2, puis laisse l'alarme attendre le terme. Si R2 ne répond
+   * pas, elle recommence après `retryMs`, jusqu'à ce qu'il le fasse ; la règle de cycle
+   * de vie du bucket reste le dernier filet.
+   */
+  private async clearContent(tombstone: Tombstone, retryMs: number): Promise<void> {
+    await this.ctx.storage.setAlarm(Date.now() + retryMs);
     try {
-      await this.runCleanup(cleanup);
+      if (tombstone.cleanup !== null) await this.runCleanup(tombstone.cleanup);
     } catch {
       return;
     }
-    this.save({ state: "gone", cleanup: null, reason });
-    await this.ctx.storage.deleteAlarm();
+    this.save({ ...tombstone, cleanup: null });
+    await this.ctx.storage.setAlarm(tombstone.deadline);
   }
 
   private async runCleanup(cleanup: Cleanup): Promise<void> {
@@ -393,15 +425,12 @@ export class SecretBox extends DurableObject<Env> {
     await this.env.BLOBS.delete(cleanup.key);
   }
 
+  /** Le secret, ou null s'il n'y en a pas. Lire n'écrit rien, même la première fois. */
   private load(): SecretRecord | null {
-    const row = this.ctx.storage.sql.exec<{ record: string }>("SELECT record FROM secret WHERE slot = 1").toArray()[0];
-    return row === undefined ? null : (JSON.parse(row.record) as SecretRecord);
+    return this.ctx.storage.kv.get<SecretRecord>(RECORD_KEY) ?? null;
   }
 
   private save(record: SecretRecord): void {
-    this.ctx.storage.sql.exec(
-      "INSERT INTO secret (slot, record) VALUES (1, ?) ON CONFLICT (slot) DO UPDATE SET record = excluded.record",
-      JSON.stringify(record),
-    );
+    this.ctx.storage.kv.put(RECORD_KEY, record);
   }
 }

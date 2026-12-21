@@ -113,7 +113,7 @@ export function openEn(f: Format): OpenMessages {
           return {
             lead: "This link leads nowhere.",
             soft: "Perhaps a copying error.",
-            body: "No secret matches this address. Check that the link is complete, or ask for a new one.",
+            body: "No secret matches this address. The link may be incomplete, or too old: check it, or ask for a new one.",
           };
       }
     },

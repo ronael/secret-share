@@ -66,7 +66,7 @@ export function landingEn(f: Format): LandingMessages {
         hash: { label: "fingerprint", note: "Proves the opener has the link, without revealing it." },
         content: { label: "content", note: "Encrypted. Without the key, noise." },
         attempts: { label: "attempts", note: "Passphrase attempts allowed before erasure." },
-        expiry: { label: "expiry", note: "After this time, everything is erased." },
+        expiry: { label: "expiry", note: "After this time, the content is erased." },
       },
       neverTitle: "What it never sees",
       never: ["The secret in plain text", "A file's name, type and exact size", "The key, which stays in the link", "The passphrase, if there is one"],

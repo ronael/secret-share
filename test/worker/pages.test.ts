@@ -6,6 +6,7 @@ import { projectConfig } from "../../src/project/config/index";
 import { toBase64Url } from "../../src/shared/base64url";
 import { TEXT_CIPHERTEXT_BYTES } from "../../src/shared/layout";
 import { secondsToNextUtcDay } from "../../src/worker/http";
+import { type DailyUsage, USAGE_KEY } from "../../src/worker/daily-budget";
 import { createWorker, creationLimitKey, dailyBudget } from "../../src/worker/index";
 import { call, postJson, randomToken, REMOTE } from "./support";
 
@@ -151,10 +152,7 @@ describe("création ouverte", () => {
 
   /** Ce que le compteur du jour a déjà compté, d'autres tests compris. */
   function usedToday() {
-    return runInDurableObject(dailyBudget(env), (_budget, state) => {
-      const row = state.storage.sql.exec<{ creations: number; bytes: number }>("SELECT creations, bytes FROM usage").toArray()[0];
-      return { creations: row?.creations ?? 0, bytes: row?.bytes ?? 0 };
-    });
+    return runInDurableObject(dailyBudget(env), (_budget, { storage }) => storage.kv.get<DailyUsage>(USAGE_KEY) ?? { creations: 0, bytes: 0 });
   }
 
   it("refuse toute création au-delà du plafond du jour, d'où qu'elle vienne", async () => {

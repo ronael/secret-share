@@ -4,6 +4,7 @@ import { expect } from "vitest";
 import { deriveSecretKeys, encryptText, newMasterSecret, type SecretKeys } from "../../src/crypto";
 import { toBase64Url } from "../../src/shared/base64url";
 import worker, { secretBoxes, type SecretBox } from "../../src/worker/index";
+import { RECORD_KEY } from "../../src/worker/secret-box";
 
 type Handler = Pick<typeof worker, "fetch">;
 
@@ -78,16 +79,13 @@ export function randomToken(): string {
   return toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
 }
 
-/** Fait comme si l'échéance du secret était passée. */
+/** Fait comme si l'échéance du secret, ou le terme de sa pierre tombale, était passée. */
 export async function expireNow(id: string): Promise<void> {
-  await runInDurableObject(stubFor(id), (_instance, state) => {
-    state.storage.sql.exec("UPDATE secret SET record = json_set(record, '$.deadline', 0)");
+  await runInDurableObject(stubFor(id), (_instance, { storage }) => {
+    storage.kv.put(RECORD_KEY, { ...storage.kv.get<object>(RECORD_KEY), deadline: 0 });
   });
 }
 
 export async function storedState(id: string): Promise<string | null> {
-  return runInDurableObject(stubFor(id), (_instance, state) => {
-    const row = state.storage.sql.exec<{ state: string }>("SELECT json_extract(record, '$.state') AS state FROM secret").toArray()[0];
-    return row?.state ?? null;
-  });
+  return runInDurableObject(stubFor(id), (_instance, { storage }) => storage.kv.get<{ state: string }>(RECORD_KEY)?.state ?? null);
 }

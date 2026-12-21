@@ -134,7 +134,7 @@ export function openFr(f: Format) {
           return {
             lead: "Ce lien ne mène à rien.",
             soft: "Il a pu être mal copié.",
-            body: "Aucun secret ne correspond à cette adresse. Vérifiez que le lien est complet, ou demandez-en un nouveau.",
+            body: "Aucun secret ne correspond à cette adresse. Le lien est peut-être incomplet, ou trop ancien\u00a0: vérifiez-le, ou demandez-en un nouveau.",
           };
       }
     },

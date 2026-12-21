@@ -67,7 +67,7 @@ export function landingFr(f: Format) {
         hash: { label: "empreinte", note: "Prouve qu'on détient le lien, sans le révéler." },
         content: { label: "contenu", note: "Chiffrés. Sans la clé, du bruit." },
         attempts: { label: "essais", note: "Pour la phrase de passe, avant effacement." },
-        expiry: { label: "expiration", note: "Passé ce délai, tout est effacé." },
+        expiry: { label: "expiration", note: "Passé ce délai, le contenu est effacé." },
       },
       neverTitle: "Ce qu'il ne voit jamais",
       never: [

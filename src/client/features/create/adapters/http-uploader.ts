@@ -4,7 +4,8 @@ import type { SecretUploader } from "../ports";
 
 /** Un morceau est renvoyé tel quel (mêmes octets chiffrés) si la connexion a lâché. */
 const RETRYABLE: ReadonlySet<ApiErrorCode> = new Set<ApiErrorCode>(["network", "unavailable"]);
-const PART_ATTEMPTS = 3;
+/** Le serveur en permet davantage (`limits.sendsPerPart`), pour les renvois que le navigateur fait sans le dire. */
+export const PART_ATTEMPTS = 3;
 
 function delay(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {

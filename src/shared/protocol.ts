@@ -88,8 +88,9 @@ export type ErrorCode =
 
 /**
  * Pourquoi un secret n'est plus là : ouvert, expiré sans avoir été lu, ou effacé
- * après trop d'essais. C'est tout ce que le serveur garde d'un secret détruit :
- * ni date, ni taille, ni contenu. Absente, la raison est inconnue.
+ * après trop d'essais. Le serveur ne le sait que pendant `limits.tombstoneSeconds`,
+ * sans rien garder de la taille ni du contenu. Absente, la raison est inconnue :
+ * lien erroné, ou trop ancien.
  */
 export type GoneReason = "opened" | "expired" | "attempts";
 
