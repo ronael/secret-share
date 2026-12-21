@@ -230,14 +230,17 @@ function TextControls({ text }: { text: string }) {
 }
 
 function FileControls({ store, phase }: { store: OpenStore; phase: Extract<EnvelopePhase, { name: "file-downloading" | "file-failed" | "file-ready" }> }) {
-  const [saved, setSaved] = useState(false);
+  // La page ne peut pas savoir si le fichier est arrivé : un iPhone, par exemple, demande
+  // d'abord l'accord, qu'on peut refuser. Elle dit ce qu'elle a fait, puis où vérifier.
+  const [started, setStarted] = useState(false);
+  const [toCheck, setToCheck] = useState(false);
   const t = useMessages(openMessages).file;
   const format = useFormat();
   useEffect(() => {
-    if (!saved) return;
-    const timer = setTimeout(() => setSaved(false), 2500);
+    if (!started) return;
+    const timer = setTimeout(() => setStarted(false), 2500);
     return () => clearTimeout(timer);
-  }, [saved]);
+  }, [started]);
 
   const progress = phase.name === "file-downloading" ? (phase.size === 0 ? 1 : phase.received / phase.size) : null;
   const header = phase.name === "file-ready" ? phase.file.header : phase.header;
@@ -251,7 +254,11 @@ function FileControls({ store, phase }: { store: OpenStore; phase: Extract<Envel
       />
       <div className="mt-6 flex flex-col-reverse gap-4 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-muted-foreground">
-          {phase.name === "file-ready" ? t.onlyHere : t.notSaved}
+          {phase.name === "file-ready" ? (
+            <Swap align="start" showAlt={toCheck} main={<span>{t.onlyHere}</span>} alt={<span>{t.check}</span>} />
+          ) : (
+            t.notSaved
+          )}
         </p>
         {phase.name === "file-failed" ? (
           <Button size="lg" icon="retry" onClick={() => void store.retryDownload()} className="max-sm:w-full sm:min-w-48">
@@ -266,13 +273,14 @@ function FileControls({ store, phase }: { store: OpenStore; phase: Extract<Envel
             onClick={() => {
               if (phase.name !== "file-ready") return;
               saveFile(phase.file.blob, phase.file.header.name);
-              setSaved(true);
+              setStarted(true);
+              setToCheck(true);
             }}
             className={cn("max-sm:w-full sm:min-w-56")}
           >
             {/* L'icône change avec le libellé : chaque face reste centrée d'un seul bloc. */}
             <Swap
-              showAlt={saved}
+              showAlt={started}
               main={
                 <>
                   <Icon name="download" className="size-5" />
@@ -282,7 +290,7 @@ function FileControls({ store, phase }: { store: OpenStore; phase: Extract<Envel
               alt={
                 <>
                   <Icon name="check" className="size-5" strokeWidth={2} />
-                  {t.saved}
+                  {t.started}
                 </>
               }
             />

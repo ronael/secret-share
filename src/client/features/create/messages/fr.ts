@@ -17,7 +17,7 @@ export function createFr(f: Format) {
       over: (excess: string) => `${excess} de trop`,
       usage: (used: string, limit: string) => `${used} sur ${limit}`,
       textLabel: "Secret à transmettre",
-      textPlaceholder: "Mot de passe, clé d'accès, message… Collez-le ici.",
+      textPlaceholder: "Mot de passe, clé d'accès, message… Collez-\u2060le ici.",
       file: {
         label: "Fichier à transmettre",
         title: "Déposez un fichier ici",
@@ -43,7 +43,7 @@ export function createFr(f: Format) {
         case "empty":
           return mode === "text" ? "Écrivez d'abord le secret à transmettre." : "Choisissez d'abord un fichier.";
         case "text-too-long":
-          return `Ce texte dépasse ${f.size(limits.textMaxBytes)}. Pour un contenu plus long, envoyez-le comme fichier.`;
+          return `Ce texte dépasse ${f.size(limits.textMaxBytes)}. Pour un contenu plus long, envoyez-\u2060le comme fichier.`;
         case "file-too-large":
           return `Ce fichier dépasse ${f.size(limits.fileMaxBytes)}, la taille maximale.`;
         case "passphrase-empty":
@@ -71,14 +71,14 @@ export function createFr(f: Format) {
       copy: "Copier le lien",
       copied: "Copié",
       copiedAnnouncement: "Lien copié.",
-      selected: "Le lien est sélectionné. Copiez-le avec le raccourci du clavier.",
+      selected: "Le lien est sélectionné. Copiez-\u2060le avec le raccourci du clavier.",
       share: "Partager",
       file: "Fichier",
       expires: "Expire",
       passphrase: "Phrase de passe",
       passphraseApart: "À donner à part, jamais avec le lien",
       passphraseNone: "Aucune",
-      shownOnce: "Ce lien n'est affiché qu'ici. Copiez-le avant de quitter la page.",
+      shownOnce: "Ce lien n'est affiché qu'ici. Copiez-\u2060le avant de quitter la page.",
       again: "Créer un autre secret",
     },
   };

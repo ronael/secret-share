@@ -1,6 +1,7 @@
 import { m } from "motion/react";
 import { type ReactNode, useMemo, useRef } from "react";
 import { projectConfig } from "../../../../project/config/index";
+import { NEW_TAB } from "../../../core/links";
 import { Button, ButtonLink } from "../../../design-system/Button";
 import { cn } from "../../../design-system/cn";
 import { Heading } from "../../../design-system/Heading";
@@ -113,7 +114,7 @@ function DemoHero({ demo, onLearnMore }: { demo: DemoStore; onLearnMore: () => v
               learnMore("primary")
             ) : (
               <>
-                <ButtonLink href={sourceUrl} size="lg" icon="github" rel="noopener noreferrer">
+                <ButtonLink href={sourceUrl} {...NEW_TAB} size="lg" icon="github">
                   {hero.viewSource}
                 </ButtonLink>
                 {learnMore("secondary")}

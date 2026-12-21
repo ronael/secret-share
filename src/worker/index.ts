@@ -131,8 +131,9 @@ function field(body: unknown, name: string): unknown {
 }
 
 /** La page unique de l'application, jamais gardée en cache. */
-async function serveApp(url: URL, env: Env): Promise<Response> {
-  return withHeaders(await env.ASSETS.fetch(new URL("/", url)), { "Cache-Control": "no-store, no-transform" });
+async function serveApp(url: URL, env: Env, status = 200): Promise<Response> {
+  const page = await env.ASSETS.fetch(new URL("/", url));
+  return withHeaders(new Response(page.body, { status, headers: page.headers }), { "Cache-Control": "no-store, no-transform" });
 }
 
 async function newText(request: Request, env: Env, daily: DailyLimits): Promise<Response> {
@@ -294,6 +295,9 @@ async function route(request: Request, url: URL, env: WorkerEnv, options: Worker
   // Fichiers statiques : revalidés à chaque visite, pour qu'une mise à jour s'applique tout de suite.
   // « no-transform » demande aussi à Cloudflare de ne rien réécrire dans ce qui est servi.
   const asset = await env.ASSETS.fetch(request);
+  // Adresse inconnue, ou lien abîmé en route : la page l'explique. Une réponse vide, un iPhone
+  // proposerait de la télécharger.
+  if (asset.status === 404) return serveApp(url, env, 404);
   const found = asset.ok || asset.status === 304;
   return withHeaders(asset, { "Cache-Control": found ? "no-cache, no-transform" : "no-store" });
 }

@@ -433,13 +433,18 @@ describe("écran d'ouverture (store)", () => {
     expect(store.get().phase).toEqual({ name: "gone", reason: "unknown" });
   });
 
-  it("refuse d'ouvrir avec un lien invalide", () => {
-    const store = createOpenStore(null, false);
-    expect(store.get().phase).toEqual({ name: "invalid-link", newer: false });
-  });
-
-  it("dit qu'un lien d'un format plus récent vient d'une autre version", () => {
-    expect(createOpenStore("newer", false).get().phase).toEqual({ name: "invalid-link", newer: true });
+  it("dit pourquoi, et n'ouvre rien, quand l'adresse ne le permet pas", async () => {
+    // Lien incomplet, lien d'une version plus récente, adresse inconnue.
+    for (const phase of [
+      { name: "invalid-link", newer: false },
+      { name: "invalid-link", newer: true },
+      { name: "gone", reason: "unknown" },
+    ] as const) {
+      const store = createOpenStore(phase, false);
+      await store.check();
+      await store.open();
+      expect(store.get().phase).toEqual(phase);
+    }
   });
 
   it("garde le secret scellé si la connexion manque", async () => {

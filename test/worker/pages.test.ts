@@ -70,8 +70,12 @@ describe("pages et en-têtes", () => {
   });
 
   it("répond 404, protégé, à une adresse inconnue", async () => {
+    // Avec la page, qui l'explique : une réponse sans type, un iPhone propose de la télécharger.
     const page = await call("/introuvable");
     expect(page.response.status).toBe(404);
+    expect(page.response.headers.get("Content-Type")).toContain("text/html");
+    expect(page.response.headers.get("Cache-Control")).toBe("no-store, no-transform");
+    expect(page.body).toEqual((await call("/")).body);
     expectSecurityHeaders(page.response);
     const api = await call("/api/inconnu");
     expect(api.response.status).toBe(404);

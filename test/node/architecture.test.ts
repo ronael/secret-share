@@ -118,6 +118,17 @@ describe("frontières", () => {
     }
   });
 
+  it("ne laisse aucun lien garder dans l'historique la page qu'on quitte", () => {
+    const links = where((path) => path.startsWith("client/")).flatMap((file) =>
+      (file.code.match(/<(?:a|ButtonLink)\s[^>]*?\bhref=[^>]*>/g) ?? []).map((tag) => ({ tag, path: file.path })),
+    );
+    expect(links.length).toBeGreaterThan(5);
+    for (const { tag, path } of links) {
+      if (tag.includes("mailto:")) continue; // Ouvre la messagerie : la page reste.
+      expect(tag, path).toContain(/sourceUrl/.test(tag) ? "{...NEW_TAB}" : "{...IN_PLACE}");
+    }
+  });
+
   it("n'utilise que WebCrypto pour l'aléa et le chiffrement", () => {
     for (const file of files) {
       expect(file.code, file.path).not.toMatch(/Math\.random\(/);

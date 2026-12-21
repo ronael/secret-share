@@ -1,6 +1,7 @@
 import { m, useInView } from "motion/react";
 import { Fragment, useRef } from "react";
 import { projectConfig } from "../../../../project/config/index";
+import { NEW_TAB } from "../../../core/links";
 import { ButtonLink } from "../../../design-system/Button";
 import { Heading } from "../../../design-system/Heading";
 import { Icon } from "../../../design-system/Icon";
@@ -92,7 +93,7 @@ export function OpenSourceSection({ origin }: { origin: string }) {
           {creation === "private" ? <p className="mt-4 text-muted-foreground">{openSource.private}</p> : null}
           {sourceUrl === null ? null : (
             <div className="mt-8 flex flex-wrap gap-3">
-              <ButtonLink href={sourceUrl} variant="primary" icon="github" rel="noopener noreferrer">
+              <ButtonLink href={sourceUrl} {...NEW_TAB} variant="primary" icon="github">
                 {openSource.viewSource}
               </ButtonLink>
             </div>

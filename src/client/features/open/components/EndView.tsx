@@ -1,4 +1,5 @@
 import { projectConfig } from "../../../../project/config/index";
+import { IN_PLACE } from "../../../core/links";
 import { ButtonLink } from "../../../design-system/Button";
 import { Heading } from "../../../design-system/Heading";
 import { Icon, type IconName } from "../../../design-system/Icon";
@@ -29,7 +30,7 @@ export function EndView({ phase, focusOnMount }: { phase: EndPhase; focusOnMount
       </span>
       <Heading id="fin-titre" lead={copy.lead} soft={copy.soft} focusOnMount={focusOnMount} className="mt-8" />
       <p className="mt-6 max-w-[34rem] text-lead text-muted-foreground">{copy.body}</p>
-      <ButtonLink href={projectConfig.paths.open} variant="secondary" iconEnd="arrow-right" className="mt-10">
+      <ButtonLink href={projectConfig.paths.open} {...IN_PLACE} variant="secondary" iconEnd="arrow-right" className="mt-10">
         {t.discover}
       </ButtonLink>
     </section>

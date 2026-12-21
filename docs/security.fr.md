@@ -43,6 +43,8 @@ Cloudflare conserve de son côté l'historique des Durable Objects pendant 30 j
 
 Le lien reste dans la messagerie où il a été collé. Le navigateur qui le visite peut aussi le garder dans son historique, clé comprise, et le synchroniser avec d'autres appareils : la page le retire de la barre d'adresse, elle ne peut pas l'effacer de là. Une fenêtre de navigation privée ne garde rien. Le lien ne sert plus après l'ouverture, mais il ouvre le secret tant que personne ne l'a lu.
 
+Une fois ouvert, le secret reste à l'écran tant que l'onglet est ouvert, et sur un téléphone, jusque dans la vignette de l'onglet : sur un appareil partagé, fermez-le après lecture. La page se vide quand on la quitte, et « Retour » ne remontre rien. Safari fait exception : il photographie une page au moment où on part, et sur un iPhone, le geste de retour laisse voir cette image. Les liens du site l'évitent, parce qu'ils ouvrent un nouvel onglet ou prennent la place de la page. Mais si une autre adresse s'ouvre dans le même onglet, y compris un second lien de secret, seule la fermeture de l'onglet efface l'image.
+
 Une phrase de passe faible se devine hors ligne par quelqu'un qui aurait à la fois le lien et le chiffré stocké. Les 5 essais ne limitent que les essais en ligne.
 
 Le chiffrement n'utilise aucune cryptographie à clé publique : AES-256 et SHA-256 restent sûrs face aux ordinateurs quantiques connus. La connexion HTTPS vers Cloudflare utilise l'échange de clés hybride post-quantique quand le navigateur le propose.

@@ -33,12 +33,6 @@ if (fragment !== "") window.history.replaceState(null, "", window.location.pathn
 // (Aucun lien interne de ce site n'utilise de fragment.)
 window.addEventListener("hashchange", () => window.location.reload());
 
-// « Retour » ne doit pas remontrer un secret à la personne suivante. Servie sans cache,
-// la page n'est pas gardée ; si un navigateur la ressortait quand même, on la recharge.
-window.addEventListener("pageshow", (event) => {
-  if (event.persisted) window.location.reload();
-});
-
 // La langue : celle choisie sur ce site la dernière fois, sinon la première que
 // préfère le navigateur. Seul un choix explicite est retenu, sur cet appareil.
 const LOCALE_KEY = `${projectConfig.id}.locale`;
@@ -84,13 +78,17 @@ function chooseRoute(): Route {
     const link = parseLinkFragment(fragment);
     if (link === null) {
       const newer = (linkFormatOf(fragment) ?? 0) > LINK_FORMAT;
-      return { name: "open", store: createOpenStore(newer ? "newer" : null, false) };
+      return { name: "open", store: createOpenStore({ name: "invalid-link", newer }, false) };
     }
     const fetcher = new HttpSecretFetcher();
     const store = createOpenStore(createUnsealer(fetcher, link), link.hasPassphrase, () => peekSecret(fetcher, link));
     // Un lien déjà ouvert ou expiré le dit dès l'arrivée, sans attendre un clic.
     void store.check();
     return { name: "open", store };
+  }
+  // À une adresse inconnue, le Worker sert cette même page, avec le statut 404.
+  if (window.location.pathname !== projectConfig.paths.open) {
+    return { name: "open", store: createOpenStore({ name: "gone", reason: "unknown" }, false) };
   }
   if (projectConfig.creation === "public") return { name: "home", origin, start: { kind: "tool", store: creator() } };
   // Création réservée : l'essai de la page d'accueil chiffre sur place, avec une clé tirée pour cette visite.
@@ -99,7 +97,8 @@ function chooseRoute(): Route {
 
 const container = document.getElementById("app");
 if (container === null) throw new Error("Élément #app introuvable");
-createRoot(container).render(
+const root = createRoot(container);
+root.render(
   <StrictMode>
     <I18nProvider locale={locale} preferred={preferred}>
       {/* Mouvements sans glisser-déposer ni animation de mise en page : le script reste léger. */}
@@ -111,3 +110,11 @@ createRoot(container).render(
     </I18nProvider>
   </StrictMode>,
 );
+
+// « Retour » ne doit pas remontrer un secret à la personne suivante. Même servie sans
+// cache, Safari garde la page telle qu'on l'a quittée, et la réaffiche le temps de la
+// recharger : on la vide en partant.
+window.addEventListener("pagehide", () => root.unmount());
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) window.location.reload();
+});

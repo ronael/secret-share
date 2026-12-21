@@ -43,6 +43,8 @@ Cloudflare itself keeps the history of Durable Objects for 30 days: whoever cont
 
 The link stays in the chat app where it was pasted. The browser that visits it can also keep it in its history, key included, and sync it with other devices: the page removes it from the address bar, but cannot erase it from there. A private window keeps nothing. The link is useless after opening, but it opens the secret as long as nobody has read it.
 
+Once opened, the secret stays on screen as long as its tab is open, even in the tab's thumbnail on a phone: on a shared device, close the tab after reading. The page empties itself when you leave it, and “Back” shows nothing. Safari is the exception: it takes a picture of a page as you leave it, and on an iPhone, the back swipe reveals that picture. The site's own links avoid this, because they open a new tab or take the page's place. But if another address opens in the same tab, a second secret link included, only closing the tab erases the picture.
+
 A weak passphrase can be guessed offline by someone who has both the link and the stored ciphertext. The 5 attempts limit only guesses made online.
 
 The encryption uses no public-key cryptography: AES-256 and SHA-256 remain secure against known quantum computers. The HTTPS connection to Cloudflare uses hybrid post-quantum key exchange when the browser offers it.

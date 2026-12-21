@@ -61,7 +61,8 @@ export function openEn(f: Format): OpenMessages {
       retry: "Try again",
       decrypting: "Decrypting",
       save: "Save the file",
-      saved: "Saved",
+      started: "Download started",
+      check: "Check that it is in your downloads before closing the page.",
     },
     discover: `Discover ${name.display}`,
     end(phase) {

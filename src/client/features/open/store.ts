@@ -44,18 +44,20 @@ export interface OpenStore extends Store<OpenState> {
 
 export type PeekFn = () => Promise<PeekResult>;
 
+/** Ce qu'on sait dès l'arrivée quand l'adresse ne permet de rien ouvrir. */
+export type DeadLink = Extract<OpenPhase, { name: "gone" | "invalid-link" }>;
+
 /** Au-delà, le pli s'affiche sans attendre la vérification, qui le complétera. */
 export const CHECK_PATIENCE_MS = 700;
 
 const SEALED: OpenPhase = { name: "sealed", problem: null, attemptsLeft: null };
 
 /**
- * `unseal` null : le lien est invalide, rien ne peut être ouvert ; « newer » s'il annonce
- * un format plus récent que celui que cette page sait lire.
+ * `unseal` : comment ouvrir le secret, ou pourquoi il n'y a rien à ouvrir.
  * `peek` : vérification sans consommer ; sans elle, le pli s'affiche aussitôt.
  */
 export function createOpenStore(
-  unseal: UnsealFn | null | "newer",
+  unseal: UnsealFn | DeadLink,
   hasPassphrase: boolean,
   peek: PeekFn | null = null,
   patienceMs = CHECK_PATIENCE_MS,
@@ -63,7 +65,7 @@ export function createOpenStore(
   const store = createStore<OpenState>({
     hasPassphrase,
     passphrase: "",
-    phase: typeof unseal !== "function" ? { name: "invalid-link", newer: unseal === "newer" } : peek === null ? SEALED : { name: "checking" },
+    phase: typeof unseal !== "function" ? unseal : peek === null ? SEALED : { name: "checking" },
     info: null,
   });
   let pendingFile: Extract<UnsealedSecret, { kind: "file" }> | null = null;

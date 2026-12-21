@@ -5,7 +5,7 @@ import type { Format } from "../../../i18n/format";
 export function landingFr(f: Format) {
   return {
     hero: {
-      lead: "Un lien, une lecture.",
+      lead: "Un lien, une\u00a0lecture.",
       soft: "Le serveur, lui, ne lit rien.",
       intro: "Mots de passe, clés, fichiers\u00a0: chiffrés dans votre navigateur, lisibles une seule fois, puis effacés.",
       facts: { source: "Code ouvert", europe: "Stocké en Europe", trackers: "Aucun traceur" },

@@ -1,4 +1,5 @@
 import { projectConfig } from "../../../../project/config/index";
+import { IN_PLACE, NEW_TAB } from "../../../core/links";
 import { Mark } from "../../../design-system/Mark";
 import { useMessages } from "../../../i18n/context";
 import { landingMessages } from "../messages";
@@ -19,10 +20,10 @@ export function Footer({ onCreate }: { onCreate?: () => void }) {
         <nav aria-label={t.nav} className="flex flex-wrap gap-x-6 gap-y-2">
           {sourceUrl === null ? null : (
             <>
-              <a href={sourceUrl} rel="noopener noreferrer" className={LINK}>
+              <a href={sourceUrl} {...NEW_TAB} className={LINK}>
                 {t.source}
               </a>
-              <a href={`${sourceUrl}/security/policy`} rel="noopener noreferrer" className={LINK}>
+              <a href={`${sourceUrl}/security/policy`} {...NEW_TAB} className={LINK}>
                 {t.security}
               </a>
             </>
@@ -33,7 +34,7 @@ export function Footer({ onCreate }: { onCreate?: () => void }) {
             </a>
           )}
           {onCreate === undefined ? (
-            <a href={paths.create} className={LINK}>
+            <a href={paths.create} {...IN_PLACE} className={LINK}>
               {creation === "private" ? t.createPrivate : t.create}
             </a>
           ) : (
