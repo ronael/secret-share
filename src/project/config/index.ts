@@ -12,9 +12,9 @@ export const projectConfig = {
   /** Identifiant technique : nom du Worker et du dépôt. */
   id: "secret-share",
 
-  /** Nom affiché, le même dans toutes les langues. Nom de travail, à confirmer. */
+  /** Nom affiché, le même dans toutes les langues. */
   name: {
-    display: "Pli scellé",
+    display: "Read Once Secret",
   },
   /**
    * Langues du site. La page prend la première que préfère le navigateur, sinon

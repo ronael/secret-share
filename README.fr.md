@@ -1,4 +1,4 @@
-# Pli scellé
+# Read Once Secret
 
 [English](README.md) · Français
 
@@ -11,10 +11,10 @@ Pour transmettre un mot de passe, un texte ou un fichier par un lien qui ne s'ou
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/enveloppe-sombre.webp">
-  <img src="docs/images/enveloppe-claire.webp" alt="Ce que voit le destinataire : « Un secret vous attend. Il s'effacera une fois lu. » Un pli scellé, l'heure d'expiration et le bouton « Ouvrir le secret ».">
+  <img src="docs/images/enveloppe-claire.webp" alt="Ce que voit le destinataire : « Un secret vous attend. Il s'effacera une fois lu. » Une enveloppe scellée, l'heure d'expiration et le bouton « Ouvrir le secret ».">
 </picture>
 
-Le site parle français et anglais : il s'ouvre dans la langue du navigateur, et un bouton en haut de page passe à l'autre. « Pli scellé » est un nom de travail. Il se change dans `src/project/config/index.ts`, avec tout ce qui définit l'application.
+Le site parle français et anglais : il s'ouvre dans la langue du navigateur, et un bouton en haut de page passe à l'autre.
 
 ## Comment le secret est protégé
 

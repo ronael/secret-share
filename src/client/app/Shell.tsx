@@ -14,7 +14,7 @@ export function Shell({ children, footer }: { children: ReactNode; footer?: Reac
       <header className="relative z-10 mx-auto flex w-full max-w-[76rem] items-center justify-between px-5 py-4 sm:px-8 sm:py-5">
         <a
           href={projectConfig.paths.open}
-          className="-m-1.5 flex items-center gap-2.5 rounded-full p-1.5 pr-3 text-[0.9375rem] font-semibold tracking-[-0.02em] transition-opacity duration-150 hover:opacity-80"
+          className="-m-1.5 flex items-center gap-2.5 rounded-full p-1.5 pr-3 text-[0.9375rem] leading-tight font-semibold tracking-[-0.02em] transition-opacity duration-150 hover:opacity-80"
         >
           <Mark />
           {projectConfig.name.display}

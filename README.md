@@ -1,4 +1,4 @@
-# Pli scellé
+# Read Once Secret
 
 English · [Français](README.fr.md)
 
@@ -14,7 +14,7 @@ Send a password, a piece of text or a file through a link that opens only once. 
   <img src="docs/images/envelope-light.webp" alt="What the recipient sees: “A secret awaits you. It's erased once read.” A sealed envelope, the expiry time and the “Open the secret” button.">
 </picture>
 
-The site speaks English and French: it opens in the browser's language, and a button at the top of the page switches to the other one. “Pli scellé” (French for a sealed letter) is a working name. It can be changed in `src/project/config/index.ts`, along with everything else that defines the application.
+The site speaks English and French: it opens in the browser's language, and a button at the top of the page switches to the other one.
 
 ## How the secret is protected
 
