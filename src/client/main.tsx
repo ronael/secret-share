@@ -17,7 +17,7 @@ import { createDemoStore } from "./features/landing/store";
 import { createSealPreview } from "./features/landing/usecases/seal-preview";
 import { HttpSecretFetcher } from "./features/open/adapters/http-fetcher";
 import { createOpenStore } from "./features/open/store";
-import { peekSecret, unsealSecret } from "./features/open/usecases/open-secret";
+import { createUnsealer, peekSecret } from "./features/open/usecases/open-secret";
 import { I18nProvider } from "./i18n/context";
 import { createFormat } from "./i18n/format";
 import { detectLocale, isLocale, type Locale, regionalTag } from "./i18n/locale";
@@ -87,11 +87,7 @@ function chooseRoute(): Route {
       return { name: "open", store: createOpenStore(newer ? "newer" : null, false) };
     }
     const fetcher = new HttpSecretFetcher();
-    const store = createOpenStore(
-      (passphrase) => unsealSecret(fetcher, link, passphrase),
-      link.hasPassphrase,
-      () => peekSecret(fetcher, link),
-    );
+    const store = createOpenStore(createUnsealer(fetcher, link), link.hasPassphrase, () => peekSecret(fetcher, link));
     // Un lien déjà ouvert ou expiré le dit dès l'arrivée, sans attendre un clic.
     void store.check();
     return { name: "open", store };

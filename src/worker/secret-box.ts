@@ -3,6 +3,9 @@
  *
  * Il ne stocke jamais le contenu (qui vit chiffré dans R2) ni aucune clé :
  * seulement l'empreinte du jeton d'ouverture, des tailles et des échéances.
+ * Un secret ouvert n'est lisible que par la page qui l'a ouvert ; il s'efface quand elle
+ * confirme l'avoir reçu, ou à l'échéance.
+ *
  * Après destruction, il reste une pierre tombale « gone », qui dit pourquoi le
  * secret n'est plus là. À son terme (`limits.tombstoneSeconds`), l'objet s'efface en
  * entier. Rien ne reviendra à cette adresse : le Worker en tire une nouvelle au hasard
@@ -12,9 +15,9 @@
  * disparaît de lui-même. Sans cela, chaque faux lien visité laisserait une trace
  * définitive, et un script finirait par remplir le stockage.
  *
- * Concurrence : un appel peut s'intercaler pendant une attente réseau (R2).
- * Chaque transition est donc écrite avant toute attente de ce type, et les
- * calculs asynchrones (empreintes) sont faits avant de lire l'état.
+ * Concurrence : un appel peut s'intercaler pendant une attente réseau (R2). L'état est
+ * donc relu après chacune, et rien d'asynchrone ne sépare cette lecture de la
+ * transition qu'elle décide : les empreintes sont calculées avant.
  */
 import { DurableObject } from "cloudflare:workers";
 import { projectConfig } from "../project/config/index";
@@ -34,8 +37,24 @@ interface Tombstone {
   /** Ce qu'il reste à effacer dans R2 ; null une fois que c'est fait. */
   readonly cleanup: Cleanup | null;
   readonly reason: GoneReason | null;
+  /** Empreinte du jeton de la page qui l'avait ouvert sans confirmer l'avoir reçu ; null sinon. */
+  readonly readerHash: string | null;
   readonly deadline: number;
 }
+
+/** Un secret complet, scellé ou ouvert. */
+interface WholeSecret {
+  kind: "text" | "file";
+  key: string;
+  tokenHash: string;
+  size: number;
+  attemptsLeft: number;
+  deadline: number;
+}
+
+type ReadyRecord = WholeSecret & { state: "ready" };
+/** Ouvert par une page, qui n'a pas encore confirmé avoir tout reçu : elle seule peut redemander le contenu. */
+type OpenedRecord = WholeSecret & { state: "opened"; readerHash: string };
 
 type SecretRecord =
   | { state: "creating"; kind: "text"; key: string; deadline: number }
@@ -55,25 +74,18 @@ type SecretRecord =
       sendsLeft: number;
       deadline: number;
     }
-  | {
-      state: "ready";
-      kind: "text" | "file";
-      key: string;
-      tokenHash: string;
-      size: number;
-      attemptsLeft: number;
-      deadline: number;
-    }
-  | { state: "opening"; kind: "text"; key: string; deadline: number }
-  | { state: "downloading"; kind: "file"; key: string; downloadTokenHash: string; size: number; deadline: number }
+  | ReadyRecord
+  | OpenedRecord
   | Tombstone;
+
+type LiveRecord = Exclude<SecretRecord, Tombstone>;
 
 export type CreateResult = { status: "created"; expiresAt: number | null } | { status: "conflict" };
 /** Plus de secret ; la raison est null quand elle est inconnue (aucun secret à cette adresse). */
 export type Gone = { status: "gone"; reason: GoneReason | null };
 export type OpenResult =
   | { status: "text"; ciphertext: string }
-  | { status: "file"; size: number; downloadToken: string }
+  | { status: "file"; size: number }
   | { status: "bad-token"; attemptsLeft: number }
   | Gone;
 export type PartResult =
@@ -84,8 +96,9 @@ export type CompleteResult =
   | { status: "created"; expiresAt: number }
   | { status: "gone" }
   | { status: "incomplete" }
+  | { status: "busy" }
   | { status: "invalid" };
-export type DownloadResult = { status: "ok"; key: string; size: number } | Gone;
+export type DownloadResult = { status: "ok"; key: string } | Gone;
 export type StatusResult =
   | { status: "sealed"; kind: "text" | "file"; expiresAt: number; size: number | null }
   | Gone;
@@ -133,10 +146,23 @@ function sameBytes(left: Uint8Array<ArrayBuffer>, right: Uint8Array<ArrayBuffer>
 }
 
 /** À l'échéance : expiré s'il attendait encore, ouvert s'il l'était déjà ; rien à dire d'un envoi inachevé. */
-function reasonAtDeadline(record: Exclude<SecretRecord, Tombstone>): GoneReason | null {
+function reasonAtDeadline(record: LiveRecord): GoneReason | null {
   if (record.state === "ready") return "expired";
-  if (record.state === "opening" || record.state === "downloading") return "opened";
-  return null;
+  return record.state === "opened" ? "opened" : null;
+}
+
+/** L'empreinte de la page qui a ouvert ce secret, tant qu'elle n'a pas confirmé l'avoir reçu. */
+function readerHashOf(record: SecretRecord | null): string | null {
+  return record?.state === "opened" || record?.state === "gone" ? record.readerHash : null;
+}
+
+function hasReader(record: SecretRecord | null, reader: Uint8Array<ArrayBuffer>): boolean {
+  const hash = readerHashOf(record);
+  return hash !== null && sameBytes(reader, fromBase64Url(hash));
+}
+
+function isOpenedBy(record: SecretRecord | null, reader: Uint8Array<ArrayBuffer>): record is OpenedRecord {
+  return record?.state === "opened" && hasReader(record, reader);
 }
 
 export class SecretBox extends DurableObject<Env> {
@@ -234,6 +260,9 @@ export class SecretBox extends DurableObject<Env> {
 
   async completeFile(): Promise<CompleteResult> {
     const record = this.load();
+    // La réponse s'est perdue, et le navigateur redemande : c'est déjà fait, ou en cours.
+    if (record?.state === "ready" && record.kind === "file") return { status: "created", expiresAt: record.deadline };
+    if (record?.state === "completing") return { status: "busy" };
     if (record?.state !== "uploading" || record.uploadId === null) return { status: "gone" };
     if (Date.now() >= record.deadline) {
       await this.destroy(this.cleanupFor(record));
@@ -284,82 +313,71 @@ export class SecretBox extends DurableObject<Env> {
     return { status: "sealed", kind: record.kind, expiresAt: record.deadline, size: record.kind === "file" ? record.size : null };
   }
 
-  async open(token: string): Promise<OpenResult> {
-    // Calculs asynchrones d'abord : ensuite, lecture et transition sans interruption.
+  /**
+   * Ouvre le secret pour une seule page, celle qui a tiré `readerToken`. Si la connexion
+   * lâche avant que tout soit arrivé, elle peut recommencer jusqu'à l'échéance ; pour
+   * toute autre, le secret est déjà ouvert.
+   */
+  async open(token: string, readerToken: string): Promise<OpenResult> {
+    // Calculs asynchrones d'abord : ensuite, lecture et décision sans interruption.
     const presented = await sha256(fromBase64Url(token));
-    const downloadToken = crypto.getRandomValues(new Uint8Array(32));
-    const downloadTokenHash = await sha256(downloadToken);
+    const reader = await sha256(fromBase64Url(readerToken));
 
+    const found = this.load();
+    if (found?.state !== "ready" && !isOpenedBy(found, reader)) return this.gone(found, reader);
+    if (Date.now() >= found.deadline) {
+      await this.expire(found);
+      return this.gone(this.load(), reader);
+    }
+    if (!sameBytes(presented, fromBase64Url(found.tokenHash))) return this.refuse(found);
+
+    // Un texte part avec la réponse. Il est lu avant l'ouverture : si R2 ne répond pas,
+    // rien n'a changé, et le secret attend toujours.
+    const object = found.kind === "text" ? await this.env.BLOBS.get(found.key) : null;
+    const ciphertext = object === null ? null : new Uint8Array(await object.arrayBuffer());
+
+    // Pendant cette attente, une autre page a pu ouvrir le secret.
     const record = this.load();
-    if (record?.state !== "ready") return this.gone(record);
-    if (Date.now() >= record.deadline) {
-      await this.destroy(this.cleanupFor(record), "expired");
-      return { status: "gone", reason: "expired" };
+    if (record?.state !== "ready" && !isOpenedBy(record, reader)) return this.gone(record, reader);
+    if (record.kind === "text" && ciphertext === null) {
+      await this.destroy(this.cleanupFor(record));
+      return { status: "gone", reason: null };
     }
-
-    if (!sameBytes(presented, fromBase64Url(record.tokenHash))) {
-      const attemptsLeft = record.attemptsLeft - 1;
-      if (attemptsLeft <= 0) {
-        await this.destroy(this.cleanupFor(record), "attempts");
-      } else {
-        this.save({ ...record, attemptsLeft });
-      }
-      return { status: "bad-token", attemptsLeft: Math.max(attemptsLeft, 0) };
-    }
-
-    if (record.kind === "file") {
-      const deadline = Math.min(record.deadline, Date.now() + projectConfig.limits.downloadWindowSeconds * 1000);
-      this.save({
-        state: "downloading",
-        kind: "file",
-        key: record.key,
-        downloadTokenHash: toBase64Url(downloadTokenHash),
-        size: record.size,
-        deadline,
-      });
+    if (record.state === "ready") {
+      const deadline = Date.now() + projectConfig.limits.receiveWindowSeconds * 1000;
+      this.save({ ...record, state: "opened", readerHash: toBase64Url(reader), deadline });
       await this.ctx.storage.setAlarm(deadline);
-      return { status: "file", size: record.size, downloadToken: toBase64Url(downloadToken) };
     }
-
-    // Texte : on le marque « en cours d'ouverture » avant d'aller le chercher,
-    // pour qu'une seconde ouverture simultanée le trouve déjà pris.
-    this.save({ state: "opening", kind: "text", key: record.key, deadline: record.deadline });
-    let ciphertext: Uint8Array;
-    try {
-      const object = await this.env.BLOBS.get(record.key);
-      if (object === null) {
-        await this.destroy(this.cleanupFor(record));
-        return { status: "gone", reason: null };
-      }
-      ciphertext = new Uint8Array(await object.arrayBuffer());
-    } catch (error) {
-      if (this.load()?.state === "opening") this.save(record);
-      throw error;
-    }
-    await this.destroy(this.cleanupFor(record), "opened");
-    return { status: "text", ciphertext: toBase64Url(ciphertext) };
+    return ciphertext === null ? { status: "file", size: record.size } : { status: "text", ciphertext: toBase64Url(ciphertext) };
   }
 
-  async authorizeDownload(downloadToken: string): Promise<DownloadResult> {
-    const presented = await sha256(fromBase64Url(downloadToken));
+  /** Un jeton faux coûte un essai ; au dernier, le secret s'efface. */
+  private async refuse(record: ReadyRecord | OpenedRecord): Promise<OpenResult> {
+    const attemptsLeft = record.attemptsLeft - 1;
+    if (attemptsLeft <= 0) await this.destroy(this.cleanupFor(record), "attempts");
+    else this.save({ ...record, attemptsLeft });
+    return { status: "bad-token", attemptsLeft: Math.max(attemptsLeft, 0) };
+  }
+
+  /** Le fichier part vers la page qui l'a ouvert, autant de fois qu'il le faut jusqu'à l'échéance. */
+  async authorizeDownload(readerToken: string): Promise<DownloadResult> {
+    const reader = await sha256(fromBase64Url(readerToken));
     const record = this.load();
-    if (record?.state !== "downloading") return this.gone(record);
+    if (!isOpenedBy(record, reader) || record.kind !== "file") return this.gone(record, reader);
     if (Date.now() >= record.deadline) {
-      await this.destroy(this.cleanupFor(record), "opened");
-      return { status: "gone", reason: "opened" };
+      await this.expire(record);
+      return this.gone(this.load(), reader);
     }
-    // Un autre jeton : le secret a été ouvert, mais pas par celui qui le présente.
-    if (!sameBytes(presented, fromBase64Url(record.downloadTokenHash))) return { status: "gone", reason: "opened" };
-    return { status: "ok", key: record.key, size: record.size };
+    return { status: "ok", key: record.key };
   }
 
-  /** Appelé par le Worker quand le fichier chiffré a été transmis en entier. */
-  async finishDownload(downloadToken: string): Promise<void> {
-    const presented = await sha256(fromBase64Url(downloadToken));
+  /** La page a tout reçu et tout déchiffré : le contenu s'efface. Vrai s'il n'en reste rien. */
+  async received(readerToken: string): Promise<boolean> {
+    const reader = await sha256(fromBase64Url(readerToken));
     const record = this.load();
-    if (record?.state !== "downloading") return;
-    if (!sameBytes(presented, fromBase64Url(record.downloadTokenHash))) return;
-    await this.destroy(this.cleanupFor(record), "opened");
+    if (isOpenedBy(record, reader)) return this.destroy(this.cleanupFor(record), "opened");
+    // Arrivé de justesse : l'alarme a déjà effacé, à l'échéance.
+    return record?.state === "gone" && record.cleanup === null && hasReader(record, reader);
   }
 
   // --- Échéances ----------------------------------------------------------
@@ -368,35 +386,49 @@ export class SecretBox extends DurableObject<Env> {
     const record = this.load();
     if (record === null) return;
     // R2 n'avait pas répondu : on recommence.
-    if (record.state === "gone" && record.cleanup !== null) return this.clearContent(record, CLEANUP_NEXT_RETRY_MS);
+    if (record.state === "gone" && record.cleanup !== null) {
+      await this.clearContent(record, CLEANUP_NEXT_RETRY_MS);
+      return;
+    }
     if (Date.now() < record.deadline) {
       await this.ctx.storage.setAlarm(record.deadline);
       return;
     }
     // Fin de la pierre tombale : l'objet n'a plus rien en stockage, il cesse d'exister.
     if (record.state === "gone") return this.ctx.storage.deleteAll();
-    await this.destroy(this.cleanupFor(record), reasonAtDeadline(record));
+    await this.expire(record);
   }
 
   // --- Interne -------------------------------------------------------------
 
-  /** Pourquoi le secret n'est plus là, sans rien modifier. */
-  private gone(record: SecretRecord | null): Gone {
+  /**
+   * Pourquoi le secret n'est plus là, sans rien modifier. La page qui l'avait ouvert sans
+   * tout recevoir l'apprend : elle croirait sinon que quelqu'un d'autre l'a lu.
+   */
+  private gone(record: SecretRecord | null, reader: Uint8Array<ArrayBuffer> | null = null): Gone {
     if (record === null) return { status: "gone", reason: null };
-    if (record.state === "gone") return { status: "gone", reason: record.reason };
-    return { status: "gone", reason: reasonAtDeadline(record) };
+    if (reader !== null && hasReader(record, reader)) return { status: "gone", reason: "unreceived" };
+    return { status: "gone", reason: record.state === "gone" ? record.reason : reasonAtDeadline(record) };
   }
 
-  private cleanupFor(record: Exclude<SecretRecord, Tombstone>): Cleanup {
+  private cleanupFor(record: LiveRecord): Cleanup {
     const uploadId = record.state === "uploading" || record.state === "completing" ? record.uploadId : null;
     return { key: record.key, uploadId };
   }
 
-  /** Efface le secret : la pierre tombale, écrite d'abord, ferme l'accès, puis le contenu part. */
-  private async destroy(cleanup: Cleanup, reason: GoneReason | null = null): Promise<void> {
-    const tombstone: Tombstone = { state: "gone", cleanup, reason, deadline: tombstoneDeadline(Date.now()) };
+  /** L'échéance est passée : tout s'efface, et la pierre tombale dit pourquoi. */
+  private expire(record: LiveRecord): Promise<boolean> {
+    return this.destroy(this.cleanupFor(record), reasonAtDeadline(record), readerHashOf(record));
+  }
+
+  /**
+   * Efface le secret : la pierre tombale, écrite d'abord, ferme l'accès, puis le contenu
+   * part. Vrai s'il est parti ; sinon l'alarme s'en chargera.
+   */
+  private destroy(cleanup: Cleanup, reason: GoneReason | null = null, readerHash: string | null = null): Promise<boolean> {
+    const tombstone: Tombstone = { state: "gone", cleanup, reason, readerHash, deadline: tombstoneDeadline(Date.now()) };
     this.save(tombstone);
-    await this.clearContent(tombstone, CLEANUP_FIRST_RETRY_MS);
+    return this.clearContent(tombstone, CLEANUP_FIRST_RETRY_MS);
   }
 
   /**
@@ -404,15 +436,16 @@ export class SecretBox extends DurableObject<Env> {
    * pas, elle recommence après `retryMs`, jusqu'à ce qu'il le fasse ; la règle de cycle
    * de vie du bucket reste le dernier filet.
    */
-  private async clearContent(tombstone: Tombstone, retryMs: number): Promise<void> {
+  private async clearContent(tombstone: Tombstone, retryMs: number): Promise<boolean> {
     await this.ctx.storage.setAlarm(Date.now() + retryMs);
     try {
       if (tombstone.cleanup !== null) await this.runCleanup(tombstone.cleanup);
     } catch {
-      return;
+      return false;
     }
     this.save({ ...tombstone, cleanup: null });
     await this.ctx.storage.setAlarm(tombstone.deadline);
+    return true;
   }
 
   private async runCleanup(cleanup: Cleanup): Promise<void> {

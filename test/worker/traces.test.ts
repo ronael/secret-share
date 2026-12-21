@@ -8,7 +8,7 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { projectConfig } from "../../src/project/config";
 import { newSecretId } from "../../src/shared/protocol";
-import { call, createTextSecret, expireNow, openSecret, randomToken, storedState, stubFor } from "./support";
+import { breakStorage, call, confirmReceived, createTextSecret, expireNow, openSecret, randomToken, readOnce, storedState, stubFor } from "./support";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NOTHING = { tables: [], alarm: null };
@@ -21,26 +21,18 @@ function footprint(stub: DurableObjectStub<Rpc.DurableObjectBranded>) {
   }));
 }
 
-/** Pour ce secret, R2 refuse d'effacer, ou se remet à répondre. */
-async function setDeleteFails(id: string, fails: boolean): Promise<void> {
-  const { BLOBS } = env;
-  const broken = { get: (key: string) => BLOBS.get(key), delete: () => Promise.reject(new Error("R2 ne répond pas")) };
-  await runInDurableObject(stubFor(id), (instance) => {
-    Object.assign(instance, { env: { ...env, BLOBS: fails ? broken : BLOBS } });
-  });
-}
-
 describe("traces laissées dans le stockage", () => {
   it("n'écrit rien pour un lien inconnu, quoi qu'on lui demande", async () => {
     const id = newSecretId();
     const answers = [
       await call(`/api/status/${id}`, { origin: null }),
       await openSecret(id, randomToken()),
+      await confirmReceived(id, randomToken()),
       await call(`/api/download/${id}`, { headers: { Authorization: `Bearer ${randomToken()}` } }),
       await call(`/api/new/file/${id}/parts/1`, { method: "PUT", headers: { "Content-Length": "4" }, body: new Uint8Array(4) }),
       await call(`/api/new/file/${id}/complete`, { method: "POST" }),
     ];
-    expect(answers.map(({ response }) => response.status)).toEqual([200, 404, 404, 404, 404]);
+    expect(answers.map(({ response }) => response.status)).toEqual([200, 404, 200, 404, 404, 404]);
     expect(await footprint(stubFor(id))).toEqual(NOTHING);
   });
 
@@ -48,7 +40,7 @@ describe("traces laissées dans le stockage", () => {
     const secret = await createTextSecret("lu une fois");
     const stub = stubFor(secret.id);
     const openedAt = Date.now();
-    await openSecret(secret.id, secret.token);
+    await readOnce(secret);
 
     // Le terme tombe à minuit UTC : l'heure de l'ouverture ne s'en déduit pas.
     const { alarm } = await footprint(stub);
@@ -73,8 +65,11 @@ describe("traces laissées dans le stockage", () => {
     const secret = await createTextSecret("à effacer");
     const stub = stubFor(secret.id);
     const key = projectConfig.storage.textPrefix + secret.id;
-    await setDeleteFails(secret.id, true);
-    expect((await openSecret(secret.id, secret.token)).response.status).toBe(200);
+    await breakStorage(secret.id, "delete");
+    const page = randomToken();
+    await openSecret(secret.id, secret.token, page);
+    // La page ne dira pas « effacé » : ce n'est pas encore vrai.
+    expect((await confirmReceived(secret.id, page)).json()).toEqual({ erased: false });
 
     // Fermé à la lecture, mais encore dans R2 : un essai après une minute, puis un par
     // heure, autant qu'il en faut. Plus souvent, une panne épuiserait le quota d'écritures.
@@ -86,7 +81,7 @@ describe("traces laissées dans le stockage", () => {
       expect(await runDurableObjectAlarm(stub)).toBe(true);
     }
 
-    await setDeleteFails(secret.id, false);
+    await breakStorage(secret.id);
     expect(await runDurableObjectAlarm(stub)).toBe(true);
     expect(await env.BLOBS.head(key)).toBeNull();
     expect((await footprint(stub)).alarm).toBeGreaterThan(Date.now() + DAY_MS);

@@ -23,7 +23,7 @@ import {
 interface StoredSecret {
   kind: "text" | "file";
   tokenHash: string;
-  state: "uploading" | "ready" | "downloading" | "gone";
+  state: "uploading" | "ready" | "opened" | "gone";
   attemptsLeft: number;
   ttlSeconds: number;
   expiresAt: number;
@@ -31,7 +31,8 @@ interface StoredSecret {
   size: number;
   partCount: number;
   parts: Map<number, Uint8Array>;
-  downloadToken: string | null;
+  /** Jeton de la page qui l'a ouvert, tant qu'elle n'a pas confirmé l'avoir reçu. */
+  readerToken: string | null;
   goneReason: GoneReason | null;
 }
 
@@ -45,9 +46,17 @@ export class MemorySecretServer implements SecretUploader, SecretFetcher {
   failNextDownload = false;
   /** Fait échouer les prochains appels comme une connexion coupée. */
   offline = false;
+  /** Traite la prochaine demande de cette sorte, mais perd sa réponse en route. */
+  loseNextAnswer: "open" | "received" | null = null;
 
   private check(): void {
     if (this.offline) throw new ApiError("network", 0);
+  }
+
+  private answer<T>(request: "open" | "received", response: T): T {
+    if (this.loseNextAnswer !== request) return response;
+    this.loseNextAnswer = null;
+    throw new ApiError("network", 0);
   }
 
   async createText(request: NewTextRequest): Promise<CreatedResponse> {
@@ -66,7 +75,7 @@ export class MemorySecretServer implements SecretUploader, SecretFetcher {
       size: ciphertext.length,
       partCount: 0,
       parts: new Map(),
-      downloadToken: null,
+      readerToken: null,
       goneReason: null,
     });
     return { id, expiresAt: Date.now() + request.ttlSeconds * 1000 };
@@ -87,7 +96,7 @@ export class MemorySecretServer implements SecretUploader, SecretFetcher {
       size: request.size,
       partCount: request.partCount,
       parts: new Map(),
-      downloadToken: null,
+      readerToken: null,
       goneReason: null,
     });
     return { id };
@@ -123,14 +132,22 @@ export class MemorySecretServer implements SecretUploader, SecretFetcher {
   }
 
   /** Comme le Worker : « gone », avec la raison quand elle est connue. */
-  private gone(secret: StoredSecret | undefined): ApiError {
-    const reason = secret === undefined ? null : secret.state === "downloading" ? "opened" : secret.goneReason;
-    return new ApiError("gone", 404, null, reason);
+  private gone(secret: StoredSecret | undefined, readerToken: string | null = null): ApiError {
+    const opened = secret?.state === "opened" ? "opened" : (secret?.goneReason ?? null);
+    const own = readerToken !== null && secret?.readerToken === readerToken;
+    return new ApiError("gone", 404, null, own ? "unreceived" : opened);
   }
 
   private destroy(secret: StoredSecret, reason: GoneReason): void {
     secret.state = "gone";
     secret.goneReason = reason;
+    secret.ciphertext = new Uint8Array(0);
+  }
+
+  /** Le délai pour recevoir un secret ouvert est passé. */
+  expireOpened(id: string): void {
+    const secret = this.secrets.get(id);
+    if (secret?.state === "opened") this.destroy(secret, "opened");
   }
 
   async status(id: string): Promise<StatusResponse> {
@@ -143,34 +160,44 @@ export class MemorySecretServer implements SecretUploader, SecretFetcher {
     return { state: "sealed", kind: secret.kind, expiresAt: secret.expiresAt, size: secret.kind === "file" ? secret.size : null };
   }
 
-  async open(id: string, token: string): Promise<OpenResponse> {
+  private openedBy(id: string, readerToken: string): StoredSecret | null {
+    const secret = this.secrets.get(id);
+    return secret?.state === "opened" && secret.readerToken === readerToken ? secret : null;
+  }
+
+  async open(id: string, token: string, readerToken: string): Promise<OpenResponse> {
     this.check();
     const secret = this.secrets.get(id);
-    if (secret?.state !== "ready") throw this.gone(secret);
+    if (secret === undefined || (secret.state !== "ready" && this.openedBy(id, readerToken) === null)) throw this.gone(secret, readerToken);
     if ((await sha256(token)) !== secret.tokenHash) {
       secret.attemptsLeft -= 1;
       if (secret.attemptsLeft <= 0) this.destroy(secret, "attempts");
       throw new ApiError("bad-token", 403, secret.attemptsLeft);
     }
-    if (secret.kind === "text") {
-      this.destroy(secret, "opened");
-      return { kind: "text", ciphertext: toBase64Url(secret.ciphertext) };
-    }
-    secret.state = "downloading";
-    secret.downloadToken = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
-    return { kind: "file", size: secret.size, downloadToken: secret.downloadToken };
+    secret.state = "opened";
+    secret.readerToken = readerToken;
+    return this.answer("open", secret.kind === "text" ? { kind: "text", ciphertext: toBase64Url(secret.ciphertext) } : { kind: "file", size: secret.size });
   }
 
-  async download(id: string, downloadToken: string, onChunk: (chunk: Uint8Array) => Promise<void>): Promise<void> {
+  async download(id: string, readerToken: string, _size: number, onChunk: (chunk: Uint8Array) => Promise<void>): Promise<void> {
     this.check();
-    const secret = this.secrets.get(id);
-    if (secret?.state !== "downloading" || secret.downloadToken !== downloadToken) throw new ApiError("gone", 404);
+    const secret = this.openedBy(id, readerToken);
+    if (secret === null) throw this.gone(this.secrets.get(id), readerToken);
     const failAt = this.failNextDownload ? Math.floor(secret.ciphertext.length / 2) : Number.POSITIVE_INFINITY;
     this.failNextDownload = false;
     for (let offset = 0; offset < secret.ciphertext.length; offset += 100_000) {
       if (offset >= failAt) throw new ApiError("network", 0);
       await onChunk(secret.ciphertext.subarray(offset, offset + 100_000));
     }
-    this.destroy(secret, "opened");
+  }
+
+  async received(id: string, readerToken: string): Promise<boolean> {
+    this.check();
+    const secret = this.openedBy(id, readerToken);
+    if (secret !== null) {
+      this.destroy(secret, "opened");
+      secret.readerToken = null;
+    }
+    return this.answer("received", secret !== null);
   }
 }

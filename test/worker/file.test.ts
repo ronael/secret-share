@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 import { deriveSecretKeys, FileDecryptor, FileEncryptor, newMasterSecret, type SecretKeys } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
 import { ENCRYPTED_RECORD_BYTES, PART_BYTES, partCountFor } from "../../src/shared/layout";
-import { newSecretId, type OpenResponse, type StartedFileResponse, type StatusResponse } from "../../src/shared/protocol";
-import { call, expireNow, openSecret, postJson, randomToken, storedState, stubFor } from "./support";
+import { type CreatedResponse, newSecretId, type StartedFileResponse, type StatusResponse } from "../../src/shared/protocol";
+import { call, confirmReceived, expireNow, openSecret, postJson, randomToken, storedState, stubFor } from "./support";
 
 const key = (id: string) => projectConfig.storage.filePrefix + id;
 
@@ -45,12 +45,13 @@ function opaque(length: number): Uint8Array {
   return bytes;
 }
 
+/** Une page ouvre le fichier ; rend son jeton, qui autorise le téléchargement. */
 async function openFile(id: string, keys: SecretKeys): Promise<string> {
-  const opened = await openSecret(id, keys.token);
+  const readerToken = randomToken();
+  const opened = await openSecret(id, keys.token, readerToken);
   expect(opened.response.status).toBe(200);
-  const body = opened.json() as OpenResponse;
-  if (body.kind !== "file") throw new Error("fichier attendu");
-  return body.downloadToken;
+  expect(opened.json()).toMatchObject({ kind: "file" });
+  return readerToken;
 }
 
 describe("secret fichier", () => {
@@ -67,8 +68,8 @@ describe("secret fichier", () => {
     const completed = await completeFile(id);
     expect(completed.response.status).toBe(201);
 
-    const downloadToken = await openFile(id, keys);
-    const transfer = await download(id, downloadToken);
+    const page = await openFile(id, keys);
+    const transfer = await download(id, page);
     expect(transfer.response.status).toBe(200);
     expect(transfer.response.headers.get("Content-Type")).toBe("application/octet-stream");
 
@@ -78,11 +79,28 @@ describe("secret fichier", () => {
     expect(result.header.name).toBe("relevé.txt");
     expect(new Uint8Array(await result.blob.arrayBuffer())).toEqual(content);
 
-    // Transmis en entier : effacé.
+    // Parti en entier ne veut pas dire arrivé : la page peut le redemander, jusqu'à ce qu'elle confirme.
+    expect((await download(id, page)).body.byteLength).toBe(encryptor.ciphertextBytes);
+    expect((await confirmReceived(id, page)).json()).toEqual({ erased: true });
     expect(await storedState(id)).toBe("gone");
     expect(await env.BLOBS.head(key(id))).toBeNull();
-    expect((await download(id, downloadToken)).response.status).toBe(404);
+    expect((await download(id, page)).response.status).toBe(404);
     expect((await openSecret(id, keys.token)).response.status).toBe(404);
+  });
+
+  it("répond pareil si le navigateur redemande la fin d'un envoi, puis plus rien une fois ouvert", async () => {
+    const keys = await deriveSecretKeys(newMasterSecret());
+    const id = await startFile(keys, ENCRYPTED_RECORD_BYTES);
+    await putPart(id, 1, opaque(ENCRYPTED_RECORD_BYTES));
+    // Deux demandes à la fois : la seconde est priée de revenir, pas refusée pour de bon.
+    const both = await Promise.all([completeFile(id), completeFile(id)]);
+    expect(both.map(({ response }) => response.status).sort()).toEqual([201, 503]);
+    const first = both.find(({ response }) => response.status === 201)?.json() as CreatedResponse;
+    const again = await completeFile(id);
+    expect(again.response.status).toBe(201);
+    expect(again.json()).toEqual(first);
+    await openFile(id, keys);
+    expect((await completeFile(id)).response.status).toBe(404);
   });
 
   it("ne s'annonce qu'une fois complet, avec sa taille chiffrée, et plus après l'ouverture", async () => {
@@ -188,14 +206,14 @@ describe("secret fichier", () => {
     const id = await startFile(keys, ENCRYPTED_RECORD_BYTES);
     await putPart(id, 1, opaque(ENCRYPTED_RECORD_BYTES));
     await completeFile(id);
-    const token = await openFile(id, keys);
+    const page = await openFile(id, keys);
     await expireNow(id);
     expect(await runDurableObjectAlarm(stubFor(id))).toBe(true);
     expect(await env.BLOBS.head(key(id))).toBeNull();
-    const late = await download(id, token);
+    const late = await download(id, page);
     expect(late.response.status).toBe(404);
-    // Ouvert, puis laissé : c'est bien « ouvert », pas « expiré sans être lu ».
-    expect(late.json()).toEqual({ error: "gone", reason: "opened" });
+    expect(late.json()).toEqual({ error: "gone", reason: "unreceived" });
+    // Pour toute autre page, il est « ouvert », pas « expiré sans être lu ».
     expect((await openSecret(id, keys.token)).json()).toEqual({ error: "gone", reason: "opened" });
   });
 });

@@ -1,4 +1,4 @@
-import { createExecutionContext, runInDurableObject, waitOnExecutionContext } from "cloudflare:test";
+import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { expect } from "vitest";
 import { deriveSecretKeys, encryptText, newMasterSecret, type SecretKeys } from "../../src/crypto";
@@ -36,17 +36,15 @@ export interface CallResult {
   json: () => unknown;
 }
 
-/** Appelle le Worker comme le ferait Cloudflare, et attend ses tâches de fond. */
+/** Appelle le Worker comme le ferait Cloudflare. */
 export async function call(path: string, init: CallInit = {}): Promise<CallResult> {
   const { base = LOCAL, origin, worker: handler = worker, ...requestInit } = init;
   const headers = new Headers(requestInit.headers);
   if (origin !== null && !headers.has("Origin")) headers.set("Origin", origin ?? base);
   if (!headers.has("CF-Connecting-IP")) headers.set("CF-Connecting-IP", randomAddress());
   const request = new Request(base + path, { ...requestInit, headers, redirect: "manual" });
-  const ctx = createExecutionContext();
-  const response = await handler.fetch(request, env, ctx);
+  const response = await handler.fetch(request, env);
   const body = new Uint8Array(await response.arrayBuffer());
-  await waitOnExecutionContext(ctx);
   return { response, body, json: () => JSON.parse(new TextDecoder().decode(body)) as unknown };
 }
 
@@ -70,18 +68,44 @@ export async function createTextSecret(text: string, ttlSeconds = 3600): Promise
   return { ...keys, id: (json() as CreatedResponse).id };
 }
 
-export function openSecret(id: string, token: string): Promise<CallResult> {
-  return postJson(`/api/open/${id}`, { token });
+/** Chaque appel est une autre page, sauf à lui redonner le même `readerToken`. */
+export function openSecret(id: string, token: string, readerToken = randomToken()): Promise<CallResult> {
+  return postJson(`/api/open/${id}`, { token, readerToken });
+}
+
+/** Cette page dit avoir tout reçu. */
+export function confirmReceived(id: string, readerToken: string): Promise<CallResult> {
+  return postJson(`/api/received/${id}`, { readerToken });
+}
+
+/** Une page ouvre le secret, le reçoit et le confirme : il n'en reste que la pierre tombale. */
+export async function readOnce({ id, token }: StoredSecret): Promise<void> {
+  const readerToken = randomToken();
+  expect((await openSecret(id, token, readerToken)).response.status).toBe(200);
+  expect((await confirmReceived(id, readerToken)).json()).toEqual({ erased: true });
 }
 
 export function randomToken(): string {
   return toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
 }
 
-/** Fait comme si l'échéance du secret, ou le terme de sa pierre tombale, était passée. */
-export async function expireNow(id: string): Promise<void> {
+/** Fait comme si l'échéance du secret, ou le terme de sa pierre tombale, était passée (ou tombait à `deadline`). */
+export async function expireNow(id: string, deadline = 0): Promise<void> {
   await runInDurableObject(stubFor(id), (_instance, { storage }) => {
-    storage.kv.put(RECORD_KEY, { ...storage.kv.get<object>(RECORD_KEY), deadline: 0 });
+    storage.kv.put(RECORD_KEY, { ...storage.kv.get<object>(RECORD_KEY), deadline });
+  });
+}
+
+/** Pour ce secret, ces appels à R2 échouent ; aucun, s'il se remet à répondre. */
+export async function breakStorage(id: string, ...methods: ("get" | "delete")[]): Promise<void> {
+  const { BLOBS } = env;
+  const fails = () => Promise.reject(new Error("R2 ne répond pas"));
+  const storage = {
+    get: methods.includes("get") ? fails : (key: string) => BLOBS.get(key),
+    delete: methods.includes("delete") ? fails : (key: string) => BLOBS.delete(key),
+  };
+  await runInDurableObject(stubFor(id), (instance) => {
+    Object.assign(instance, { env: { ...env, BLOBS: methods.length === 0 ? BLOBS : storage } });
   });
 }
 

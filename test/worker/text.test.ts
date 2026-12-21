@@ -1,4 +1,4 @@
-import { runDurableObjectAlarm } from "cloudflare:test";
+import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { decryptText, deriveSecretKeys, encryptText, newMasterSecret } from "../../src/crypto";
@@ -6,26 +6,117 @@ import { projectConfig } from "../../src/project/config";
 import { fromBase64Url, toBase64Url } from "../../src/shared/base64url";
 import { TEXT_CIPHERTEXT_BYTES } from "../../src/shared/layout";
 import { type CreatedResponse, isSecretId, newSecretId, type OpenResponse, type StatusResponse } from "../../src/shared/protocol";
-import { call, createTextSecret, expireNow, openSecret, postJson, randomToken, storedState, stubFor } from "./support";
+import {
+  breakStorage,
+  call,
+  confirmReceived,
+  createTextSecret,
+  expireNow,
+  openSecret,
+  postJson,
+  randomToken,
+  readOnce,
+  type StoredSecret,
+  storedState,
+  stubFor,
+} from "./support";
 
 const key = (id: string) => projectConfig.storage.textPrefix + id;
 const status = (id: string) => call(`/api/status/${id}`, { origin: null });
+
+/** Ce que cette réponse donne à lire, une fois déchiffré. */
+async function textIn(answer: { json: () => unknown }, secret: StoredSecret): Promise<string> {
+  const opened = answer.json() as OpenResponse;
+  if (opened.kind !== "text") throw new Error("texte attendu");
+  return decryptText(secret, fromBase64Url(opened.ciphertext));
+}
 
 describe("secret texte", () => {
   it("s'ouvre une seule fois, puis disparaît de R2", async () => {
     const secret = await createTextSecret("le code du portail : 4721");
     expect(await env.BLOBS.head(key(secret.id))).not.toBeNull();
 
-    const first = await openSecret(secret.id, secret.token);
+    const page = randomToken();
+    const first = await openSecret(secret.id, secret.token, page);
     expect(first.response.status).toBe(200);
-    const opened = first.json() as OpenResponse;
-    if (opened.kind !== "text") throw new Error("texte attendu");
-    expect(await decryptText(secret, fromBase64Url(opened.ciphertext))).toBe("le code du portail : 4721");
-
-    expect(await env.BLOBS.head(key(secret.id))).toBeNull();
+    expect(await textIn(first, secret)).toBe("le code du portail : 4721");
     const second = await openSecret(secret.id, secret.token);
     expect(second.response.status).toBe(404);
     expect(second.json()).toEqual({ error: "gone", reason: "opened" });
+
+    expect((await confirmReceived(secret.id, page)).json()).toEqual({ erased: true });
+    expect(await env.BLOBS.head(key(secret.id))).toBeNull();
+    expect((await openSecret(secret.id, secret.token, page)).json()).toEqual({ error: "gone", reason: "opened" });
+  });
+
+  it("se redonne à la page qui l'a ouvert, et à elle seule, tant qu'elle ne l'a pas confirmé", async () => {
+    const secret = await createTextSecret("réponse perdue en route");
+    const page = randomToken();
+    await openSecret(secret.id, secret.token, page);
+    expect(await textIn(await openSecret(secret.id, secret.token, page), secret)).toBe("réponse perdue en route");
+    // Une autre page, même munie du lien, ni ne le lit, ni ne l'efface.
+    const other = randomToken();
+    expect((await openSecret(secret.id, secret.token, other)).json()).toEqual({ error: "gone", reason: "opened" });
+    expect((await confirmReceived(secret.id, other)).json()).toEqual({ erased: false });
+    expect((await status(secret.id)).json()).toEqual({ state: "gone", reason: "opened" });
+    expect((await openSecret(secret.id, secret.token, page)).response.status).toBe(200);
+  });
+
+  it("compte encore les jetons faux de la page qui l'a ouvert", async () => {
+    const secret = await createTextSecret("phrase retapée de travers");
+    const page = randomToken();
+    await openSecret(secret.id, secret.token, page);
+    expect((await openSecret(secret.id, randomToken(), page)).json()).toEqual({ error: "bad-token", attemptsLeft: 4 });
+    expect((await openSecret(secret.id, secret.token, page)).response.status).toBe(200);
+  });
+
+  it("laisse 15 minutes pour le recevoir, même ouvert juste avant son échéance", async () => {
+    const secret = await createTextSecret("de justesse");
+    await expireNow(secret.id, Date.now() + 5_000);
+    const page = randomToken();
+    await openSecret(secret.id, secret.token, page);
+    const { alarm } = await runInDurableObject(stubFor(secret.id), async (_instance, { storage }) => ({ alarm: await storage.getAlarm() }));
+    expect(Math.round(((alarm ?? 0) - Date.now()) / 1000)).toBe(projectConfig.limits.receiveWindowSeconds);
+  });
+
+  it("s'efface à la fin de ce délai, et ne dit qu'à cette page que personne d'autre ne l'a lu", async () => {
+    const secret = await createTextSecret("jamais confirmé");
+    const page = randomToken();
+    await openSecret(secret.id, secret.token, page);
+    await expireNow(secret.id);
+    // Même si l'alarme tarde, il ne se lit plus.
+    expect((await openSecret(secret.id, secret.token, page)).json()).toEqual({ error: "gone", reason: "unreceived" });
+    expect(await env.BLOBS.head(key(secret.id))).toBeNull();
+    expect((await openSecret(secret.id, secret.token)).json()).toEqual({ error: "gone", reason: "opened" });
+
+    const left = await createTextSecret("jamais confirmé non plus");
+    await openSecret(left.id, left.token, page);
+    await expireNow(left.id);
+    expect(await runDurableObjectAlarm(stubFor(left.id))).toBe(true);
+    expect(await env.BLOBS.head(key(left.id))).toBeNull();
+    expect((await openSecret(left.id, left.token, page)).json()).toEqual({ error: "gone", reason: "unreceived" });
+    // Reçu de justesse, confirmé trop tard : à cette page seule, il est vrai de dire que c'est déjà effacé.
+    expect((await confirmReceived(left.id, page)).json()).toEqual({ erased: true });
+    expect((await confirmReceived(left.id, randomToken())).json()).toEqual({ erased: false });
+  });
+
+  it("refuse une demande mal formée sans rien coûter au secret", async () => {
+    const secret = await createTextSecret("intact");
+    const valid = { token: secret.token, readerToken: randomToken() };
+    for (const invalid of [{}, { ...valid, token: "court" }, { token: secret.token }, { ...valid, readerToken: "court" }, { ...valid, readerToken: 1 }]) {
+      expect((await postJson(`/api/open/${secret.id}`, invalid)).response.status).toBe(400);
+    }
+    expect((await postJson(`/api/received/${secret.id}`, {})).response.status).toBe(400);
+    expect((await postJson(`/api/open/${secret.id}`, valid)).response.status).toBe(200);
+  });
+
+  it("reste intact si R2 ne répond pas au moment de l'ouvrir", async () => {
+    const secret = await createTextSecret("toujours scellé");
+    await breakStorage(secret.id, "get");
+    expect((await openSecret(secret.id, secret.token)).response.status).toBe(503);
+    expect(await storedState(secret.id)).toBe("ready");
+    await breakStorage(secret.id);
+    expect(await textIn(await openSecret(secret.id, secret.token), secret)).toBe("toujours scellé");
   });
 
   it("renvoie l'identifiant du secret et l'échéance demandée", async () => {
@@ -85,9 +176,9 @@ describe("secret texte", () => {
     };
 
     const whileWaiting = await reuse();
-    const opened = (await openSecret(secret.id, secret.token)).json() as OpenResponse;
-    if (opened.kind !== "text") throw new Error("texte attendu");
-    expect(await decryptText(secret, fromBase64Url(opened.ciphertext))).toBe("l'original");
+    const page = randomToken();
+    expect(await textIn(await openSecret(secret.id, secret.token, page), secret)).toBe("l'original");
+    await confirmReceived(secret.id, page);
 
     const onceOpened = await reuse();
     expect((await status(secret.id)).json()).toEqual({ state: "gone", reason: "opened" });

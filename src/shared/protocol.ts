@@ -20,6 +20,14 @@ export function newSecretId(): string {
   return toBase64Url(crypto.getRandomValues(new Uint8Array(16)));
 }
 
+/**
+ * Tire au hasard le jeton d'une page qui ouvre un secret. Elle le garde en mémoire : si
+ * la connexion lâche en route, il prouve que c'est bien elle qui redemande le contenu.
+ */
+export function newReaderToken(): string {
+  return toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+}
+
 export function isSecretId(value: unknown): value is string {
   return typeof value === "string" && SECRET_ID_PATTERN.test(value);
 }
@@ -36,6 +44,7 @@ export const apiPaths = {
   status: (id: string) => `/api/status/${id}`,
   open: (id: string) => `/api/open/${id}`,
   download: (id: string) => `/api/download/${id}`,
+  received: (id: string) => `/api/received/${id}`,
 } as const;
 
 export interface NewTextRequest {
@@ -82,11 +91,21 @@ export type StatusResponse =
 
 export interface OpenRequest {
   token: string;
+  /** Voir `newReaderToken`. Pour un fichier, il autorise ensuite le téléchargement. */
+  readerToken: string;
 }
 
-export type OpenResponse =
-  | { kind: "text"; ciphertext: string }
-  | { kind: "file"; size: number; downloadToken: string };
+export type OpenResponse = { kind: "text"; ciphertext: string } | { kind: "file"; size: number };
+
+/** La page a tout reçu et tout déchiffré : le serveur n'a plus rien à garder. */
+export interface ReceivedRequest {
+  readerToken: string;
+}
+
+export interface ReceivedResponse {
+  /** Vrai si le contenu chiffré est effacé ; sinon, il le sera au plus tard à l'échéance. */
+  erased: boolean;
+}
 
 export type ErrorCode =
   | "gone"
@@ -103,14 +122,15 @@ export type ErrorCode =
 
 /**
  * Pourquoi un secret n'est plus là : ouvert, expiré sans avoir été lu, ou effacé
- * après trop d'essais. Le serveur ne le sait que pendant `limits.tombstoneSeconds`,
- * sans rien garder de la taille ni du contenu. Absente, la raison est inconnue :
- * lien erroné, ou trop ancien.
+ * après trop d'essais. « unreceived » n'est dit qu'à la page qui l'avait ouvert : le
+ * délai pour tout recevoir est passé, et personne d'autre ne l'a lu. Le serveur ne sait
+ * tout cela que pendant `limits.tombstoneSeconds`, sans rien garder de la taille ni du
+ * contenu. Absente, la raison est inconnue : lien erroné, ou trop ancien.
  */
-export type GoneReason = "opened" | "expired" | "attempts";
+export type GoneReason = "opened" | "expired" | "attempts" | "unreceived";
 
 export function isGoneReason(value: unknown): value is GoneReason {
-  return value === "opened" || value === "expired" || value === "attempts";
+  return value === "opened" || value === "expired" || value === "attempts" || value === "unreceived";
 }
 
 export interface ErrorResponse {

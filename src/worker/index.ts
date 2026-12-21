@@ -18,6 +18,7 @@ import {
   isToken,
   newSecretId,
   type OpenResponse,
+  type ReceivedResponse,
   type StartedFileResponse,
   type StatusResponse,
 } from "../shared/protocol";
@@ -40,6 +41,7 @@ const COMPLETE_PATH = /^\/api\/new\/file\/([A-Za-z0-9_-]{22})\/complete$/;
 const STATUS_PATH = /^\/api\/status\/([A-Za-z0-9_-]{22})$/;
 const OPEN_PATH = /^\/api\/open\/([A-Za-z0-9_-]{22})$/;
 const DOWNLOAD_PATH = /^\/api\/download\/([A-Za-z0-9_-]{22})$/;
+const RECEIVED_PATH = /^\/api\/received\/([A-Za-z0-9_-]{22})$/;
 
 /**
  * Espace des Durable Objects. En production, ils restent dans l'Union européenne ;
@@ -191,6 +193,7 @@ async function completeFile(env: Env, id: string): Promise<Response> {
   const result = await box(env, id).completeFile();
   if (result.status === "gone") throw new HttpError("gone");
   if (result.status === "incomplete") throw new HttpError("conflict");
+  if (result.status === "busy") throw new HttpError("unavailable");
   if (result.status === "invalid") throw new HttpError("invalid-request");
   return jsonResponse({ id, expiresAt: result.expiresAt } satisfies CreatedResponse, 201);
 }
@@ -209,9 +212,11 @@ async function secretStatus(env: Env, id: string): Promise<Response> {
 }
 
 async function openSecret(request: Request, env: Env, id: string): Promise<Response> {
-  const token = field(await readJson(request), "token");
-  if (!isToken(token)) throw new HttpError("invalid-request");
-  const result = await box(env, id).open(token);
+  const body = await readJson(request);
+  const token = field(body, "token");
+  const readerToken = field(body, "readerToken");
+  if (!isToken(token) || !isToken(readerToken)) throw new HttpError("invalid-request");
+  const result = await box(env, id).open(token, readerToken);
   switch (result.status) {
     case "gone":
       throw goneError(result.reason);
@@ -220,37 +225,28 @@ async function openSecret(request: Request, env: Env, id: string): Promise<Respo
     case "text":
       return jsonResponse({ kind: "text", ciphertext: result.ciphertext } satisfies OpenResponse);
     case "file":
-      return jsonResponse({
-        kind: "file",
-        size: result.size,
-        downloadToken: result.downloadToken,
-      } satisfies OpenResponse);
+      return jsonResponse({ kind: "file", size: result.size } satisfies OpenResponse);
   }
 }
 
-async function download(request: Request, env: Env, ctx: ExecutionContext, id: string): Promise<Response> {
-  const token = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(request.headers.get("Authorization") ?? "")?.[1];
-  if (token === undefined) throw new HttpError("gone");
-  const stub = box(env, id);
-  const authorized = await stub.authorizeDownload(token);
+async function download(request: Request, env: Env, id: string): Promise<Response> {
+  const readerToken = /^Bearer (.+)$/.exec(request.headers.get("Authorization") ?? "")?.[1];
+  if (!isToken(readerToken)) throw new HttpError("gone");
+  const authorized = await box(env, id).authorizeDownload(readerToken);
   if (authorized.status === "gone") throw goneError(authorized.reason);
   const object = await env.BLOBS.get(authorized.key);
-  if (object === null) {
-    ctx.waitUntil(stub.finishDownload(token));
-    throw new HttpError("gone");
-  }
-  // Le fichier est effacé dès qu'il a été transmis en entier ; sinon à l'échéance du jeton.
-  const { readable, writable } = new FixedLengthStream(object.size);
-  ctx.waitUntil(
-    object.body
-      .pipeTo(writable)
-      .then(() => stub.finishDownload(token))
-      .catch(() => undefined),
-  );
-  return new Response(readable, { headers: { "Content-Type": "application/octet-stream" } });
+  // Autorisé, puis introuvable : l'échéance est passée entre les deux.
+  if (object === null) throw goneError("unreceived");
+  return new Response(object.body, { headers: { "Content-Type": "application/octet-stream" } });
 }
 
-async function route(request: Request, url: URL, env: WorkerEnv, ctx: ExecutionContext, options: WorkerOptions): Promise<Response> {
+async function secretReceived(request: Request, env: Env, id: string): Promise<Response> {
+  const readerToken = field(await readJson(request), "readerToken");
+  if (!isToken(readerToken)) throw new HttpError("invalid-request");
+  return jsonResponse({ erased: await box(env, id).received(readerToken) } satisfies ReceivedResponse);
+}
+
+async function route(request: Request, url: URL, env: WorkerEnv, options: WorkerOptions): Promise<Response> {
   const { pathname } = url;
   const method = request.method;
 
@@ -281,7 +277,9 @@ async function route(request: Request, url: URL, env: WorkerEnv, ctx: ExecutionC
     const open = OPEN_PATH.exec(pathname);
     if (open?.[1] !== undefined && method === "POST") return openSecret(request, env, open[1]);
     const file = DOWNLOAD_PATH.exec(pathname);
-    if (file?.[1] !== undefined && method === "GET") return download(request, env, ctx, file[1]);
+    if (file?.[1] !== undefined && method === "GET") return download(request, env, file[1]);
+    const received = RECEIVED_PATH.exec(pathname);
+    if (received?.[1] !== undefined && method === "POST") return secretReceived(request, env, received[1]);
     throw new HttpError("not-found");
   }
 
@@ -314,11 +312,11 @@ function inHttps(url: URL): Response {
 /** Le Worker, pour un mode de création donné ; les tests essaient les deux. */
 export function createWorker(options: WorkerOptions) {
   return {
-    async fetch(request: Request, env: WorkerEnv, ctx: ExecutionContext): Promise<Response> {
+    async fetch(request: Request, env: WorkerEnv): Promise<Response> {
       const url = new URL(request.url);
       if (url.protocol === "http:" && !LOCAL_HOSTS.has(url.hostname)) return secured(inHttps(url), url);
       try {
-        return secured(await route(request, url, env, ctx, options), url);
+        return secured(await route(request, url, env, options), url);
       } catch (error) {
         if (error instanceof HttpError) return secured(errorResponse(error.code, error.extra), url);
         // En production, seul le type d'erreur est journalisé : un message peut contenir un identifiant.

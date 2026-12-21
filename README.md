@@ -2,7 +2,7 @@
 
 English · [Français](README.fr.md)
 
-Send a password, a piece of text or a file through a link that opens only once. The content is encrypted in the sender's browser, and the key travels in the link, after the `#`: browsers never send that part to the server. The server keeps only ciphertext, erases it on the first read or when it expires, and cannot decrypt anything: stolen, its storage yields only noise.
+Send a password, a piece of text or a file through a link that opens only once. The content is encrypted in the sender's browser, and the key travels in the link, after the `#`: browsers never send that part to the server. The server keeps only ciphertext, erases it as soon as it has been read, or when it expires, and cannot decrypt anything: stolen, its storage yields only noise.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.webp">
@@ -24,7 +24,7 @@ A secret's address is drawn at random by the server. Nobody chooses it, not even
 
 An optional passphrase is mixed into the key (PBKDF2-SHA-256, 600,000 iterations). After 5 wrong attempts the secret is destroyed: an intercepted link is no longer enough.
 
-Before opening, the page only asks whether the secret is still waiting. A link already read or expired says so right away, with the reason, before anyone has to click.
+Before opening, the page only asks whether the secret is still waiting. A link already read or expired says so right away, with the reason, before anyone has to click. If the connection drops during the opening, the same page can try again for 15 minutes; for any other, the secret has already been opened.
 
 On the server side, everything runs on Cloudflare: a Worker, one Durable Object per secret, which counts attempts and erases the content at the right time, and R2 storage located in the European Union. [docs/security.md](docs/security.md) details what remains readable if part of the chain is compromised, the limits of the approach and what to check over time.
 

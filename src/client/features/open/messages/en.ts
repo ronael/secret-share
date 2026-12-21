@@ -9,10 +9,12 @@ export function openEn(f: Format): OpenMessages {
     titles: { sealed: "A secret awaits you", opened: "Secret opened" },
     headings: {
       sealed: { lead: "A secret awaits you.", soft: "It's erased once read." },
-      text: { lead: "Here is the secret.", soft: "The server has erased it." },
+      text: "Here is the secret.",
       downloading: { lead: "Decrypting the file.", soft: "Here, on this device." },
       failed: { lead: "Connection lost.", soft: "You can try again." },
-      ready: { lead: "The file is ready.", soft: "The server has erased it." },
+      ready: "The file is ready.",
+      erased: "The server has erased it.",
+      toErase: "The server will erase it.",
     },
     sealed: {
       content: "Encrypted content",
@@ -36,7 +38,7 @@ export function openEn(f: Format): OpenMessages {
             if (attemptsLeft === null) return "This passphrase is not the right one.";
             return `This passphrase is not the right one. ${attemptsLeft}\u00a0${attemptsLeft > 1 ? "attempts" : "attempt"} left, then the secret will be erased.`;
           case "network":
-            return "The server is not responding. Check your connection, then try again.";
+            return "The server is not responding. Check your connection, then try again without closing or reloading this page.";
         }
       },
     },
@@ -44,7 +46,7 @@ export function openEn(f: Format): OpenMessages {
       decrypted: "Decrypted on this device",
       show: "Show",
       hide: "Hide",
-      onlyHere: "It now exists only on this page. Copy it before closing the page.",
+      onlyHere: "It can now be read only on this page. Copy it before closing the page.",
       clipboard: "Once pasted, copy something else to clear it from the clipboard.",
       copy: "Copy the secret",
       copied: "Copied",
@@ -52,9 +54,9 @@ export function openEn(f: Format): OpenMessages {
     },
     file: {
       encrypted: "Name and size encrypted",
-      failed: `The download stopped partway. Try again within ${f.duration(limits.downloadWindowSeconds)} of opening: after that, the file is erased.`,
+      failed: `The download stopped partway. You have ${f.duration(limits.receiveWindowSeconds)} from opening to try again, without closing or reloading this page.`,
       risky: "This type of file can be dangerous. Only open it if you were expecting it.",
-      onlyHere: "It now exists only on this device.",
+      onlyHere: "It can now be read only on this device. Save it before closing the page.",
       notSaved: "Nothing is saved until you ask.",
       retry: "Try again",
       decrypting: "Decrypting",
@@ -103,11 +105,11 @@ export function openEn(f: Format): OpenMessages {
             soft: "Too many attempts.",
             body: `After ${limits.openAttempts}\u00a0wrong passphrases, it is erased as a precaution. Ask the person who sent it to you to create a new link.`,
           };
-        case "download-window":
+        case "unreceived":
           return {
             lead: "Time is up.",
-            soft: "The file was erased.",
-            body: `An opened file must be downloaded within ${f.duration(limits.downloadWindowSeconds)}. Ask the person who sent it to you for a new link.`,
+            soft: "The secret was erased.",
+            body: `You opened it, but it did not arrive in full within ${f.duration(limits.receiveWindowSeconds)}. Nobody else has read it. Ask the person who sent it to you for a new link.`,
           };
         case "unknown":
           return {

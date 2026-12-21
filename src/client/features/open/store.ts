@@ -2,7 +2,7 @@ import { CryptoError, type DecryptedFile, type FileHeader } from "../../../crypt
 import { ApiError } from "../../core/http";
 import { createStore, type Store } from "../../core/store";
 import type { GoneReason } from "../../../shared/protocol";
-import type { PeekResult, SecretInfo, UnsealedSecret } from "./usecases/open-secret";
+import type { PeekResult, SecretInfo, UnsealedSecret, UnsealFn } from "./usecases/open-secret";
 
 export type SealedProblem = "passphrase-required" | "bad-passphrase" | "network";
 
@@ -11,16 +11,17 @@ export type OpenPhase =
   | { name: "checking" }
   | { name: "sealed"; problem: SealedProblem | null; attemptsLeft: number | null }
   | { name: "opening" }
-  | { name: "text"; text: string }
+  /** `erased` : le serveur a confirmé avoir effacé sa copie. */
+  | { name: "text"; text: string; erased: boolean }
   | { name: "file-downloading"; size: number; received: number; header: FileHeader | null }
   | { name: "file-failed"; header: FileHeader | null }
-  | { name: "file-ready"; file: DecryptedFile }
+  | { name: "file-ready"; file: DecryptedFile; erased: boolean }
   /**
-   * « opened » : quelqu'un l'a ouvert, peut-être pas vous. « download-window » : ouvert
-   * ici, mais le délai pour télécharger le fichier est passé. « unknown » : aucun
-   * secret à cette adresse, ou le serveur n'a pas dit pourquoi.
+   * « opened » : quelqu'un l'a ouvert, peut-être pas vous. « unreceived » : ouvert ici,
+   * mais le délai pour tout recevoir est passé. « unknown » : aucun secret à cette
+   * adresse, ou le serveur n'a pas dit pourquoi.
    */
-  | { name: "gone"; reason: GoneReason | "download-window" | "unknown" }
+  | { name: "gone"; reason: GoneReason | "unknown" }
   | { name: "corrupt" }
   /** `newer` : le lien vient d'une version plus récente du service, que cette page ne sait pas lire. */
   | { name: "invalid-link"; newer: boolean };
@@ -41,7 +42,6 @@ export interface OpenStore extends Store<OpenState> {
   retryDownload(): Promise<void>;
 }
 
-export type UnsealFn = (passphrase: string | null) => Promise<UnsealedSecret>;
 export type PeekFn = () => Promise<PeekResult>;
 
 /** Au-delà, le pli s'affiche sans attendre la vérification, qui le complétera. */
@@ -73,21 +73,21 @@ export function createOpenStore(
     store.set((state) => ({ ...state, phase: { name: "file-downloading", size: file.size, received: 0, header: null } }));
     let lastShown = 0;
     try {
-      const result = await file.download((received, header) => {
+      const { file: decrypted, erased } = await file.download((received, header) => {
         // Une mise à jour par point de pourcentage suffit à l'affichage.
         if (received - lastShown < file.size / 100 && received < file.size) return;
         lastShown = received;
         store.set((state) => ({ ...state, phase: { name: "file-downloading", size: file.size, received, header } }));
       });
       pendingFile = null;
-      store.set((state) => ({ ...state, phase: { name: "file-ready", file: result } }));
+      store.set((state) => ({ ...state, phase: { name: "file-ready", file: decrypted, erased } }));
     } catch (error) {
       if (error instanceof CryptoError) {
         pendingFile = null;
         store.set((state) => ({ ...state, phase: { name: "corrupt" } }));
       } else if (error instanceof ApiError && error.code === "gone") {
         pendingFile = null;
-        store.set((state) => ({ ...state, phase: { name: "gone", reason: "download-window" } }));
+        store.set((state) => ({ ...state, phase: { name: "gone", reason: error.reason ?? "unknown" } }));
       } else {
         const phase = store.get().phase;
         const header = phase.name === "file-downloading" ? phase.header : null;
@@ -105,12 +105,12 @@ export function createOpenStore(
       }, patienceMs);
       try {
         const result = await peek();
-        const { name } = store.get().phase;
+        const { phase } = store.get();
         if (result.state === "sealed") {
-          store.set((state) => ({ ...state, info: result.info, phase: name === "checking" ? SEALED : state.phase }));
-        } else if (name === "checking" || name === "sealed") {
-          // Ouvert ou expiré : inutile d'attendre un clic pour le dire. Une ouverture
-          // déjà lancée, elle, le découvrira d'elle-même.
+          store.set((state) => ({ ...state, info: result.info, phase: phase.name === "checking" ? SEALED : state.phase }));
+        } else if (phase.name === "checking" || (phase.name === "sealed" && phase.problem !== "network")) {
+          // Ouvert ou expiré : inutile d'attendre un clic pour le dire. Une ouverture déjà
+          // tentée ici, elle, le découvrira d'elle-même : « ouvert » parle peut-être d'elle.
           store.set((state) => ({ ...state, phase: { name: "gone", reason: result.reason ?? "unknown" } }));
         }
       } catch {
@@ -159,7 +159,7 @@ export function createOpenStore(
       // La phrase de passe ne sert plus : on l'oublie.
       store.set((current) => ({ ...current, passphrase: "" }));
       if (unsealed.kind === "text") {
-        store.set((current) => ({ ...current, phase: { name: "text", text: unsealed.text } }));
+        store.set((current) => ({ ...current, phase: { name: "text", text: unsealed.text, erased: unsealed.erased } }));
       } else {
         await download(unsealed);
       }

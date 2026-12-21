@@ -22,10 +22,13 @@ export function openFr(f: Format) {
      */
     headings: {
       sealed: { lead: "Un secret vous attend.", soft: "Il s'effacera une fois lu." },
-      text: { lead: "Voici le secret.", soft: "Le serveur l'a effacé." },
+      text: "Voici le secret.",
       downloading: { lead: "Le fichier se déchiffre.", soft: "Ici, sur cet appareil." },
       failed: { lead: "Connexion perdue.", soft: "Vous pouvez réessayer." },
-      ready: { lead: "Le fichier est prêt.", soft: "Le serveur l'a effacé." },
+      ready: "Le fichier est prêt.",
+      /** Dit seulement quand le serveur l'a confirmé. */
+      erased: "Le serveur l'a effacé.",
+      toErase: "Le serveur l'effacera.",
     },
     sealed: {
       content: "Contenu chiffré",
@@ -51,7 +54,8 @@ export function openFr(f: Format) {
             if (attemptsLeft === null) return "Cette phrase de passe ne convient pas.";
             return `Cette phrase de passe ne convient pas. Encore ${attemptsLeft}\u00a0${attemptsLeft > 1 ? "essais" : "essai"}, puis le secret sera effacé.`;
           case "network":
-            return "Le serveur ne répond pas. Vérifiez votre connexion, puis réessayez.";
+            // La demande a pu arriver jusqu'au serveur : seule cette page peut alors recommencer.
+            return "Le serveur ne répond pas. Vérifiez votre connexion, puis réessayez sans fermer ni recharger cette page.";
         }
       },
     },
@@ -59,7 +63,7 @@ export function openFr(f: Format) {
       decrypted: "Déchiffré sur cet appareil",
       show: "Afficher",
       hide: "Masquer",
-      onlyHere: "Il n'existe plus que sur cette page. Copiez-le avant de la fermer.",
+      onlyHere: "Il n'est plus lisible que sur cette page. Copiez-le avant de la fermer.",
       // Copié, le secret reste dans le presse-papiers (et dans son historique, s'il y en a un).
       clipboard: "Une fois collé, copiez autre chose pour l'effacer du presse-papiers.",
       copy: "Copier le secret",
@@ -68,9 +72,9 @@ export function openFr(f: Format) {
     },
     file: {
       encrypted: "Nom et taille chiffrés",
-      failed: `Le téléchargement s'est arrêté en route. Réessayez dans les ${f.duration(limits.downloadWindowSeconds)} qui suivent l'ouverture\u00a0: passé ce délai, le fichier est effacé.`,
+      failed: `Le téléchargement s'est arrêté en route. Vous avez ${f.duration(limits.receiveWindowSeconds)} après l'ouverture pour réessayer, sans fermer ni recharger cette page.`,
       risky: "Ce type de fichier peut être dangereux. Ne l'ouvrez que si vous l'attendiez.",
-      onlyHere: "Il n'existe plus que sur cet appareil.",
+      onlyHere: "Il n'est plus lisible que sur cet appareil. Enregistrez-le avant de fermer la page.",
       notSaved: "Rien n'est enregistré tant que vous ne le demandez pas.",
       retry: "Réessayer",
       decrypting: "Déchiffrement",
@@ -124,11 +128,11 @@ export function openFr(f: Format) {
             soft: "Trop d'essais.",
             body: `Après ${limits.openAttempts}\u00a0phrases de passe fausses, il est effacé par précaution. Demandez à la personne qui vous l'a envoyé de créer un nouveau lien.`,
           };
-        case "download-window":
+        case "unreceived":
           return {
             lead: "Le délai est passé.",
-            soft: "Le fichier a été effacé.",
-            body: `Un fichier ouvert doit être téléchargé dans les ${f.duration(limits.downloadWindowSeconds)}. Demandez un nouveau lien à la personne qui vous l'a envoyé.`,
+            soft: "Le secret a été effacé.",
+            body: `Vous l'avez ouvert, mais il n'est pas arrivé en entier dans les ${f.duration(limits.receiveWindowSeconds)}. Personne d'autre ne l'a lu. Demandez un nouveau lien à la personne qui vous l'a envoyé.`,
           };
         case "unknown":
           return {

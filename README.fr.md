@@ -2,7 +2,7 @@
 
 [English](README.md) · Français
 
-Pour transmettre un mot de passe, un texte ou un fichier par un lien qui ne s'ouvre qu'une fois. Le contenu est chiffré dans le navigateur de l'expéditeur, et la clé voyage dans le lien, après le `#` : les navigateurs n'envoient jamais cette partie au serveur. Le serveur ne garde que du chiffré, l'efface à la première lecture ou à l'expiration, et ne peut rien déchiffrer : volé, son stockage ne livre que du bruit.
+Pour transmettre un mot de passe, un texte ou un fichier par un lien qui ne s'ouvre qu'une fois. Le contenu est chiffré dans le navigateur de l'expéditeur, et la clé voyage dans le lien, après le `#` : les navigateurs n'envoient jamais cette partie au serveur. Le serveur ne garde que du chiffré, l'efface dès qu'il a été lu, ou à l'expiration, et ne peut rien déchiffrer : volé, son stockage ne livre que du bruit.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/accueil-sombre.webp">
@@ -24,7 +24,7 @@ L'adresse d'un secret est tirée au hasard par le serveur. Personne ne la choisi
 
 Une phrase de passe facultative s'ajoute à la clé (PBKDF2-SHA-256, 600 000 itérations). Après 5 essais faux, le secret est détruit : un lien intercepté ne suffit plus.
 
-Avant d'ouvrir, la page demande seulement si le secret attend encore. Un lien déjà lu ou expiré le dit tout de suite, avec la raison, sans que personne ait à cliquer.
+Avant d'ouvrir, la page demande seulement si le secret attend encore. Un lien déjà lu ou expiré le dit tout de suite, avec la raison, sans que personne ait à cliquer. Si la connexion lâche pendant l'ouverture, la même page peut réessayer pendant 15 minutes ; pour toute autre, le secret est déjà ouvert.
 
 Côté serveur, tout tourne sur Cloudflare : un Worker, un Durable Object par secret, qui compte les essais et efface le contenu au bon moment, et un stockage R2 situé dans l'Union européenne. [docs/security.fr.md](docs/security.fr.md) détaille ce qui reste lisible si une partie de la chaîne est compromise, les limites de l'approche et ce qu'il faut vérifier dans la durée.
 

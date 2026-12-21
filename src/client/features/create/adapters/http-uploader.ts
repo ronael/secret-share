@@ -1,4 +1,4 @@
-import { ApiError, type ApiErrorCode, send, sendJson, sendWithProgress } from "../../../core/http";
+import { ApiError, type ApiErrorCode, postJson, sendForJson, sendWithProgress } from "../../../core/http";
 import {
   apiPaths,
   type CreatedResponse,
@@ -8,10 +8,9 @@ import {
 } from "../../../../shared/protocol";
 import type { SecretUploader } from "../ports";
 
-/** Un morceau est renvoyé tel quel (mêmes octets chiffrés) si la connexion a lâché. */
 const RETRYABLE: ReadonlySet<ApiErrorCode> = new Set<ApiErrorCode>(["network", "unavailable"]);
-/** Le serveur en permet davantage (`limits.sendsPerPart`), pour les renvois que le navigateur fait sans le dire. */
-export const PART_ATTEMPTS = 3;
+/** Pour un morceau, le serveur en permet davantage (`limits.sendsPerPart`), pour les renvois que le navigateur fait sans le dire. */
+export const SEND_ATTEMPTS = 3;
 
 function delay(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -27,41 +26,41 @@ function delay(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
+/** Si la connexion lâche, recommence une demande que le serveur peut recevoir deux fois sans dommage. */
+async function withRetries<T>(attempt: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  for (let tries = 1; ; tries++) {
+    try {
+      return await attempt();
+    } catch (error) {
+      if (tries >= SEND_ATTEMPTS || !(error instanceof ApiError) || !RETRYABLE.has(error.code)) throw error;
+      await delay(1000 * 2 ** (tries - 1), signal);
+    }
+  }
+}
+
 export class HttpSecretUploader implements SecretUploader {
-  async createText(request: NewTextRequest, signal?: AbortSignal): Promise<CreatedResponse> {
-    const response = await sendJson(apiPaths.newText, "POST", request, signal);
-    return (await response.json()) as CreatedResponse;
+  createText(request: NewTextRequest, signal?: AbortSignal): Promise<CreatedResponse> {
+    return postJson(apiPaths.newText, request, { signal: signal ?? null });
   }
 
-  async startFile(request: NewFileRequest, signal?: AbortSignal): Promise<StartedFileResponse> {
-    const response = await sendJson(apiPaths.newFile, "POST", request, signal);
-    return (await response.json()) as StartedFileResponse;
+  startFile(request: NewFileRequest, signal?: AbortSignal): Promise<StartedFileResponse> {
+    return postJson(apiPaths.newFile, request, { signal: signal ?? null });
   }
 
-  async uploadPart(
+  /** Le morceau repart tel quel : les mêmes octets chiffrés. */
+  uploadPart(
     id: string,
     partNumber: number,
     bytes: Uint8Array<ArrayBuffer>,
     signal?: AbortSignal,
     onSent?: (bytes: number) => void,
   ): Promise<void> {
-    for (let attempt = 1; ; attempt++) {
-      try {
-        await sendWithProgress(
-          apiPaths.filePart(id, partNumber),
-          { method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body: bytes, signal },
-          (sent) => onSent?.(sent),
-        );
-        return;
-      } catch (error) {
-        if (attempt >= PART_ATTEMPTS || !(error instanceof ApiError) || !RETRYABLE.has(error.code)) throw error;
-        await delay(1000 * 2 ** (attempt - 1), signal);
-      }
-    }
+    const upload = { method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body: bytes, signal } as const;
+    return withRetries(() => sendWithProgress(apiPaths.filePart(id, partNumber), upload, (sent) => onSent?.(sent)), signal);
   }
 
-  async completeFile(id: string, signal?: AbortSignal): Promise<CreatedResponse> {
-    const response = await send(apiPaths.fileComplete(id), { method: "POST", signal: signal ?? null });
-    return (await response.json()) as CreatedResponse;
+  /** Redemander la fin d'un envoi déjà terminé rend la même réponse : un gros fichier n'est pas à renvoyer pour elle. */
+  completeFile(id: string, signal?: AbortSignal): Promise<CreatedResponse> {
+    return withRetries(() => sendForJson<CreatedResponse>(apiPaths.fileComplete(id), { method: "POST", signal: signal ?? null }), signal);
   }
 }

@@ -80,8 +80,9 @@ export const projectConfig = {
     /**
      * Plafond de tout le service, par jour UTC : secrets créés, et volume chiffré des
      * fichiers. Un abus réparti sur beaucoup d'adresses IP bute dessus, et la facture
-     * reste bornée : jamais plus de huit journées de dépôts à la fois. Le nombre de secrets tient
-     * dans l'offre gratuite de Cloudflare, ce que vérifie test/node/config.test.ts.
+     * reste bornée : jamais plus de huit journées de dépôts à la fois. Le nombre de
+     * secrets tient dans l'offre gratuite de Cloudflare, ce que vérifie
+     * test/node/config.test.ts.
      */
     daily: {
       creations: 3_000,
@@ -97,8 +98,11 @@ export const projectConfig = {
      * fin, puisque chaque envoi est une opération facturée par R2.
      */
     sendsPerPart: 5,
-    /** Validité du jeton de téléchargement, une fois le fichier ouvert. */
-    downloadWindowSeconds: 15 * 60,
+    /**
+     * Délai pour recevoir en entier un secret ouvert. Si la connexion lâche, la page qui
+     * l'a ouvert peut recommencer jusque-là ; ensuite, le contenu est effacé.
+     */
+    receiveWindowSeconds: 15 * 60,
     /**
      * Durée pendant laquelle le serveur sait encore pourquoi un secret n'est plus là,
      * pour le dire à un destinataire tardif. Ensuite, il n'en reste rien.

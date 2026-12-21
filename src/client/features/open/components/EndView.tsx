@@ -9,7 +9,7 @@ const GONE_ICONS = {
   opened: "unlock",
   expired: "clock",
   attempts: "trash",
-  "download-window": "clock",
+  unreceived: "clock",
   unknown: "link",
 } as const satisfies Record<Extract<EndPhase, { name: "gone" }>["reason"], IconName>;
 

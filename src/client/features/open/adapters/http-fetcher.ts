@@ -1,32 +1,36 @@
-import { ApiError, send, sendJson } from "../../../core/http";
-import { apiPaths, type OpenResponse, type StatusResponse } from "../../../../shared/protocol";
+import { ApiError, postJson, send, sendForJson } from "../../../core/http";
+import {
+  apiPaths,
+  type OpenRequest,
+  type OpenResponse,
+  type ReceivedRequest,
+  type ReceivedResponse,
+  type StatusResponse,
+} from "../../../../shared/protocol";
 import type { SecretFetcher } from "../ports";
 
 export class HttpSecretFetcher implements SecretFetcher {
-  async status(id: string): Promise<StatusResponse> {
-    const response = await send(apiPaths.status(id), { method: "GET" });
-    return (await response.json()) as StatusResponse;
+  status(id: string): Promise<StatusResponse> {
+    return sendForJson(apiPaths.status(id), { method: "GET" });
   }
 
-  async open(id: string, token: string): Promise<OpenResponse> {
-    const response = await sendJson(apiPaths.open(id), "POST", { token });
-    return (await response.json()) as OpenResponse;
+  open(id: string, token: string, readerToken: string): Promise<OpenResponse> {
+    return postJson(apiPaths.open(id), { token, readerToken } satisfies OpenRequest);
   }
 
-  async download(
-    id: string,
-    downloadToken: string,
-    onChunk: (chunk: Uint8Array) => Promise<void>,
-    signal?: AbortSignal,
-  ): Promise<void> {
+  async received(id: string, readerToken: string): Promise<boolean> {
+    // `keepalive` : la demande part même si la page se ferme aussitôt.
+    const request = { readerToken } satisfies ReceivedRequest;
+    const { erased } = await postJson<ReceivedResponse>(apiPaths.received(id), request, { keepalive: true });
+    return erased;
+  }
+
+  async download(id: string, readerToken: string, size: number, onChunk: (chunk: Uint8Array) => Promise<void>): Promise<void> {
     // Le jeton voyage dans un en-tête, jamais dans l'adresse.
-    const response = await send(apiPaths.download(id), {
-      method: "GET",
-      headers: { Authorization: `Bearer ${downloadToken}` },
-      signal: signal ?? null,
-    });
+    const response = await send(apiPaths.download(id), { method: "GET", headers: { Authorization: `Bearer ${readerToken}` } });
     if (response.body === null) throw new ApiError("network", response.status);
     const reader = response.body.getReader();
+    let received = 0;
     try {
       for (;;) {
         let result: ReadableStreamReadResult<Uint8Array>;
@@ -35,11 +39,14 @@ export class HttpSecretFetcher implements SecretFetcher {
         } catch {
           throw new ApiError("network", 0);
         }
-        if (result.done) return;
+        if (result.done) break;
+        received += result.value.byteLength;
         await onChunk(result.value);
       }
     } finally {
       reader.releaseLock();
     }
+    // Un intermédiaire peut couper net, sans erreur. Le fichier n'est pas abîmé : il est à reprendre.
+    if (received < size) throw new ApiError("network", 0);
   }
 }

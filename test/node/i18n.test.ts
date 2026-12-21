@@ -84,7 +84,7 @@ const END_PHASES: EndPhase[] = [
   { name: "corrupt" },
   { name: "invalid-link", newer: false },
   { name: "invalid-link", newer: true },
-  ...(["opened", "expired", "attempts", "download-window", "unknown"] as const).map((reason) => ({ name: "gone" as const, reason })),
+  ...(["opened", "expired", "attempts", "unreceived", "unknown"] as const).map((reason) => ({ name: "gone" as const, reason })),
 ];
 
 function build<M>(dictionary: Dictionary<M>, locale: Locale): M {

@@ -117,11 +117,22 @@ export function sendWithProgress(path: string, upload: BinaryUpload, onSent: (by
   });
 }
 
-export async function sendJson(path: string, method: string, payload: unknown, signal?: AbortSignal): Promise<Response> {
-  return send(path, {
-    method,
+/** Envoie une requête et lit sa réponse JSON. Coupée en route, la réponse est une erreur réseau comme une autre. */
+export async function sendForJson<T>(path: string, init: RequestInit): Promise<T> {
+  const response = await send(path, init);
+  try {
+    return (await response.json()) as T;
+  } catch (error) {
+    if (isAbort(error)) throw error;
+    throw new ApiError("network", 0);
+  }
+}
+
+export function postJson<T>(path: string, payload: unknown, init: RequestInit = {}): Promise<T> {
+  return sendForJson<T>(path, {
+    ...init,
+    method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
-    signal: signal ?? null,
   });
 }

@@ -37,13 +37,13 @@ function headingFor(phase: EnvelopePhase, headings: OpenMessages["headings"]): {
     case "opening":
       return { key: "scelle", ...headings.sealed };
     case "text":
-      return { key: "texte", ...headings.text };
+      return { key: "texte", lead: headings.text, soft: phase.erased ? headings.erased : headings.toErase };
     case "file-downloading":
       return { key: "arrive", ...headings.downloading };
     case "file-failed":
       return { key: "coupe", ...headings.failed };
     case "file-ready":
-      return { key: "pret", ...headings.ready };
+      return { key: "pret", lead: headings.ready, soft: phase.erased ? headings.erased : headings.toErase };
   }
 }
 
