@@ -25,6 +25,7 @@ import {
   type StartedFileResponse,
   type StatusResponse,
 } from "../shared/protocol";
+import { PAGE_CACHE_CONTROL } from "../shared/security-headers";
 import { AccessKeyCache, verifyAccessJwt } from "./access";
 import type { DailyBudget, DailyLimits } from "./daily-budget";
 import { errorResponse, HttpError, isSameOrigin, jsonResponse, readJson, secured, withHeaders } from "./http";
@@ -38,6 +39,9 @@ type WorkerEnv = Env & { DEV_SKIP_ACCESS?: string };
 
 const accessKeys = new AccessKeyCache();
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/** Script et feuille de style : l'empreinte de leur contenu est dans leur nom (scripts/build.mjs). */
+const FINGERPRINTED = /^\/assets\/app-[0-9a-f]{16}\.(?:js|css)$/;
 
 /** `apiPaths.filePart`, avec le numéro du morceau. */
 const PART_PATH = /^\/api\/new\/file\/parts\/([1-9][0-9]{0,4})$/;
@@ -139,7 +143,7 @@ function secretIdOf(request: Request): string {
 /** La page unique de l'application, jamais gardée en cache. */
 async function serveApp(url: URL, env: Env, status = 200): Promise<Response> {
   const page = await env.ASSETS.fetch(new URL("/", url));
-  return withHeaders(new Response(page.body, { status, headers: page.headers }), { "Cache-Control": "no-store, no-transform" });
+  return withHeaders(new Response(page.body, { status, headers: page.headers }), { "Cache-Control": PAGE_CACHE_CONTROL });
 }
 
 async function newText(request: Request, env: Env, daily: DailyLimits): Promise<Response> {
@@ -302,14 +306,16 @@ async function route(request: Request, url: URL, env: WorkerEnv, options: Worker
     if (!(await isCreator(request, url, env))) throw new HttpError("unauthorized");
     return serveApp(url, env);
   }
-  // Fichiers statiques : revalidés à chaque visite, pour qu'une mise à jour s'applique tout de suite.
-  // « no-transform » demande aussi à Cloudflare de ne rien réécrire dans ce qui est servi.
+  // Fichiers statiques. Ceux dont le nom suit le contenu se gardent sans rien redemander ; les
+  // autres (polices, icônes) sont revalidés à chaque visite. « no-transform » demande aussi à
+  // Cloudflare de ne rien réécrire dans ce qui est servi.
   const asset = await env.ASSETS.fetch(request);
   // Adresse inconnue, ou lien abîmé en route : la page l'explique. Une réponse vide, un iPhone
   // proposerait de la télécharger.
   if (asset.status === 404) return serveApp(url, env, 404);
   const found = asset.ok || asset.status === 304;
-  return withHeaders(asset, { "Cache-Control": found ? "no-cache, no-transform" : "no-store" });
+  const kept = FINGERPRINTED.test(pathname) ? "max-age=31536000, immutable" : "no-cache";
+  return withHeaders(asset, { "Cache-Control": found ? `${kept}, no-transform` : "no-store" });
 }
 
 /**

@@ -31,6 +31,8 @@ Le code qui chiffre est servi par le site à chaque visite. Quelqu'un qui contr�
 
 Le contrôle quotidien vérifie d'abord la signature de la dernière étiquette `deploy-…` avec la clé publique de `.github/deploy-key.asc`, puis la reconstruit et la compare au site. Une étiquette poussée par quelqu'un d'autre, sans la clé, le fait échouer, et leur disparition aussi. Le script de mise en ligne vérifie la même signature, montre ce qui a changé depuis, puis attend votre « oui » avant de lancer les tests et la construction : ce sont aussi du code, qui tournerait sur votre poste.
 
+La page n'est jamais gardée en cache, et elle désigne son script par l'empreinte de son contenu. Une correction s'applique donc dès la visite suivante, y compris dans un onglet que le téléphone restaure. Seule une page déjà ouverte garde l'ancien script, jusqu'à ce qu'on la recharge.
+
 Cloudflare voit les métadonnées : adresses IP, heures, tailles arrondies et, quand la création est réservée, l'identité Access de la personne qui crée. Les journaux par requête du Worker sont désactivés, mais ceux de Cloudflare existent.
 
 Toute personne qui a le lien peut savoir, sans l'ouvrir, si le secret attend encore, s'il s'agit d'un texte ou d'un fichier, sa taille chiffrée (la même pour tous les textes, arrondie à 64 Kio pour un fichier) et son échéance. C'est ce qui permet à la page de dire tout de suite qu'un lien a déjà servi. L'adresse du secret suffit pour cela, sans la clé. Elle suffit aussi pour épuiser les essais et le faire effacer, jamais pour le lire. Elle ne se devine pas : 16 octets, tirés au hasard par le serveur. Et la page l'envoie dans un en-tête, pas dans l'URL de ses requêtes, qui finit dans des journaux.

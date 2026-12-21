@@ -276,6 +276,16 @@
   .noscript + .noscript {
     margin-top: 1rem;
   }
+  /* Script absent, trop récent pour ce navigateur, ou réseau très lent. */
+  .late {
+    animation: late 1ms 8s both;
+  }
+}
+
+@keyframes late {
+  from {
+    visibility: hidden;
+  }
 }
 
 /* ---- Pièces qui ne s'écrivent pas en classes -------------------------------- */

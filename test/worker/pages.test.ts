@@ -35,7 +35,7 @@ describe("pages et en-têtes", () => {
     expect(response.headers.get("Content-Type")).toContain("text/html");
     expect(response.headers.get("Cache-Control")).toBe("no-store, no-transform");
     expect(response.headers.has("Strict-Transport-Security")).toBe(false);
-    expect(new TextDecoder().decode(body)).toContain('<script type="module" src="/assets/app.js">');
+    expect(new TextDecoder().decode(body)).toMatch(/<script type="module" src="\/assets\/app-[0-9a-f]{16}\.js">/);
     expectSecurityHeaders(response);
   });
 
@@ -58,13 +58,28 @@ describe("pages et en-têtes", () => {
     }
   });
 
-  it("sert les fichiers statiques avec revalidation", async () => {
-    const { response } = await call("/assets/app.js");
+  it("nomme le script et la feuille de style d'après leur contenu, et les laisse en cache", async () => {
+    // Sous un nom fixe, Safari exécuterait encore l'ancien script après une mise à jour.
+    const page = new TextDecoder().decode((await call("/")).body);
+    const paths = [...page.matchAll(/"(\/assets\/app[^"]*)"/g)].map((found) => found[1] ?? "");
+    expect(paths.map((path) => path.split(".").at(-1)).sort()).toEqual(["css", "js"]);
+    for (const path of paths) {
+      const { response, body } = await call(path);
+      expect(response.status, path).toBe(200);
+      const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", body))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+      expect(path).toContain(`/app-${hash.slice(0, 16)}.`);
+      expect(response.headers.get("Cache-Control")).toBe("max-age=31536000, immutable, no-transform");
+      expectSecurityHeaders(response);
+    }
+  });
+
+  it("fait revalider les autres fichiers à chaque visite", async () => {
+    const { response } = await call("/favicon.svg");
     expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toBe("no-cache, no-transform");
     expectSecurityHeaders(response);
     // Inchangé, il n'est pas renvoyé, et le navigateur garde sa copie.
-    const again = await call("/assets/app.js", { headers: { "If-None-Match": response.headers.get("ETag") ?? "" } });
+    const again = await call("/favicon.svg", { headers: { "If-None-Match": response.headers.get("ETag") ?? "" } });
     expect(again.response.status).toBe(304);
     expect(again.response.headers.get("Cache-Control")).toBe("no-cache, no-transform");
   });

@@ -6,9 +6,9 @@
 // `--watch` reconstruit à chaque modification, pour le développement.
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFile, cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, cp, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { dirname, join, relative, sep } from "node:path";
+import { dirname, join, parse, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, context } from "esbuild";
 // Node lit directement ce fichier TypeScript (types effacés) : une seule source pour le nom.
@@ -28,25 +28,47 @@ const FONTS = [
   ["@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2", "geist-mono.woff2"],
 ];
 
+async function sha256(file) {
+  return createHash("sha256").update(await readFile(file)).digest("hex");
+}
+
 async function copyStatic() {
   await cp(join(root, "public"), client, { recursive: true });
-
-  // La page reprend le nom et la description de la configuration. Sa langue avant
-  // le script est celle par défaut ; le script la remplace par celle du visiteur.
-  const indexPath = join(client, "index.html");
-  const { name, fallbackLocale, description } = projectConfig;
-  const page = (await readFile(indexPath, "utf8"))
-    .replaceAll("{{lang}}", fallbackLocale)
-    .replaceAll("{{name}}", name.display)
-    .replaceAll("{{description}}", `${description.fr} ${description.en}`);
-  if (page.includes("{{")) throw new Error(say("index.html contient un champ non remplacé", "index.html has a field left unreplaced"));
-  await writeFile(indexPath, page);
 
   const fonts = join(assets, "fonts");
   await mkdir(fonts, { recursive: true });
   for (const [source, name] of FONTS) await copyFile(require.resolve(source), join(fonts, name));
   // Licence des polices (SIL OFL 1.1), qui doit les accompagner.
   await copyFile(require.resolve("@fontsource-variable/geist/LICENSE"), join(fonts, "LICENSE.txt"));
+}
+
+/**
+ * Écrit la page. Elle reprend le nom et la description de la configuration ; sa langue avant
+ * le script est celle par défaut, et le script la remplace par celle du visiteur.
+ */
+async function writePage(script, style) {
+  const { name, fallbackLocale, description } = projectConfig;
+  const page = (await readFile(join(root, "public", "index.html"), "utf8"))
+    .replaceAll("{{lang}}", fallbackLocale)
+    .replaceAll("{{name}}", name.display)
+    .replaceAll("{{description}}", `${description.fr} ${description.en}`)
+    .replaceAll("{{script}}", `/assets/${script}`)
+    .replaceAll("{{style}}", `/assets/${style}`);
+  if (page.includes("{{")) throw new Error(say("index.html contient un champ non remplacé", "index.html has a field left unreplaced"));
+  await writeFile(join(client, "index.html"), page);
+}
+
+/**
+ * Met dans le nom d'un fichier l'empreinte de son contenu. Sous un nom fixe, Safari reprend
+ * celui qu'il a déjà, même quand le serveur demande de vérifier s'il a changé : un onglet
+ * restauré, ou un second lien ouvert dans le même onglet, garderait l'ancien script après
+ * une mise à jour.
+ */
+async function fingerprint(file) {
+  const { name, ext } = parse(file);
+  const unique = `${name}-${(await sha256(join(assets, file))).slice(0, 16)}${ext}`;
+  await rename(join(assets, file), join(assets, unique));
+  return unique;
 }
 
 /** @type {import("esbuild").BuildOptions} */
@@ -94,7 +116,7 @@ async function writeManifest() {
   const manifest = {};
   for (const file of await listFiles(client)) {
     const path = `/${relative(client, file).split(sep).join("/")}`;
-    manifest[path] = createHash("sha256").update(await readFile(file)).digest("hex");
+    manifest[path] = await sha256(file);
   }
   await writeFile(join(dist, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
   return Object.keys(manifest).length;
@@ -106,6 +128,7 @@ await mkdir(assets, { recursive: true });
 await copyStatic();
 
 if (watch) {
+  await writePage("app.js", "app.css");
   const scripts = await context(scriptOptions);
   await scripts.watch();
   // « always » : sans terminal (lancé par dev.mjs), Tailwind cesserait sinon de surveiller.
@@ -120,6 +143,7 @@ if (watch) {
   console.log(say("dist/client : reconstruit à chaque modification (Ctrl+C pour arrêter)", "dist/client: rebuilt on every change (Ctrl+C to stop)"));
 } else {
   await Promise.all([build(scriptOptions), waitFor(tailwind([]))]);
+  await writePage(await fingerprint("app.js"), await fingerprint("app.css"));
   const count = await writeManifest();
   console.log(say(`dist/client : ${count} fichiers, empreintes dans dist/manifest.json`, `dist/client: ${count} files, hashes in dist/manifest.json`));
 }

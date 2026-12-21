@@ -4,7 +4,7 @@
  */
 import { domAnimation, LazyMotion, MotionConfig } from "motion/react";
 import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
+import { createRoot, type Root } from "react-dom/client";
 import { LINK_FORMAT, linkFormatOf, parseLinkFragment } from "../crypto";
 import { projectConfig } from "../project/config/index";
 import { App, type Route } from "./app/App";
@@ -95,21 +95,44 @@ function chooseRoute(): Route {
   return { name: "home", origin, start: { kind: "demo", demo: createDemoStore(createSealPreview(origin), demoSamples()) } };
 }
 
+const route = chooseRoute();
+let root: Root;
+let rebuildsLeft = 3;
+
+/**
+ * Affiche la page, et la reconstruit si l'affichage plante : une extension du navigateur, par
+ * exemple, a pu en déplacer des morceaux, et React s'arrête alors en vidant l'écran. Tout ce
+ * qui compte est dans les stores : un secret déjà ouvert, donc effacé du serveur, reste là.
+ */
+function show(container: HTMLElement): void {
+  root = createRoot(container, {
+    onUncaughtError(error) {
+      reportError(error);
+      // Une même panne peut signaler plusieurs erreurs : la première a déjà remplacé la page.
+      if (!container.isConnected || rebuildsLeft === 0) return;
+      rebuildsLeft -= 1;
+      const fresh = document.createElement("div");
+      container.replaceWith(fresh);
+      show(fresh);
+    },
+  });
+  root.render(
+    <StrictMode>
+      <I18nProvider locale={locale} preferred={preferred}>
+        {/* Mouvements sans glisser-déposer ni animation de mise en page : le script reste léger. */}
+        <LazyMotion features={domAnimation} strict>
+          <MotionConfig reducedMotion="user">
+            <App route={route} />
+          </MotionConfig>
+        </LazyMotion>
+      </I18nProvider>
+    </StrictMode>,
+  );
+}
+
 const container = document.getElementById("app");
 if (container === null) throw new Error("Élément #app introuvable");
-const root = createRoot(container);
-root.render(
-  <StrictMode>
-    <I18nProvider locale={locale} preferred={preferred}>
-      {/* Mouvements sans glisser-déposer ni animation de mise en page : le script reste léger. */}
-      <LazyMotion features={domAnimation} strict>
-        <MotionConfig reducedMotion="user">
-          <App route={chooseRoute()} />
-        </MotionConfig>
-      </LazyMotion>
-    </I18nProvider>
-  </StrictMode>,
-);
+show(container);
 
 // « Retour » ne doit pas remontrer un secret à la personne suivante. Même servie sans
 // cache, Safari garde la page telle qu'on l'a quittée, et la réaffiche le temps de la

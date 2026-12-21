@@ -32,7 +32,7 @@ The site runs at <http://localhost:8787> and rebuilds on every change.
 
 Every library shipped to the browser is code that sees secrets in clear text: do not add one without a solid reason, discussed in the issue. Shipped dependencies are pinned to an exact version, and Dependabot proposes their updates once a month.
 
-The link format (`v1`) does not change in place: a link already sent must open until it expires. A new format becomes `v2`, and reading `v1` remains possible during the 7 days old links can still be used.
+The link format (`v1`) does not change in place: a link already sent must open until it expires. A new format becomes `v2`, and reading `v1` remains possible during the 7 days old links can still be used. The API does not change in place either: a page opened before an update keeps calling the old paths. Keep them just as long.
 
 `test/node/architecture.test.ts` enforces the code's boundaries. If it refuses one of your imports, the code is in the wrong place: the README explains what goes where.
 

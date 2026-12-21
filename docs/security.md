@@ -31,6 +31,8 @@ The code that encrypts is served by the site on every visit. Someone who control
 
 The daily check first verifies the signature of the latest `deploy-…` tag with the public key in `.github/deploy-key.asc`, then rebuilds it and compares it with the site. A tag pushed by someone else, without the key, makes it fail, and so does their disappearance. The deployment script verifies the same signature, shows what has changed since, then waits for your “yes” before running the tests and the build: they are code too, and would run on your machine.
 
+The page is never cached, and it refers to its script by the hash of its content. A fix therefore applies from the next visit on, including in a tab that a phone restores. Only a page that is already open keeps the old script, until it is reloaded.
+
 Cloudflare sees metadata: IP addresses, times, rounded sizes and, when creation is restricted, the Access identity of the person creating. The Worker's per-request logs are turned off, but Cloudflare's own logs exist.
 
 Anyone who has the link can find out, without opening it, whether the secret is still waiting, whether it is a text or a file, its encrypted size (the same for all texts, rounded to 64 KiB for a file) and its expiry. That is what lets the page say right away that a link has already been used. The secret's address is enough for that, without the key. It is also enough to use up the attempts and have the secret erased, never to read it. It cannot be guessed: 16 bytes, drawn at random by the server. And the page sends it in a header, not in the URL of its requests, which ends up in logs.

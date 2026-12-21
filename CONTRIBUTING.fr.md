@@ -32,7 +32,7 @@ Le site tourne sur <http://localhost:8787> et se reconstruit à chaque modificat
 
 Chaque bibliothèque livrée au navigateur est du code qui voit les secrets en clair : n'en ajoutez pas sans une raison solide, à discuter dans l'issue. Les dépendances livrées sont épinglées à une version exacte, et Dependabot propose leurs mises à jour une fois par mois.
 
-Le format du lien (`v1`) ne change pas en place : un lien déjà envoyé doit pouvoir s'ouvrir jusqu'à son expiration. Un nouveau format devient `v2`, et la lecture de `v1` reste possible pendant les 7 jours où d'anciens liens peuvent encore servir.
+Le format du lien (`v1`) ne change pas en place : un lien déjà envoyé doit pouvoir s'ouvrir jusqu'à son expiration. Un nouveau format devient `v2`, et la lecture de `v1` reste possible pendant les 7 jours où d'anciens liens peuvent encore servir. L'API ne change pas en place non plus : une page ouverte avant une mise à jour continue d'appeler les anciennes adresses. Gardez-les aussi longtemps.
 
 `test/node/architecture.test.ts` fait respecter les frontières du code. S'il refuse un de vos imports, c'est que le code est au mauvais endroit : le README explique où va quoi.
 

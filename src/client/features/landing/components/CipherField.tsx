@@ -69,6 +69,8 @@ export function CipherField({ pulse, origin, className }: { pulse: Pulse; origin
     };
 
     const layout = () => {
+      // Relues à chaque fois : Safari lance parfois le script avant d'avoir appliqué la feuille de style.
+      readColors();
       const rect = canvas.getBoundingClientRect();
       const ratio = Math.min(window.devicePixelRatio || 1, 2);
       width = rect.width;
@@ -91,15 +93,15 @@ export function CipherField({ pulse, origin, className }: { pulse: Pulse; origin
       drawAll();
     };
 
-    readColors();
     let ready = false;
-    void document.fonts.load(FONT).finally(() => {
+    const appear = () => {
       ready = true;
       layout();
-    });
-
+    };
+    // Appelé aussi une première fois dès que le fond a une taille, avant que la police soit là.
     const resize = new ResizeObserver(() => {
-      if (ready) layout();
+      if (document.fonts.check(FONT)) appear();
+      else void document.fonts.load(FONT).finally(appear);
     });
     resize.observe(canvas);
     const scheme = window.matchMedia("(prefers-color-scheme: dark)");
