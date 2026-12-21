@@ -75,9 +75,9 @@ export interface WorkerOptions {
   readonly daily: DailyLimits;
 }
 
-/** Compte la création dans le plafond du jour, ou la refuse s'il est atteint. */
-async function withinDailyBudget(env: Env, bytes: number, limits: DailyLimits): Promise<void> {
-  if (!(await dailyBudget(env).reserve(bytes, limits))) throw new HttpError("daily-limit");
+/** Compte la création dans le plafond du jour (`fileBytes` : 0 pour un texte), ou la refuse s'il est atteint. */
+async function withinDailyBudget(env: Env, fileBytes: number, limits: DailyLimits): Promise<void> {
+  if (!(await dailyBudget(env).reserve(fileBytes, limits))) throw new HttpError("daily-limit");
 }
 
 /** Création réservée : jeton Access valide, sauf en développement local explicite. */
@@ -148,7 +148,8 @@ async function newText(request: Request, env: Env, daily: DailyLimits): Promise<
     throw new HttpError("invalid-request");
   }
   if (!isValidTextCiphertextSize(bytes.byteLength)) throw new HttpError("invalid-request");
-  await withinDailyBudget(env, bytes.byteLength, daily);
+  // Un texte compte pour une création, pas dans le volume : de gros fichiers ne bloquent pas les textes.
+  await withinDailyBudget(env, 0, daily);
   const id = newSecretId();
   const result = await box(env, id).createText({ id, tokenHash, ttlSeconds, ciphertext: bytes });
   if (result.status === "conflict") throw new HttpError("conflict");
@@ -295,7 +296,19 @@ async function route(request: Request, url: URL, env: WorkerEnv, ctx: ExecutionC
   // Fichiers statiques : revalidés à chaque visite, pour qu'une mise à jour s'applique tout de suite.
   // « no-transform » demande aussi à Cloudflare de ne rien réécrire dans ce qui est servi.
   const asset = await env.ASSETS.fetch(request);
-  return withHeaders(asset, { "Cache-Control": asset.ok ? "no-cache, no-transform" : "no-store" });
+  const found = asset.ok || asset.status === 304;
+  return withHeaders(asset, { "Cache-Control": found ? "no-cache, no-transform" : "no-store" });
+}
+
+/**
+ * En clair, la page et ses scripts pourraient être modifiés en route, et le
+ * chiffrement avec : rien n'est servi ni accepté en HTTP, sauf en local.
+ */
+function inHttps(url: URL): Response {
+  const target = new URL(url);
+  target.protocol = "https:";
+  target.port = "";
+  return Response.redirect(target.toString(), 301);
 }
 
 /** Le Worker, pour un mode de création donné ; les tests essaient les deux. */
@@ -303,6 +316,7 @@ export function createWorker(options: WorkerOptions) {
   return {
     async fetch(request: Request, env: WorkerEnv, ctx: ExecutionContext): Promise<Response> {
       const url = new URL(request.url);
+      if (url.protocol === "http:" && !LOCAL_HOSTS.has(url.hostname)) return secured(inHttps(url), url);
       try {
         return secured(await route(request, url, env, ctx, options), url);
       } catch (error) {

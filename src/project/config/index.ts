@@ -78,9 +78,9 @@ export const projectConfig = {
      */
     creationsPerMinute: 10,
     /**
-     * Plafond de tout le service, par jour UTC : secrets créés et volume chiffré
-     * déposé. Un abus réparti sur beaucoup d'adresses IP bute dessus, et la facture
-     * reste bornée : au plus 7 jours de dépôts sont gardés. Le nombre de secrets tient
+     * Plafond de tout le service, par jour UTC : secrets créés, et volume chiffré des
+     * fichiers. Un abus réparti sur beaucoup d'adresses IP bute dessus, et la facture
+     * reste bornée : jamais plus de huit journées de dépôts à la fois. Le nombre de secrets tient
      * dans l'offre gratuite de Cloudflare, ce que vérifie test/node/config.test.ts.
      */
     daily: {

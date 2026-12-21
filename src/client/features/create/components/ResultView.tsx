@@ -20,7 +20,7 @@ function SentFile({ file }: { file: { name: string; size: number } }) {
       <div className="min-w-0">
         <dt className="text-sm text-muted-foreground">{t.file}</dt>
         <dd className="flex min-w-0 items-baseline gap-2 font-medium">
-          <span className="flex min-w-0" title={file.name}>
+          <span translate="no" className="flex min-w-0" title={file.name}>
             <span className="truncate">{base}</span>
             <span className="shrink-0">{extension}</span>
           </span>
@@ -75,7 +75,7 @@ export function ResultView({ result, onStartOver, variant = "page" }: { result: 
             <Icon name="link" className="size-4" />
             {t.oneTime}
           </p>
-          <p ref={linkRef} className="mt-3 font-mono text-[0.9375rem] leading-[1.7] break-all select-all">
+          <p ref={linkRef} translate="no" className="mt-3 font-mono text-[0.9375rem] leading-[1.7] break-all select-all">
             <span className="text-ink-muted">{address}</span>
             <span className="text-ink-foreground">{key}</span>
           </p>

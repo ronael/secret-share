@@ -59,9 +59,14 @@ export function recordNonce(counter: number, last: boolean): Bytes {
  */
 const HIDDEN_CHARACTERS = /[\u0000-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
 
-/** Le nom tel qu'on peut l'afficher et l'enregistrer sans tromper personne sur son extension. */
+/**
+ * Le nom tel qu'on peut l'afficher et l'enregistrer sans tromper personne sur son
+ * extension. Les points et les espaces de la fin partent aussi : le navigateur les
+ * retire en enregistrant, et « facture.exe. » redeviendrait « facture.exe ».
+ */
 export function cleanFileName(name: string): string {
-  return name.replace(HIDDEN_CHARACTERS, "");
+  const visible = name.replace(HIDDEN_CHARACTERS, "");
+  return visible.replace(/[\s.]+$/, "") || visible;
 }
 
 /** Ramène un nom à `FILE_NAME_MAX_CHARS` caractères, sans couper un caractère en deux. */

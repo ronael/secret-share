@@ -1,37 +1,6 @@
 import { projectConfig } from "../project/config/index";
 import type { ErrorCode, ErrorResponse } from "../shared/protocol";
-
-/**
- * Politique de sécurité de toutes les pages : rien qui ne vienne du domaine,
- * pas de script en ligne, pas d'insertion de HTML par chaîne (Trusted Types),
- * pas d'intégration dans un cadre, aucun formulaire envoyé ailleurs.
- */
-const CONTENT_SECURITY_POLICY = [
-  "default-src 'none'",
-  "script-src 'self'",
-  "style-src 'self'",
-  "img-src 'self'",
-  "font-src 'self'",
-  "connect-src 'self'",
-  "manifest-src 'self'",
-  "base-uri 'none'",
-  "form-action 'none'",
-  "frame-ancestors 'none'",
-  "require-trusted-types-for 'script'",
-  "trusted-types 'none'",
-].join("; ");
-
-const PERMISSIONS_POLICY = [
-  "accelerometer=()",
-  "camera=()",
-  "geolocation=()",
-  "gyroscope=()",
-  "magnetometer=()",
-  "microphone=()",
-  "payment=()",
-  "usb=()",
-  "browsing-topics=()",
-].join(", ");
+import { HTTPS_ONLY_HEADERS, SECURITY_HEADERS } from "../shared/security-headers";
 
 /** Recopie une réponse (ses en-têtes peuvent être figés) en remplaçant certains en-têtes. */
 export function withHeaders(response: Response, replaced: Record<string, string>): Response {
@@ -45,20 +14,11 @@ export function withHeaders(response: Response, replaced: Record<string, string>
  * explicite, rien n'est gardé en cache.
  */
 export function secured(response: Response, url: URL): Response {
-  const result = new Response(response.body, response);
-  const headers = result.headers;
-  if (!headers.has("Cache-Control")) headers.set("Cache-Control", "no-store");
-  headers.set("Content-Security-Policy", CONTENT_SECURITY_POLICY);
-  headers.set("Permissions-Policy", PERMISSIONS_POLICY);
-  headers.set("Referrer-Policy", "no-referrer");
-  headers.set("X-Content-Type-Options", "nosniff");
-  headers.set("X-Frame-Options", "DENY");
-  headers.set("Cross-Origin-Opener-Policy", "same-origin");
-  headers.set("Cross-Origin-Resource-Policy", "same-origin");
-  if (url.protocol === "https:") {
-    headers.set("Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload");
-  }
-  return result;
+  return withHeaders(response, {
+    ...(response.headers.has("Cache-Control") ? {} : { "Cache-Control": "no-store" }),
+    ...SECURITY_HEADERS,
+    ...(url.protocol === "https:" ? HTTPS_ONLY_HEADERS : {}),
+  });
 }
 
 const STATUS_BY_CODE: Record<ErrorCode, number> = {

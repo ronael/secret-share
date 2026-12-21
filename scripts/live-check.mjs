@@ -1,6 +1,6 @@
-// Compare le site en ligne aux fichiers construits ici (dist/manifest.json) et
-// vérifie ses en-têtes de sécurité. Une page ou un script modifié en route, par
-// une option de Cloudflare ou par quelqu'un d'autre, ne passe pas inaperçu :
+// Compare le site en ligne aux fichiers construits ici (dist/manifest.json), et
+// ses en-têtes de sécurité à ceux du code. Une page ou un script modifié en route,
+// par une option de Cloudflare ou par quelqu'un d'autre, ne passe pas inaperçu :
 // c'est le code servi au navigateur qui tient les clés.
 //
 // Lancé par scripts/deploy.mjs après chaque mise en ligne, et chaque jour par
@@ -12,24 +12,44 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { projectConfig } from "../src/project/config/index.ts";
+import { HTTPS_ONLY_HEADERS, SECURITY_HEADERS } from "../src/shared/security-headers.ts";
 import { say } from "./language.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
-/** Directives sans lesquelles la page ne serait plus protégée de la même façon. */
-const REQUIRED_CSP = [
-  "default-src 'none'",
-  "script-src 'self'",
-  "connect-src 'self'",
-  "frame-ancestors 'none'",
-  "require-trusted-types-for 'script'",
-];
+async function readManifest() {
+  return JSON.parse(await readFile(join(root, "dist", "manifest.json"), "utf8"));
+}
 
-/** Renvoie la liste des écarts ; vide si le site sert exactement la construction. */
-export async function checkLiveSite(origin = `https://${projectConfig.domain}`) {
-  const manifest = JSON.parse(await readFile(join(root, "dist", "manifest.json"), "utf8"));
+/** En clair, une page se modifie en route : le site ne doit que renvoyer vers HTTPS. Null si c'est le cas. */
+export async function plainHttpProblem(url) {
+  let response;
+  try {
+    response = await fetch(url, { redirect: "manual" });
+  } catch {
+    return null; // Rien ne répond en clair : c'est encore mieux.
+  }
+  const redirected = response.status >= 300 && response.status < 400 && (response.headers.get("location") ?? "").startsWith("https://");
+  return redirected ? null : say(`${url} : servi en clair au lieu de renvoyer vers HTTPS`, `${url}: served in the clear instead of redirecting to HTTPS`);
+}
+
+/**
+ * Renvoie la liste des écarts ; vide si le site sert exactement la construction, avec
+ * exactement les en-têtes du code : une source ajoutée à la CSP est un écart.
+ *
+ * @param {string} origin
+ * @param {Promise<Record<string, string>> | Record<string, string>} manifest
+ */
+export async function checkLiveSite(origin = `https://${projectConfig.domain}`, manifest = readManifest()) {
+  const secure = origin.startsWith("https:");
+  const expectedHeaders = Object.entries({ ...SECURITY_HEADERS, ...(secure ? HTTPS_ONLY_HEADERS : {}) });
+  const wrongHeaders = new Set();
   const problems = [];
-  for (const [path, expected] of Object.entries(manifest)) {
+  if (secure) {
+    const problem = await plainHttpProblem(new URL("/", origin.replace(/^https:/, "http:")).toString());
+    if (problem !== null) problems.push(problem);
+  }
+  for (const [path, expected] of Object.entries(await manifest)) {
     const url = new URL(path === "/index.html" ? "/" : path, origin);
     let response;
     try {
@@ -48,15 +68,11 @@ export async function checkLiveSite(origin = `https://${projectConfig.domain}`) 
       .digest("hex");
     if (actual !== expected) problems.push(say(`${url.pathname} : contenu différent de la construction`, `${url.pathname}: content differs from the build`));
 
-    if (path === "/index.html") {
-      const csp = response.headers.get("content-security-policy") ?? "";
-      for (const directive of REQUIRED_CSP) {
-        if (!csp.includes(directive)) problems.push(say(`/ : CSP sans « ${directive} »`, `/: CSP lacks "${directive}"`));
-      }
-      if (csp.includes("unsafe-")) problems.push(say("/ : CSP avec une directive « unsafe- »", '/: CSP has an "unsafe-" directive'));
-      if (url.protocol === "https:" && response.headers.get("strict-transport-security") === null) {
-        problems.push(say("/ : en-tête HSTS absent", "/: no HSTS header"));
-      }
+    // Un en-tête faux l'est le plus souvent partout : on le signale une fois.
+    for (const [name, value] of expectedHeaders) {
+      if (response.headers.get(name) === value || wrongHeaders.has(name)) continue;
+      wrongHeaders.add(name);
+      problems.push(say(`${url.pathname} : en-tête ${name} absent ou différent de celui du code`, `${url.pathname}: ${name} header missing or different from the code's`));
     }
   }
   return problems;

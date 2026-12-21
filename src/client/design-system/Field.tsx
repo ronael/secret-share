@@ -51,12 +51,17 @@ export function Field({ label, hideLabel = false, hint, aside, invalid = false, 
   );
 }
 
-/** Attributs d'un champ de secret : pas de correcteur, pas d'extension de relecture, pas de mémorisation. */
+/**
+ * Attributs d'un champ de secret : ni correcteur, ni suggestions, ni traduction (le
+ * navigateur peut faire les trois en ligne), pas d'extension de relecture, pas de mémorisation.
+ */
 export const SECRET_FIELD = {
   autoComplete: "off",
   autoCapitalize: "off",
   autoCorrect: "off",
   spellCheck: false,
+  translate: "no",
+  writingsuggestions: "false",
   "data-gramm": "false",
   "data-gramm_editor": "false",
   "data-enable-grammarly": "false",

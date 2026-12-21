@@ -53,7 +53,7 @@ export function openEn(f: Format): OpenMessages {
     file: {
       encrypted: "Name and size encrypted",
       failed: `The download stopped partway. Try again within ${f.duration(limits.downloadWindowSeconds)} of opening: after that, the file is erased.`,
-      program: "This file is a program. Only open it if you were expecting it.",
+      risky: "This type of file can be dangerous. Only open it if you were expecting it.",
       onlyHere: "It now exists only on this device.",
       notSaved: "Nothing is saved until you ask.",
       retry: "Try again",

@@ -1,0 +1,51 @@
+/**
+ * Les en-têtes de sécurité de chaque réponse, posés par le Worker et comparés un
+ * à un au site en ligne par scripts/live-check.mjs. Ce fichier n'importe rien :
+ * Node le lit tel quel.
+ */
+
+/**
+ * Politique de sécurité de toutes les pages : rien qui ne vienne du domaine,
+ * pas de script en ligne, pas d'insertion de HTML par chaîne (Trusted Types),
+ * pas d'intégration dans un cadre, aucun formulaire envoyé ailleurs.
+ */
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'none'",
+  "script-src 'self'",
+  "style-src 'self'",
+  "img-src 'self'",
+  "font-src 'self'",
+  "connect-src 'self'",
+  "manifest-src 'self'",
+  "base-uri 'none'",
+  "form-action 'none'",
+  "frame-ancestors 'none'",
+  "require-trusted-types-for 'script'",
+  "trusted-types 'none'",
+].join("; ");
+
+const PERMISSIONS_POLICY = [
+  "accelerometer=()",
+  "camera=()",
+  "geolocation=()",
+  "gyroscope=()",
+  "magnetometer=()",
+  "microphone=()",
+  "payment=()",
+  "usb=()",
+].join(", ");
+
+export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
+  "Content-Security-Policy": CONTENT_SECURITY_POLICY,
+  "Permissions-Policy": PERMISSIONS_POLICY,
+  "Referrer-Policy": "no-referrer",
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Cross-Origin-Opener-Policy": "same-origin",
+  "Cross-Origin-Resource-Policy": "same-origin",
+};
+
+/** En HTTPS seulement : pendant deux ans, le navigateur ne demande plus jamais ce domaine en clair. */
+export const HTTPS_ONLY_HEADERS: Readonly<Record<string, string>> = {
+  "Strict-Transport-Security": "max-age=63072000; includeSubDomains; preload",
+};

@@ -161,6 +161,8 @@ describe("fichier chiffré", () => {
     expect(cleanFileName("famille 👨\u200D👩\u200D👧.jpg")).toBe("famille 👨\u200D👩\u200D👧.jpg");
     expect(cleanFileName("نامه\u200Cها.pdf")).toBe("نامه\u200Cها.pdf");
     expect(cleanFileName("Été 2026 — photos.zip")).toBe("Été 2026 — photos.zip");
+    // Un nom fait seulement de points garde ses points, plutôt que de disparaître.
+    expect(cleanFileName("...")).toBe("...");
   });
 
   it("raccourcit un nom trop long sans couper un caractère", () => {

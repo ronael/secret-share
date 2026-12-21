@@ -17,7 +17,7 @@ import { Slab } from "../../../design-system/Slab";
 import { Swap } from "../../../design-system/Swap";
 import { useFormat, useMessages } from "../../../i18n/context";
 import { type OpenMessages, openMessages } from "../messages";
-import { isProgram } from "../program";
+import { isRiskyFile } from "../risky-file";
 import type { OpenPhase, OpenState, OpenStore } from "../store";
 import { FilePanel } from "./FilePanel";
 import { SecretText } from "./SecretText";
@@ -245,7 +245,7 @@ function FileControls({ store, phase }: { store: OpenStore; phase: Extract<Envel
     <div>
       <Notice
         message={
-          phase.name === "file-failed" ? t.failed : header !== null && isProgram(header.name) ? t.program : null
+          phase.name === "file-failed" ? t.failed : header !== null && isRiskyFile(header.name) ? t.risky : null
         }
         className="px-1"
       />

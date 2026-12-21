@@ -23,7 +23,8 @@ export interface CipherTextProps {
 /**
  * Le geste du site : un texte qui se chiffre ou se déchiffre sous les yeux.
  * Le texte affiché change image par image ; les lecteurs d'écran, eux, ne
- * lisent que le résultat.
+ * lisent que le résultat. Il n'est pas à traduire : la traduction du navigateur
+ * enverrait le secret à un service en ligne.
  */
 export function CipherText({ text, mode, onDone, className }: CipherTextProps) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -85,8 +86,17 @@ export function CipherText({ text, mode, onDone, className }: CipherTextProps) {
 
   return (
     <>
-      {mode === "decipher" && !settled ? <span className="sr-only">{text}</span> : null}
-      <span ref={ref} aria-hidden={mode === "encipher" || !settled ? true : undefined} className={cn("whitespace-pre-wrap break-words", className)} />
+      {mode === "decipher" && !settled ? (
+        <span translate="no" className="sr-only">
+          {text}
+        </span>
+      ) : null}
+      <span
+        ref={ref}
+        translate="no"
+        aria-hidden={mode === "encipher" || !settled ? true : undefined}
+        className={cn("whitespace-pre-wrap break-words", className)}
+      />
     </>
   );
 }

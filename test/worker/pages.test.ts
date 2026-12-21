@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { deriveSecretKeys, encryptText, newMasterSecret } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config/index";
 import { toBase64Url } from "../../src/shared/base64url";
-import { TEXT_CIPHERTEXT_BYTES } from "../../src/shared/layout";
+import { ENCRYPTED_RECORD_BYTES } from "../../src/shared/layout";
+import { SECURITY_HEADERS } from "../../src/shared/security-headers";
 import { secondsToNextUtcDay } from "../../src/worker/http";
 import { type DailyUsage, USAGE_KEY } from "../../src/worker/daily-budget";
 import { createWorker, creationLimitKey, dailyBudget } from "../../src/worker/index";
@@ -13,7 +14,10 @@ import { call, postJson, randomToken, REMOTE } from "./support";
 const SOME_ID = "AAAAAAAAAAAAAAAAAAAAAA";
 
 function expectSecurityHeaders(response: Response) {
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) expect(response.headers.get(name), name).toBe(value);
   const csp = response.headers.get("Content-Security-Policy") ?? "";
+  // Aucune source hors du domaine, aucun code en ligne : seulement des mots-clés connus.
+  expect(csp).not.toMatch(/unsafe-|\*|\w+:|\.\w/);
   expect(csp).toContain("default-src 'none'");
   expect(csp).toContain("script-src 'self'");
   expect(csp).toContain("require-trusted-types-for 'script'");
@@ -40,11 +44,29 @@ describe("pages et en-têtes", () => {
     expect(response.headers.get("Strict-Transport-Security")).toBe("max-age=63072000; includeSubDomains; preload");
   });
 
+  it("ne sert ni n'accepte rien en clair, sauf en local", async () => {
+    const plain = REMOTE.replace("https:", "http:");
+    const page = await call("/new?a=1", { base: plain });
+    expect(page.response.status).toBe(301);
+    expect(page.response.headers.get("Location")).toBe(`${REMOTE}/new?a=1`);
+    expect(page.body.byteLength).toBe(0);
+    expectSecurityHeaders(page.response);
+    // Un autre port en clair ramène au port normal.
+    expect((await call("/", { base: `${plain}:8080` })).response.headers.get("Location")).toBe(`${REMOTE}/`);
+    for (const path of ["/api/new/text", `/api/open/${SOME_ID}`]) {
+      expect((await postJson(path, {}, { base: plain })).response.status, path).toBe(301);
+    }
+  });
+
   it("sert les fichiers statiques avec revalidation", async () => {
     const { response } = await call("/assets/app.js");
     expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toBe("no-cache, no-transform");
     expectSecurityHeaders(response);
+    // Inchangé, il n'est pas renvoyé, et le navigateur garde sa copie.
+    const again = await call("/assets/app.js", { headers: { "If-None-Match": response.headers.get("ETag") ?? "" } });
+    expect(again.response.status).toBe(304);
+    expect(again.response.headers.get("Cache-Control")).toBe("no-cache, no-transform");
   });
 
   it("répond 404, protégé, à une adresse inconnue", async () => {
@@ -171,12 +193,18 @@ describe("création ouverte", () => {
     expect((await usedToday()).creations).toBe(before.creations + 2);
   });
 
-  it("compte aussi le volume déposé dans la journée", async () => {
+  it("plafonne le volume des fichiers, sans jamais bloquer les textes", async () => {
     const before = await usedToday();
-    const capped = createWorker({ creation: "public", daily: { creations: Number.MAX_SAFE_INTEGER, bytes: before.bytes + TEXT_CIPHERTEXT_BYTES } });
+    const size = 2 * ENCRYPTED_RECORD_BYTES;
+    const capped = createWorker({ creation: "public", daily: { creations: Number.MAX_SAFE_INTEGER, bytes: before.bytes + size } });
+    const announce = async () => {
+      const { tokenHash } = await deriveSecretKeys(newMasterSecret());
+      return (await postJson("/api/new/file", { tokenHash, ttlSeconds: 3600, size, partCount: 1 }, { base: REMOTE, worker: capped })).response.status;
+    };
+    expect(await announce()).toBe(201);
+    expect(await announce()).toBe(503);
     expect((await postJson("/api/new/text", await textPayload(), { base: REMOTE, worker: capped })).response.status).toBe(201);
-    expect((await postJson("/api/new/text", await textPayload(), { base: REMOTE, worker: capped })).response.status).toBe(503);
-    expect((await usedToday()).bytes).toBe(before.bytes + TEXT_CIPHERTEXT_BYTES);
+    expect(await usedToday()).toEqual({ creations: before.creations + 2, bytes: before.bytes + size });
   });
 
   it("annonce la reprise pour minuit UTC", () => {

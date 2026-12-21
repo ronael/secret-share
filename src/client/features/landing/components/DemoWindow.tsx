@@ -66,7 +66,7 @@ export function DemoWindow({ demo, ref }: { demo: DemoStore; ref?: Ref<HTMLDivEl
 
       <div className="mt-1.5 rounded-[22px] bg-background/70 px-4 pt-3 pb-3.5 shadow-[inset_0_0_0_1px_var(--border)]">
         <p className="text-[0.8125rem] text-muted-foreground">{t.link}</p>
-        <p className="mt-1 font-mono text-[0.75rem] leading-[1.15rem] break-all">
+        <p translate="no" className="mt-1 font-mono text-[0.75rem] leading-[1.15rem] break-all">
           <span className="text-muted-foreground">{address}</span>
           <span className="text-seal-text">{key}</span>
         </p>

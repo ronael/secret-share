@@ -51,7 +51,7 @@ export function createEn(f: Format): CreateMessages {
         case "rate-limited":
           return `Too many secrets created at once from this connection: ${limits.creationsPerMinute} per minute at most. Try again in a minute.`;
         case "daily-limit":
-          return "The service has received too many secrets today. Try again tomorrow.";
+          return mode === "text" ? "The service has received too many secrets today. Try again tomorrow." : "The service can't take any more files today. Try again tomorrow.";
         case "network":
           return "Sending failed. Check your connection, then try again.";
         case "server":

@@ -23,7 +23,8 @@ import { createFormat } from "./i18n/format";
 import { detectLocale, isLocale, type Locale, regionalTag } from "./i18n/locale";
 
 // La clé est dans le fragment : on la lit, puis on la retire aussitôt de la
-// barre d'adresse et de l'historique de l'onglet.
+// barre d'adresse et de l'historique de l'onglet. L'historique du navigateur, lui,
+// garde le lien visité : aucune page ne peut l'en effacer.
 const fragment = window.location.hash;
 if (fragment !== "") window.history.replaceState(null, "", window.location.pathname + window.location.search);
 
@@ -31,6 +32,12 @@ if (fragment !== "") window.history.replaceState(null, "", window.location.pathn
 // ne recharge pas la page. On la recharge pour le lire et le retirer pareil.
 // (Aucun lien interne de ce site n'utilise de fragment.)
 window.addEventListener("hashchange", () => window.location.reload());
+
+// « Retour » ne doit pas remontrer un secret à la personne suivante. Servie sans cache,
+// la page n'est pas gardée ; si un navigateur la ressortait quand même, on la recharge.
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) window.location.reload();
+});
 
 // La langue : celle choisie sur ce site la dernière fois, sinon la première que
 // préfère le navigateur. Seul un choix explicite est retenu, sur cet appareil.

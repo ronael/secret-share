@@ -69,7 +69,7 @@ export function openFr(f: Format) {
     file: {
       encrypted: "Nom et taille chiffrés",
       failed: `Le téléchargement s'est arrêté en route. Réessayez dans les ${f.duration(limits.downloadWindowSeconds)} qui suivent l'ouverture\u00a0: passé ce délai, le fichier est effacé.`,
-      program: "Ce fichier est un programme. Ne l'ouvrez que si vous l'attendiez.",
+      risky: "Ce type de fichier peut être dangereux. Ne l'ouvrez que si vous l'attendiez.",
       onlyHere: "Il n'existe plus que sur cet appareil.",
       notSaved: "Rien n'est enregistré tant que vous ne le demandez pas.",
       retry: "Réessayer",

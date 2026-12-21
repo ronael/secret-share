@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { splitFileName } from "../../src/client/design-system/file-name";
-import { isProgram } from "../../src/client/features/open/program";
+import { isRiskyFile } from "../../src/client/features/open/risky-file";
+import { cleanFileName } from "../../src/crypto";
 
 describe("nom d'un fichier reçu", () => {
   it("garde l'extension à part, même derrière une longue suite d'espaces", () => {
@@ -10,12 +11,31 @@ describe("nom d'un fichier reçu", () => {
     expect(splitFileName("sans-extension")).toEqual(["sans-extension", ""]);
   });
 
-  it("reconnaît un programme, quelle que soit la casse, et rien d'autre", () => {
-    for (const name of ["facture.exe", "Facture.PDF.EXE", "outil.msi", "script.ps1", "lettre.docm", "image.iso", "App.dmg"]) {
-      expect(isProgram(name), name).toBe(true);
+  it("prévient d'un fichier qui agit à l'ouverture, quelle que soit la casse, et de rien d'autre", () => {
+    for (const name of ["facture.exe", "Facture.PDF.EXE", "outil.msi", "script.ps1", "lettre.docm", "image.iso", "App.dmg", "maj.command", "wifi.mobileconfig", "facture.html"]) {
+      expect(isRiskyFile(name), name).toBe(true);
     }
-    for (const name of ["facture.pdf", "photos.zip", "exe", "notes.txt", "clé.pem", "archive.tar.gz"]) {
-      expect(isProgram(name), name).toBe(false);
+    for (const name of ["facture.pdf", "photos.zip", "exe", "notes.txt", "clé.pem", "archive.tar.gz", "logo.svg", ".env", "...", ""]) {
+      expect(isRiskyFile(name), name).toBe(false);
+    }
+  });
+
+  it("prévient des mêmes fichiers que Gmail", () => {
+    // https://support.google.com/mail/answer/6590, lu le 21 décembre 2026.
+    const blocked =
+      "ade adp apk appx appxbundle bat cab chm cmd com cpl diagcab diagcfg diagpkg dll dmg ex ex_ exe hta img ins iso isp jar jnlp js jse lib lnk " +
+      "mde mjs msc msi msix msixbundle msp mst nsh pif ps1 scr sct shb sys vb vbe vbs vhd vxd wsc wsf wsh xll";
+    for (const extension of blocked.split(" ")) expect(isRiskyFile(`fichier.${extension}`), extension).toBe(true);
+  });
+
+  it("ne se laisse pas cacher une extension derrière des points, des espaces ou de l'invisible", () => {
+    // Firefox et Chrome retirent ces fins de nom en enregistrant : « maj.command. » devient « maj.command ».
+    for (const end of [".", "...", " ", "\u00a0", "\u3000", " . .", "\u2003.\u2028"]) {
+      expect(isRiskyFile(`maj.command${end}`), JSON.stringify(end)).toBe(true);
+      expect(cleanFileName(`maj.command${end}`), JSON.stringify(end)).toBe("maj.command");
+    }
+    for (const name of ["maj.com\u200dmand", "maj.command\u200c", "maj.com\u00admand", "maj.command\u034f", "maj. command"]) {
+      expect(isRiskyFile(name), JSON.stringify(name)).toBe(true);
     }
   });
 });

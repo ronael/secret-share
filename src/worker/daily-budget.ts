@@ -1,6 +1,6 @@
 /**
  * Le plafond de tout le service : un Durable Object par jour UTC, qui compte les
- * secrets créés et le volume chiffré annoncé. Le lendemain, c'est un autre objet,
+ * secrets créés et le volume des fichiers annoncés. Le lendemain, c'est un autre objet,
  * parti de zéro ; celui de la veille s'efface deux jours après sa première création.
  *
  * Il ne reçoit que des tailles : ni identifiant de secret, ni adresse IP. Une
@@ -11,7 +11,7 @@ import { DurableObject } from "cloudflare:workers";
 export interface DailyLimits {
   /** Secrets créés par jour. */
   readonly creations: number;
-  /** Octets chiffrés déposés par jour. */
+  /** Octets chiffrés de fichiers déposés par jour ; les textes, petits, n'y comptent pas. */
   readonly bytes: number;
 }
 
@@ -26,12 +26,12 @@ const KEEP_MS = 2 * 24 * 60 * 60 * 1000;
 
 export class DailyBudget extends DurableObject<Env> {
   /**
-   * Compte une création de `bytes` octets, ou la refuse si elle ferait dépasser
-   * le plafond du jour. Une création refusée ne compte pas.
+   * Compte une création, et les octets de son fichier (0 pour un texte), ou la refuse
+   * si elle ferait dépasser le plafond du jour. Une création refusée ne compte pas.
    */
-  async reserve(bytes: number, limits: DailyLimits): Promise<boolean> {
+  async reserve(fileBytes: number, limits: DailyLimits): Promise<boolean> {
     const used = this.ctx.storage.kv.get<DailyUsage>(USAGE_KEY);
-    const next: DailyUsage = { creations: (used?.creations ?? 0) + 1, bytes: (used?.bytes ?? 0) + bytes };
+    const next: DailyUsage = { creations: (used?.creations ?? 0) + 1, bytes: (used?.bytes ?? 0) + fileBytes };
     if (next.creations > limits.creations || next.bytes > limits.bytes) return false;
     this.ctx.storage.kv.put(USAGE_KEY, next);
     if (used === undefined) await this.ctx.storage.setAlarm(Date.now() + KEEP_MS);

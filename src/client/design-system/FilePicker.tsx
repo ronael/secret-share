@@ -108,7 +108,7 @@ export function FilePicker({
             <Icon name="file" />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="flex min-w-0 text-[0.9375rem] font-medium">
+            <span translate="no" className="flex min-w-0 text-[0.9375rem] font-medium">
               <span className="truncate">{base}</span>
               <span className="shrink-0">{extension}</span>
             </span>

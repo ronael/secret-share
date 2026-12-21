@@ -53,7 +53,7 @@ export function createFr(f: Format) {
         case "rate-limited":
           return `Trop de secrets créés d'un coup depuis cette connexion\u00a0: au plus ${limits.creationsPerMinute} par minute. Réessayez dans une minute.`;
         case "daily-limit":
-          return "Le service a reçu trop de secrets aujourd'hui. Réessayez demain.";
+          return mode === "text" ? "Le service a reçu trop de secrets aujourd'hui. Réessayez demain." : "Le service ne prend plus de fichiers aujourd'hui. Réessayez demain.";
         case "network":
           return "L'envoi n'a pas abouti. Vérifiez votre connexion, puis réessayez.";
         case "server":
