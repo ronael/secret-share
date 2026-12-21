@@ -38,6 +38,8 @@ export interface CreateStore extends Store<CreateState> {
   setMode(mode: CreateMode): void;
   setText(text: string): void;
   setFile(file: File | null): void;
+  /** Un texte trop long pour partir tel quel devient un fichier, sans que la personne ait à en refaire un. */
+  sendTextAsFile(name: string): void;
   setTtl(seconds: number): void;
   setPassphraseOn(on: boolean): void;
   setPassphrase(passphrase: string): void;
@@ -102,6 +104,12 @@ export function createCreateStore(createSecret: CreateSecretFn): CreateStore {
         file,
         phase: tooLarge ? { name: "editing", problem: "file-too-large" } : clearProblem(state),
       }));
+    },
+    sendTextAsFile(name) {
+      if (!editable()) return;
+      // Le texte reste dans son champ jusqu'à l'envoi : retirer le fichier ne le perd pas.
+      const file = new File([store.get().text], name, { type: "text/plain" });
+      store.set((state) => ({ ...state, mode: "file", file, phase: { name: "editing", problem: null } }));
     },
     setTtl(ttlSeconds) {
       if (editable() && (projectConfig.ttl.optionsSeconds as readonly number[]).includes(ttlSeconds)) {

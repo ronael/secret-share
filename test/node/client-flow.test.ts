@@ -164,6 +164,26 @@ describe("écran de création (store)", () => {
     expect(store.get()).toMatchObject({ text: "à renvoyer", phase: { name: "editing", problem: "server" } });
   });
 
+  it("propose un texte trop long comme fichier, sans perdre ce qui a été écrit", async () => {
+    const server = new MemorySecretServer();
+    const store = storeWith(server);
+    const text = "é".repeat(projectConfig.limits.textMaxBytes);
+    store.setText(text);
+    await store.submit();
+    expect(store.get().phase).toEqual({ name: "editing", problem: "text-too-long" });
+    store.sendTextAsFile("secret.txt");
+    // Retirer le fichier ramène au texte, intact.
+    expect(store.get()).toMatchObject({ mode: "file", text, phase: { name: "editing", problem: null } });
+    await store.submit();
+    const { phase } = store.get();
+    if (phase.name !== "done") throw new Error(`état inattendu : ${phase.name}`);
+    const opened = await openLink(server, phase.result.link);
+    if (opened.kind !== "file") throw new Error("fichier attendu");
+    const { file } = await opened.download(() => undefined);
+    expect(file.header.name).toBe("secret.txt");
+    expect(await file.blob.text()).toBe(text);
+  });
+
   it("dit quand la connexion manque, en gardant ce qui a été saisi", async () => {
     const server = new MemorySecretServer();
     server.offline = true;

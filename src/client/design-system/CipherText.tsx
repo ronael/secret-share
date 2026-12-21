@@ -1,6 +1,5 @@
 import { useReducedMotion } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { cn } from "./cn";
 import { randomFractions, randomGlyphs, scramble } from "./glyphs";
 
 /** Au-delà, la fin du texte apparaît d'un coup : le mouvement reste fluide. */
@@ -17,7 +16,8 @@ export interface CipherTextProps {
   mode: "decipher" | "encipher";
   /** Appelé quand le mouvement est fini (tout de suite si le mouvement est réduit). */
   onDone?: (() => void) | undefined;
-  className?: string | undefined;
+  /** Sur une seule ligne, que son conteneur coupe si elle est trop longue. */
+  oneLine?: boolean;
 }
 
 /**
@@ -26,7 +26,7 @@ export interface CipherTextProps {
  * lisent que le résultat. Il n'est pas à traduire : la traduction du navigateur
  * enverrait le secret à un service en ligne.
  */
-export function CipherText({ text, mode, onDone, className }: CipherTextProps) {
+export function CipherText({ text, mode, onDone, oneLine = false }: CipherTextProps) {
   const ref = useRef<HTMLSpanElement>(null);
   const reduce = useReducedMotion() ?? false;
   const [settled, setSettled] = useState(false);
@@ -95,7 +95,7 @@ export function CipherText({ text, mode, onDone, className }: CipherTextProps) {
         ref={ref}
         translate="no"
         aria-hidden={mode === "encipher" || !settled ? true : undefined}
-        className={cn("whitespace-pre-wrap break-words", className)}
+        className={oneLine ? "whitespace-pre" : "break-words whitespace-pre-wrap"}
       />
     </>
   );

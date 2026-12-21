@@ -1,16 +1,16 @@
 import { AnimatePresence, m } from "motion/react";
-import { type RefObject, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
+import { type ClipboardEvent, type RefObject, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 import { projectConfig } from "../../../../project/config/index";
+import { ActionBar, BAR_ACTION } from "../../../design-system/ActionBar";
 import { AutoHeight } from "../../../design-system/AutoHeight";
 import { Button, ProgressButton } from "../../../design-system/Button";
 import { CipherText } from "../../../design-system/CipherText";
 import { cn } from "../../../design-system/cn";
 import { Collapse } from "../../../design-system/Collapse";
-import { FIELD_FOCUS, SECRET_FIELD } from "../../../design-system/Field";
+import { Crossfade } from "../../../design-system/Crossfade";
+import { Field, FIELD_TEXT, SECRET_FIELD } from "../../../design-system/Field";
 import { FilePicker } from "../../../design-system/FilePicker";
-import { Heading } from "../../../design-system/Heading";
-import { Icon } from "../../../design-system/Icon";
-import { EASE_EXIT, EASE_OUT, UNFILTERED } from "../../../design-system/motion";
+import { ENTER, EXIT } from "../../../design-system/motion";
 import { Notice } from "../../../design-system/Notice";
 import { PasswordInput } from "../../../design-system/PasswordInput";
 import { Segmented } from "../../../design-system/Segmented";
@@ -21,14 +21,15 @@ import { createMessages } from "../messages";
 import { problemPlace } from "../problems";
 import { type CreateMode, type CreateState, type CreateStore, textUsage } from "../store";
 
-const SWAP = {
-  initial: { opacity: 0, filter: "blur(3px)" },
-  animate: { opacity: 1, filter: "blur(0px)", transition: { duration: 0.26, ease: EASE_OUT }, transitionEnd: UNFILTERED },
-  exit: { opacity: 0, filter: "blur(3px)", transition: { duration: 0.18, ease: EASE_EXIT } },
-};
-
 /** Le compteur n'apparaît qu'à l'approche de la limite. */
 const COUNTER_FROM = 0.75;
+
+/**
+ * Le champ du texte et la zone du fichier ont la même hauteur, marges comprises (voir plus
+ * bas) : passer de l'un à l'autre ne déplace ni les réglages ni le bouton.
+ *
+ * Le texte et son double qui se chiffre par-dessus : mêmes marges, même police, au pixel près. */
+const WRITING = "px-4 pt-3 pb-4 font-mono leading-[1.65] sm:px-5 sm:pt-4 " + FIELD_TEXT;
 
 export interface ComposerHandle {
   /** Place le curseur dans le champ du secret (ou sur le choix du fichier). */
@@ -37,7 +38,7 @@ export interface ComposerHandle {
 
 export interface ComposerProps {
   handle?: RefObject<ComposerHandle | null>;
-  /** « page » : avec son titre. « embedded » : sous le titre de la page d'accueil, plus compact. */
+  /** « page » : seul à l'écran, plus haut. « embedded » : à côté du titre de la page d'accueil. */
   variant: "page" | "embedded";
   store: CreateStore;
   state: CreateState;
@@ -45,10 +46,11 @@ export interface ComposerProps {
   sealingText: string | null;
   onSealed: () => void;
   onSubmit: () => void;
-  /** Au retour d'un lien créé : le titre prend le focus, ou le champ, faute de titre. */
+  /** Au retour d'un lien créé : le curseur attend déjà dans le champ. */
   focusOnMount: boolean;
 }
 
+/** Le contenu de la carte : ce qu'on transmet, ses réglages, puis le bouton. */
 export function Composer({ handle, variant, store, state, sealingText, onSealed, onSubmit, focusOnMount }: ComposerProps) {
   const { phase, mode } = state;
   // « done » ici : le lien existe, mais le texte finit de se chiffrer à l'écran.
@@ -63,13 +65,18 @@ export function Composer({ handle, variant, store, state, sealingText, onSealed,
     { value: "text", label: c.modes.text, icon: "text" },
     { value: "file", label: c.modes.file, icon: "paperclip" },
   ] as const;
-  const ttlOptions = projectConfig.ttl.optionsSeconds.map((seconds) => ({ value: String(seconds), label: format.duration(seconds) }));
+  const ttlOptions = projectConfig.ttl.optionsSeconds.map((seconds) => ({
+    value: String(seconds),
+    label: format.duration(seconds),
+    short: format.shortDuration(seconds),
+  }));
   const usage = textUsage(state.text);
   const showCounter = mode === "text" && usage.bytes >= usage.limit * COUNTER_FROM;
   const over = usage.bytes > usage.limit;
 
   const ids = useId();
   const contentProblemId = `${ids}-contenu`;
+  const counterId = `${ids}-taille`;
   const passphraseId = `${ids}-phrase`;
   const passphraseHintId = `${ids}-phrase-aide`;
   const passphraseRef = useRef<HTMLInputElement>(null);
@@ -85,10 +92,9 @@ export function Composer({ handle, variant, store, state, sealingText, onSealed,
   const focusField = () => (store.get().mode === "text" ? textRef.current : fileRef.current)?.focus({ preventScroll: true });
   useImperativeHandle(handle, () => ({ focus: focusField }));
 
-  // Sans titre, c'est le champ qui accueille : on le retrouve prêt après « Créer un autre secret ».
-  const focusFieldAtMount = useRef(focusOnMount && variant === "embedded");
+  const focusAtMount = useRef(focusOnMount);
   useEffect(() => {
-    if (focusFieldAtMount.current) focusField();
+    if (focusAtMount.current) focusField();
   }, []);
 
   // Activer la phrase de passe amène tout de suite dans son champ.
@@ -103,199 +109,199 @@ export function Composer({ handle, variant, store, state, sealingText, onSealed,
   const [shownPassphrase, setShownPassphrase] = useState(state.passphrase);
   if (!working && shownPassphrase !== state.passphrase) setShownPassphrase(state.passphrase);
 
-  const fileProgress = mode !== "file" ? null : phase.name === "working" ? phase.progress : phase.name === "done" ? 1 : null;
+  // Une image ou un fichier collé part comme fichier : le champ, lui, n'en garderait rien.
+  const pasteFile = (event: ClipboardEvent) => {
+    const file = event.clipboardData.files[0];
+    if (file === undefined || event.clipboardData.types.includes("text/plain")) return;
+    event.preventDefault();
+    store.setMode("file");
+    store.setFile(file);
+  };
 
+  const fileProgress = mode !== "file" ? null : phase.name === "working" ? phase.progress : phase.name === "done" ? 1 : null;
   const embedded = variant === "embedded";
 
   return (
-    <section {...(embedded ? { "aria-label": c.region } : { "aria-labelledby": `${ids}-titre` })}>
-      {embedded ? null : <Heading id={`${ids}-titre`} lead={c.lead} soft={c.soft} focusOnMount={focusOnMount} />}
+    <form
+      noValidate
+      aria-label={c.region}
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSubmit();
+      }}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 pt-4 sm:px-5 sm:pt-5">
+        <Segmented legend={c.modesLegend} options={modes} value={mode} onChange={(next: CreateMode) => store.setMode(next)} disabled={working} />
+        <AnimatePresence initial={false}>
+          {showCounter ? (
+            <m.span
+              key="compteur"
+              id={counterId}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1, transition: ENTER }}
+              exit={{ opacity: 0, transition: EXIT }}
+              className={cn(
+                "text-sm whitespace-nowrap tabular-nums transition-colors duration-200",
+                over ? "font-medium text-danger-text" : "text-muted-foreground",
+              )}
+            >
+              {over ? c.over(format.size(usage.bytes - usage.limit)) : c.usage(format.size(usage.bytes), format.size(usage.limit))}
+            </m.span>
+          ) : null}
+        </AnimatePresence>
+      </div>
 
-      <form
-        noValidate
-        className={embedded ? undefined : "mt-10 sm:mt-12"}
-        onSubmit={(event) => {
-          event.preventDefault();
-          onSubmit();
-        }}
-      >
-        <div className={cn("rounded-card shadow-card", embedded ? "bg-card/90 backdrop-blur-xl backdrop-saturate-150" : "bg-card")}>
-          <div className="flex items-center justify-between gap-3 px-3 pt-3 sm:px-4 sm:pt-4">
-            <Segmented
-              legend={c.modesLegend}
-              options={modes}
-              value={mode}
-              onChange={(next: CreateMode) => store.setMode(next)}
-              disabled={working}
-              size="sm"
-            />
-            <AnimatePresence initial={false}>
-              {showCounter ? (
-                <m.span
-                  key="compteur"
-                  variants={SWAP}
-                  initial="initial"
-                  animate="animate"
-                  exit="exit"
-                  className={cn(
-                    "pr-2 text-sm tabular-nums transition-colors duration-200",
-                    over ? "font-medium text-danger-text" : "text-muted-foreground",
-                  )}
-                >
-                  {over ? c.over(format.size(usage.bytes - usage.limit)) : c.usage(format.size(usage.bytes), format.size(usage.limit))}
-                </m.span>
-              ) : null}
-            </AnimatePresence>
-          </div>
-
-          <AutoHeight>
-            <div className="p-3 sm:p-4">
-              <AnimatePresence mode="wait" initial={false}>
-                {mode === "text" ? (
-                  <m.div key="texte" variants={SWAP} initial="initial" animate="animate" exit="exit" className="relative">
-                    <label htmlFor={`${ids}-texte`} className="sr-only">
-                      {c.textLabel}
-                    </label>
-                    <TextArea
-                      ref={textRef}
-                      id={`${ids}-texte`}
-                      value={sealingText ?? state.text}
-                      onValueChange={(text) => store.setText(text)}
-                      readOnly={working}
-                      rows={embedded ? 5 : 7}
-                      placeholder={c.textPlaceholder}
-                      aria-invalid={place === "content" || over || undefined}
-                      aria-describedby={place === "content" ? contentProblemId : undefined}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-                          event.preventDefault();
-                          onSubmit();
-                        }
-                      }}
-                      {...SECRET_FIELD}
-                      className={cn(
-                        "block w-full resize-none rounded-field bg-transparent px-3 py-2.5 font-mono text-[0.9375rem] leading-[1.65] text-foreground",
-                        FIELD_FOCUS,
-                        embedded ? "min-h-36 sm:min-h-40" : "min-h-44 sm:min-h-52",
-                        "placeholder:font-sans placeholder:text-muted-foreground",
-                        "focus-visible:bg-muted/40 transition-[background-color,box-shadow,opacity] duration-200",
-                        sealingText !== null && "opacity-0",
-                      )}
-                    />
-                    {sealingText !== null ? (
-                      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden px-3 py-2.5 font-mono text-[0.9375rem] leading-[1.65] text-muted-foreground">
-                        <CipherText text={sealingText} mode="encipher" onDone={onSealed} />
-                      </div>
-                    ) : null}
-                  </m.div>
-                ) : (
-                  <m.div key="fichier" variants={SWAP} initial="initial" animate="animate" exit="exit">
-                    <FilePicker
-                      inputRef={fileRef}
-                      file={state.file}
-                      sizeText={state.file === null ? null : format.size(state.file.size)}
-                      onFileChange={(file) => store.setFile(file)}
-                      disabled={working}
-                      invalid={place === "content"}
-                      describedBy={place === "content" ? contentProblemId : undefined}
-                      inputLabel={c.file.label}
-                      title={c.file.title}
-                      hint={c.file.hint}
-                      changeLabel={c.file.change}
-                      removeLabel={c.file.remove}
-                    />
-                  </m.div>
+      {/* Hors du passage texte / fichier, la hauteur est libre : une ligne de plus, à la frappe, s'ouvre d'un coup. */}
+      <AutoHeight step={mode}>
+        <Crossfade id={mode}>
+          {mode === "text" ? (
+            <div className="relative">
+              <label htmlFor={`${ids}-texte`} className="sr-only">
+                {c.textLabel}
+              </label>
+              <TextArea
+                ref={textRef}
+                id={`${ids}-texte`}
+                value={sealingText ?? state.text}
+                onValueChange={(text) => store.setText(text)}
+                readOnly={working}
+                rows={1}
+                placeholder={c.textPlaceholder}
+                aria-invalid={place === "content" || over || undefined}
+                aria-describedby={place === "content" ? contentProblemId : showCounter ? counterId : undefined}
+                onPaste={pasteFile}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                    event.preventDefault();
+                    onSubmit();
+                  }
+                }}
+                {...SECRET_FIELD}
+                className={cn(
+                  // Le focus se voit sur la carte entière (voir CreatePanel) : elle est ce champ.
+                  "block w-full resize-none bg-transparent text-foreground outline-hidden placeholder:font-sans placeholder:text-muted-foreground",
+                  WRITING,
+                  embedded ? "max-h-52 min-h-26 sm:max-h-64 sm:min-h-40" : "max-h-[45svh] min-h-40 sm:min-h-56",
+                  sealingText !== null && "opacity-0",
                 )}
-              </AnimatePresence>
-              <Notice id={contentProblemId} message={place === "content" ? message : null} className="px-1" />
+              />
+              {sealingText !== null ? (
+                <div aria-hidden="true" className={cn("pointer-events-none absolute inset-0 overflow-hidden text-muted-foreground", WRITING)}>
+                  <CipherText text={sealingText} mode="encipher" onDone={onSealed} />
+                </div>
+              ) : null}
             </div>
-          </AutoHeight>
-
-          <div className="grid gap-5 border-t border-border px-4 py-5 sm:px-6">
-            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-              <div>
-                <p className="text-[0.9375rem] font-medium">{c.ttl}</p>
-                <p className="text-sm text-muted-foreground">{c.ttlHint}</p>
-              </div>
-              <Segmented
-                legend={c.ttl}
-                options={ttlOptions}
-                value={String(state.ttlSeconds)}
-                onChange={(value) => store.setTtl(Number(value))}
+          ) : (
+            <div className="px-4 pt-3 pb-4 sm:px-5 sm:pt-4 sm:pb-5">
+              <FilePicker
+                inputRef={fileRef}
+                file={state.file}
+                sizeText={state.file === null ? null : format.size(state.file.size)}
+                onFileChange={(file) => store.setFile(file)}
                 disabled={working}
-                size="sm"
+                invalid={place === "content"}
+                describedBy={place === "content" ? contentProblemId : undefined}
+                inputLabel={c.file.label}
+                title={c.file.title}
+                touchTitle={c.file.touchTitle}
+                hint={c.file.hint}
+                touchHint={c.file.touchHint}
+                changeLabel={c.file.change}
+                removeLabel={c.file.remove}
+                className={embedded ? "min-h-19 sm:min-h-31" : "min-h-33 sm:min-h-47"}
               />
             </div>
+          )}
+        </Crossfade>
+        <Notice
+          id={contentProblemId}
+          message={place === "content" ? message : null}
+          action={
+            problem === "text-too-long" ? (
+              <Button variant="secondary" size="sm" icon="paperclip" onClick={() => store.sendTextAsFile(c.asFileName)}>
+                {c.asFile}
+              </Button>
+            ) : null
+          }
+          className="px-4 pt-1 pb-4 sm:px-5"
+        />
+      </AutoHeight>
 
+      <div className="@container border-t border-border px-4 sm:px-5">
+        <div className="flex min-h-15 items-center justify-between gap-4">
+          <p className="text-[0.9375rem] font-medium">{c.ttl}</p>
+          <Segmented
+            legend={c.ttl}
+            options={ttlOptions}
+            value={String(state.ttlSeconds)}
+            onChange={(value) => store.setTtl(Number(value))}
+            disabled={working}
+          />
+        </div>
+        <div className="border-t border-border py-3">
+          <div className="flex items-center justify-between gap-4">
             <div>
-              <div className="flex items-center justify-between gap-6">
-                <div>
-                  <label htmlFor={passphraseId} className="text-[0.9375rem] font-medium">
-                    {c.passphrase}
-                  </label>
-                  <p id={passphraseHintId} className="text-sm text-muted-foreground">
-                    {c.passphraseHint}
-                  </p>
-                </div>
-                <Switch
-                  id={passphraseId}
-                  checked={state.passphraseOn}
-                  onChange={(on) => store.setPassphraseOn(on)}
-                  disabled={working}
-                  aria-describedby={passphraseHintId}
-                />
-              </div>
-              <Collapse open={state.passphraseOn}>
-                <div className="pt-4">
+              <label htmlFor={passphraseId} className="text-[0.9375rem] font-medium">
+                {c.passphrase}
+              </label>
+              <p id={passphraseHintId} className="text-sm text-muted-foreground">
+                {c.passphraseHint}
+              </p>
+            </div>
+            <Switch
+              id={passphraseId}
+              checked={state.passphraseOn}
+              onChange={(on) => store.setPassphraseOn(on)}
+              disabled={working}
+              aria-describedby={passphraseHintId}
+            />
+          </div>
+          <Collapse open={state.passphraseOn}>
+            <div className="pt-3 pb-1">
+              <Field label={c.passphrase} hideLabel hint={c.passphraseApart} error={place === "passphrase" ? message : null}>
+                {(control) => (
                   <PasswordInput
                     ref={passphraseRef}
-                    id={`${ids}-phrase-champ`}
+                    {...control}
                     value={working ? shownPassphrase : state.passphrase}
                     onValueChange={(value) => store.setPassphrase(value)}
-                    disabled={working}
+                    readOnly={working}
                     placeholder={c.passphrasePlaceholder}
+                    enterKeyHint="go"
                     revealLabel={c.reveal}
-                    aria-label={c.passphrase}
-                    {...(place === "passphrase" ? { "aria-invalid": true as const, "aria-describedby": `${ids}-phrase-probleme` } : {})}
                   />
-                  <Notice id={`${ids}-phrase-probleme`} message={place === "passphrase" ? message : null} className="px-1" />
-                </div>
-              </Collapse>
+                )}
+              </Field>
             </div>
-          </div>
+          </Collapse>
         </div>
+      </div>
 
-        <Notice message={place === "general" ? message : null} className="px-1" />
-
-        <div className="mt-6 flex flex-col-reverse gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Icon name="shield" className="size-4" />
-            {c.local}
-          </p>
-          <div className="flex items-center gap-2 max-sm:flex-col-reverse max-sm:items-stretch">
-            <AnimatePresence initial={false}>
-              {mode === "file" && phase.name === "working" ? (
-                <m.div key="annuler" variants={SWAP} initial="initial" animate="animate" exit="exit">
-                  <Button variant="ghost" size="lg" onClick={() => store.cancel()} className="w-full">
-                    {c.cancel}
-                  </Button>
-                </m.div>
-              ) : null}
-            </AnimatePresence>
-            <ProgressButton
-              type="submit"
-              icon="lock"
-              busy={working}
-              busyLabel={mode === "file" ? c.sending : c.encrypting}
-              progress={fileProgress}
-              progressLabel={fileProgress === null ? undefined : format.percent(fileProgress)}
-              className="max-sm:w-full sm:min-w-44"
-            >
-              {c.submit}
-            </ProgressButton>
-          </div>
-        </div>
-      </form>
-    </section>
+      <ActionBar
+        note={c.local}
+        noteIcon="shield"
+        error={place === "general" ? message : null}
+        aside={
+          mode === "file" && phase.name === "working" ? (
+            <Button variant="ghost" onClick={() => store.cancel()} className="-my-2.5 justify-self-center sm:-ml-4 sm:justify-self-start">
+              {c.cancel}
+            </Button>
+          ) : null
+        }
+        className="border-t border-border p-4 sm:px-5"
+      >
+        <ProgressButton
+          type="submit"
+          icon="lock"
+          busy={working}
+          busyLabel={mode === "file" ? c.sending : c.encrypting}
+          progress={fileProgress}
+          progressLabel={fileProgress === null ? undefined : format.percent(fileProgress)}
+          className={BAR_ACTION}
+        >
+          {c.submit}
+        </ProgressButton>
+      </ActionBar>
+    </form>
   );
 }

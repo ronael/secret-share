@@ -52,11 +52,16 @@ describe("mises en forme", () => {
     expect(fr.duration(3600)).toBe(`1${NBSP}heure`);
     expect(en.duration(7 * 86_400)).toBe(`7${NBSP}days`);
     expect(en.duration(900)).toBe(`15${NBSP}minutes`);
+    expect(fr.shortDuration(86_400)).toBe(`24${NBSP}h`);
+    expect(fr.shortDuration(7 * 86_400)).toBe(`7${NBSP}j`);
+    expect(en.shortDuration(7 * 86_400)).toBe(`7${NBSP}d`);
     const now = new Date(2026, 11, 19, 22, 0).getTime();
     const tomorrow = new Date(2026, 11, 20, 9, 30).getTime();
     expect(fr.deadline(tomorrow, now)).toBe("demain à 09:30");
     expect(en.deadline(tomorrow, now)).toBe("tomorrow at 09:30");
     expect(en.deadline(new Date(2026, 11, 19, 23, 5).getTime(), now)).toBe("today at 23:05");
+    expect(fr.shortDeadline(tomorrow, now)).toBe("demain à 09:30");
+    expect(fr.shortDeadline(new Date(2026, 11, 26, 20, 19).getTime(), now)).toMatch(/^sam\. 26 déc\.,? (à )?20:19$/);
   });
 });
 

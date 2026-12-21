@@ -1,6 +1,6 @@
 import { projectConfig } from "../../../../project/config/index";
 import type { Format } from "../../../i18n/format";
-import type { OpenPhase, SealedProblem } from "../store";
+import type { Mask, OpenPhase, SealedProblem } from "../store";
 import type { SecretInfo } from "../usecases/open-secret";
 
 export type EndPhase = Extract<OpenPhase, { name: "gone" | "corrupt" | "invalid-link" }>;
@@ -40,7 +40,7 @@ export function openFr(f: Format) {
       },
       expires: (deadline: string) => `Expire ${deadline}`,
       passphrase: "Phrase de passe",
-      passphraseHint: "La personne qui vous a envoyé le lien vous l'a donnée à part.",
+      passphraseHint: "L'expéditeur vous l'a donnée à part.",
       reveal: "Afficher la phrase de passe",
       whereFile: "Ouvrez-le sur l'appareil où vous voulez l'enregistrer.",
       whereText: "Ouvrez-le sur l'appareil où vous en avez besoin.",
@@ -59,16 +59,21 @@ export function openFr(f: Format) {
         }
       },
     },
+    /** Ce que dit le pli une fois ouvert, pour un texte comme pour un fichier. */
+    decrypted: "Déchiffré sur cet appareil",
     text: {
-      decrypted: "Déchiffré sur cet appareil",
-      show: "Afficher",
+      /** Nom du texte pour un lecteur d'écran, quand il défile. */
+      region: "Secret déchiffré",
       hide: "Masquer",
+      hidden: { asked: "Secret masqué" } satisfies Record<Mask, string>,
+      show: "Afficher le secret",
       onlyHere: "Il n'est plus lisible que sur cette page. Copiez-\u2060le avant de la fermer.",
       // Copié, le secret reste dans le presse-papiers (et dans son historique, s'il y en a un).
       clipboard: "Une fois collé, copiez autre chose pour l'effacer du presse-papiers.",
       copy: "Copier le secret",
       copied: "Copié",
       copiedAnnouncement: "Secret copié.",
+      copyRefused: "Votre navigateur a refusé la copie. Le secret est sélectionné\u00a0: copiez-\u2060le à la main.",
     },
     file: {
       encrypted: "Nom et taille chiffrés",

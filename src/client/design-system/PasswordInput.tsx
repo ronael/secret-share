@@ -1,7 +1,7 @@
 import { m } from "motion/react";
-import { type Ref, useState } from "react";
+import { type ReactNode, type Ref, useState } from "react";
 import { cn } from "./cn";
-import { FIELD_CLASS, type FieldControlProps, SECRET_FIELD } from "./Field";
+import { FIELD_CLASS, FIELD_ON_INK, type FieldControlProps, SECRET_FIELD } from "./Field";
 import { EASE_OUT } from "./motion";
 
 // Les paupières sont des courbes de même forme : le tracé se transforme point par point.
@@ -17,18 +17,36 @@ export interface PasswordInputProps extends FieldControlProps {
   onValueChange: (value: string) => void;
   placeholder?: string;
   disabled?: boolean;
+  /** Une opération est en cours avec cette valeur : elle reste lisible, sans pouvoir changer. */
+  readOnly?: boolean;
+  /** Ce qui précède la saisie, dans le champ (le cachet du pli). */
+  leading?: ReactNode;
+  tone?: "paper" | "ink";
+  /** Ce que fait la touche « Entrée » d'un clavier de téléphone, écrit dessus : ouvrir, ou finir. */
+  enterKeyHint?: "go" | "done";
   /** Nom du bouton qui montre ou cache le texte. */
   revealLabel: string;
-  "aria-label"?: string;
   ref?: Ref<HTMLInputElement>;
-  className?: string;
 }
 
 /** Champ masqué, avec un œil qui s'ouvre pour montrer ce qui est saisi. */
-export function PasswordInput({ value, onValueChange, placeholder, disabled = false, revealLabel, ref, className, ...control }: PasswordInputProps) {
+export function PasswordInput({
+  value,
+  onValueChange,
+  placeholder,
+  disabled = false,
+  readOnly = false,
+  leading,
+  tone = "paper",
+  revealLabel,
+  ref,
+  ...control
+}: PasswordInputProps) {
   const [visible, setVisible] = useState(false);
+  const ink = tone === "ink";
   return (
-    <div className={cn("relative", className)}>
+    <div className="relative">
+      {leading === undefined ? null : <span className="pointer-events-none absolute inset-y-0 left-2 z-10 grid place-items-center">{leading}</span>}
       <input
         ref={ref}
         type={visible ? "text" : "password"}
@@ -36,9 +54,10 @@ export function PasswordInput({ value, onValueChange, placeholder, disabled = fa
         onChange={(event) => onValueChange(event.target.value)}
         placeholder={placeholder}
         disabled={disabled}
+        readOnly={readOnly}
         {...SECRET_FIELD}
         {...control}
-        className={cn(FIELD_CLASS, "h-12 pr-14 font-mono text-[0.9375rem] placeholder:font-sans")}
+        className={cn(ink ? FIELD_ON_INK : FIELD_CLASS, "h-12 pr-13 font-mono placeholder:font-sans", leading !== undefined && "pl-13")}
       />
       <button
         type="button"
@@ -48,9 +67,14 @@ export function PasswordInput({ value, onValueChange, placeholder, disabled = fa
         disabled={disabled}
         onClick={() => setVisible((shown) => !shown)}
         className={cn(
-          "absolute inset-y-0 right-1.5 my-auto grid size-9 place-items-center rounded-full text-muted-foreground",
-          "transition-[background-color,color,scale] duration-150 ease-out hover:bg-muted hover:text-foreground active:scale-[0.9]",
-          "disabled:opacity-50",
+          // Toute la hauteur du champ répond ; la pastille du survol, elle, reste discrète.
+          "absolute inset-y-0 right-0 grid w-12 place-items-center rounded-field",
+          "transition-[color,scale] duration-150 ease-out active:scale-[0.92] motion-reduce:active:scale-100",
+          "before:absolute before:size-9 before:rounded-full before:transition-colors before:duration-150",
+          ink
+            ? "text-ink-muted hover:text-ink-foreground hover:before:bg-[oklch(1_0_0/0.08)]"
+            : "text-muted-foreground hover:text-foreground hover:before:bg-muted",
+          "focus-visible:outline-offset-[-6px] disabled:opacity-50",
         )}
       >
         <svg
@@ -61,7 +85,7 @@ export function PasswordInput({ value, onValueChange, placeholder, disabled = fa
           strokeLinecap="round"
           strokeLinejoin="round"
           aria-hidden="true"
-          className="size-5 overflow-visible"
+          className="relative size-5 overflow-visible"
         >
           <m.path initial={false} animate={{ d: visible ? LID_UPPER_OPEN : LID_SHUT }} transition={LID} />
           <m.path initial={false} animate={{ d: visible ? LID_LOWER_OPEN : LID_SHUT }} transition={LID} />

@@ -1,5 +1,5 @@
 import { useReducedMotion } from "motion/react";
-import { useEffect, useRef } from "react";
+import { type CSSProperties, useEffect, useRef } from "react";
 import { cn } from "./cn";
 import { randomGlyphs, randomIndexes } from "./glyphs";
 
@@ -9,13 +9,14 @@ export interface NoiseProps {
   /** calm : quelques caractères changent de temps en temps ; busy : tout s'agite (une opération est en cours). */
   activity?: "calm" | "busy";
   className?: string;
+  style?: CSSProperties | undefined;
 }
 
 /**
  * Ce que verrait quelqu'un sans la clé : des caractères sans suite, qui
  * changent lentement. S'arrête hors de l'écran et quand le mouvement est réduit.
  */
-export function Noise({ length = 900, activity = "calm", className }: NoiseProps) {
+export function Noise({ length = 900, activity = "calm", className, style }: NoiseProps) {
   const ref = useRef<HTMLSpanElement>(null);
   const reduce = useReducedMotion() ?? false;
   const text = useRef<string[]>([]);
@@ -54,5 +55,5 @@ export function Noise({ length = 900, activity = "calm", className }: NoiseProps
     };
   }, [length, activity, reduce]);
 
-  return <span ref={ref} aria-hidden="true" className={cn("block break-all font-mono select-none", className)} />;
+  return <span ref={ref} aria-hidden="true" style={style} className={cn("block break-all font-mono select-none", className)} />;
 }

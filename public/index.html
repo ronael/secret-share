@@ -19,23 +19,28 @@
   </head>
   <body>
     <div id="app">
-      <noscript>
-        <p class="noscript" lang="fr">
-          Cette page a besoin de JavaScript : le chiffrement et le déchiffrement se font dans votre navigateur.
+      <!-- Le script remplace tout ceci en démarrant. Sinon, « late » n'apparaît qu'après quelques secondes. -->
+      <p class="fallback-brand late"><img src="/favicon.svg" alt="" width="28" height="28" />{{name}}</p>
+      <div class="fallback">
+        <noscript>
+          <p lang="fr">
+            <strong>Cette page a besoin de JavaScript.</strong>
+            Le chiffrement et le déchiffrement se font dans votre navigateur.
+          </p>
+          <p lang="en">
+            <strong>This page needs JavaScript.</strong>
+            Encryption and decryption happen in your browser.
+          </p>
+        </noscript>
+        <p class="late" lang="fr">
+          <strong>La page tarde à s'ouvrir.</strong>
+          Rechargez-la, ou ouvrez votre lien dans un navigateur plus récent. Aucun secret n'a été ouvert.
         </p>
-        <p class="noscript" lang="en">
-          This page needs JavaScript: encryption and decryption happen in your browser.
+        <p class="late" lang="en">
+          <strong>The page is slow to open.</strong>
+          Reload it, or open your link in a more recent browser. No secret has been opened.
         </p>
-      </noscript>
-      <!-- Le script remplace tout ceci en démarrant. Sinon, ces lignes apparaissent après quelques secondes. -->
-      <p class="noscript late" lang="fr">
-        La page tarde à s'ouvrir. Si rien ne vient, rechargez-la, ou ouvrez votre lien dans un navigateur plus récent.
-        Aucun secret n'a été ouvert.
-      </p>
-      <p class="noscript late" lang="en">
-        The page is taking a while to open. If nothing shows up, reload it, or open your link in a more recent browser.
-        No secret has been opened.
-      </p>
+      </div>
     </div>
   </body>
 </html>

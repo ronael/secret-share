@@ -3,17 +3,28 @@ import { cn } from "./cn";
 import { Collapse } from "./Collapse";
 import { Icon } from "./Icon";
 
+export interface NoticeProps {
+  message: string | null;
+  id?: string;
+  /** Un geste qui règle le problème, à la suite du message. */
+  action?: ReactNode;
+  className?: string;
+}
+
 /**
  * Message lié à ce qui précède : il glisse en place et il est annoncé aux
  * lecteurs d'écran dès qu'il apparaît.
  */
-export function Notice({ message, id, className }: { message: ReactNode | null; id?: string; className?: string }) {
+export function Notice({ message, id, action, className }: NoticeProps) {
   return (
     <Collapse open={message !== null}>
-      <p id={id} role="alert" className={cn("flex items-start gap-2 pt-3 text-sm text-danger-text", className)}>
-        <Icon name="alert" className="mt-px size-[1.125rem]" />
-        <span>{message}</span>
-      </p>
+      <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 text-sm", className)}>
+        <p id={id} role="alert" className="flex items-start gap-2 text-danger-text">
+          <Icon name="alert" className="mt-px size-[1.125rem]" />
+          {message}
+        </p>
+        {action}
+      </div>
     </Collapse>
   );
 }

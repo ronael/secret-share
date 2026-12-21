@@ -18,7 +18,7 @@ export function Switch({ checked, onChange, disabled = false, ...rest }: SwitchP
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={cn(
-        "group relative inline-flex h-7 w-12 shrink-0 items-center rounded-full p-0.5",
+        "group touch-target relative inline-flex h-7 w-12 shrink-0 items-center rounded-full p-0.5",
         "transition-[background-color,box-shadow] duration-200 ease-out disabled:opacity-50",
         checked ? "bg-primary" : "bg-muted shadow-[inset_0_0_0_1px_var(--border-strong)]",
       )}

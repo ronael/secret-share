@@ -7,13 +7,7 @@ export interface HeadingProps {
   /** Seconde phrase, plus claire, qui prolonge la première. */
   soft: ReactNode;
   level?: 1 | 2;
-  size?: "display" | "title" | "heading";
-  /**
-   * « stack » : chaque phrase commence sa propre ligne, ce qui évite de laisser
-   * un article en fin de ligne. « flow » : la seconde suit la première, pour
-   * les titres courts.
-   */
-  layout?: "stack" | "flow";
+  size?: "display" | "title" | "heading" | "card";
   /** Prendre le focus à l'apparition : un lecteur d'écran annonce alors le nouvel état. */
   focusOnMount?: boolean;
   /** Sur une surface d'encre, les deux tons s'inversent. */
@@ -22,10 +16,13 @@ export interface HeadingProps {
   className?: string;
 }
 
-const SIZES = { display: "text-display", title: "text-title", heading: "text-heading" } as const;
+const SIZES = { display: "text-display", title: "text-title", heading: "text-heading", card: "text-card" } as const;
 
-/** Titre en deux tons : une phrase qui affirme, une seconde qui nuance. */
-export function Heading({ lead, soft, level = 1, size = "title", layout = "stack", focusOnMount = false, tone = "paper", id, className }: HeadingProps) {
+/**
+ * Titre en deux tons : une phrase qui affirme, une seconde qui nuance. Chacune
+ * commence sa propre ligne, ce qui évite de laisser un article en fin de ligne.
+ */
+export function Heading({ lead, soft, level = 1, size = "title", focusOnMount = false, tone = "paper", id, className }: HeadingProps) {
   const ref = useRef<HTMLHeadingElement>(null);
   // Seulement à l'apparition : un changement de la prop ensuite ne vole pas le focus.
   const focusAtMount = useRef(focusOnMount);
@@ -40,11 +37,10 @@ export function Heading({ lead, soft, level = 1, size = "title", layout = "stack
     }
   }, []);
   const Tag = level === 1 ? "h1" : "h2";
-  const part = layout === "stack" ? "block text-balance" : undefined;
+  const part = "block text-balance";
   return (
-    <Tag ref={ref} id={id} tabIndex={-1} className={cn(SIZES[size], "scroll-mt-8 outline-none", layout === "flow" && "text-balance", className)}>
+    <Tag ref={ref} id={id} tabIndex={-1} className={cn(SIZES[size], "scroll-mt-8 outline-none", className)}>
       <span className={cn(part, tone === "ink" ? "text-ink-foreground" : "text-foreground")}>{lead}</span>
-      {layout === "flow" ? " " : null}
       <span className={cn(part, tone === "ink" ? "text-ink-muted" : "text-soft")}>{soft}</span>
     </Tag>
   );

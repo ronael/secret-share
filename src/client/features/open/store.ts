@@ -26,10 +26,15 @@ export type OpenPhase =
   /** `newer` : le lien vient d'une version plus récente du service, que cette page ne sait pas lire. */
   | { name: "invalid-link"; newer: boolean };
 
+/** Pourquoi le texte ouvert est caché : on l'a demandé. */
+export type Mask = "asked";
+
 export interface OpenState {
   hasPassphrase: boolean;
   passphrase: string;
   phase: OpenPhase;
+  /** Le texte ouvert est caché, et n'est alors plus dans la page ; null quand il se lit. */
+  mask: Mask | null;
   /** Connu après la vérification ; null tant qu'elle n'a pas répondu (ou si elle a échoué). */
   info: SecretInfo | null;
 }
@@ -40,6 +45,9 @@ export interface OpenStore extends Store<OpenState> {
   setPassphrase(passphrase: string): void;
   open(): Promise<void>;
   retryDownload(): Promise<void>;
+  /** Cache le texte ouvert ; sans effet s'il n'y en a pas, ou s'il l'est déjà. */
+  hideText(why: Mask): void;
+  showText(): void;
 }
 
 export type PeekFn = () => Promise<PeekResult>;
@@ -66,6 +74,7 @@ export function createOpenStore(
     hasPassphrase,
     passphrase: "",
     phase: typeof unseal !== "function" ? unseal : peek === null ? SEALED : { name: "checking" },
+    mask: null,
     info: null,
   });
   let pendingFile: Extract<UnsealedSecret, { kind: "file" }> | null = null;
@@ -172,6 +181,14 @@ export function createOpenStore(
 
     async retryDownload() {
       if (store.get().phase.name === "file-failed" && pendingFile !== null) await download(pendingFile);
+    },
+
+    hideText(why) {
+      const { phase, mask } = store.get();
+      if (phase.name === "text" && mask === null) store.set((state) => ({ ...state, mask: why }));
+    },
+    showText() {
+      store.set((state) => (state.mask === null ? state : { ...state, mask: null }));
     },
   };
 }

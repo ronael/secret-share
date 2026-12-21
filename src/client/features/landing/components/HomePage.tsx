@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { ClosingSection } from "./ClosingSection";
 import { FilesSection } from "./FilesSection";
 import { Hero, type HeroStart } from "./Hero";
 import { HowItWorks } from "./HowItWorks";
@@ -21,6 +22,7 @@ export function HomePage({ start, origin }: { start: HeroStart; origin: string }
       <ServerSection />
       <FilesSection />
       <OpenSourceSection origin={origin} />
+      {start.kind === "tool" ? <ClosingSection onCreate={start.onCreate} /> : null}
     </>
   );
 }

@@ -30,7 +30,7 @@ export function landingFr(f: Format) {
       items: [
         {
           title: "Chiffré avant de partir.",
-          body: "Votre navigateur tire une clé au hasard et s'en sert pour chiffrer le secret (AES-256). Le serveur ne reçoit que le résultat\u00a0: du bruit, toujours de la même taille.",
+          body: "Votre navigateur tire une clé au hasard et s'en sert pour chiffrer le secret (AES-\u2060256). Le serveur ne reçoit que le résultat\u00a0: du bruit, toujours de la même taille.",
           instead: "un mot de passe collé dans une messagerie, lisible dans l'historique pendant des années.",
         },
         {
@@ -116,6 +116,11 @@ export function landingFr(f: Format) {
       viewSource: "Voir le code source",
       terminal: "Vérifier la version en ligne",
       expected: "Réponse attendue\u00a0: conforme, chaque fichier a l'empreinte de la construction.",
+    },
+    closing: {
+      lead: "Un secret à transmettre\u00a0?",
+      soft: "Le lien est prêt en quelques secondes.",
+      create: "Créer un secret",
     },
     footer: {
       license: "logiciel libre, licence MIT",

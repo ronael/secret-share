@@ -5,6 +5,8 @@ import { Icon, type IconName } from "./Icon";
 export interface SegmentedOption<V extends string> {
   value: V;
   label: string;
+  /** Version courte (« 24 h »), montrée quand le conteneur (`@container`) est étroit ; le libellé entier reste lu. */
+  short?: string;
   icon?: IconName;
 }
 
@@ -15,7 +17,6 @@ export interface SegmentedProps<V extends string> {
   value: V;
   onChange: (value: V) => void;
   disabled?: boolean;
-  size?: "sm" | "md";
   className?: string;
 }
 
@@ -23,7 +24,7 @@ export interface SegmentedProps<V extends string> {
  * Choix exclusif en pastilles. Ce sont de vrais boutons radio : les flèches
  * du clavier changent le choix, et la pastille glisse jusqu'à lui.
  */
-export function Segmented<V extends string>({ legend, options, value, onChange, disabled = false, size = "md", className }: SegmentedProps<V>) {
+export function Segmented<V extends string>({ legend, options, value, onChange, disabled = false, className }: SegmentedProps<V>) {
   const name = useId();
   const track = useRef<HTMLDivElement>(null);
   const [pill, setPill] = useState<{ x: number; width: number } | null>(null);
@@ -70,15 +71,24 @@ export function Segmented<V extends string>({ legend, options, value, onChange, 
               key={option.value}
               data-checked={checked}
               className={cn(
-                "relative inline-flex select-none items-center justify-center gap-1.5 rounded-full font-medium whitespace-nowrap",
+                "relative inline-flex h-8 select-none items-center justify-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap pointer-coarse:h-9",
                 "transition-colors duration-200 ease-out has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring",
-                size === "sm" ? "h-8 px-3 text-sm" : "h-9 px-4 text-[0.9375rem]",
                 checked ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+                !disabled && "cursor-pointer",
               )}
             >
               <input type="radio" name={name} value={option.value} checked={checked} onChange={() => onChange(option.value)} className="sr-only" />
               {option.icon ? <Icon name={option.icon} className="size-4" /> : null}
-              <span>{option.label}</span>
+              {option.short === undefined ? (
+                <span>{option.label}</span>
+              ) : (
+                <>
+                  <span className="@max-[25rem]:sr-only">{option.label}</span>
+                  <span aria-hidden="true" className="@min-[25rem]:hidden">
+                    {option.short}
+                  </span>
+                </>
+              )}
             </label>
           );
         })}

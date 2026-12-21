@@ -9,8 +9,6 @@ export const EASE_IN_OUT = [0.77, 0, 0.175, 1] as const;
 /** Courbe symétrique des sorties. */
 export const EASE_EXIT = [0.65, 0, 0.35, 1] as const;
 
-/** Pastilles et repères qui glissent d'une place à l'autre. */
-export const SPRING_LAYOUT = { type: "spring", stiffness: 420, damping: 36, mass: 0.7 } as const;
 /** Icônes et libellés qui s'échangent dans un même emplacement. */
 export const SPRING_SWAP = { type: "spring", duration: 0.3, bounce: 0 } as const;
 

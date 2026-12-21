@@ -1,24 +1,24 @@
 import { type Ref, type TextareaHTMLAttributes, useImperativeHandle, useLayoutEffect, useRef } from "react";
+import { cn } from "./cn";
+import { fadeClass, useScrollEdges } from "./use-scroll-edges";
 
 export interface TextAreaProps extends Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "value" | "onChange"> {
   value: string;
   onValueChange: (value: string) => void;
-  /** Hauteur maximale avant de défiler, en pixels. */
-  maxHeight?: number;
   ref?: Ref<HTMLTextAreaElement>;
 }
 
-/** Zone de texte qui grandit avec son contenu, puis défile. */
-export function TextArea({ value, onValueChange, maxHeight = 420, ref: outer, ...rest }: TextAreaProps) {
+/** Zone de texte qui grandit avec son contenu, jusqu'à la hauteur maximale de sa classe (`max-h-…`), puis défile. */
+export function TextArea({ value, onValueChange, className, ref: outer, ...rest }: TextAreaProps) {
   const ref = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(outer, () => ref.current as HTMLTextAreaElement, []);
   useLayoutEffect(() => {
     const element = ref.current;
     if (element === null) return;
     element.style.height = "auto";
-    const next = Math.min(element.scrollHeight, maxHeight);
-    element.style.height = `${next}px`;
-    element.style.overflowY = element.scrollHeight > maxHeight ? "auto" : "hidden";
-  }, [value, maxHeight]);
-  return <textarea ref={ref} value={value} onChange={(event) => onValueChange(event.target.value)} {...rest} />;
+    element.style.height = `${element.scrollHeight}px`;
+    element.style.overflowY = element.scrollHeight > element.clientHeight ? "auto" : "hidden";
+  }, [value]);
+  const edges = useScrollEdges(ref, undefined, value);
+  return <textarea ref={ref} value={value} onChange={(event) => onValueChange(event.target.value)} className={cn(fadeClass(edges), className)} {...rest} />;
 }

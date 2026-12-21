@@ -12,7 +12,7 @@ export function Shell({ children, footer }: { children: ReactNode; footer?: Reac
   const t = useMessages(appMessages);
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="relative z-10 mx-auto flex w-full max-w-[76rem] items-center justify-between px-5 py-4 sm:px-8 sm:py-5">
+      <header className="gutter relative z-10 mx-auto flex w-full max-w-[76rem] items-center justify-between py-4 sm:py-5">
         <a
           href={projectConfig.paths.open}
           {...IN_PLACE}

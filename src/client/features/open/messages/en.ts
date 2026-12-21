@@ -13,7 +13,7 @@ export function openEn(f: Format): OpenMessages {
       downloading: { lead: "Decrypting the file.", soft: "Here, on this device." },
       failed: { lead: "Connection lost.", soft: "You can try again." },
       ready: "The file is ready.",
-      erased: "The server has erased it.",
+      erased: "The server erased it.",
       toErase: "The server will erase it.",
     },
     sealed: {
@@ -24,7 +24,7 @@ export function openEn(f: Format): OpenMessages {
       },
       expires: (deadline: string) => `Expires ${deadline}`,
       passphrase: "Passphrase",
-      passphraseHint: "The person who sent you the link gave it to you separately.",
+      passphraseHint: "The sender gave it to you separately.",
       reveal: "Show the passphrase",
       whereFile: "Open it on the device where you want to save it.",
       whereText: "Open it on the device where you need it.",
@@ -42,15 +42,18 @@ export function openEn(f: Format): OpenMessages {
         }
       },
     },
+    decrypted: "Decrypted on this device",
     text: {
-      decrypted: "Decrypted on this device",
-      show: "Show",
+      region: "Decrypted secret",
       hide: "Hide",
+      hidden: { asked: "Secret hidden" },
+      show: "Show the secret",
       onlyHere: "It can now be read only on this page. Copy it before closing the page.",
       clipboard: "Once pasted, copy something else to clear it from the clipboard.",
       copy: "Copy the secret",
       copied: "Copied",
       copiedAnnouncement: "Secret copied.",
+      copyRefused: "Your browser refused to copy. The secret is selected: copy it by hand.",
     },
     file: {
       encrypted: "Name and size encrypted",

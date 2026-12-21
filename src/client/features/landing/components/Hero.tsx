@@ -26,7 +26,7 @@ const rise = (delay: number) => ({
  * Ce que le haut de page met à portée de main : le vrai formulaire quand la
  * création est ouverte, sinon l'essai local, qui ne transmet rien.
  */
-export type HeroStart = { kind: "tool"; tool: ReactNode; pulse: Pulse } | { kind: "demo"; demo: DemoStore };
+export type HeroStart = { kind: "tool"; tool: ReactNode; pulse: Pulse; onCreate: () => void } | { kind: "demo"; demo: DemoStore };
 
 function Title() {
   const { hero } = useMessages(landingMessages);
@@ -48,11 +48,18 @@ function Facts({ className }: { className?: string }) {
 }
 
 /** La colonne du titre est un conteneur : la taille du titre s'y plafonne (voir text-display). */
-const TITLE_FIT = "@container [--display-cap:17.5cqi]";
+const TITLE_FIT = "@container [--display-cap:16.2cqi]";
 
-/** La zone de fond : le bruit s'éclaire autour de la colonne de droite. */
-const FIELD_MASK =
-  "-z-10 [mask-image:linear-gradient(to_bottom,transparent_44%,#000_66%,#000_88%,transparent)] lg:[mask-image:radial-gradient(ellipse_62%_78%_at_74%_46%,#000_25%,transparent_78%)]";
+/**
+ * La zone de fond : le bruit s'éclaire autour du formulaire (ou de l'essai) et s'éteint avant
+ * les textes. Sur grand écran, c'est la colonne de droite. Sur téléphone, c'est la bande où il
+ * est posé : elle se compte depuis le haut, car sous lui la page change de longueur.
+ */
+const FIELD = "-z-10 lg:[mask-image:radial-gradient(ellipse_48%_76%_at_82%_44%,#000_25%,transparent_80%)]";
+const FIELD_MASK = {
+  tool: `${FIELD} max-lg:[mask-image:linear-gradient(to_bottom,transparent_13rem,#000_20rem,#000_30rem,transparent_38rem)]`,
+  demo: `${FIELD} max-lg:[mask-image:linear-gradient(to_bottom,transparent_33rem,#000_42rem,#000_54rem,transparent_66rem)]`,
+} as const;
 
 export function Hero({ start, onLearnMore }: { start: HeroStart; onLearnMore: () => void }) {
   return start.kind === "tool" ? <ToolHero start={start} onLearnMore={onLearnMore} /> : <DemoHero demo={start.demo} onLearnMore={onLearnMore} />;
@@ -64,9 +71,9 @@ function ToolHero({ start, onLearnMore }: { start: Extract<HeroStart, { kind: "t
   const { hero } = useMessages(landingMessages);
   return (
     <section className="relative isolate">
-      <CipherField pulse={start.pulse} origin={toolRef} className={FIELD_MASK} />
+      <CipherField pulse={start.pulse} origin={toolRef} className={FIELD_MASK.tool} />
       {/* Sur téléphone : le titre, le formulaire, puis l'explication. Sur grand écran, le formulaire passe à droite. */}
-      <div className="mx-auto grid w-full max-w-[76rem] gap-x-12 gap-y-8 px-5 pt-6 pb-24 sm:px-8 sm:pt-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] lg:grid-rows-[auto_1fr] lg:gap-y-7 lg:pt-16 lg:pb-32 xl:grid-cols-[minmax(0,1fr)_minmax(0,33rem)] xl:gap-x-16">
+      <div className="gutter mx-auto grid w-full max-w-[76rem] grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-5 pt-2 pb-24 sm:gap-y-8 sm:pt-[clamp(0.75rem,6svh,3rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] lg:grid-rows-[auto_1fr] lg:gap-y-7 lg:pt-16 lg:pb-32 xl:grid-cols-[minmax(0,1fr)_minmax(0,33rem)] xl:gap-x-16">
         {/* Le titre suit la largeur de sa colonne : quatre lignes, jamais six, vers 1024 px. */}
         <m.div {...rise(0.05)} className={cn(TITLE_FIT, "lg:col-start-1 lg:row-start-1 lg:pt-10")}>
           <Title />
@@ -100,8 +107,8 @@ function DemoHero({ demo, onLearnMore }: { demo: DemoStore; onLearnMore: () => v
 
   return (
     <section className="relative isolate">
-      <CipherField pulse={pulse} origin={demoRef} className={FIELD_MASK} />
-      <div className="mx-auto grid w-full max-w-[76rem] items-center gap-14 px-5 pt-10 pb-24 sm:px-8 sm:pt-16 lg:grid-cols-[1.08fr_0.92fr] lg:gap-16 lg:pt-20 lg:pb-36">
+      <CipherField pulse={pulse} origin={demoRef} className={FIELD_MASK.demo} />
+      <div className="gutter mx-auto grid w-full max-w-[76rem] grid-cols-[minmax(0,1fr)] items-center gap-14 pt-10 pb-24 sm:pt-16 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:gap-16 lg:pt-20 lg:pb-36">
         <div className={TITLE_FIT}>
           <m.div {...rise(0.05)}>
             <Title />

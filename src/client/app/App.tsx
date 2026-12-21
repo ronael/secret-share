@@ -42,7 +42,7 @@ export function App({ route }: { route: Route }) {
   }
 }
 
-/** Création ouverte : le formulaire est en haut de l'accueil, et le pied de page sait y ramener. */
+/** Création ouverte : le formulaire est en haut de l'accueil, et le bas de page sait y ramener. */
 function ToolHome({ store, origin }: { store: CreateStore; origin: string }) {
   const panel = useRef<CreatePanelHandle>(null);
   // Le fond du haut de page s'agite quand un secret se scelle, pas pendant qu'on l'écrit.
@@ -55,9 +55,10 @@ function ToolHome({ store, origin }: { store: CreateStore; origin: string }) {
     }),
     [store],
   );
+  const create = () => panel.current?.focus();
   return (
-    <Shell footer={<Footer onCreate={() => panel.current?.focus()} />}>
-      <HomePage start={{ kind: "tool", tool: <CreatePanel ref={panel} store={store} variant="embedded" />, pulse }} origin={origin} />
+    <Shell footer={<Footer onCreate={create} />}>
+      <HomePage start={{ kind: "tool", tool: <CreatePanel ref={panel} store={store} variant="embedded" />, pulse, onCreate: create }} origin={origin} />
     </Shell>
   );
 }

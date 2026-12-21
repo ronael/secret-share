@@ -30,7 +30,7 @@ export function landingEn(f: Format): LandingMessages {
       items: [
         {
           title: "Encrypted before it leaves.",
-          body: "Your browser picks a random key and uses it to encrypt the secret (AES-256). The server only receives the result: noise, always the same size.",
+          body: "Your browser picks a random key and uses it to encrypt the secret (AES-\u2060256). The server only receives the result: noise, always the same size.",
           instead: "a password pasted into a chat app, readable in the history for years.",
         },
         {
@@ -110,6 +110,11 @@ export function landingEn(f: Format): LandingMessages {
       viewSource: "View the source code",
       terminal: "Check the live version",
       expected: "Expected result: a match; every file carries the build's fingerprint.",
+    },
+    closing: {
+      lead: "Got a secret to send?",
+      soft: "The link is ready in seconds.",
+      create: "Create a secret",
     },
     footer: {
       license: "free software, MIT license",

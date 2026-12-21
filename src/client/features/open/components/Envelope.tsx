@@ -1,28 +1,45 @@
-import { AnimatePresence, m, useReducedMotion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { AnimatePresence, m } from "motion/react";
+import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { projectConfig } from "../../../../project/config/index";
+import { IN_PLACE } from "../../../core/links";
 import { saveFile } from "../../../core/save-file";
+import { selectText } from "../../../core/select-text";
+import { ActionBar, BAR_ACTION } from "../../../design-system/ActionBar";
 import { AutoHeight } from "../../../design-system/AutoHeight";
-import { Button, ProgressButton } from "../../../design-system/Button";
-import { cn } from "../../../design-system/cn";
+import { Button, ButtonLink, ProgressButton } from "../../../design-system/Button";
 import { CopyButton } from "../../../design-system/CopyButton";
-import { Field } from "../../../design-system/Field";
+import { Crossfade } from "../../../design-system/Crossfade";
+import { DrawnCheck } from "../../../design-system/DrawnCheck";
 import { Heading } from "../../../design-system/Heading";
 import { Icon } from "../../../design-system/Icon";
 import { EASE_EXIT, EASE_OUT, UNFILTERED } from "../../../design-system/motion";
-import { Noise } from "../../../design-system/Noise";
-import { Notice } from "../../../design-system/Notice";
-import { PasswordInput } from "../../../design-system/PasswordInput";
-import { SealBadge } from "../../../design-system/SealBadge";
 import { Slab } from "../../../design-system/Slab";
 import { Swap } from "../../../design-system/Swap";
 import { useFormat, useMessages } from "../../../i18n/context";
-import { type OpenMessages, openMessages } from "../messages";
-import { isRiskyFile } from "../risky-file";
+import { type EndPhase, type OpenMessages, openMessages } from "../messages";
 import type { OpenPhase, OpenState, OpenStore } from "../store";
-import { FilePanel } from "./FilePanel";
-import { SecretText } from "./SecretText";
+import { EndPanel } from "./EndPanel";
+import { downloaded, FilePanel, type FilePhase } from "./FilePanel";
+import { SealedPanel } from "./SealedPanel";
+import { TextPanel } from "./TextPanel";
 
-export type EnvelopePhase = Exclude<OpenPhase, { name: "checking" | "gone" | "corrupt" | "invalid-link" }>;
+export type EnvelopePhase = Exclude<OpenPhase, { name: "checking" }>;
+
+/** Les états qui se partagent le même contenu : passer de l'un à l'autre ne remplace pas le panneau. */
+type Step = "scelle" | "texte" | "fichier" | "fin";
+
+const STEPS: Record<EnvelopePhase["name"], Step> = {
+  sealed: "scelle",
+  opening: "scelle",
+  text: "texte",
+  "file-downloading": "fichier",
+  "file-failed": "fichier",
+  "file-ready": "fichier",
+  gone: "fin",
+  corrupt: "fin",
+  "invalid-link": "fin",
+};
 
 const FADE = {
   initial: { opacity: 0, filter: "blur(4px)" },
@@ -30,8 +47,13 @@ const FADE = {
   exit: { opacity: 0, filter: "blur(4px)", transition: { duration: 0.2, ease: EASE_EXIT } },
 };
 
+export function isEnd(phase: OpenPhase): phase is EndPhase {
+  return phase.name === "gone" || phase.name === "corrupt" || phase.name === "invalid-link";
+}
+
 /** Le titre de chaque étape ; chacun tient en deux lignes sur un ordinateur. */
-function headingFor(phase: EnvelopePhase, headings: OpenMessages["headings"]): { key: string; lead: string; soft: string } {
+function headingFor(phase: EnvelopePhase, t: OpenMessages): { key: string; lead: string; soft: string } {
+  const { headings } = t;
   switch (phase.name) {
     case "sealed":
     case "opening":
@@ -44,196 +66,166 @@ function headingFor(phase: EnvelopePhase, headings: OpenMessages["headings"]): {
       return { key: "coupe", ...headings.failed };
     case "file-ready":
       return { key: "pret", lead: headings.ready, soft: phase.erased ? headings.erased : headings.toErase };
+    default: {
+      const { lead, soft } = t.end(phase);
+      return { key: lead, lead, soft };
+    }
   }
 }
 
-function slabKey(phase: EnvelopePhase): "scelle" | "texte" | "fichier" {
-  if (phase.name === "sealed" || phase.name === "opening") return "scelle";
-  return phase.name === "text" ? "texte" : "fichier";
-}
-
 /**
- * Le pli reçu, de sa fermeture à sa lecture : il reste en place et change
- * de contenu, pour qu'on voie le secret s'ouvrir là où il était scellé.
+ * Le pli reçu, de sa fermeture à sa lecture : un titre, un panneau, un bouton. Les trois
+ * restent en place et changent de contenu, pour qu'on voie le secret s'ouvrir là où il
+ * était scellé ; et s'il n'y a plus rien à ouvrir, c'est là aussi qu'on dit pourquoi.
  */
 export function Envelope({ store, state, firstView }: { store: OpenStore; state: OpenState; firstView: boolean }) {
   const phase = state.phase as EnvelopePhase;
-  const heading = headingFor(phase, useMessages(openMessages).headings);
-  const key = slabKey(phase);
+  const t = useMessages(openMessages);
+  const heading = headingFor(phase, t);
+  const step = STEPS[phase.name];
+  const formId = useId();
+  const secretRef = useRef<HTMLParagraphElement>(null);
 
   return (
     <section aria-labelledby="pli-titre">
       <AutoHeight>
         <AnimatePresence mode="wait" initial={false}>
           <m.div key={heading.key} variants={FADE} initial="initial" animate="animate" exit="exit">
-            <Heading id="pli-titre" lead={heading.lead} soft={heading.soft} focusOnMount={!firstView || heading.key !== "scelle"} />
+            <Heading id="pli-titre" lead={heading.lead} soft={heading.soft} focusOnMount={!firstView} />
           </m.div>
         </AnimatePresence>
       </AutoHeight>
 
-      <Slab className="mt-10 sm:mt-12">
+      <Slab className="mt-8 sm:mt-10">
         <AutoHeight>
-          <AnimatePresence mode="wait" initial={false}>
-            <m.div key={key} variants={FADE} initial="initial" animate="animate" exit="exit">
-              {key === "scelle" ? (
-                <div>
-                  <SealedHeader info={state.info} />
-                  <div className="relative grid h-52 place-items-center sm:h-56">
-                    <Noise
-                      activity={phase.name === "opening" ? "busy" : "calm"}
-                      className="absolute inset-0 overflow-hidden px-5 pt-3 pb-5 text-[0.8125rem] leading-[1.6] tracking-[0.04em] text-ink-muted/70 [mask-composite:intersect] [mask-image:radial-gradient(ellipse_55%_60%_at_50%_50%,rgb(0_0_0/0.12),#000_80%),linear-gradient(to_bottom,transparent,#000_2.5rem,#000_calc(100%_-_2rem),transparent)] sm:px-7 sm:pb-7"
-                    />
-                    <SealBadge state={phase.name === "opening" ? "opening" : "sealed"} />
-                  </div>
-                </div>
-              ) : phase.name === "text" ? (
-                <SecretText text={phase.text} />
-              ) : (
-                <FilePanel
-                  header={phase.name === "file-ready" ? phase.file.header : phase.name === "file-downloading" || phase.name === "file-failed" ? phase.header : null}
-                  ready={phase.name === "file-ready"}
-                  busy={phase.name === "file-downloading"}
-                />
-              )}
-            </m.div>
-          </AnimatePresence>
+          <Crossfade id={step}>
+            {step === "scelle" ? (
+              <SealedPanel store={store} state={state} formId={formId} />
+            ) : phase.name === "text" ? (
+              <TextPanel
+                text={phase.text}
+                mask={state.mask}
+                textRef={secretRef}
+                onHide={() => store.hideText("asked")}
+                onShow={() => store.showText()}
+              />
+            ) : isEnd(phase) ? (
+              <EndPanel body={t.end(phase).body} />
+            ) : (
+              <FilePanel phase={phase as FilePhase} info={state.info} />
+            )}
+          </Crossfade>
         </AutoHeight>
       </Slab>
 
-      <AnimatePresence mode="wait" initial={false}>
-        <m.div key={key} variants={FADE} initial="initial" animate="animate" exit="exit">
-          {phase.name === "sealed" || phase.name === "opening" ? (
-            <SealedControls store={store} state={state} />
-          ) : phase.name === "text" ? (
-            <TextControls text={phase.text} />
+      <AutoHeight>
+        <Crossfade id={isEnd(phase) ? "fin" : "action"}>
+          {isEnd(phase) ? (
+            // La marge du bas laisse voir le contour du bouton pendant que la hauteur s'ajuste.
+            <div className="mt-6 pb-1">
+              <ButtonLink href={projectConfig.paths.open} {...IN_PLACE} variant="secondary" size="lg" iconEnd="arrow-right" className="max-sm:w-full">
+                {t.discover}
+              </ButtonLink>
+            </div>
           ) : (
-            <FileControls store={store} phase={phase} />
+            <Footer store={store} state={state} phase={phase} formId={formId} secretRef={secretRef} />
           )}
-        </m.div>
-      </AnimatePresence>
+        </Crossfade>
+      </AutoHeight>
     </section>
   );
 }
 
-/**
- * Ce que le serveur a pu dire sans rien ouvrir : un texte ou un fichier, et
- * jusqu'à quand. Même place que « Déchiffré sur cet appareil » une fois ouvert.
- * Si la vérification a tardé, l'information arrive en fondu, sans rien déplacer.
- */
-function SealedHeader({ info }: { info: OpenState["info"] }) {
-  const t = useMessages(openMessages).sealed;
-  const format = useFormat();
-  return (
-    <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-5 pt-4 text-sm text-ink-muted sm:px-7 sm:pt-5">
-      <p className="flex items-center gap-2">
-        <Icon name="lock" className="size-4" />
-        <Swap align="start" showAlt={info !== null} main={t.content} alt={info === null ? null : t.label(info)} />
-      </p>
-      <p aria-hidden={info === null || undefined} className={cn("flex items-center gap-2 transition-opacity duration-300 ease-out", info === null && "opacity-0")}>
-        <Icon name="clock" className="size-4" />
-        {info === null ? null : t.expires(format.deadline(info.expiresAt))}
-      </p>
-    </div>
-  );
+interface FooterProps {
+  store: OpenStore;
+  state: OpenState;
+  phase: Exclude<EnvelopePhase, EndPhase>;
+  formId: string;
+  secretRef: RefObject<HTMLParagraphElement | null>;
 }
 
-function SealedControls({ store, state }: { store: OpenStore; state: OpenState }) {
-  const { phase, hasPassphrase } = state;
-  const opening = phase.name === "opening";
-  const problem = phase.name === "sealed" ? phase.problem : null;
-  const attemptsLeft = phase.name === "sealed" ? phase.attemptsLeft : null;
-  const t = useMessages(openMessages).sealed;
-  const message = problem === null ? null : t.problem(problem, attemptsLeft);
-  const input = useRef<HTMLInputElement>(null);
-  const field = useRef<HTMLDivElement>(null);
-  const reduce = useReducedMotion() ?? false;
+/** Le bouton de l'étape, et la phrase à lire avant de le presser. */
+function Footer({ store, state, phase, formId, secretRef }: FooterProps) {
+  const t = useMessages(openMessages);
+  const step = STEPS[phase.name];
+  // Copié ou enregistré, la phrase dit ce qu'il reste à faire ; copie refusée, comment s'en passer.
+  const [outcome, setOutcome] = useState<"done" | "refused" | null>(null);
+  // Le secret caché n'est plus sélectionné.
+  if (outcome === "refused" && state.mask !== null) setOutcome(null);
 
-  // Sur un ordinateur, le curseur attend déjà dans le champ.
-  useEffect(() => {
-    if (hasPassphrase && window.matchMedia("(pointer: fine)").matches) input.current?.focus();
-  }, [hasPassphrase]);
-
-  // Une phrase refusée : le champ tremble, et son texte est sélectionné pour être retapé.
-  useEffect(() => {
-    if (problem !== "bad-passphrase") return;
-    input.current?.focus();
-    input.current?.select();
-    if (!reduce) {
-      field.current?.animate([{ translate: "0" }, { translate: "-7px" }, { translate: "7px" }, { translate: "-4px" }, { translate: "4px" }, { translate: "-1.5px" }, { translate: "0" }], {
-        duration: 420,
-        easing: "ease-out",
-      });
-    }
-  }, [problem, attemptsLeft, reduce]);
-
-  return (
-    <form
-      noValidate
-      className="mt-8"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void store.open();
-      }}
-    >
-      {hasPassphrase ? (
-        <Field label={t.passphrase} hint={t.passphraseHint} invalid={problem === "bad-passphrase" || problem === "passphrase-required"}>
-          {(control) => (
-            <div ref={field}>
-              <PasswordInput
-                ref={input}
-                {...control}
-                value={state.passphrase}
-                onValueChange={(value) => store.setPassphrase(value)}
-                revealLabel={t.reveal}
-              />
-            </div>
-          )}
-        </Field>
-      ) : null}
-      <Notice message={message} className="px-1" />
-      <div className="mt-6 flex flex-col-reverse gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-muted-foreground">
-          {state.info?.kind === "file" ? t.whereFile : t.whereText}
-        </p>
-        <Button type="submit" size="lg" icon="unlock" busy={opening} busyLabel={t.opening} className="max-sm:w-full sm:min-w-48">
-          {t.open}
+  let note: string;
+  let error: string | null = null;
+  let action: ReactNode;
+  let actionId: string = step;
+  switch (phase.name) {
+    case "sealed":
+    case "opening":
+      note = state.info?.kind === "file" ? t.sealed.whereFile : t.sealed.whereText;
+      if (phase.name === "sealed" && phase.problem === "network") error = t.sealed.problem("network", null);
+      action = (
+        <Button
+          {...(state.hasPassphrase ? { type: "submit", form: formId } : { onClick: () => void store.open() })}
+          size="lg"
+          icon="unlock"
+          busy={phase.name === "opening"}
+          busyLabel={t.sealed.opening}
+          className={BAR_ACTION}
+        >
+          {t.sealed.open}
         </Button>
-      </div>
-    </form>
-  );
-}
-
-function TextControls({ text }: { text: string }) {
-  // Copié, le secret reste dans le presse-papiers (et dans son historique, s'il y en a un).
-  const [copied, setCopied] = useState(false);
-  const t = useMessages(openMessages).text;
-  return (
-    <div className="mt-6 flex flex-col-reverse gap-4 sm:flex-row sm:items-center sm:justify-between">
-      <p className="text-sm text-muted-foreground">
-        <Swap
-          align="start"
-          showAlt={copied}
-          main={<span>{t.onlyHere}</span>}
-          alt={<span>{t.clipboard}</span>}
+      );
+      break;
+    case "text":
+      note = outcome === "done" ? t.text.clipboard : t.text.onlyHere;
+      if (outcome === "refused") error = t.text.copyRefused;
+      action = (
+        <CopyButton
+          value={() => phase.text}
+          label={t.text.copy}
+          copiedLabel={t.text.copied}
+          copiedAnnouncement={t.text.copiedAnnouncement}
+          onCopied={() => setOutcome("done")}
+          onRefused={() => {
+            flushSync(() => {
+              store.showText();
+              setOutcome("refused");
+            });
+            selectText(secretRef.current);
+          }}
+          className={BAR_ACTION}
         />
-      </p>
-      <CopyButton
-        value={() => text}
-        label={t.copy}
-        copiedLabel={t.copied}
-        copiedAnnouncement={t.copiedAnnouncement}
-        onCopied={() => setCopied(true)}
-        className="max-sm:w-full sm:min-w-48"
-      />
-    </div>
+      );
+      break;
+    case "file-failed":
+      note = "";
+      error = t.file.failed;
+      actionId = "reessayer";
+      action = (
+        <Button size="lg" icon="retry" onClick={() => void store.retryDownload()} className={BAR_ACTION}>
+          {t.file.retry}
+        </Button>
+      );
+      break;
+    case "file-downloading":
+    case "file-ready":
+      note = phase.name === "file-downloading" ? t.file.notSaved : outcome === "done" ? t.file.check : t.file.onlyHere;
+      action = <SaveButton phase={phase} onSaved={() => setOutcome("done")} />;
+      break;
+  }
+
+  return (
+    // Deux lignes sur un téléphone, trois ailleurs : la phrase change sans déplacer le bouton.
+    <ActionBar note={note} error={error} actionId={actionId} className="mt-5 sm:mt-6 sm:min-h-16" noteClassName="max-sm:min-h-10">
+      {action}
+    </ActionBar>
   );
 }
 
-function FileControls({ store, phase }: { store: OpenStore; phase: Extract<EnvelopePhase, { name: "file-downloading" | "file-failed" | "file-ready" }> }) {
+/** Le bouton est la jauge du téléchargement, puis il enregistre le fichier. */
+function SaveButton({ phase, onSaved }: { phase: Extract<FilePhase, { name: "file-downloading" | "file-ready" }>; onSaved: () => void }) {
   // La page ne peut pas savoir si le fichier est arrivé : un iPhone, par exemple, demande
   // d'abord l'accord, qu'on peut refuser. Elle dit ce qu'elle a fait, puis où vérifier.
   const [started, setStarted] = useState(false);
-  const [toCheck, setToCheck] = useState(false);
   const t = useMessages(openMessages).file;
   const format = useFormat();
   useEffect(() => {
@@ -242,61 +234,38 @@ function FileControls({ store, phase }: { store: OpenStore; phase: Extract<Envel
     return () => clearTimeout(timer);
   }, [started]);
 
-  const progress = phase.name === "file-downloading" ? (phase.size === 0 ? 1 : phase.received / phase.size) : null;
-  const header = phase.name === "file-ready" ? phase.file.header : phase.header;
+  const downloading = phase.name === "file-downloading";
+  const progress = downloading ? downloaded(phase) : null;
   return (
-    <div>
-      <Notice
-        message={
-          phase.name === "file-failed" ? t.failed : header !== null && isRiskyFile(header.name) ? t.risky : null
+    <ProgressButton
+      busy={downloading}
+      busyLabel={t.decrypting}
+      progress={progress}
+      progressLabel={progress === null ? undefined : format.percent(progress)}
+      onClick={() => {
+        if (phase.name !== "file-ready") return;
+        saveFile(phase.file.blob, phase.file.header.name);
+        setStarted(true);
+        onSaved();
+      }}
+      className={BAR_ACTION}
+    >
+      {/* L'icône change avec le libellé : chaque face reste centrée d'un seul bloc. */}
+      <Swap
+        showAlt={started}
+        main={
+          <>
+            <Icon name="download" className="size-5" />
+            {t.save}
+          </>
         }
-        className="px-1"
+        alt={
+          <>
+            <DrawnCheck drawn={started} className="size-5" />
+            {t.started}
+          </>
+        }
       />
-      <div className="mt-6 flex flex-col-reverse gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-muted-foreground">
-          {phase.name === "file-ready" ? (
-            <Swap align="start" showAlt={toCheck} main={<span>{t.onlyHere}</span>} alt={<span>{t.check}</span>} />
-          ) : (
-            t.notSaved
-          )}
-        </p>
-        {phase.name === "file-failed" ? (
-          <Button size="lg" icon="retry" onClick={() => void store.retryDownload()} className="max-sm:w-full sm:min-w-48">
-            {t.retry}
-          </Button>
-        ) : (
-          <ProgressButton
-            busy={phase.name === "file-downloading"}
-            busyLabel={t.decrypting}
-            progress={progress}
-            progressLabel={progress === null ? undefined : format.percent(progress)}
-            onClick={() => {
-              if (phase.name !== "file-ready") return;
-              saveFile(phase.file.blob, phase.file.header.name);
-              setStarted(true);
-              setToCheck(true);
-            }}
-            className={cn("max-sm:w-full sm:min-w-56")}
-          >
-            {/* L'icône change avec le libellé : chaque face reste centrée d'un seul bloc. */}
-            <Swap
-              showAlt={started}
-              main={
-                <>
-                  <Icon name="download" className="size-5" />
-                  {t.save}
-                </>
-              }
-              alt={
-                <>
-                  <Icon name="check" className="size-5" strokeWidth={2} />
-                  {t.started}
-                </>
-              }
-            />
-          </ProgressButton>
-        )}
-      </div>
-    </div>
+    </ProgressButton>
   );
 }

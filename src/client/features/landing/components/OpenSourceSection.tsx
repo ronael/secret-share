@@ -85,8 +85,8 @@ export function OpenSourceSection({ origin }: { origin: string }) {
   const { sourceUrl, creation } = projectConfig;
   const { openSource } = useMessages(landingMessages);
   return (
-    <section aria-labelledby="code-titre" className="mx-auto w-full max-w-[76rem] px-5 pt-8 pb-28 sm:px-8 lg:pb-36">
-      <div className="grid gap-12 rounded-window bg-card p-6 shadow-card sm:p-10 lg:grid-cols-[1fr_1.1fr] lg:gap-14 lg:p-14">
+    <section aria-labelledby="code-titre" className="gutter mx-auto w-full max-w-[76rem] pt-8 pb-14 lg:pb-20">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-12 rounded-window bg-card p-6 shadow-card sm:p-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-14 lg:p-14">
         <Reveal>
           <Heading id="code-titre" level={2} size="heading" lead={openSource.lead} soft={openSource.soft} />
           <p className="mt-6 text-muted-foreground">{openSource.body}</p>

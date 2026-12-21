@@ -21,13 +21,17 @@ export function createEn(f: Format): CreateMessages {
         label: "File to send",
         title: "Drop a file here",
         hint: `or click to choose one · up to ${f.size(limits.fileMaxBytes)}`,
+        touchTitle: "Choose a file",
+        touchHint: `Up to ${f.size(limits.fileMaxBytes)}`,
         change: "Change",
         remove: "Remove the file",
       },
+      asFile: "Send it as a file",
+      asFileName: "secret.txt",
       ttl: "Expires in",
-      ttlHint: "If nobody opens it by then, it is erased.",
       passphrase: "Passphrase",
-      passphraseHint: "Extra protection. Share it separately, never with the link.",
+      passphraseHint: "Extra protection for the link.",
+      passphraseApart: "Don't send it with the link: say it out loud, for example.",
       passphrasePlaceholder: "Choose a phrase",
       reveal: "Show the passphrase",
       local: "Encrypted on this device before sending.",
@@ -41,7 +45,7 @@ export function createEn(f: Format): CreateMessages {
         case "empty":
           return mode === "text" ? "Write the secret to send first." : "Choose a file first.";
         case "text-too-long":
-          return `This text is over ${f.size(limits.textMaxBytes)}. For longer content, send it as a file.`;
+          return `This text is over ${f.size(limits.textMaxBytes)}, the maximum size.`;
         case "file-too-large":
           return `This file is over ${f.size(limits.fileMaxBytes)}, the maximum size.`;
         case "passphrase-empty":
@@ -69,14 +73,14 @@ export function createEn(f: Format): CreateMessages {
       copy: "Copy the link",
       copied: "Copied",
       copiedAnnouncement: "Link copied.",
-      selected: "The link is selected. Copy it with the keyboard shortcut.",
+      copyRefused: "Your browser refused to copy. The link is selected: copy it by hand.",
       share: "Share",
       file: "File",
       expires: "Expires",
       passphrase: "Passphrase",
       passphraseApart: "Give it separately, never with the link",
-      passphraseNone: "None",
       shownOnce: "This link is shown only here. Copy it before leaving the page.",
+      dontTry: "Don't open it to test it: it works only once.",
       again: "Create another secret",
     },
   };

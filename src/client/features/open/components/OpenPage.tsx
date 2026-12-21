@@ -6,8 +6,7 @@ import { EASE_EXIT, EASE_OUT, UNFILTERED } from "../../../design-system/motion";
 import { useMessages } from "../../../i18n/context";
 import { openMessages } from "../messages";
 import type { OpenStore } from "../store";
-import { EndView } from "./EndView";
-import { Envelope } from "./Envelope";
+import { Envelope, isEnd } from "./Envelope";
 
 const PAGE = {
   initial: { opacity: 0, y: 10, filter: "blur(4px)" },
@@ -28,17 +27,12 @@ export function OpenPage({ store }: { store: OpenStore }) {
     if (!checking) shown.current = true;
   }, [checking]);
 
-  const ended = phase.name === "gone" || phase.name === "corrupt" || phase.name === "invalid-link";
   const opened = phase.name === "text" || phase.name.startsWith("file-");
-  useDocumentTitle(ended ? t.end(phase).lead.replace(/\.$/, "") : opened ? t.titles.opened : t.titles.sealed);
+  useDocumentTitle(isEnd(phase) ? t.end(phase).lead.replace(/\.$/, "") : opened ? t.titles.opened : t.titles.sealed);
   return (
-    <div className="mx-auto w-full max-w-[42rem] px-5 pt-10 pb-24 sm:px-8 sm:pt-20">
-      <AnimatePresence mode="wait" initial={false}>
-        {checking ? null : ended ? (
-          <m.div key={`fin-${phase.name}`} variants={PAGE} initial="initial" animate="animate" exit="exit">
-            <EndView phase={phase} focusOnMount={!firstView} />
-          </m.div>
-        ) : (
+    <div className="gutter mx-auto w-full max-w-[42rem] pt-8 pb-24 sm:pt-[clamp(1.5rem,9svh,5rem)]">
+      <AnimatePresence initial={false}>
+        {checking ? null : (
           <m.div key="pli" variants={PAGE} initial="initial" animate="animate" exit="exit">
             <Envelope store={store} state={state} firstView={firstView} />
           </m.div>

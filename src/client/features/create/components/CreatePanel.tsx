@@ -2,6 +2,10 @@ import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { useDocumentTitle } from "../../../core/use-document-title";
 import { useStore } from "../../../core/use-store";
+import { AutoHeight } from "../../../design-system/AutoHeight";
+import { cn } from "../../../design-system/cn";
+import { Crossfade } from "../../../design-system/Crossfade";
+import { Heading } from "../../../design-system/Heading";
 import { EASE_EXIT, EASE_OUT, UNFILTERED } from "../../../design-system/motion";
 import { useMessages } from "../../../i18n/context";
 import { createMessages } from "../messages";
@@ -10,11 +14,20 @@ import { Composer, type ComposerHandle } from "./Composer";
 import { DropOverlay } from "./DropOverlay";
 import { ResultView } from "./ResultView";
 
-const SWAP = {
-  initial: { opacity: 0, y: 10, filter: "blur(4px)" },
-  animate: { opacity: 1, y: 0, filter: "blur(0px)", transition: { duration: 0.4, ease: EASE_OUT }, transitionEnd: UNFILTERED },
-  exit: { opacity: 0, y: -6, filter: "blur(4px)", transition: { duration: 0.22, ease: EASE_EXIT } },
+const FADE = {
+  initial: { opacity: 0, filter: "blur(4px)" },
+  animate: { opacity: 1, filter: "blur(0px)", transition: { duration: 0.3, ease: EASE_OUT }, transitionEnd: UNFILTERED },
+  exit: { opacity: 0, filter: "blur(4px)", transition: { duration: 0.2, ease: EASE_EXIT } },
 };
+
+/**
+ * La carte est le champ du secret : c'est elle qui montre qu'on y écrit, ou qu'il
+ * faut le corriger. Le halo s'ajoute à son ombre, sans rien déplacer.
+ */
+const CARD =
+  "rounded-card shadow-card transition-shadow duration-200 ease-out " +
+  "has-[textarea:focus-visible]:shadow-[0_0_0_1px_color-mix(in_oklab,var(--ring)_80%,transparent),0_0_0_4px_color-mix(in_oklab,var(--ring)_9%,transparent),var(--shadow-card)] " +
+  "has-[textarea[aria-invalid=true]]:shadow-[0_0_0_1.5px_var(--danger),0_0_0_5px_color-mix(in_oklab,var(--danger)_12%,transparent),var(--shadow-card)]";
 
 export interface CreatePanelHandle {
   /** Amène la création à l'écran : le champ du secret, ou le lien s'il vient d'être créé. */
@@ -23,12 +36,12 @@ export interface CreatePanelHandle {
 
 export interface CreatePanelProps {
   store: CreateStore;
-  /** « page » : l'écran de création, avec son titre. « embedded » : posé sous le titre de la page d'accueil. */
+  /** « page » : l'écran de création, avec son titre. « embedded » : à côté du titre de la page d'accueil. */
   variant: "page" | "embedded";
   ref?: Ref<CreatePanelHandle>;
 }
 
-/** Rédiger, régler, chiffrer, puis recevoir le lien : tout le geste de la création. */
+/** Rédiger, régler, chiffrer, puis recevoir le lien : tout le geste de la création, dans une seule carte. */
 export function CreatePanel({ store, variant, ref }: CreatePanelProps) {
   const state = useStore(store);
   const reduce = useReducedMotion() ?? false;
@@ -69,41 +82,50 @@ export function CreatePanel({ store, variant, ref }: CreatePanelProps) {
   };
 
   const { phase } = state;
-  const { titles } = useMessages(createMessages);
-  useDocumentTitle(phase.name === "done" ? titles.ready : variant === "page" ? titles.create : null);
-  const showResult = phase.name === "done" && (sealing === null || sealing.finished);
+  const { titles, composer: writing, result } = useMessages(createMessages);
+  const embedded = variant === "embedded";
+  useDocumentTitle(phase.name === "done" ? titles.ready : embedded ? null : titles.create);
+  const ready = phase.name === "done" && (sealing === null || sealing.finished) ? phase.result : null;
   const sealingText = sealing !== null && phase.name !== "editing" ? sealing.text : null;
+  const view = ready === null ? "creation" : "resultat";
 
   return (
-    <div ref={root} className={variant === "embedded" ? "scroll-my-6" : undefined}>
+    <div ref={root} className={embedded ? "scroll-my-6" : undefined}>
       <DropOverlay
         enabled={phase.name === "editing"}
         onFile={(file) => {
           store.setMode("file");
           store.setFile(file);
-          if (variant === "embedded") root.current?.scrollIntoView({ block: "nearest" });
+          if (embedded) root.current?.scrollIntoView({ block: "nearest" });
         }}
       />
-      <AnimatePresence mode="wait" initial={false}>
-        {showResult && phase.name === "done" ? (
-          <m.div key="resultat" variants={SWAP} initial="initial" animate="animate" exit="exit">
-            <ResultView result={phase.result} onStartOver={() => store.startOver()} variant={variant} />
+      {embedded ? null : (
+        <AnimatePresence mode="wait" initial={false}>
+          <m.div key={view} variants={FADE} initial="initial" animate="animate" exit="exit" className="mb-8 sm:mb-10">
+            <Heading {...(ready === null ? { lead: writing.lead, soft: writing.soft } : { lead: result.lead, soft: result.soft })} focusOnMount={ready !== null} />
           </m.div>
-        ) : (
-          <m.div key="creation" variants={SWAP} initial="initial" animate="animate" exit="exit">
-            <Composer
-              handle={composer}
-              variant={variant}
-              store={store}
-              state={state}
-              sealingText={sealingText}
-              onSealed={() => setSealing((current) => (current === null ? null : { ...current, finished: true }))}
-              onSubmit={submit}
-              focusOnMount={!firstView.current}
-            />
-          </m.div>
-        )}
-      </AnimatePresence>
+        </AnimatePresence>
+      )}
+      <div className={cn(CARD, embedded ? "bg-card/90 backdrop-blur-xl backdrop-saturate-150" : "bg-card")}>
+        <AutoHeight step={view}>
+          <Crossfade id={view}>
+            {ready === null ? (
+              <Composer
+                handle={composer}
+                variant={variant}
+                store={store}
+                state={state}
+                sealingText={sealingText}
+                onSealed={() => setSealing((current) => (current === null ? null : { ...current, finished: true }))}
+                onSubmit={submit}
+                focusOnMount={!firstView.current}
+              />
+            ) : (
+              <ResultView result={ready} onStartOver={() => store.startOver()} titled={embedded} />
+            )}
+          </Crossfade>
+        </AutoHeight>
+      </div>
     </div>
   );
 }

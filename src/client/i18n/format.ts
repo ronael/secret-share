@@ -14,8 +14,12 @@ export interface Format {
   date(timestamp: number): string;
   /** Une échéance proche, dite comme on la dirait : « demain à 9:30 », sinon la date. */
   deadline(timestamp: number, now?: number): string;
+  /** La même, avec une date abrégée, là où la place manque : « sam. 26 déc., 20:19 ». */
+  shortDeadline(timestamp: number, now?: number): string;
   /** « 1 heure », « 24 heures », « 7 jours ». */
   duration(seconds: number): string;
+  /** La même, en abrégé, là où la place manque : « 1 h », « 24 h », « 7 j ». */
+  shortDuration(seconds: number): string;
 }
 
 interface Words {
@@ -26,6 +30,8 @@ interface Words {
   minutes: (count: number) => string;
   hours: (count: number) => string;
   days: (count: number) => string;
+  /** Minutes, heures et jours, en abrégé. */
+  short: readonly [string, string, string];
 }
 
 const plural = (one: string, many: string) => (count: number) => (count > 1 ? many : one);
@@ -39,6 +45,7 @@ const WORDS: Record<Locale, Words> = {
     minutes: plural("minute", "minutes"),
     hours: plural("heure", "heures"),
     days: plural("jour", "jours"),
+    short: ["min", "h", "j"],
   },
   en: {
     units: ["KB", "MB", "GB"],
@@ -49,8 +56,16 @@ const WORDS: Record<Locale, Words> = {
     minutes: (count) => (count === 1 ? "minute" : "minutes"),
     hours: (count) => (count === 1 ? "hour" : "hours"),
     days: (count) => (count === 1 ? "day" : "days"),
+    short: ["min", "h", "d"],
   },
 };
+
+/** Une durée dans l'unité qui la dit le plus simplement : jusqu'à 48 heures, en heures. */
+function measure(seconds: number): { value: number; unit: "minutes" | "hours" | "days" } {
+  if (seconds < 3600) return { value: Math.round(seconds / 60), unit: "minutes" };
+  const hours = seconds / 3600;
+  return hours < 48 ? { value: hours, unit: "hours" } : { value: hours / 24, unit: "days" };
+}
 
 function dayStart(date: Date): number {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
@@ -63,8 +78,16 @@ export function createFormat(locale: Locale, tag: string): Format {
   const count = new Intl.NumberFormat(tag);
   const percent = new Intl.NumberFormat(tag, { style: "percent", maximumFractionDigits: 0 });
   const date = new Intl.DateTimeFormat(tag, { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+  const shortDate = new Intl.DateTimeFormat(tag, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const time = new Intl.DateTimeFormat(tag, { hour: "2-digit", minute: "2-digit" });
   const bytes = (value: number) => `${count.format(value)}\u00a0${words.byte(value)}`;
+  const near = (timestamp: number, now: number, further: Intl.DateTimeFormat) => {
+    const target = new Date(timestamp);
+    const days = Math.round((dayStart(target) - dayStart(new Date(now))) / 86_400_000);
+    if (days === 0) return words.today(time.format(target));
+    if (days === 1) return words.tomorrow(time.format(target));
+    return further.format(target);
+  };
 
   return {
     size(value) {
@@ -80,22 +103,15 @@ export function createFormat(locale: Locale, tag: string): Format {
     bytes,
     percent: (fraction) => percent.format(Math.min(Math.max(fraction, 0), 1)),
     date: (timestamp) => date.format(new Date(timestamp)),
-    deadline(timestamp, now = Date.now()) {
-      const target = new Date(timestamp);
-      const days = Math.round((dayStart(target) - dayStart(new Date(now))) / 86_400_000);
-      if (days === 0) return words.today(time.format(target));
-      if (days === 1) return words.tomorrow(time.format(target));
-      return date.format(target);
-    },
+    deadline: (timestamp, now = Date.now()) => near(timestamp, now, date),
+    shortDeadline: (timestamp, now = Date.now()) => near(timestamp, now, shortDate),
     duration(seconds) {
-      if (seconds < 3600) {
-        const minutes = Math.round(seconds / 60);
-        return `${count.format(minutes)}\u00a0${words.minutes(minutes)}`;
-      }
-      const hours = seconds / 3600;
-      if (hours < 48) return `${decimal.format(hours)}\u00a0${words.hours(hours)}`;
-      const days = hours / 24;
-      return `${decimal.format(days)}\u00a0${words.days(days)}`;
+      const { value, unit } = measure(seconds);
+      return `${decimal.format(value)}\u00a0${words[unit](value)}`;
+    },
+    shortDuration(seconds) {
+      const { value, unit } = measure(seconds);
+      return `${decimal.format(value)}\u00a0${words.short[["minutes", "hours", "days"].indexOf(unit)] ?? ""}`;
     },
   };
 }

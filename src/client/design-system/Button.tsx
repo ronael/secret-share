@@ -4,7 +4,7 @@ import { Icon, type IconName } from "./Icon";
 import { Spinner } from "./Spinner";
 import { Swap } from "./Swap";
 
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "inverse" | "inverse-soft" | "track";
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "inverse" | "inverse-soft" | "inverse-ghost" | "track";
 export type ButtonSize = "sm" | "md" | "lg";
 
 const BASE =
@@ -20,13 +20,14 @@ const VARIANTS: Record<ButtonVariant, string> = {
   inverse: "bg-ink-foreground text-ink hover:bg-[color-mix(in_oklab,var(--ink-foreground)_86%,var(--ink))]",
   "inverse-soft":
     "bg-[oklch(1_0_0/0.07)] text-ink-foreground shadow-[inset_0_0_0_1px_var(--ink-border)] hover:bg-[oklch(1_0_0/0.12)]",
+  "inverse-ghost": "text-ink-muted hover:bg-[oklch(1_0_0/0.08)] hover:text-ink-foreground",
   // Le fond d'une jauge (ProgressButton) : la couleur pleine la remplit par-dessus.
   track: "bg-muted text-foreground shadow-raised",
 };
 
 const SIZES: Record<ButtonSize, string> = {
-  sm: "h-8 gap-1.5 px-3 text-sm",
-  md: "h-10 gap-2 px-4 text-[0.9375rem]",
+  sm: "touch-target h-8 gap-1.5 px-3 text-sm",
+  md: "touch-target h-10 gap-2 px-4 text-[0.9375rem]",
   lg: "h-12 gap-2 px-6 text-base",
 };
 
@@ -137,6 +138,7 @@ export interface ProgressButtonProps extends ButtonProps {
 /**
  * Bouton qui devient sa propre barre de progression : la couleur gagne la
  * pastille de gauche à droite, et le libellé passe en clair là où elle est passée.
+ * Un lecteur d'écran suit une vraie barre de progression, posée à côté du bouton.
  */
 export function ProgressButton({
   progress,
@@ -158,39 +160,53 @@ export function ProgressButton({
       {filling ? <span className="w-[4.5ch] text-left tabular-nums">{progressLabel}</span> : null}
     </span>
   );
-  const style = { "--progress": String(Math.min(Math.max(progress ?? 0, 0), 1)) } as CSSProperties;
+  const ratio = Math.min(Math.max(progress ?? 0, 0), 1);
+  const style = { "--progress": String(ratio) } as CSSProperties;
   return (
-    <Button
-      {...rest}
-      size={size}
-      // Pendant le remplissage, le fond est la jauge vide : une seule couleur de fond, sans conflit de classes.
-      variant={filling ? "track" : variant}
-      busy={busy}
-      busyLabel={undefined}
-      aria-busy={busy || undefined}
-      style={style}
-      className={className}
-    >
-      <Swap
-        showAlt={busy}
-        main={
-          <span className="inline-flex items-center gap-2">
-            {icon ? <Icon name={icon} className={ICON_SIZES[size]} /> : null}
-            <span>{children}</span>
-          </span>
-        }
-        alt={busyFace}
-      />
-      <span
-        aria-hidden="true"
-        className={cn(
-          "pointer-events-none absolute inset-0 grid place-items-center rounded-full bg-primary text-primary-foreground",
-          "transition-[clip-path,opacity] duration-500 ease-out [clip-path:inset(0_calc((1_-_var(--progress))_*_100%)_0_0)]",
-          filling ? "opacity-100" : "opacity-0",
-        )}
+    <>
+      <Button
+        {...rest}
+        size={size}
+        // Pendant le remplissage, le fond est la jauge vide : une seule couleur de fond, sans conflit de classes.
+        variant={filling ? "track" : variant}
+        busy={busy}
+        busyLabel={undefined}
+        aria-busy={busy || undefined}
+        style={style}
+        className={className}
       >
-        {busyFace}
-      </span>
-    </Button>
+        <Swap
+          showAlt={busy}
+          main={
+            <span className="inline-flex items-center gap-2">
+              {icon ? <Icon name={icon} className={ICON_SIZES[size]} /> : null}
+              <span>{children}</span>
+            </span>
+          }
+          alt={busyFace}
+        />
+        <span
+          aria-hidden="true"
+          className={cn(
+            "pointer-events-none absolute inset-0 grid place-items-center rounded-full bg-primary text-primary-foreground",
+            "transition-[clip-path,opacity] duration-500 ease-out [clip-path:inset(0_calc((1_-_var(--progress))_*_100%)_0_0)]",
+            filling ? "opacity-100" : "opacity-0",
+          )}
+        >
+          {busyFace}
+        </span>
+      </Button>
+      {filling ? (
+        <span
+          role="progressbar"
+          aria-label={busyLabel}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(ratio * 100)}
+          aria-valuetext={progressLabel}
+          className="sr-only"
+        />
+      ) : null}
+    </>
   );
 }

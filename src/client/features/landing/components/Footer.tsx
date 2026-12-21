@@ -4,20 +4,20 @@ import { Mark } from "../../../design-system/Mark";
 import { useMessages } from "../../../i18n/context";
 import { landingMessages } from "../messages";
 
-const LINK = "rounded-sm transition-colors duration-150 hover:text-foreground";
+const LINK = "touch-target relative rounded-sm transition-colors duration-150 hover:text-foreground";
 
 /** `onCreate` : la création est sur cette page ; le lien y ramène au lieu d'ouvrir /new. */
 export function Footer({ onCreate }: { onCreate?: () => void }) {
   const { sourceUrl, creation, paths, name, contact } = projectConfig;
   const t = useMessages(landingMessages).footer;
   return (
-    <footer className="mx-auto w-full max-w-[76rem] px-5 sm:px-8">
+    <footer className="gutter mx-auto w-full max-w-[76rem]">
       <div className="flex flex-col gap-6 border-t border-border py-10 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
         <p className="flex items-center gap-2.5">
           <Mark className="size-5" />
           {name.display} · {t.license}
         </p>
-        <nav aria-label={t.nav} className="flex flex-wrap gap-x-6 gap-y-2">
+        <nav aria-label={t.nav} className="flex flex-wrap gap-x-6 gap-y-2 pointer-coarse:gap-y-6">
           {sourceUrl === null ? null : (
             <>
               <a href={sourceUrl} {...NEW_TAB} className={LINK}>
