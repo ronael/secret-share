@@ -11,10 +11,14 @@
 // .github/workflows/integrity.yml sur le dernier déploiement signé, et à chaque commit
 // par scripts/e2e.mjs, sur un Worker local. N'importe qui peut aussi le lancer, comme le
 // montre la page ; il répond dans la langue du système.
-// Usage : node scripts/live-check.mjs [origine], par défaut https://<domaine>.
+//
+// Avec --har, il ne demande rien au site : il lit l'export HAR de l'onglet Réseau d'un
+// navigateur ordinaire, après une visite que rien ne distingue d'une autre, et compare ce
+// que ce navigateur a reçu à la construction (docs/security.fr.md, « Vérifier sa visite »).
+// Usage : node scripts/live-check.mjs [--har export.har] [origine], par défaut https://<domaine>.
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { projectConfig } from "../src/project/config/index.ts";
@@ -67,14 +71,15 @@ export async function plainHttpProblem(url, secure) {
  * @param {(path: string) => Promise<Received>} get  ce que le navigateur reçoit à cette adresse
  * @param {Record<string, string>} manifest
  * @param {boolean} secure
+ * @param {string} pagePath  l'adresse où lire la page (index.html)
  */
-export async function compareToBuild(get, manifest, secure) {
+export async function compareToBuild(get, manifest, secure, pagePath = "/") {
   const everywhere = Object.entries({ ...SECURITY_HEADERS, ...(secure ? HTTPS_ONLY_HEADERS : {}) });
   const wrongHeaders = new Set();
   const problems = [];
   for (const [file, expected] of Object.entries(manifest)) {
     const isPage = file === "/index.html";
-    const path = isPage ? "/" : file;
+    const path = isPage ? pagePath : file;
     let response;
     try {
       response = await get(path);
@@ -104,6 +109,124 @@ export async function compareToBuild(get, manifest, secure) {
     }
   }
   return problems;
+}
+
+/** Ce que la page demande à son site sans que ce soit un fichier de la construction. */
+const API_PREFIX = "/api/";
+
+/** Les adresses qui servent la page elle-même (index.html) : l'accueil, la création, les mentions légales. */
+const PAGE_PATHS = new Set(Object.values(projectConfig.paths));
+
+/** Un lien de secret porte sa clé après « # » : un export qui en contient un ne doit pas circuler. */
+const SECRET_LINK = /#v\d+\./;
+
+function parseHar(text) {
+  try {
+    const har = JSON.parse(text);
+    return Array.isArray(har?.log?.entries) ? har : null;
+  } catch {
+    return null;
+  }
+}
+
+/** La première réponse reçue de `origin` à chaque adresse, comme pendant la visite. */
+function harResponses(har, origin) {
+  const received = new Map();
+  for (const entry of har.log.entries) {
+    const url = URL.parse(entry?.request?.url ?? "");
+    if (url?.origin === origin && typeof entry.response === "object" && !received.has(url.pathname)) received.set(url.pathname, entry);
+  }
+  return received;
+}
+
+/** Le corps d'une réponse de l'export : en base64 pour un fichier binaire, en texte sinon ; null s'il n'y est pas. */
+function harBody(entry) {
+  const content = entry.response.content;
+  if (typeof content?.text !== "string" || entry.response.status === 304) return null;
+  return content.encoding === "base64" ? new Uint8Array(Buffer.from(content.text, "base64")) : new TextEncoder().encode(content.text);
+}
+
+function harHeaders(entry) {
+  const headers = new Headers();
+  for (const { name, value } of entry.response.headers ?? []) {
+    // Les pseudo-en-têtes de HTTP/2 (« :status ») n'en sont pas ; un export peut joindre deux en-têtes de même nom d'un saut de ligne.
+    if (typeof name !== "string" || name.startsWith(":")) continue;
+    for (const part of String(value).split("\n")) headers.append(name, part);
+  }
+  return headers;
+}
+
+const isOk = (entry) => entry.response.status >= 200 && entry.response.status < 300;
+
+/**
+ * Trie ce que le navigateur a reçu : les fichiers de la construction dont l'export garde le
+ * contenu, et les problèmes, un fichier qui n'est pas de la construction ou un contenu absent.
+ * Une réponse en erreur ne compte pas : un navigateur n'exécute ni script ni style en erreur.
+ */
+function sortReceived(received, manifest) {
+  const compared = [];
+  const problems = [];
+  for (const [path, entry] of received) {
+    const file = PAGE_PATHS.has(path) ? "/index.html" : path;
+    if (!(file in manifest)) {
+      if (isOk(entry) && !path.startsWith(API_PREFIX)) problems.push(say(`${path} : reçu, mais absent de la construction`, `${path}: received, but not part of the build`));
+    } else if (harBody(entry) === null) {
+      problems.push(
+        say(
+          `${path} : contenu absent de l'export ; refaites la visite dans une fenêtre de navigation privée`,
+          `${path}: content missing from the export; visit again in a private window`,
+        ),
+      );
+    } else {
+      compared.push(path);
+    }
+  }
+  return { compared, problems };
+}
+
+/**
+ * Compare un export HAR à la construction, sans rien demander au site. Les fichiers que la
+ * page n'a pas chargés n'ont pas tourné : seuls ceux qu'elle a reçus comptent, et tout
+ * fichier reçu doit être de la construction.
+ *
+ * @param {string} text  le contenu de l'export
+ * @param {Record<string, string>} manifest
+ * @param {string} origin
+ * @returns {Promise<{ problems: string[], checked: number }>}
+ */
+export async function checkHar(text, manifest, origin) {
+  const har = parseHar(text);
+  if (har === null) return { problems: [say("ce fichier n'est pas un export HAR", "this file is not a HAR export")], checked: 0 };
+  const problems = [];
+  if (SECRET_LINK.test(text)) {
+    problems.push(
+      say(
+        "l'export contient un lien de secret, et donc sa clé : effacez ce fichier, et refaites l'export depuis la page d'accueil",
+        "the export contains a secret link, and so its key: delete this file, and export again from the home page",
+      ),
+    );
+  }
+  const received = harResponses(har, origin);
+  if (![...received.keys()].some((path) => PAGE_PATHS.has(path))) {
+    problems.push(say(`aucune page de ${origin} dans l'export : ouvrez l'onglet Réseau avant de saisir l'adresse`, `no page from ${origin} in the export: open the Network tab before typing the address`));
+    return { problems, checked: 0 };
+  }
+  const sorted = sortReceived(received, manifest);
+  problems.push(...sorted.problems);
+
+  /** @type {(path: string) => Promise<Received>} */
+  const get = async (path) => {
+    const entry = received.get(path);
+    return { status: entry.response.status, headers: harHeaders(entry), bytes: async () => harBody(entry) };
+  };
+  const secure = origin.startsWith("https:");
+  const page = { "/index.html": manifest["/index.html"] };
+  const assets = Object.fromEntries(sorted.compared.filter((path) => !PAGE_PATHS.has(path)).map((path) => [path, manifest[path]]));
+  // Les fichiers une fois, avec la première page ; chaque autre page gardée par l'export, à son tour.
+  const [first, ...others] = sorted.compared.filter((path) => PAGE_PATHS.has(path));
+  problems.push(...(await compareToBuild(get, first === undefined ? assets : { ...page, ...assets }, secure, first)));
+  for (const other of others) problems.push(...(await compareToBuild(get, page, secure, other)));
+  return { problems, checked: sorted.compared.length };
 }
 
 /** Le Google Chrome de la machine : rien à télécharger, et le même moteur réseau que les visiteurs. */
@@ -236,8 +359,39 @@ export async function checkLiveSite(address = `https://${projectConfig.domain}`,
   return problems;
 }
 
+/** Le contrôle hors ligne d'un export HAR : rien n'est demandé au site. */
+async function checkHarFile(file, address) {
+  const { origin } = new URL(address);
+  // pnpm lance le script à la racine du dépôt : le chemin donné part d'où la commande a été tapée.
+  const path = resolve(process.env.INIT_CWD ?? process.cwd(), file);
+  const { problems, checked } = await checkHar(await readFile(path, "utf8"), await readManifest(), origin);
+  if (problems.length > 0) {
+    const intro = say(`L'export ${file} ne passe pas le contrôle\u00a0:`, `${file} fails the check:`);
+    console.error(`${intro}\n  ${problems.join("\n  ")}`);
+    process.exit(1);
+  }
+  console.log(
+    say(
+      `Export conforme\u00a0: les ${checked}\u00a0fichiers que ce navigateur a reçus de ${origin} ont l'empreinte de la construction et les en-têtes du code.`,
+      `The export matches: the ${checked} files this browser received from ${origin} carry the build's fingerprint and the code's headers.`,
+    ),
+  );
+}
+
 if (import.meta.main) {
-  const { origin } = new URL(process.argv[2] ?? `https://${projectConfig.domain}`);
+  const args = process.argv.slice(2);
+  const harAt = args.indexOf("--har");
+  if (harAt !== -1) {
+    const file = args[harAt + 1];
+    if (file === undefined || file.startsWith("--")) {
+      console.error(say("Usage\u00a0: pnpm live-check --har export.har [origine]", "Usage: pnpm live-check --har export.har [origin]"));
+      process.exit(2);
+    }
+    const rest = args.filter((_, index) => index !== harAt && index !== harAt + 1);
+    await checkHarFile(file, rest[0] ?? `https://${projectConfig.domain}`);
+    process.exit(0);
+  }
+  const { origin } = new URL(args[0] ?? `https://${projectConfig.domain}`);
   const problems = await checkLiveSite(origin);
   if (problems.length > 0) {
     const intro = say(`Le site ${origin} ne passe pas le contrôle\u00a0:`, `${origin} fails the check:`);

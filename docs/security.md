@@ -28,7 +28,7 @@ The service depends on no server you administer: the Worker, the Durable Objects
 
 ## The limits
 
-The code that encrypts is served by the site on every visit. Someone who controlled the Cloudflare account could serve a tampered version; that is the limit of any encryption application in a browser. The reproducible build, the hashes published by the CI and the daily check make a mistake visible, or a tampered version served without care. A careful attacker can recognize the check, by its browser or by GitHub's addresses, which are public, and serve the right version to it alone, or tamper with the version served to certain visitors only, chosen for example by IP address. And these checks prevent nothing. The dedicated account with a passkey and the token kept in the keychain are therefore the two protections that matter most.
+The code that encrypts is served by the site on every visit. Someone who controlled the Cloudflare account could serve a tampered version; that is the limit of any encryption application in a browser. The reproducible build, the hashes published by the CI and the daily check make a mistake visible, or a tampered version served without care. A careful attacker can recognize the check, by its browser or by GitHub's addresses, which are public, and serve the right version to it alone, or tamper with the version served to certain visitors only, chosen for example by IP address. An ordinary visit, on the other hand, cannot be recognized: anyone can check their own, after the fact (see “Check your own visit”). And these checks prevent nothing. The dedicated account with a passkey and the token kept in the keychain are therefore the two protections that matter most.
 
 The daily check first verifies the signature of the latest `deploy-…` tag with the public key in `.github/deploy-key.asc`, then rebuilds it and compares it with the site, in Google Chrome: every file received, its security headers, then a test secret created, opened, and refused to a second browser. A tag pushed by someone else, without the key, makes it fail, and so does their disappearance. The deployment script verifies the same signature, shows what has changed since, then waits for your “yes” before running the tests and the build: they are code too, and would run on your machine.
 
@@ -55,6 +55,21 @@ The page empties itself when you move to another address, and “Back” shows n
 A weak passphrase can be guessed offline by someone who has both the link and the stored ciphertext. The 5 attempts limit only guesses made online.
 
 The encryption uses no public-key cryptography: AES-256 and SHA-256 remain secure against known quantum computers. The HTTPS connection to Cloudflare uses hybrid post-quantum key exchange when the browser offers it.
+
+## Check your own visit
+
+The daily check can be recognized; an ordinary visit cannot. Anyone can therefore record their own and compare it, offline, with the build:
+
+1. Open a private window, whose cache is empty: every file comes from the network there, and the recording keeps its content.
+2. Open the developer tools on the Network tab, and only then type the site's address. Do not reload the page or tick “Disable cache”: both change the requests, which a server could notice.
+3. Once the page is shown, without creating or opening a secret, export the Network tab as HAR: Chrome, Edge, Firefox and Safari all offer it.
+4. Build the latest deployment, as for `pnpm live-check` (README, “Verify”), then compare:
+
+```bash
+pnpm live-check --har path/to/export.har https://<domain>
+```
+
+Nothing is requested from the site: the command reads the export, and says whether every file received carries the build's hash and the code's headers, and whether the page received a file that is not part of the build. It refuses an export that contains a secret link, and so its key. This check covers only the recorded visit, and does not protect the next one; but since nobody knows which visitor is recording, it makes serving a tampered version to anyone risky.
 
 ## Open to everyone
 

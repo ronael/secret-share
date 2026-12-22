@@ -7,8 +7,8 @@ import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
-import { compareToBuild, plainHttpProblem } from "../../scripts/live-check.mjs";
-import { PAGE_CACHE_CONTROL, SECURITY_HEADERS } from "../../src/shared/security-headers";
+import { checkHar, compareToBuild, plainHttpProblem } from "../../scripts/live-check.mjs";
+import { HTTPS_ONLY_HEADERS, PAGE_CACHE_CONTROL, SECURITY_HEADERS } from "../../src/shared/security-headers";
 
 const HEADERS: Record<string, string> = { ...SECURITY_HEADERS, "Cache-Control": PAGE_CACHE_CONTROL };
 const PAGE = "<!doctype html><title>Accueil</title>";
@@ -98,5 +98,108 @@ describe("contrôle du site en ligne", () => {
       server?.close();
       expect(await plainHttpProblem(await serve({ "/": "" }, { location }, 301), secure), location).not.toBeNull();
     }
+  });
+});
+
+describe("contrôle d'une visite, sur son export HAR", () => {
+  const ORIGIN = "https://pli.exemple";
+  const SECURE: Record<string, string> = { ...HEADERS, ...HTTPS_ONLY_HEADERS };
+  const ICON = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff]);
+  const WITH_ICON = { ...MANIFEST, "/icon.png": createHash("sha256").update(ICON).digest("hex") };
+
+  interface Response {
+    status?: number;
+    headers?: Record<string, string>;
+    text?: string;
+    base64?: string;
+  }
+
+  /** Le contenu tel que l'export le garde : en base64 pour un binaire, rien pour une copie en cache. */
+  function contentOf({ text, base64 }: Response) {
+    if (base64 !== undefined) return { size: 6, text: base64, encoding: "base64" };
+    return text === undefined ? { size: 0 } : { size: text.length, text };
+  }
+
+  /** L'export qu'un navigateur aurait fait de ces réponses, dans l'ordre. */
+  function har(responses: Record<string, Response>, pageTitle = `${ORIGIN}/`): string {
+    const entries = Object.entries(responses).map(([url, response]) => {
+      const { status = 200, headers = SECURE } = response;
+      const named = Object.entries(headers).map(([name, value]) => ({ name: name.toLowerCase(), value }));
+      return {
+        request: { method: "GET", url },
+        response: { status, headers: [{ name: ":status", value: String(status) }, ...named], content: contentOf(response) },
+      };
+    });
+    return JSON.stringify({ log: { version: "1.2", pages: [{ id: "page_1", title: pageTitle }], entries } });
+  }
+
+  const VISIT: Record<string, Response> = {
+    [`${ORIGIN}/`]: { text: PAGE },
+    [`${ORIGIN}/assets/app.js`]: { text: SCRIPT },
+    [`${ORIGIN}/api/status`]: { text: '{"creation":"public"}', headers: {} },
+    "https://extension.exemple/sonde.js": { text: "autre chose" },
+  };
+
+  it("ne dit rien quand le navigateur a reçu exactement la construction, binaires compris", async () => {
+    const visit = { ...VISIT, [`${ORIGIN}/icon.png`]: { base64: Buffer.from(ICON).toString("base64") } };
+    expect(await checkHar(har(visit), WITH_ICON, ORIGIN)).toEqual({ problems: [], checked: 3 });
+  });
+
+  it("ne compte pas ce que la page n'a pas chargé : ce code-là n'a pas tourné", async () => {
+    expect(await checkHar(har(VISIT), WITH_ICON, ORIGIN)).toEqual({ problems: [], checked: 2 });
+  });
+
+  it("reconnaît la page à ses autres adresses, et compare chacune", async () => {
+    const { [`${ORIGIN}/`]: home, ...rest } = VISIT;
+    expect(await checkHar(har({ [`${ORIGIN}/legal`]: home ?? {}, ...rest }), MANIFEST, ORIGIN)).toEqual({ problems: [], checked: 2 });
+    const { problems } = await checkHar(har({ ...VISIT, [`${ORIGIN}/legal`]: { text: `${PAGE}<script src="//ailleurs.example"></script>` } }), MANIFEST, ORIGIN);
+    expect(problems).toEqual([expect.stringContaining("/legal")]);
+  });
+
+  it("ne compte pas une réponse en erreur, que le navigateur n'exécute pas", async () => {
+    const missing = { status: 404, text: PAGE };
+    expect(await checkHar(har({ ...VISIT, [`${ORIGIN}/favicon.ico`]: missing }), MANIFEST, ORIGIN)).toEqual({ problems: [], checked: 2 });
+  });
+
+  it("lit les en-têtes qu'un export a joints d'un saut de ligne", async () => {
+    const joined = { ...SECURE, "Set-Cookie": "a=1\nb=2" };
+    const { problems } = await checkHar(har({ ...VISIT, [`${ORIGIN}/`]: { text: PAGE, headers: joined } }), MANIFEST, ORIGIN);
+    expect(problems).toEqual([expect.stringContaining("set-cookie")]);
+  });
+
+  it("signale un fichier modifié, un fichier en plus et un en-tête affaibli", async () => {
+    const widened = HEADERS["Content-Security-Policy"]?.replace("script-src 'self'", "script-src 'self' https://ailleurs.example") ?? "";
+    const { problems } = await checkHar(
+      har({
+        ...VISIT,
+        [`${ORIGIN}/assets/app.js`]: { text: `${SCRIPT} `, headers: { ...SECURE, "Content-Security-Policy": widened } },
+        [`${ORIGIN}/assets/sonde.js`]: { text: "fetch('https://ailleurs.example')" },
+      }),
+      MANIFEST,
+      ORIGIN,
+    );
+    expect(problems).toEqual([
+      expect.stringContaining("/assets/sonde.js"),
+      expect.stringMatching(/\/assets\/app\.js.*(construction|build)/),
+      expect.stringContaining("Content-Security-Policy"),
+    ]);
+  });
+
+  it("demande une visite sans cache quand le contenu manque", async () => {
+    const { problems, checked } = await checkHar(har({ ...VISIT, [`${ORIGIN}/assets/app.js`]: { status: 304 } }), MANIFEST, ORIGIN);
+    expect(checked).toBe(1);
+    expect(problems).toEqual([expect.stringContaining("/assets/app.js")]);
+  });
+
+  it("refuse un export qui contient un lien de secret, et donc sa clé", async () => {
+    const { problems } = await checkHar(har(VISIT, `${ORIGIN}/#v1.AAAAAAAAAAAAAAAAAAAAAA.clef`), MANIFEST, ORIGIN);
+    expect(problems).toHaveLength(1);
+  });
+
+  it("refuse un fichier qui n'est pas un export, ou sans page du site", async () => {
+    expect((await checkHar("{}", MANIFEST, ORIGIN)).problems).toHaveLength(1);
+    expect((await checkHar("pas du JSON", MANIFEST, ORIGIN)).problems).toHaveLength(1);
+    const { problems } = await checkHar(har({ [`${ORIGIN}/assets/app.js`]: { text: SCRIPT } }), MANIFEST, ORIGIN);
+    expect(problems).toEqual([expect.stringContaining(ORIGIN)]);
   });
 });

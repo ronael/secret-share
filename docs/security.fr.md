@@ -28,7 +28,7 @@ Le service ne dépend d'aucun serveur que vous administrez : le Worker, les Dur
 
 ## Les limites
 
-Le code qui chiffre est servi par le site à chaque visite. Quelqu'un qui contrôlerait le compte Cloudflare pourrait servir une version piégée ; c'est la limite de toute application de chiffrement dans un navigateur. La construction reproductible, les empreintes publiées par la CI et le contrôle quotidien rendent visible une erreur, ou une version piégée sans précaution. Un attaquant prudent peut reconnaître le contrôle, à son navigateur ou aux adresses de GitHub, qui sont publiques, et ne servir qu'à lui la bonne version, ou ne piéger que certains visiteurs, choisis par exemple d'après leur adresse IP. Et ces vérifications n'empêchent rien. Le compte dédié avec passkey et le jeton rangé dans le trousseau sont donc les deux protections qui comptent le plus.
+Le code qui chiffre est servi par le site à chaque visite. Quelqu'un qui contrôlerait le compte Cloudflare pourrait servir une version piégée ; c'est la limite de toute application de chiffrement dans un navigateur. La construction reproductible, les empreintes publiées par la CI et le contrôle quotidien rendent visible une erreur, ou une version piégée sans précaution. Un attaquant prudent peut reconnaître le contrôle, à son navigateur ou aux adresses de GitHub, qui sont publiques, et ne servir qu'à lui la bonne version, ou ne piéger que certains visiteurs, choisis par exemple d'après leur adresse IP. Une visite ordinaire, elle, ne se reconnaît pas : chacun peut vérifier la sienne, après coup (voir « Vérifier sa visite »). Et ces vérifications n'empêchent rien. Le compte dédié avec passkey et le jeton rangé dans le trousseau sont donc les deux protections qui comptent le plus.
 
 Le contrôle quotidien vérifie d'abord la signature de la dernière étiquette `deploy-…` avec la clé publique de `.github/deploy-key.asc`, puis la reconstruit et la compare au site, dans Google Chrome : chaque fichier reçu, ses en-têtes de sécurité, puis un secret de test créé, ouvert, et refusé à un second navigateur. Une étiquette poussée par quelqu'un d'autre, sans la clé, le fait échouer, et leur disparition aussi. Le script de mise en ligne vérifie la même signature, montre ce qui a changé depuis, puis attend votre « oui » avant de lancer les tests et la construction : ce sont aussi du code, qui tournerait sur votre poste.
 
@@ -55,6 +55,21 @@ La page se vide quand on passe à une autre adresse, et « Retour » ne remont
 Une phrase de passe faible se devine hors ligne par quelqu'un qui aurait à la fois le lien et le chiffré stocké. Les 5 essais ne limitent que les essais en ligne.
 
 Le chiffrement n'utilise aucune cryptographie à clé publique : AES-256 et SHA-256 restent sûrs face aux ordinateurs quantiques connus. La connexion HTTPS vers Cloudflare utilise l'échange de clés hybride post-quantique quand le navigateur le propose.
+
+## Vérifier sa visite
+
+Le contrôle quotidien se laisse reconnaître ; une visite ordinaire, non. Chacun peut donc enregistrer la sienne et la comparer, hors ligne, à la construction :
+
+1. Ouvrez une fenêtre de navigation privée, dont le cache est vide : chaque fichier y vient du réseau, et l'enregistrement garde son contenu.
+2. Ouvrez les outils de développement sur l'onglet Réseau, puis seulement saisissez l'adresse du site. Ne rechargez pas la page et ne cochez pas « Désactiver le cache » : l'un et l'autre changent les requêtes, ce qu'un serveur pourrait remarquer.
+3. Une fois la page affichée, sans créer ni ouvrir de secret, exportez l'onglet Réseau au format HAR : Chrome, Edge, Firefox et Safari le proposent tous.
+4. Construisez le dernier déploiement, comme pour `pnpm live-check` (README, « Vérifier »), puis comparez :
+
+```bash
+pnpm live-check --har chemin/vers/export.har https://<domaine>
+```
+
+Rien n'est demandé au site : la commande lit l'export, et dit si chaque fichier reçu a l'empreinte de la construction et les en-têtes du code, et si la page a reçu un fichier qui n'en fait pas partie. Elle refuse un export qui contient un lien de secret, et donc sa clé. Ce contrôle ne vaut que pour la visite enregistrée, et ne protège pas la suivante ; mais comme personne ne sait quel visiteur enregistre, il rend risqué de servir une version piégée à qui que ce soit.
 
 ## Création ouverte à tous
 
