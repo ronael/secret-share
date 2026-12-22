@@ -128,6 +128,7 @@ export function landingFr(f: Format) {
       source: "Code source",
       security: "Signaler une faille",
       abuse: "Signaler un lien abusif",
+      legal: "Mentions légales",
       create: "Créer un secret",
       createPrivate: "Créer un secret (accès réservé)",
     },

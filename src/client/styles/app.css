@@ -218,8 +218,11 @@
   text-wrap: balance;
 }
 
-/* Le titre d'une carte : ne suit pas la largeur de l'écran, mais celle de la carte. */
-@utility text-card {
+/*
+ * Le titre d'une carte : ne suit pas la largeur de l'écran, mais celle de la carte. Pas « text-card » :
+ * Tailwind en ferait aussi la couleur du fond des cartes, et un titre sans autre couleur disparaîtrait.
+ */
+@utility text-card-title {
   font-size: 1.625rem;
   line-height: 1.1;
   letter-spacing: -0.033em;

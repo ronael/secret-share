@@ -7,6 +7,7 @@ import { appMessages } from "../../src/client/app/messages";
 import { createMessages } from "../../src/client/features/create/messages";
 import type { CreateMode, CreateProblem } from "../../src/client/features/create/store";
 import { landingMessages } from "../../src/client/features/landing/messages";
+import { legalMessages } from "../../src/client/features/legal/messages";
 import { type EndPhase, openMessages } from "../../src/client/features/open/messages";
 import type { SealedProblem } from "../../src/client/features/open/store";
 import type { Dictionary } from "../../src/client/i18n/dictionary";
@@ -119,6 +120,7 @@ function everyText(locale: Locale): [string, string][] {
     ...strings(create, "create"),
     ...strings(open, "open"),
     ...strings(landing, "landing"),
+    ...strings(build(legalMessages, locale), "legal"),
     ...strings(calls, "calls"),
   ];
 }

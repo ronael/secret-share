@@ -6,6 +6,7 @@ import { Footer } from "../features/landing/components/Footer";
 import { HomePage } from "../features/landing/components/HomePage";
 import type { Pulse } from "../features/landing/pulse";
 import type { DemoStore } from "../features/landing/store";
+import { LegalPage } from "../features/legal/components/LegalPage";
 import type { OpenStore } from "../features/open/store";
 import { OpenPage } from "../features/open/components/OpenPage";
 import { Shell } from "./Shell";
@@ -13,7 +14,8 @@ import { Shell } from "./Shell";
 export type Route =
   | { name: "home"; origin: string; start: { kind: "tool"; store: CreateStore } | { kind: "demo"; demo: DemoStore } }
   | { name: "create"; store: CreateStore }
-  | { name: "open"; store: OpenStore };
+  | { name: "open"; store: OpenStore }
+  | { name: "legal" };
 
 /** Choisit l'écran ; chaque écran reçoit le store que le point d'entrée a préparé pour lui. */
 export function App({ route }: { route: Route }) {
@@ -29,6 +31,12 @@ export function App({ route }: { route: Route }) {
       return (
         <Shell footer={<Footer />}>
           <OpenPage store={route.store} />
+        </Shell>
+      );
+    case "legal":
+      return (
+        <Shell footer={<Footer />}>
+          <LegalPage />
         </Shell>
       );
     case "home":

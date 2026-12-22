@@ -16,7 +16,7 @@ export interface HeadingProps {
   className?: string;
 }
 
-const SIZES = { display: "text-display", title: "text-title", heading: "text-heading", card: "text-card" } as const;
+const SIZES = { display: "text-display", title: "text-title", heading: "text-heading", card: "text-card-title" } as const;
 
 /**
  * Titre en deux tons : une phrase qui affirme, une seconde qui nuance. Chacune

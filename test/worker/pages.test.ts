@@ -109,6 +109,16 @@ describe("pages et en-têtes", () => {
     expect((await call("/", { method: "PUT" })).response.status).toBe(404);
   });
 
+  it("sert les mentions légales avec la page, sans cache, et protégées", async () => {
+    // Le script choisit l'écran d'après l'adresse : sans fichier à elle, l'adresse reste en 200.
+    const { response, body } = await call(projectConfig.paths.legal);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toContain("text/html");
+    expect(response.headers.get("Cache-Control")).toBe("no-store, no-transform");
+    expect(body).toEqual((await call("/")).body);
+    expectSecurityHeaders(response);
+  });
+
   it("répond à HEAD sur la page d'accueil", async () => {
     expect((await call("/", { method: "HEAD" })).response.status).toBe(200);
   });

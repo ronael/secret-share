@@ -300,7 +300,8 @@ async function route(request: Request, url: URL, env: WorkerEnv, options: Worker
   }
 
   if (method !== "GET" && method !== "HEAD") throw new HttpError("not-found");
-  if (pathname === projectConfig.paths.open) return serveApp(url, env);
+  // Les mentions légales n'ont pas de fichier à elles : la page les montre d'après l'adresse.
+  if (pathname === projectConfig.paths.open || pathname === projectConfig.paths.legal) return serveApp(url, env);
   if (pathname === projectConfig.paths.create) {
     // Création ouverte : elle se fait sur la page d'accueil.
     if (options.creation === "public") return Response.redirect(new URL(projectConfig.paths.open, url).toString(), 302);

@@ -12,7 +12,8 @@ export function Footer({ onCreate }: { onCreate?: () => void }) {
   const t = useMessages(landingMessages).footer;
   return (
     <footer className="gutter mx-auto w-full max-w-[76rem]">
-      <div className="flex flex-col gap-6 border-t border-border py-10 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+      {/* Côte à côte seulement quand les cinq liens tiennent sur une ligne à côté de la marque. */}
+      <div className="flex flex-col gap-6 border-t border-border py-10 text-sm text-muted-foreground xl:flex-row xl:items-center xl:justify-between">
         <p className="flex items-center gap-2.5">
           <Mark className="size-5" />
           {name.display} · {t.license}
@@ -33,6 +34,9 @@ export function Footer({ onCreate }: { onCreate?: () => void }) {
               {t.abuse}
             </a>
           )}
+          <a href={paths.legal} {...IN_PLACE} className={LINK}>
+            {t.legal}
+          </a>
           {onCreate === undefined ? (
             <a href={paths.create} {...IN_PLACE} className={LINK}>
               {creation === "private" ? t.createPrivate : t.create}

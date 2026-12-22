@@ -122,6 +122,7 @@ export function landingEn(f: Format): LandingMessages {
       source: "Source code",
       security: "Report a vulnerability",
       abuse: "Report an abusive link",
+      legal: "Legal notice",
       create: "Create a secret",
       createPrivate: "Create a secret (restricted access)",
     },

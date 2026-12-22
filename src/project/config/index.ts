@@ -84,6 +84,24 @@ export const projectConfig = {
   paths: {
     open: "/",
     create: "/new",
+    legal: "/legal",
+  },
+
+  /**
+   * Mentions légales (`paths.legal`). L'éditeur, un particulier, garde l'anonymat que la loi
+   * pour la confiance dans l'économie numérique permet à qui édite à titre non professionnel :
+   * il a donné son identité à l'hébergeur, et la page ne publie que celle de l'hébergeur.
+   */
+  legal: {
+    /** L'hébergeur, tel que le nomme son contrat en libre-service (cloudflare.com/terms, § 20). */
+    host: {
+      name: "Cloudflare, Inc.",
+      street: "101 Townsend St.",
+      city: "San Francisco, CA 94107",
+      /** Le numéro que Cloudflare publie pour les États-Unis (cloudflare.com/overview). */
+      phone: "+1 888 993 5273",
+      privacyPolicy: "https://www.cloudflare.com/privacypolicy/",
+    },
   },
 
   ttl: {

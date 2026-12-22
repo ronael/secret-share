@@ -136,6 +136,7 @@ function chooseRoute(): Route {
     void store.check();
     return { name: "open", store };
   }
+  if (window.location.pathname === projectConfig.paths.legal) return { name: "legal" };
   // À une adresse inconnue, le Worker sert cette même page, avec le statut 404.
   if (window.location.pathname !== projectConfig.paths.open) {
     return { name: "open", store: createOpenStore({ name: "gone", reason: "unknown" }, false) };

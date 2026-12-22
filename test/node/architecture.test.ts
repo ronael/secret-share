@@ -74,7 +74,9 @@ describe("frontières", () => {
   });
 
   it("ne fait pas dépendre une feature d'une autre, ni de l'application qui les assemble", () => {
-    const features = ["create", "open", "landing"];
+    // Toutes les features, y compris celles qui viendront.
+    const features = readdirSync(join(SRC, "client/features"));
+    expect(features).toContain("open");
     for (const feature of features) {
       for (const file of where((path) => path.startsWith(`client/features/${feature}/`))) {
         for (const target of imports(file.code)) {
@@ -131,7 +133,8 @@ describe("frontières", () => {
     expect(links.length).toBeGreaterThan(5);
     for (const { tag, path } of links) {
       if (tag.includes("mailto:")) continue; // Ouvre la messagerie : la page reste.
-      expect(tag, path).toContain(/sourceUrl/.test(tag) ? "{...NEW_TAB}" : "{...IN_PLACE}");
+      // Une adresse d'ici vient toujours de `projectConfig.paths` ; toute autre mène à un autre site.
+      expect(tag, path).toContain(/\bpaths\./.test(tag) ? "{...IN_PLACE}" : "{...NEW_TAB}");
     }
   });
 
