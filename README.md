@@ -116,6 +116,7 @@ Deployment starts from your own machine, and its script speaks your system's lan
    ```
 
 9. The site answers only over HTTPS and asks browsers never to call it any other way. To make that true from the very first visit, submit the domain to <https://hstspreload.org>. Do it only if all its subdomains will stay on HTTPS: getting out takes months.
+10. On launch day, set `projectConfig.preview.indexed` to `true`: the page stops asking search engines to ignore it. The title, description and image a messaging app shows when a link is pasted come from the same config; after changing that title or the site's colours, redraw the image with `pnpm preview-image`.
 
 If Cloudflare refuses the European jurisdiction for Durable Objects on your plan, set `DO_JURISDICTION` to `none` in `wrangler.jsonc` and adapt the configuration test. The R2 storage stays in the European Union; the Durable Objects, which hold only hashes and dates, are then no longer kept there.
 

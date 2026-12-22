@@ -23,12 +23,33 @@ export const projectConfig = {
   locales: ["fr", "en"] as const,
   fallbackLocale: "en" as "fr" | "en",
   /**
-   * Résumé de la page pour les aperçus de lien, dans les deux langues : celui qui
-   * reçoit un lien peut parler l'une ou l'autre.
+   * Résumé de la page pour les moteurs et les aperçus de lien. Seul celui de `fallbackLocale`
+   * est publié : une messagerie l'affiche tel quel, et deux langues à la suite s'y lisent mal.
    */
   description: {
     fr: "Partagez un mot de passe ou un fichier par un lien qui ne s'ouvre qu'une fois, chiffré dans votre navigateur.",
     en: "Share a password or a file through a link that opens only once, encrypted in your browser.",
+  },
+
+  /**
+   * L'aperçu qu'affiche une messagerie ou un réseau quand on y colle l'adresse du site, ou
+   * celle d'un secret : le fragment, où est la clé, ne quitte jamais le navigateur, donc
+   * l'aperçu montre toujours la page d'accueil.
+   */
+  preview: {
+    /** Image de 1200 × 630, servie à la racine. « pnpm preview-image » la redessine. */
+    image: "/og.png",
+    /** Son titre, dans la langue de `fallbackLocale` : celui de l'accueil. */
+    headline: {
+      fr: ["Un lien, une\u00a0lecture.", "Le serveur, lui, ne lit rien."],
+      en: ["One link, one read.", "The server reads nothing."],
+    } as Record<"fr" | "en", readonly [string, string]>,
+    /**
+     * Les moteurs de recherche peuvent-ils garder la page ? Non tant que le service n'est
+     * pas lancé : la page le leur demande. robots.txt les laisse quand même la lire, sans
+     * quoi ils ne verraient pas cette consigne, ni Slack ou LinkedIn l'aperçu.
+     */
+    indexed: false as boolean,
   },
 
   /** Domaine dédié. Reste en `.invalid` tant qu'il n'est pas acheté : le déploiement le refuse. */

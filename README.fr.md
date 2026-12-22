@@ -116,6 +116,7 @@ La mise en ligne part de votre poste, et son script parle la langue du système,
    ```
 
 9. Le site ne répond qu'en HTTPS et demande aux navigateurs de ne plus jamais l'appeler autrement. Pour que ce soit vrai dès la toute première visite, proposez le domaine sur <https://hstspreload.org>. Faites-le seulement si tous ses sous-domaines resteront en HTTPS : en sortir prend des mois.
+10. Le jour du lancement, passez `projectConfig.preview.indexed` à `true` : la page cesse de demander aux moteurs de recherche de l'ignorer. Le titre, la description et l'image qu'affiche une messagerie quand on y colle un lien viennent de la même configuration ; après avoir changé ce titre ou les couleurs du site, redessinez l'image avec `pnpm preview-image`.
 
 Si Cloudflare refuse la juridiction européenne des Durable Objects sur votre offre, passez `DO_JURISDICTION` à `none` dans `wrangler.jsonc` et adaptez le test de configuration. Le stockage R2 reste dans l'Union européenne ; les Durable Objects, qui ne contiennent que des empreintes et des dates, ne sont plus épinglés.
 

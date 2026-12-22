@@ -66,16 +66,26 @@ function securityTxtContent() {
   ].join("\n");
 }
 
+/** Un texte de la configuration, posé dans un attribut entre guillemets. */
+function attribute(text) {
+  return text.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+}
+
 /**
- * Écrit la page. Elle reprend le nom et la description de la configuration ; sa langue avant
- * le script est celle par défaut, et le script la remplace par celle du visiteur.
+ * Écrit la page. Elle reprend le nom, la description et l'aperçu de la configuration, dans la
+ * langue par défaut : c'est aussi celle de la page avant le script, qui la remplace par celle
+ * du visiteur.
  */
 async function writePage(script, style) {
-  const { name, fallbackLocale, description } = projectConfig;
+  const { name, fallbackLocale, description, domain, preview } = projectConfig;
   const page = (await readFile(join(root, "public", "index.html"), "utf8"))
+    .replace(/^[ \t]*\{\{robots\}\}\n/m, preview.indexed ? "" : '    <meta name="robots" content="noindex, nofollow" />\n')
     .replaceAll("{{lang}}", fallbackLocale)
-    .replaceAll("{{name}}", name.display)
-    .replaceAll("{{description}}", `${description.fr} ${description.en}`)
+    .replaceAll("{{name}}", attribute(name.display))
+    .replaceAll("{{description}}", attribute(description[fallbackLocale]))
+    .replaceAll("{{url}}", `https://${domain}${projectConfig.paths.open}`)
+    .replaceAll("{{image}}", `https://${domain}${preview.image}`)
+    .replaceAll("{{imageAlt}}", attribute(`${name.display}. ${preview.headline[fallbackLocale].join(" ")}`))
     .replaceAll("{{script}}", `/assets/${script}`)
     .replaceAll("{{style}}", `/assets/${style}`);
   if (page.includes("{{")) throw new Error(say("index.html contient un champ non remplacé", "index.html has a field left unreplaced"));
