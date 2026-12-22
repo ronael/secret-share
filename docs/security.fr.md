@@ -81,7 +81,7 @@ Rien n'est demandé au site : la commande lit l'export, et dit si chaque fichie
 
 Le commit affiché en bas de page aide à retrouver le code en ligne, il ne prouve rien : une version piégée y écrirait ce qu'elle veut. Seule la comparaison des fichiers compte.
 
-Pour un seul fichier, la construction n'est pas nécessaire. À chaque commit sur `main`, la CI fait signer par GitHub l'empreinte de chaque fichier construit, et la signature entre dans le journal public de Sigstore, où rien ne s'efface. Enregistrez un fichier depuis l'onglet Réseau, puis, avec la ligne de commande de GitHub et n'importe quel compte :
+Pour un seul fichier, la construction n'est pas nécessaire. GitHub signe l'empreinte de chaque fichier que la CI construit depuis `main`, et la signature entre dans le journal public de Sigstore, où rien ne s'efface. Comme rien n'est mis en ligne sans une CI verte, chaque fichier du site est signé. Enregistrez un fichier depuis l'onglet Réseau, puis, avec la ligne de commande de GitHub et n'importe quel compte :
 
 ```bash
 gh attestation verify app-….js --repo ronael/secret-share --source-ref refs/heads/main

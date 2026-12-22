@@ -58,7 +58,7 @@ gpg --import .github/deploy-key.asc && git verify-tag "$tag"
 git checkout "$tag" && pnpm install --frozen-lockfile && pnpm live-check https://<domain>
 ```
 
-For a single file, there is no need to build: on every commit to `main`, GitHub signs the hash of every file built. Save a file from the site, then, with GitHub's command line and any account:
+For a single file, there is no need to build: GitHub signs the hash of every file the CI builds from `main`. Save a file from the site, then, with GitHub's command line and any account:
 
 ```bash
 gh attestation verify app-….js --repo ronael/secret-share --source-ref refs/heads/main

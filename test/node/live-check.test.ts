@@ -6,8 +6,9 @@
 import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
 import { afterEach, describe, expect, it } from "vitest";
-import { checkHar, compareToBuild, plainHttpProblem } from "../../scripts/live-check.mjs";
+import { buildProblem, checkHar, compareToBuild, plainHttpProblem } from "../../scripts/live-check.mjs";
 import { HTTPS_ONLY_HEADERS, PAGE_CACHE_CONTROL, SECURITY_HEADERS } from "../../src/shared/security-headers";
 
 const HEADERS: Record<string, string> = { ...SECURITY_HEADERS, "Cache-Control": PAGE_CACHE_CONTROL };
@@ -87,6 +88,10 @@ describe("contrôle du site en ligne", () => {
   ])("signale un en-tête que le code n'envoie pas : %s", async (name, value) => {
     const origin = await serve({ "/": PAGE, "/assets/app.js": SCRIPT }, { ...HEADERS, [name]: value });
     expect(await checkSite(origin)).toEqual([expect.stringContaining(name)]);
+  });
+
+  it("n'accuse pas le site quand la construction ne connaît pas son commit", () => {
+    expect(buildProblem(tmpdir())).toContain("git rev-parse HEAD");
   });
 
   it("signale une page servie en clair, et n'admet qu'un renvoi vers sa version HTTPS", async () => {

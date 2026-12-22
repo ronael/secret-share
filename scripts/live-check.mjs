@@ -23,6 +23,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { projectConfig } from "../src/project/config/index.ts";
 import { HTTPS_ONLY_HEADERS, PAGE_CACHE_CONTROL, SECURITY_HEADERS } from "../src/shared/security-headers.ts";
+import { commitOf } from "./commit.mjs";
 import { say } from "./language.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -379,6 +380,27 @@ export async function checkLiveSite(address = `https://${projectConfig.domain}`,
   return problems;
 }
 
+/**
+ * Ce qui empêche de comparer au site la construction de `directory` ; null si rien. La page affiche
+ * son commit : une archive ZIP ne le connaît pas, et git refuse parfois de lire un dossier qui
+ * appartient à quelqu'un d'autre. Le site n'y est alors pour rien.
+ */
+export function buildProblem(directory = root) {
+  if (commitOf(directory) !== null) return null;
+  return say(
+    "Votre construction ne connaît pas son commit, que la page affiche\u00a0: elle diffère forcément du site. Repartez d'un clone du dépôt, où « git rev-parse HEAD » répond.",
+    "Your build does not know its commit, which the page shows: it necessarily differs from the site. Start again from a clone of the repository, where `git rev-parse HEAD` answers.",
+  );
+}
+
+/** Dit ce qui ne va pas, et finit en échec. */
+function fail(intro, problems) {
+  console.error(`${intro}\n  ${problems.join("\n  ")}`);
+  const problem = buildProblem();
+  if (problem !== null) console.error(problem);
+  process.exit(1);
+}
+
 /** Le contrôle hors ligne d'un export HAR : rien n'est demandé au site. */
 async function checkHarFile(file, address) {
   const { origin } = new URL(address);
@@ -386,9 +408,7 @@ async function checkHarFile(file, address) {
   const path = resolve(process.env.INIT_CWD ?? process.cwd(), file);
   const { problems, checked } = await checkHar(await readFile(path, "utf8"), await readManifest(), origin);
   if (problems.length > 0) {
-    const intro = say(`L'export ${file} ne passe pas le contrôle\u00a0:`, `${file} fails the check:`);
-    console.error(`${intro}\n  ${problems.join("\n  ")}`);
-    process.exit(1);
+    fail(say(`L'export ${file} ne passe pas le contrôle\u00a0:`, `${file} fails the check:`), problems);
   }
   console.log(
     say(
@@ -414,9 +434,7 @@ if (import.meta.main) {
   const { origin } = new URL(args[0] ?? `https://${projectConfig.domain}`);
   const problems = await checkLiveSite(origin);
   if (problems.length > 0) {
-    const intro = say(`Le site ${origin} ne passe pas le contrôle\u00a0:`, `${origin} fails the check:`);
-    console.error(`${intro}\n  ${problems.join("\n  ")}`);
-    process.exit(1);
+    fail(say(`Le site ${origin} ne passe pas le contrôle\u00a0:`, `${origin} fails the check:`), problems);
   }
   console.log(
     say(

@@ -81,7 +81,7 @@ Nothing is requested from the site: the command reads the export, and says wheth
 
 The commit shown in the footer helps find the live code, it proves nothing: a tampered version would write whatever it wants there. Only comparing the files counts.
 
-For a single file, there is no need to build. On every commit to `main`, the CI has GitHub sign the hash of every file built, and the signature goes into Sigstore's public log, where nothing is erased. Save a file from the Network tab, then, with GitHub's command line and any account:
+For a single file, there is no need to build. GitHub signs the hash of every file the CI builds from `main`, and the signature goes into Sigstore's public log, where nothing is erased. Since nothing goes live without a green CI, every file on the site is signed. Save a file from the Network tab, then, with GitHub's command line and any account:
 
 ```bash
 gh attestation verify app-….js --repo ronael/secret-share --source-ref refs/heads/main

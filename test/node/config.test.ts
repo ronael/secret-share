@@ -137,7 +137,9 @@ describe("configuration", () => {
   it("ne donne le droit de signer qu'au job qui ne lance ni le code du dépôt, ni ses dépendances", () => {
     const workflow = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
     const [others = "", attest = ""] = workflow.split("\n  attest:\n");
-    expect(others).not.toMatch(/: write$/m);
+    // Le droit de lire, écrit noir sur blanc, et rien d'autre, quelle que soit la façon de l'écrire.
+    expect(others).toContain("\npermissions:\n  contents: read\n");
+    expect(others).not.toMatch(/\bwrite/);
     expect(attest).toContain("id-token: write");
     expect(attest).not.toMatch(/checkout|pnpm|node /);
   });
