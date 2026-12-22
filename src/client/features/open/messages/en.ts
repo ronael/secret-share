@@ -49,6 +49,24 @@ export function openEn(f: Format): OpenMessages {
         }
       },
     },
+    help: {
+      question: "What is this link?",
+      intro: `Someone sent you a secret through ${name.display}. Until you open it, no one can read it, not even the service.`,
+      points: [
+        {
+          term: "The sender is not verified",
+          text: "The service does not know who created this link. If you were not expecting anything, check with the person another way before opening it.",
+        },
+        {
+          term: "It opens only once",
+          text: "If someone opened it before you, this page will tell you: let the sender know.",
+        },
+        {
+          term: "Check the address",
+          text: "It starts with {address}. To read a secret, you never need to sign in or give any personal details.",
+        },
+      ],
+    },
     decrypted: "Decrypted on this device",
     text: {
       region: "Decrypted secret",

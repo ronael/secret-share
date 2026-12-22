@@ -68,6 +68,25 @@ export function openFr(f: Format) {
         }
       },
     },
+    /** Sous le pli fermé, replié : pour qui ne connaît pas le service. « {address} » marque l'adresse du site. */
+    help: {
+      question: "C'est quoi ce lien\u00a0?",
+      intro: `Quelqu'un vous a envoyé un secret par ${name.display}. Tant que vous ne l'ouvrez pas, personne ne peut le lire, pas même le service.`,
+      points: [
+        {
+          term: "L'expéditeur n'est pas vérifié",
+          text: "Le service ne sait pas qui a créé ce lien. Si vous n'attendiez rien, demandez à la personne, par un autre moyen, avant de l'ouvrir.",
+        },
+        {
+          term: "Il ne s'ouvre qu'une fois",
+          text: "Si quelqu'un l'a ouvert avant vous, cette page vous le dira\u00a0: prévenez alors l'expéditeur.",
+        },
+        {
+          term: "Vérifiez l'adresse",
+          text: "Elle commence par {address}. Pour lire un secret, vous n'avez jamais à vous connecter, ni à donner vos coordonnées.",
+        },
+      ],
+    },
     /** Ce que dit le pli une fois ouvert, pour un texte comme pour un fichier. */
     decrypted: "Déchiffré sur cet appareil",
     text: {

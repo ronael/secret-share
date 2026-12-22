@@ -1,20 +1,13 @@
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { projectConfig } from "../../../../project/config/index";
 import { NEW_TAB } from "../../../core/links";
 import { useDocumentTitle } from "../../../core/use-document-title";
 import { Heading } from "../../../design-system/Heading";
+import { Template } from "../../../design-system/Template";
 import { useMessages } from "../../../i18n/context";
 import { legalMessages } from "../messages";
 
 const LINK = "text-foreground underline decoration-border-strong underline-offset-[0.2em] transition-[text-decoration-color] duration-150 hover:decoration-foreground";
-
-/** Un texte où « {email} » ou « {policy} » laisse la place d'un lien, dans l'ordre de la langue. */
-function Fill({ text, slots }: { text: string; slots: Record<string, ReactNode> }) {
-  return text.split(/(\{\w+\})/).map((part, index) => {
-    const slot = /^\{(\w+)\}$/.exec(part)?.[1];
-    return <Fragment key={index}>{slot === undefined ? part : slots[slot]}</Fragment>;
-  });
-}
 
 function Card({ id, label, children }: { id: string; label: string; children: ReactNode }) {
   return (
@@ -97,7 +90,7 @@ export function LegalPage() {
       {email === null ? null : (
         <Section id="signaler" title={t.report.title}>
           <p>
-            <Fill text={t.report.write} slots={{ email }} />
+            <Template text={t.report.write} slots={{ email }} />
           </p>
           <p>{t.report.how}</p>
           <p>{t.report.authorities}</p>
@@ -114,11 +107,11 @@ export function LegalPage() {
           ))}
         </dl>
         <p>
-          <Fill text={t.data.host} slots={{ policy }} />
+          <Template text={t.data.host} slots={{ policy }} />
         </p>
         {email === null ? null : (
           <p>
-            <Fill text={t.data.rights} slots={{ email }} />
+            <Template text={t.data.rights} slots={{ email }} />
           </p>
         )}
       </Section>

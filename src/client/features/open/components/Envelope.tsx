@@ -10,6 +10,7 @@ import { useLeaveWarning } from "../../../core/use-leave-warning";
 import { isPhotographedOnLeave, useLeaving } from "../../../core/use-leaving";
 import { ActionBar, BAR_ACTION } from "../../../design-system/ActionBar";
 import { AutoHeight } from "../../../design-system/AutoHeight";
+import { Collapse } from "../../../design-system/Collapse";
 import { Button, ButtonLink, ProgressButton } from "../../../design-system/Button";
 import { CopyButton } from "../../../design-system/CopyButton";
 import { Crossfade } from "../../../design-system/Crossfade";
@@ -24,6 +25,7 @@ import { type EndPhase, type OpenMessages, openMessages } from "../messages";
 import type { OpenPhase, OpenState, OpenStore } from "../store";
 import { EndPanel } from "./EndPanel";
 import { downloaded, FilePanel, type FilePhase } from "./FilePanel";
+import { LinkHelp } from "./LinkHelp";
 import { SealedPanel } from "./SealedPanel";
 import { TextPanel } from "./TextPanel";
 
@@ -142,6 +144,11 @@ export function Envelope({ store, state, firstView }: { store: OpenStore; state:
           )}
         </Crossfade>
       </AutoHeight>
+
+      {/* Le temps de décider d'ouvrir : une fois le secret ouvert, la question ne se pose plus. */}
+      <Collapse open={step === "scelle"}>
+        <LinkHelp />
+      </Collapse>
     </section>
   );
 }
