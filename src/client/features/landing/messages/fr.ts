@@ -19,7 +19,7 @@ export function landingFr(f: Format) {
       placeholder: "Écrivez quelque chose",
       /** Le texte de départ de l'essai. */
       sample: "Code de la porte\u00a0: 4821B",
-      received: "Ce que reçoit le serveur",
+      kept: "Ce que garde le serveur",
       link: "Le lien que vous enverriez",
       linkNote: "Après le #, la clé. Les navigateurs ne l'envoient jamais au serveur.",
     },
@@ -38,7 +38,7 @@ export function landingFr(f: Format) {
         text: "Le code de la porte est 4821B. Les clés du garage sont chez la voisine\u00a0: sonne avant huit heures.",
       },
       page: { label: "Une page", short: "Page" },
-      unpadded: (size: string) => `Sans cette précaution, il recevrait ${size}, et en déduirait la longueur exacte de votre texte.`,
+      unpadded: (size: string) => `Sans cette précaution, il garderait ${size}, et en déduirait la longueur exacte de votre texte.`,
       once: {
         title: "Vingt visiteurs au même instant",
         body: "Un seul obtient le secret. Le test rejoue la scène à chaque changement du code.",
@@ -122,7 +122,7 @@ export function landingFr(f: Format) {
         },
         traces: {
           title: "Les traces de connexion",
-          body: "Comme tout hébergeur, Cloudflare voit des adresses IP et des horaires. Le service n'en garde rien, et le contenu reste illisible pour tous.",
+          body: "Comme tout hébergeur, Cloudflare voit des adresses IP et des horaires. Le service n'en tient aucun journal, et le contenu reste illisible pour tous.",
         },
       },
     },

@@ -8,7 +8,7 @@ import { CipherStream } from "./CipherStream";
 import { TrialWindow } from "./TrialWindow";
 
 /**
- * L'essai : on tape un secret, on voit ce que recevrait le serveur et le
+ * L'essai : on tape un secret, on voit ce que garderait le serveur et le
  * lien qu'on enverrait. Le chiffrement est le vrai ; rien n'est envoyé.
  */
 export function DemoWindow({ demo, ref }: { demo: DemoStore; ref?: Ref<HTMLDivElement> }) {
@@ -47,7 +47,7 @@ export function DemoWindow({ demo, ref }: { demo: DemoStore; ref?: Ref<HTMLDivEl
 
       <div className="ink-surface mt-1.5 rounded-[22px] px-4 pt-3 pb-4">
         <div className="flex items-baseline justify-between gap-4 text-[0.8125rem] text-ink-muted">
-          <span>{t.received}</span>
+          <span>{t.kept}</span>
           <span className="tabular-nums">{preview === null ? "" : format.bytes(preview.bytes)}</span>
         </div>
         <CipherStream

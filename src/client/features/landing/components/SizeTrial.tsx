@@ -20,7 +20,7 @@ type Example = (typeof EXAMPLES)[number];
  * presque vide invite à écrire, et ne retient pas le doigt qui fait défiler la page.
  */
 const TOUR: readonly Example[] = ["message", "page", "code"];
-/** Le temps de voir la longueur du texte changer, et la taille reçue rester. Moins de cinq secondes en tout. */
+/** Le temps de voir la longueur du texte changer, et la taille gardée rester. Moins de cinq secondes en tout. */
 const STEP_MS = 1400;
 
 /** « Une page » : celle qu'on est en train de lire. */
@@ -38,7 +38,7 @@ function thisPage({ hero, steps, server, files, openSource }: LandingMessages): 
 }
 
 /**
- * L'essai de la taille : on écrit ce qu'on veut, et ce que recevrait le serveur pèse toujours
+ * L'essai de la taille : on écrit ce qu'on veut, et ce que garderait le serveur pèse toujours
  * autant. Tout est chiffré sur place, par le code qui chiffre les vrais secrets.
  */
 export function SizeTrial({ trial }: { trial: DemoStore }) {
@@ -102,7 +102,7 @@ export function SizeTrial({ trial }: { trial: DemoStore }) {
       </div>
 
       <div className="ink-surface mt-1.5 rounded-[22px] px-4 pt-3 pb-4">
-        <p className="text-[0.8125rem] text-ink-muted">{t.demo.received}</p>
+        <p className="text-[0.8125rem] text-ink-muted">{t.demo.kept}</p>
         <p className="mt-1 text-[2rem] leading-tight font-[560] tracking-[-0.03em] text-ink-foreground tabular-nums sm:text-[2.5rem]">
           {preview === null ? "\u00a0" : format.bytes(preview.bytes)}
         </p>

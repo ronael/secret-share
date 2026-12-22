@@ -9,9 +9,9 @@ import { GCM_IV_BYTES, GCM_TAG_BYTES } from "../../../../shared/layout";
 import { newSecretId } from "../../../../shared/protocol";
 
 export interface SealedPreview {
-  /** Ce que recevrait le serveur, en base64url. */
+  /** Ce que garderait le serveur, en base64url. */
   ciphertext: string;
-  /** Taille exacte de ce qui serait envoyé. */
+  /** Sa taille exacte, une fois rangé ; en route, écrit en base64url, il pèse un tiers de plus. */
   bytes: number;
   /** Celle qu'aurait ce texte chiffré sans être d'abord complété : elle trahirait sa longueur. */
   unpaddedBytes: number;

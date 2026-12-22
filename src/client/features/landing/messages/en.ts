@@ -19,7 +19,7 @@ export function landingEn(f: Format): LandingMessages {
       label: "Your secret",
       placeholder: "Type something",
       sample: "Door code: 4821B",
-      received: "What the server receives",
+      kept: "What the server keeps",
       link: "The link you would send",
       linkNote: "After the #, the key. Browsers never send it to the server.",
     },
@@ -37,7 +37,7 @@ export function landingEn(f: Format): LandingMessages {
         text: "The door code is 4821B. The garage keys are with the neighbor: ring before eight.",
       },
       page: { label: "A page", short: "Page" },
-      unpadded: (size: string) => `Without this precaution, it would receive ${size}, and work out the exact length of your text.`,
+      unpadded: (size: string) => `Without this precaution, it would keep ${size}, and work out the exact length of your text.`,
       once: {
         title: "Twenty visitors at the same moment",
         body: "Only one gets the secret. The test plays the scene again at every change to the code.",
@@ -115,7 +115,7 @@ export function landingEn(f: Format): LandingMessages {
         },
         traces: {
           title: "Connection traces",
-          body: "Like any host, Cloudflare sees IP addresses and times. The service keeps none of it, and the content stays unreadable to everyone.",
+          body: "Like any host, Cloudflare sees IP addresses and times. The service keeps no log of them, and the content stays unreadable to everyone.",
         },
       },
     },
