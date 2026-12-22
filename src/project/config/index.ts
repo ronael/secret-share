@@ -32,7 +32,7 @@ export const projectConfig = {
   },
 
   /** Domaine dédié. Reste en `.invalid` tant qu'il n'est pas acheté : le déploiement le refuse. */
-  domain: "secret-share.invalid",
+  domain: "readoncesecret.com",
 
   /** Adresse publique du code source, affichée sur la page une fois le dépôt publié. */
   sourceUrl: "https://github.com/ronael/secret-share" as string | null,
@@ -43,7 +43,7 @@ export const projectConfig = {
    * vous, ne peut lire ce qui est déposé, et seul un signalement permet d'agir.
    */
   contact: {
-    abuse: null as string | null,
+    abuse: "abuse@readoncesecret.com" as string | null,
   },
 
   /**

@@ -7,12 +7,12 @@
   "main": "src/worker/index.ts",
   "compatibility_date": "2026-12-08",
 
-  // Identifiant du compte Cloudflare dédié. Tant qu'il vaut la valeur ci-dessous,
-  // scripts/deploy.mjs refuse de déployer ; un déploiement lancé avec les accès
-  // d'un autre compte échoue aussi.
-  "account_id": "a-renseigner-compte-dedie",
+  // Identifiant du compte Cloudflare dédié. Tant qu'il n'est pas renseigné (32 caractères
+  // hexadécimaux), scripts/deploy.mjs refuse de déployer ; un déploiement lancé avec
+  // les accès d'un autre compte échoue aussi.
+  "account_id": "9c3767f30db3e7da9021e3975ff07b2e",
 
-  "routes": [{ "pattern": "secret-share.invalid", "custom_domain": true }],
+  "routes": [{ "pattern": "readoncesecret.com", "custom_domain": true }],
   "workers_dev": false,
   "preview_urls": false,
 
