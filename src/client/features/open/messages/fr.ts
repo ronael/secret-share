@@ -3,6 +3,7 @@ import type { Format } from "../../../i18n/format";
 import type { Mask, OpenPhase, SealedProblem } from "../store";
 import type { SecretInfo } from "../usecases/open-secret";
 import { nextUtcDay } from "../../../../shared/day";
+import { receiveWindowSeconds } from "../../../../shared/receive-window";
 
 export type EndPhase = Extract<OpenPhase, { name: "gone" | "corrupt" | "invalid-link" }>;
 
@@ -86,7 +87,9 @@ export function openFr(f: Format) {
     },
     file: {
       encrypted: "Nom et taille chiffrés",
-      failed: `Le téléchargement s'est arrêté en route. Vous avez ${f.duration(limits.receiveWindowSeconds)} après l'ouverture pour réessayer, sans fermer cette page.`,
+      /** `size` : la taille chiffrée du fichier, qui allonge le délai. */
+      failed: (size: number) =>
+        `Le téléchargement s'est arrêté en route. Vous avez ${f.duration(receiveWindowSeconds(size))} après l'ouverture pour réessayer, sans fermer cette page.`,
       risky: "Ce type de fichier peut être dangereux. Ne l'ouvrez que si vous l'attendiez.",
       onlyHere: "Il n'est plus lisible que sur cet appareil. Enregistrez-\u2060le avant de fermer la page.",
       notSaved: "Rien n'est enregistré tant que vous ne le demandez pas.",
@@ -163,7 +166,7 @@ export function openFr(f: Format) {
           return {
             lead: "Le délai est passé.",
             soft: "Le secret a été effacé.",
-            body: `Vous l'avez ouvert, mais il n'est pas arrivé en entier dans les ${f.duration(limits.receiveWindowSeconds)}. Personne d'autre ne l'a lu. Demandez un nouveau lien à la personne qui vous l'a envoyé, et ouvrez-\u2060le avec une meilleure connexion.`,
+            body: `Vous l'avez ouvert, mais il n'est pas arrivé en entier dans le temps prévu pour le recevoir. Personne d'autre ne l'a lu. Demandez un nouveau lien à la personne qui vous l'a envoyé, et ouvrez-\u2060le avec une meilleure connexion.`,
           };
         case "unknown":
           return {

@@ -24,6 +24,7 @@ import { projectConfig } from "../project/config/index";
 import { fromBase64Url, toBase64Url } from "../shared/base64url";
 import { expectedPartBytes } from "../shared/layout";
 import type { GoneReason } from "../shared/protocol";
+import { receiveWindowSeconds } from "../shared/receive-window";
 
 /** Objets R2 à effacer, et envoi multipart à abandonner s'il y en a un. */
 interface Cleanup {
@@ -362,7 +363,7 @@ export class SecretBox extends DurableObject<Env> {
       return { status: "gone", reason: null };
     }
     if (record.state === "ready") {
-      const deadline = Date.now() + projectConfig.limits.receiveWindowSeconds * 1000;
+      const deadline = Date.now() + receiveWindowSeconds(record.kind === "file" ? record.size : 0) * 1000;
       this.save({ ...record, state: "opened", readerHash: toBase64Url(reader), deadline });
       await this.ctx.storage.setAlarm(deadline);
     }

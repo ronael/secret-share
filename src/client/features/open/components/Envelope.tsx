@@ -224,7 +224,7 @@ function Footer({ store, state, phase, formId, secretRef }: FooterProps) {
     }
     case "file-failed":
       note = "";
-      error = t.file.failed;
+      error = t.file.failed(phase.size);
       actionId = "reessayer";
       action = (
         <Button size="lg" icon="retry" onClick={() => void store.retryDownload()} className={BAR_ACTION}>

@@ -99,10 +99,15 @@ export const projectConfig = {
      */
     sendsPerPart: 5,
     /**
-     * Délai pour recevoir en entier un secret ouvert. Si la connexion lâche, la page qui
-     * l'a ouvert peut recommencer jusque-là ; ensuite, le contenu est effacé.
+     * Délai pour recevoir en entier un secret ouvert, au moins. Si la connexion lâche, la
+     * page qui l'a ouvert peut recommencer jusque-là ; ensuite, le contenu est effacé.
      */
     receiveWindowSeconds: 15 * 60,
+    /**
+     * Le débit le plus lent pour lequel ce délai suffit encore : un gros fichier reçoit le
+     * temps de se télécharger à cette vitesse, soit 27 minutes pour 100 Mo.
+     */
+    receiveBitsPerSecond: 500_000,
     /**
      * Durée pendant laquelle le serveur sait encore pourquoi un secret n'est plus là,
      * pour le dire à un destinataire tardif. Ensuite, il n'en reste rien.

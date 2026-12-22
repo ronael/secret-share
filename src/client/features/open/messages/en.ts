@@ -2,6 +2,7 @@ import { projectConfig } from "../../../../project/config/index";
 import type { Format } from "../../../i18n/format";
 import type { OpenMessages } from "./fr";
 import { nextUtcDay } from "../../../../shared/day";
+import { receiveWindowSeconds } from "../../../../shared/receive-window";
 
 /** Opening a secret, in English. */
 export function openEn(f: Format): OpenMessages {
@@ -63,7 +64,8 @@ export function openEn(f: Format): OpenMessages {
     },
     file: {
       encrypted: "Name and size encrypted",
-      failed: `The download stopped partway. You have ${f.duration(limits.receiveWindowSeconds)} from opening to try again, without closing this page.`,
+      failed: (size: number) =>
+        `The download stopped partway. You have ${f.duration(receiveWindowSeconds(size))} from opening to try again, without closing this page.`,
       risky: "This type of file can be dangerous. Only open it if you were expecting it.",
       onlyHere: "It can now be read only on this device. Save it before closing the page.",
       notSaved: "Nothing is saved until you ask.",
@@ -135,7 +137,7 @@ export function openEn(f: Format): OpenMessages {
           return {
             lead: "Time is up.",
             soft: "The secret was erased.",
-            body: `You opened it, but it did not arrive in full within ${f.duration(limits.receiveWindowSeconds)}. Nobody else has read it. Ask the person who sent it to you for a new link, and open it on a better connection.`,
+            body: `You opened it, but it did not arrive in full in the time allowed to receive it. Nobody else has read it. Ask the person who sent it to you for a new link, and open it on a better connection.`,
           };
         case "unknown":
           return {

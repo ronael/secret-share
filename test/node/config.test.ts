@@ -1,5 +1,6 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { NETWORK_PROBE_PATH } from "../../src/client/core/http";
 import { SEND_ATTEMPTS } from "../../src/client/features/create/adapters/http-uploader";
 import { deployConfig, projectConfig } from "../../src/project/config";
 import { apiPaths } from "../../src/shared/protocol";
@@ -9,6 +10,7 @@ import {
   partCountFor,
   TEXT_CIPHERTEXT_BYTES,
 } from "../../src/shared/layout";
+import { receiveWindowSeconds } from "../../src/shared/receive-window";
 
 /** Lit wrangler.jsonc en retirant les commentaires de ligne (aucune chaîne du fichier ne contient « // »). */
 function readWranglerConfig(): Record<string, unknown> {
@@ -35,6 +37,19 @@ describe("configuration", () => {
       const example = typeof path === "function" ? path(1) : path;
       expect(example.startsWith("/api/"), example).toBe(true);
     }
+    // Pendant une coupure, la page sonde le réseau avec un fichier servi sans le Worker : gratuit.
+    expect(existsSync(new URL(`../../public${NETWORK_PROBE_PATH}`, import.meta.url))).toBe(true);
+    const probe: string = NETWORK_PROBE_PATH;
+    const viaWorker = (pattern: string) => (pattern.endsWith("*") ? probe.startsWith(pattern.slice(0, -1)) : probe === pattern);
+    expect(assets.run_worker_first.some(viaWorker)).toBe(false);
+  });
+
+  it("laisse un quart d'heure pour recevoir un secret, et davantage à un gros fichier", () => {
+    const { receiveWindowSeconds: least } = projectConfig.limits;
+    expect(receiveWindowSeconds(0)).toBe(least);
+    expect(receiveWindowSeconds(TEXT_CIPHERTEXT_BYTES)).toBe(least);
+    // 100 Mo à 500 kbit/s : les 27 minutes que la documentation annonce.
+    expect(receiveWindowSeconds(FILE_CIPHERTEXT_MAX_BYTES)).toBe(27 * 60);
   });
 
   it("garde les Durable Objects dans l'Union européenne et n'ouvre pas la création sans Access", () => {
@@ -53,7 +68,7 @@ describe("configuration", () => {
       { id: "purge", enabled: true, conditions: {}, deleteObjectsTransition: after(8), abortMultipartUploadsTransition: after(1) },
     ]);
     const { ttl, limits } = projectConfig;
-    expect(Math.max(...ttl.optionsSeconds) + limits.receiveWindowSeconds).toBeLessThan(8 * day);
+    expect(Math.max(...ttl.optionsSeconds) + receiveWindowSeconds(FILE_CIPHERTEXT_MAX_BYTES)).toBeLessThan(8 * day);
     expect(limits.uploadWindowSeconds).toBeLessThan(day);
   });
 
@@ -84,9 +99,10 @@ describe("configuration", () => {
   it("tient dans l'offre gratuite des Durable Objects, même au plafond du jour", () => {
     const { creations, bytes } = projectConfig.limits.daily;
     // Au plus une vingtaine d'écritures par secret, de sa création à la fin de sa trace,
-    // essais ratés compris, et 2 par morceau de fichier : l'offre en permet 100 000 par jour.
+    // essais ratés compris, et 3 par morceau de fichier, dont son volume au compteur du jour :
+    // l'offre en permet 100 000 par jour.
     const parts = creations + Math.ceil(bytes / PART_BYTES);
-    expect(creations * 20 + parts * 2).toBeLessThan(100_000);
+    expect(creations * 20 + parts * 3).toBeLessThan(100_000);
     // Environ 12 Ko pendant tout ce temps, un jour de plus pour l'arrondi, pour 5 Go en tout.
     const seconds = Math.max(...projectConfig.ttl.optionsSeconds) + projectConfig.limits.tombstoneSeconds + 24 * 3600;
     expect(creations * (seconds / (24 * 3600)) * 12 * 1024).toBeLessThan(5_000_000_000);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../../src/client/core/http";
+import type { SendEvents } from "../../src/client/features/create/ports";
 import { createCreateStore } from "../../src/client/features/create/store";
 import { createSecret } from "../../src/client/features/create/usecases/create-secret";
 import { createOpenStore } from "../../src/client/features/open/store";
@@ -141,6 +142,33 @@ describe("écran de création (store)", () => {
     await store.submit();
     expect(store.get().phase).toEqual({ name: "editing", problem: "empty" });
     expect(server.secrets.size).toBe(0);
+  });
+
+  it("dit quand l'envoi d'un fichier attend le retour du réseau, puis reprend", async () => {
+    const seen: { progress: number | null; waiting: boolean }[] = [];
+    let store: ReturnType<typeof storeWith> | null = null;
+    const look = () => {
+      const phase = store?.get().phase;
+      if (phase?.name === "working") seen.push({ progress: phase.progress, waiting: phase.waiting });
+    };
+    class FlakyServer extends MemorySecretServer {
+      override async uploadPart(id: string, partNumber: number, bytes: Uint8Array, _signal?: AbortSignal, events?: SendEvents): Promise<void> {
+        events?.onWaiting?.(true);
+        look();
+        events?.onWaiting?.(false);
+        look();
+        return super.uploadPart(id, partNumber, bytes);
+      }
+    }
+    store = storeWith(new FlakyServer());
+    store.setMode("file");
+    store.setFile(sampleFile(1000));
+    await store.submit();
+    expect(seen).toEqual([
+      { progress: 0, waiting: true },
+      { progress: 0, waiting: false },
+    ]);
+    expect(store.get().phase.name).toBe("done");
   });
 
   it("oublie le contenu et la phrase de passe une fois le lien créé", async () => {

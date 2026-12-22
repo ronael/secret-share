@@ -26,6 +26,8 @@ export interface CreateOptions {
   /** Origine du site, pour composer le lien. */
   origin: string;
   onProgress?: ((fraction: number) => void) | undefined;
+  /** La connexion a lâché pendant l'envoi d'un fichier, qui attend son retour (vrai), ou repart (faux). */
+  onWaiting?: ((waiting: boolean) => void) | undefined;
   signal?: AbortSignal | undefined;
 }
 
@@ -82,11 +84,11 @@ export async function createSecret(
       signal?.throwIfAborted();
       // Chiffré une seule fois : un nouvel essai renvoie exactement ces octets.
       const bytes = await encryptor.encryptPart(part);
-      await uploader.uploadPart(id, part, bytes, signal, (sent) => report(sentBefore + sent));
+      await uploader.uploadPart(id, part, bytes, signal, { onSent: (sent) => report(sentBefore + sent), onWaiting: options.onWaiting });
       sentBefore += bytes.byteLength;
       report(sentBefore);
     }
-    created = await uploader.completeFile(id, signal);
+    created = await uploader.completeFile(id, signal, { onWaiting: options.onWaiting });
   }
   options.onProgress?.(1);
   const hasPassphrase = passphrase !== undefined;

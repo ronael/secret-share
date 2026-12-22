@@ -10,6 +10,7 @@ import { Collapse } from "../../../design-system/Collapse";
 import { Crossfade } from "../../../design-system/Crossfade";
 import { Field, FIELD_TEXT, SECRET_FIELD } from "../../../design-system/Field";
 import { FilePicker } from "../../../design-system/FilePicker";
+import { Icon } from "../../../design-system/Icon";
 import { ENTER, EXIT } from "../../../design-system/motion";
 import { Notice } from "../../../design-system/Notice";
 import { PasswordInput } from "../../../design-system/PasswordInput";
@@ -225,6 +226,15 @@ export function Composer({ handle, variant, store, state, sealingText, onSealed,
           }
           className="px-4 pt-1 pb-4 sm:px-5"
         />
+        {/* Toujours là : un lecteur d'écran annonce le message dès qu'il y apparaît. */}
+        <div role="status">
+          <Collapse open={phase.name === "working" && phase.waiting}>
+            <p className="flex items-start gap-2 px-4 pt-1 pb-4 text-sm text-muted-foreground sm:px-5">
+              <Icon name="wifi-off" className="mt-px size-[1.125rem]" />
+              {c.waiting}
+            </p>
+          </Collapse>
+        </div>
       </AutoHeight>
 
       <div className="@container border-t border-border px-4 sm:px-5">

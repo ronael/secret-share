@@ -88,6 +88,40 @@ function errorFor(status: number, text: string): ApiError {
   return new ApiError(code, status, typeof body.attemptsLeft === "number" ? body.attemptsLeft : null, isGoneReason(body.reason) ? body.reason : null);
 }
 
+/**
+ * Ce qu'on demande pour savoir si le réseau est revenu : un fichier que Cloudflare sert sans
+ * réveiller le Worker, gratuitement. Toute réponse, même une erreur, dit que le réseau passe.
+ */
+export const NETWORK_PROBE_PATH = "/robots.txt";
+/** Une sonde sans réponse au bout de ce temps compte pour un réseau absent. */
+const PROBE_TIMEOUT_MS = 5000;
+
+/** Le réseau répond-il ? Rejette seulement si `signal` annule l'attente. */
+export async function networkAnswers(signal?: AbortSignal): Promise<boolean> {
+  signal?.throwIfAborted();
+  const controller = new AbortController();
+  const stop = () => controller.abort();
+  const timer = setTimeout(stop, PROBE_TIMEOUT_MS);
+  signal?.addEventListener("abort", stop, { once: true });
+  try {
+    await fetch(NETWORK_PROBE_PATH, {
+      method: "HEAD",
+      cache: "no-store",
+      credentials: "same-origin",
+      redirect: "manual",
+      referrerPolicy: "no-referrer",
+      signal: controller.signal,
+    });
+    return true;
+  } catch {
+    signal?.throwIfAborted();
+    return false;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", stop);
+  }
+}
+
 export interface BinaryUpload {
   method: "PUT" | "POST";
   headers: Record<string, string>;

@@ -39,6 +39,7 @@ export function createEn(f: Format): CreateMessages {
       local: "Encrypted on this device before sending.",
       cancel: "Cancel",
       sending: "Sending",
+      waiting: "Connection lost. Sending resumes once it is back.",
       encrypting: "Encrypting…",
       submit: "Create the link",
     },

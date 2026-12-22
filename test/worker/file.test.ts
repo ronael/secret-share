@@ -1,10 +1,12 @@
-import { runDurableObjectAlarm } from "cloudflare:test";
+import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { deriveSecretKeys, FileDecryptor, FileEncryptor, newMasterSecret, type SecretKeys } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
-import { ENCRYPTED_RECORD_BYTES, PART_BYTES, partCountFor } from "../../src/shared/layout";
+import { ENCRYPTED_RECORD_BYTES, FILE_CIPHERTEXT_MAX_BYTES, PART_BYTES, partCountFor } from "../../src/shared/layout";
 import { type CreatedResponse, newSecretId, type StartedFileResponse, type StatusResponse } from "../../src/shared/protocol";
+import { receiveWindowSeconds } from "../../src/shared/receive-window";
+import { RECORD_KEY } from "../../src/worker/secret-box";
 import {
   breakStorage,
   call,
@@ -67,6 +69,22 @@ async function openFile(id: string, keys: SecretKeys): Promise<string> {
 }
 
 describe("secret fichier", () => {
+  it("laisse à un gros fichier le temps d'arriver sur une connexion lente", async () => {
+    const keys = await deriveSecretKeys(newMasterSecret());
+    const id = await startFile(keys, ENCRYPTED_RECORD_BYTES);
+    await putPart(id, 1, opaque(ENCRYPTED_RECORD_BYTES));
+    expect((await completeFile(id)).response.status).toBe(201);
+    // Comme s'il faisait 100 Mo : le serveur s'en tient à la taille qu'il a enregistrée.
+    await runInDurableObject(stubFor(id), (_instance, { storage }) => {
+      storage.kv.put(RECORD_KEY, { ...storage.kv.get<object>(RECORD_KEY), size: FILE_CIPHERTEXT_MAX_BYTES });
+    });
+    await openFile(id, keys);
+    const alarm = await runInDurableObject(stubFor(id), (_instance, { storage }) => storage.getAlarm());
+    const window = receiveWindowSeconds(FILE_CIPHERTEXT_MAX_BYTES);
+    expect(window).toBeGreaterThan(projectConfig.limits.receiveWindowSeconds);
+    expect(Math.round(((alarm ?? 0) - Date.now()) / 1000)).toBe(window);
+  });
+
   it("fait l'aller-retour complet, chiffré de bout en bout, puis disparaît", async () => {
     const keys = await deriveSecretKeys(newMasterSecret());
     const content = new TextEncoder().encode("Relevé de compte — confidentiel\n".repeat(5000));

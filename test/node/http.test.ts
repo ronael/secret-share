@@ -3,8 +3,8 @@
  * et ce que le client comprend d'une réponse refusée.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, send } from "../../src/client/core/http";
-import { HttpSecretUploader } from "../../src/client/features/create/adapters/http-uploader";
+import { ApiError, NETWORK_PROBE_PATH, send } from "../../src/client/core/http";
+import { HttpSecretUploader, NETWORK_WAIT_MS } from "../../src/client/features/create/adapters/http-uploader";
 import { HttpSecretFetcher } from "../../src/client/features/open/adapters/http-fetcher";
 import { projectConfig } from "../../src/project/config";
 import { apiPaths, newReaderToken, newSecretId, SECRET_ID_HEADER } from "../../src/shared/protocol";
@@ -45,23 +45,58 @@ describe("connexion qui lâche", () => {
   const created = { id, expiresAt: 1 };
 
   it("redemande la fin d'un envoi, sans renvoyer le fichier", async () => {
-    const requests = network(cutBefore, answers({ error: "unavailable" }, 503), answers(created, 201));
+    const probe = answers({}, 404);
+    const requests = network(cutBefore, probe, answers({ error: "unavailable" }, 503), answers(created, 201));
     const done = new HttpSecretUploader().completeFile(id);
     await vi.advanceTimersByTimeAsync(3000);
     expect(await done).toEqual(created);
-    expect(requests.map(({ path }) => path)).toEqual(Array(3).fill(apiPaths.fileComplete));
+    expect(requests.map(({ path }) => path)).toEqual([apiPaths.fileComplete, NETWORK_PROBE_PATH, apiPaths.fileComplete, apiPaths.fileComplete]);
   });
 
-  it("n'insiste pas quand le serveur refuse, ni sans fin quand il se tait", async () => {
+  it("attend le retour du réseau sans rien renvoyer, et ne dépense qu'un essai par coupure", async () => {
+    // Une coupure d'une demi-minute, puis une autre, brève : chaque fois, l'envoi repart au retour du réseau.
+    const outage = Array<Answer>(7).fill(cutBefore);
+    const requests = network(cutBefore, ...outage, answers({}), cutBefore, answers({}), answers(created, 201));
+    const waits: boolean[] = [];
+    const done = new HttpSecretUploader().completeFile(id, undefined, { onWaiting: (waiting) => waits.push(waiting) });
+    await vi.advanceTimersByTimeAsync(NETWORK_WAIT_MS);
+    expect(await done).toEqual(created);
+    const sent = requests.filter(({ path }) => path === apiPaths.fileComplete);
+    expect(sent).toHaveLength(3);
+    for (const { path, init } of requests.filter(({ path }) => path === NETWORK_PROBE_PATH)) {
+      expect(init, path).toMatchObject({ method: "HEAD", cache: "no-store" });
+    }
+    expect(waits).toEqual([true, false, true, false]);
+  });
+
+  it("n'insiste pas quand le serveur refuse, ni plus d'une minute quand le réseau se tait", async () => {
     const refused = network(answers({ error: "gone" }, 404));
     await expect(new HttpSecretUploader().completeFile(id)).rejects.toMatchObject({ code: "gone" });
     expect(refused).toHaveLength(1);
 
     const silent = network();
-    const failed = expect(new HttpSecretUploader().completeFile(id)).rejects.toMatchObject({ code: "network" });
-    await vi.advanceTimersByTimeAsync(10_000);
+    const waits: boolean[] = [];
+    let settled = false;
+    const failed = new HttpSecretUploader().completeFile(id, undefined, { onWaiting: (waiting) => waits.push(waiting) }).finally(() => {
+      settled = true;
+    });
+    const checked = expect(failed).rejects.toMatchObject({ code: "network" });
+    await vi.advanceTimersByTimeAsync(NETWORK_WAIT_MS - 1000);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(2000);
+    await checked;
+    // Rien n'est reparti pendant la coupure : seules les sondes ont tenté leur chance.
+    expect(silent.filter(({ path }) => path === apiPaths.fileComplete)).toHaveLength(1);
+    expect(waits).toEqual([true, false]);
+  });
+
+  it("s'arrête aussitôt qu'on annule, même en attendant le réseau", async () => {
+    network();
+    const controller = new AbortController();
+    const failed = expect(new HttpSecretUploader().completeFile(id, controller.signal)).rejects.toMatchObject({ name: "AbortError" });
+    await vi.advanceTimersByTimeAsync(5000);
+    controller.abort(new DOMException("Envoi annulé", "AbortError"));
     await failed;
-    expect(silent).toHaveLength(3);
   });
 
   it("ne crée jamais deux fois un secret de sa propre initiative", async () => {

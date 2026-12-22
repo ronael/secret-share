@@ -187,17 +187,20 @@ describe("création ouverte", () => {
       const { response } = await postJson("/api/new/text", await textPayload(), { base: REMOTE, worker: open, headers: from(`2001:db8:7:7::${index}`) });
       expect(response.status).toBe(201);
     }
-    const sameBlock = await postJson("/api/new/text", await textPayload(), { base: REMOTE, worker: open, headers: from("2001:db8:7:7:abcd::1") });
+    // Un autre réseau /64 du même abonné : son bloc /56 compte déjà.
+    const sameBlock = await postJson("/api/new/text", await textPayload(), { base: REMOTE, worker: open, headers: from("2001:db8:7:ff::1") });
     expect(sameBlock.response.status).toBe(429);
-    const nextBlock = await postJson("/api/new/text", await textPayload(), { base: REMOTE, worker: open, headers: from("2001:db8:7:8::1") });
+    const nextBlock = await postJson("/api/new/text", await textPayload(), { base: REMOTE, worker: open, headers: from("2001:db8:7:100::1") });
     expect(nextBlock.response.status).toBe(201);
   });
 
-  it("garde le bloc /64 d'une adresse IPv6, quelle que soit son écriture, et une adresse IPv4 entière", () => {
-    expect(creationLimitKey("2001:db8:1:2::a")).toBe("2001:db8:1:2::/64");
-    expect(creationLimitKey("2001:0DB8:0001:0002:0000:0000:0000:00FF")).toBe("2001:db8:1:2::/64");
-    expect(creationLimitKey("2001:db8::1")).toBe("2001:db8:0:0::/64");
-    expect(creationLimitKey("::1")).toBe("0:0:0:0::/64");
+  it("garde le bloc /56 d'une adresse IPv6, quelle que soit son écriture, et une adresse IPv4 entière", () => {
+    expect(creationLimitKey("2001:db8:1:2::a")).toBe("2001:db8:1:0::/56");
+    expect(creationLimitKey("2001:0DB8:0001:0002:0000:0000:0000:00FF")).toBe("2001:db8:1:0::/56");
+    expect(creationLimitKey("2001:db8:1:12ff::1")).toBe("2001:db8:1:1200::/56");
+    expect(creationLimitKey("2001:db8:1:ab::1")).toBe("2001:db8:1:0::/56");
+    expect(creationLimitKey("2001:db8::1")).toBe("2001:db8:0:0::/56");
+    expect(creationLimitKey("::1")).toBe("0:0:0:0::/56");
     expect(creationLimitKey("203.0.113.7")).toBe("203.0.113.7");
     expect(creationLimitKey("::ffff:203.0.113.7")).toBe("::ffff:203.0.113.7");
   });
@@ -223,18 +226,36 @@ describe("création ouverte", () => {
     expect((await usedToday()).creations).toBe(before.creations + 2);
   });
 
-  it("plafonne le volume des fichiers, sans jamais bloquer les textes", async () => {
+  it("plafonne le volume des fichiers reçus, pas annoncés, sans jamais bloquer les textes", async () => {
     const before = await usedToday();
     const size = 2 * ENCRYPTED_RECORD_BYTES;
     const capped = createWorker({ creation: "public", daily: { creations: Number.MAX_SAFE_INTEGER, bytes: before.bytes + size } });
     const announce = async () => {
       const { tokenHash } = await deriveSecretKeys(newMasterSecret());
-      return (await postJson("/api/new/file", { tokenHash, ttlSeconds: 3600, size, partCount: 1 }, { base: REMOTE, worker: capped })).response.status;
+      const { response, json } = await postJson("/api/new/file", { tokenHash, ttlSeconds: 3600, size, partCount: 1 }, { base: REMOTE, worker: capped });
+      return { status: response.status, id: response.status === 201 ? (json() as { id: string }).id : "" };
     };
-    expect(await announce()).toBe(201);
-    expect(await announce()).toBe(503);
+    const send = async (id: string) =>
+      (
+        await call("/api/new/file/parts/1", {
+          base: REMOTE,
+          worker: capped,
+          id,
+          method: "PUT",
+          headers: { "Content-Type": "application/octet-stream", "Content-Length": String(size) },
+          body: new Uint8Array(size),
+        })
+      ).response.status;
+    // Annoncer ne prend rien : seul ce qui arrive compte.
+    const first = await announce();
+    const second = await announce();
+    expect([first.status, second.status]).toEqual([201, 201]);
+    expect(await send(first.id)).toBe(204);
+    expect(await send(second.id)).toBe(503);
+    // Le volume est plein : un fichier qui n'y tient plus est refusé dès l'annonce.
+    expect((await announce()).status).toBe(503);
     expect((await postJson("/api/new/text", await textPayload(), { base: REMOTE, worker: capped })).response.status).toBe(201);
-    expect(await usedToday()).toEqual({ creations: before.creations + 2, bytes: before.bytes + size });
+    expect(await usedToday()).toEqual({ creations: before.creations + 3, bytes: before.bytes + size });
   });
 
   it("annonce la reprise pour minuit UTC", () => {

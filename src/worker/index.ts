@@ -98,7 +98,7 @@ async function isCreator(request: Request, url: URL, env: WorkerEnv): Promise<bo
 }
 
 /**
- * Création ouverte : quelques secrets par minute et par adresse IP. L'adresse ne
+ * Création ouverte : quelques secrets par minute et par ligne internet. L'adresse ne
  * sert que de clé au compteur de Cloudflare ; le Worker ne la garde ni ne la journalise.
  */
 async function withinCreationLimit(request: Request, env: Env): Promise<void> {
@@ -108,9 +108,10 @@ async function withinCreationLimit(request: Request, env: Env): Promise<void> {
 }
 
 /**
- * La clé du compteur pour une adresse. Un abonné IPv6 reçoit tout un bloc /64 et
- * peut changer d'adresse à chaque requête : en IPv6, c'est le bloc qui compte.
- * Une adresse IPv4, même écrite en IPv6 (::ffff:203.0.113.7), compte telle quelle.
+ * La clé du compteur pour une adresse. Un abonné IPv6 reçoit tout un bloc, un /56 le plus
+ * souvent (RIPE-690), soit 256 réseaux /64, et peut changer d'adresse à chaque requête : en
+ * IPv6, c'est ce bloc qui compte. Une adresse IPv4, même écrite en IPv6 (::ffff:203.0.113.7),
+ * compte telle quelle.
  */
 export function creationLimitKey(address: string): string {
   if (!address.includes(":") || address.includes(".")) return address;
@@ -118,10 +119,9 @@ export function creationLimitKey(address: string): string {
   const left = head === "" ? [] : head.split(":");
   const right = tail === undefined || tail === "" ? [] : tail.split(":");
   const groups = tail === undefined ? left : [...left, ...Array<string>(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right];
-  return `${groups
-    .slice(0, 4)
-    .map((group) => group.replace(/^0+(?=.)/, ""))
-    .join(":")}::/64`;
+  // 56 bits : trois groupes, et les deux premiers chiffres du quatrième.
+  const fourth = `${(groups[3] ?? "0").padStart(4, "0").slice(0, 2)}00`;
+  return `${[...groups.slice(0, 3), fourth].map((group) => group.replace(/^0+(?=.)/, "")).join(":")}::/56`;
 }
 
 function isTtl(value: unknown): value is number {
@@ -185,13 +185,15 @@ async function newFile(request: Request, env: Env, daily: DailyLimits): Promise<
   return jsonResponse({ id } satisfies StartedFileResponse, 201);
 }
 
-async function uploadPart(request: Request, env: Env, id: string, partNumber: number): Promise<Response> {
+async function uploadPart(request: Request, env: Env, id: string, partNumber: number, daily: DailyLimits): Promise<Response> {
   const length = Number(request.headers.get("Content-Length") ?? "NaN");
   if (!Number.isSafeInteger(length) || request.body === null) throw new HttpError("invalid-request");
   const stub = box(env, id);
   const begin = await stub.beginPart(partNumber);
   if (begin.status === "gone") throw new HttpError("gone");
   if (begin.status === "invalid" || length !== begin.expectedBytes) throw new HttpError("invalid-request");
+  // Le volume du jour compte ce qui arrive vraiment, pas ce qui est annoncé.
+  if (!(await dailyBudget(env).receive(length, daily))) throw new HttpError("daily-limit");
   // La longueur est connue (Content-Length) : R2 reçoit le flux tel quel, sans copie en mémoire.
   const part = await env.BLOBS.resumeMultipartUpload(begin.key, begin.uploadId).uploadPart(partNumber, request.body);
   const recorded = await stub.recordPart(partNumber, part.etag);
@@ -274,7 +276,7 @@ async function create(request: Request, url: URL, env: WorkerEnv, options: Worke
   }
   const part = PART_PATH.exec(url.pathname)?.[1];
   if (part === undefined || request.method !== "PUT") throw new HttpError("not-found");
-  return uploadPart(request, env, secretIdOf(request), Number(part));
+  return uploadPart(request, env, secretIdOf(request), Number(part), options.daily);
 }
 
 async function route(request: Request, url: URL, env: WorkerEnv, options: WorkerOptions): Promise<Response> {

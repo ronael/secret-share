@@ -15,7 +15,8 @@ export type OpenPhase =
   /** `erased` : le serveur a confirmé avoir effacé sa copie. */
   | { name: "text"; text: string; erased: boolean }
   | { name: "file-downloading"; size: number; received: number; header: FileHeader | null }
-  | { name: "file-failed"; header: FileHeader | null }
+  /** `size` : la taille chiffrée, dont dépend le délai pour réessayer. */
+  | { name: "file-failed"; size: number; header: FileHeader | null }
   /** `saved` : on a demandé à l'enregistrer, et le serveur en est prévenu. */
   | { name: "file-ready"; file: DecryptedFile; saved: boolean; erased: boolean }
   /**
@@ -117,7 +118,7 @@ export function createOpenStore(unseal: UnsealFn | DeadLink, hasPassphrase: bool
       } else {
         const phase = store.get().phase;
         const header = phase.name === "file-downloading" ? phase.header : null;
-        store.set((state) => ({ ...state, phase: { name: "file-failed", header } }));
+        store.set((state) => ({ ...state, phase: { name: "file-failed", size: file.size, header } }));
       }
     }
   }

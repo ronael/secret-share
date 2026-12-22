@@ -22,7 +22,8 @@ export type CreateProblem =
 export type CreatePhase =
   | { name: "editing"; problem: CreateProblem | null }
   /** `progress` null : durée inconnue (texte, ou fichier en un seul morceau). */
-  | { name: "working"; progress: number | null }
+  /** `waiting` : la connexion a lâché, et l'envoi attend son retour. */
+  | { name: "working"; progress: number | null; waiting: boolean }
   | { name: "done"; result: CreatedSecret };
 
 export interface CreateState {
@@ -161,7 +162,7 @@ export function createCreateStore(createSecret: CreateSecretFn): CreateStore {
       }
 
       controller = new AbortController();
-      store.set({ ...state, phase: { name: "working", progress: state.mode === "file" ? 0 : null } });
+      store.set({ ...state, phase: { name: "working", progress: state.mode === "file" ? 0 : null, waiting: false } });
       try {
         const result = await createSecret(content, {
           ttlSeconds: state.ttlSeconds,
@@ -170,8 +171,12 @@ export function createCreateStore(createSecret: CreateSecretFn): CreateStore {
           onProgress: (fraction) => {
             const phase = store.get().phase;
             if (phase.name === "working" && phase.progress !== null) {
-              store.set((current) => ({ ...current, phase: { name: "working", progress: fraction } }));
+              store.set((current) => ({ ...current, phase: { ...phase, progress: fraction } }));
             }
+          },
+          onWaiting: (waiting) => {
+            const phase = store.get().phase;
+            if (phase.name === "working") store.set((current) => ({ ...current, phase: { ...phase, waiting } }));
           },
         });
         // Le contenu et la phrase de passe ne restent pas en mémoire une fois le lien créé.

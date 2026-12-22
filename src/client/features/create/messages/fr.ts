@@ -42,6 +42,7 @@ export function createFr(f: Format) {
       local: "Chiffré sur cet appareil avant l'envoi.",
       cancel: "Annuler",
       sending: "Envoi",
+      waiting: "Connexion perdue. L'envoi reprendra dès son retour.",
       encrypting: "Chiffrement…",
       submit: "Créer le lien",
     },
