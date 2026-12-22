@@ -133,4 +133,14 @@ describe("configuration", () => {
   it("propose la durée par défaut parmi les choix", () => {
     expect(projectConfig.ttl.optionsSeconds).toContain(projectConfig.ttl.defaultSeconds);
   });
+
+  it("donne dans le code de conduite l'adresse de signalement de la configuration", () => {
+    // Le formulaire « Report a vulnerability » de GitHub crée un avis de sécurité : il ne
+    // sert pas à signaler une personne. Le code de conduite renvoie à cette adresse.
+    const { abuse } = projectConfig.contact;
+    if (abuse === null) return;
+    for (const file of ["CODE_OF_CONDUCT.md", "CODE_OF_CONDUCT.fr.md"]) {
+      expect(readFileSync(new URL(`../../${file}`, import.meta.url), "utf8"), file).toContain(`<${abuse}>`);
+    }
+  });
 });

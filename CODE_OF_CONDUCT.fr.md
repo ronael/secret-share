@@ -8,6 +8,6 @@ En deux mots : on discute des idées, pas des personnes. Le harcèlement, les i
 
 ## Signaler un comportement
 
-Écrivez au mainteneur en privé par le formulaire de signalement de GitHub : onglet « Security » du dépôt, puis « Report a vulnerability », en précisant dans le titre qu'il s'agit du code de conduite. C'est le seul canal privé que GitHub offre sur ce dépôt ; seul le mainteneur lit ce que vous y écrivez. Vous pouvez aussi signaler un message directement à GitHub, depuis son menu « … », puis « Report content ».
+Écrivez à <abuse@readoncesecret.com>, avec « Code de conduite » en objet : cette adresse ne reçoit que des signalements et va directement au mainteneur. Vous pouvez aussi signaler un message à GitHub, depuis son menu « … », puis « Report content ».
 
 Chaque signalement est lu et traité avec discrétion. Les suites possibles vont du simple rappel à l'exclusion du projet, selon les lignes directrices d'application du Contributor Covenant.

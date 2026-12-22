@@ -8,6 +8,6 @@ In short: we discuss ideas, not people. Harassment, insults, remarks about someo
 
 ## Reporting behavior
 
-Write to the maintainer privately through GitHub's reporting form: the repository's “Security” tab, then “Report a vulnerability”, saying in the title that it concerns the code of conduct. It is the only private channel GitHub offers on this repository; only the maintainer reads what you write there. You can also report a message directly to GitHub, from its “…” menu, then “Report content”.
+Write to <abuse@readoncesecret.com>, with “Code of conduct” in the subject: this address only receives reports and goes straight to the maintainer. You can also report a message to GitHub, from its “…” menu, then “Report content”.
 
 Every report is read and handled discreetly. Possible outcomes range from a simple reminder to exclusion from the project, following the Contributor Covenant's enforcement guidelines.
