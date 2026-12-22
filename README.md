@@ -90,19 +90,21 @@ Deployment starts from your own machine, and its script speaks your system's lan
    Every deployment applies the rule in `r2-lifecycle.json` to it: the storage itself deletes anything older than 8 days. It is only a safety net, since the Worker erases each secret much earlier.
 
 6. Fork this repository on GitHub. On a fork, GitHub leaves workflows off: open the Actions tab and enable them, otherwise neither the CI nor the daily check runs. The CI then runs on every commit to `main`.
-7. Fill in the values the deployment script asks for: `account_id`, the domain (in `wrangler.jsonc` and in `projectConfig.domain`), `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` in `wrangler.jsonc` if creation is restricted, then, in `src/project/config/index.ts`, `deployConfig.githubRepo`, `deployConfig.signingKeyFingerprint` (your GPG key's fingerprint) and `projectConfig.sourceUrl`.
+7. Fill in the values the deployment script asks for: `account_id`, the domain (in `wrangler.jsonc` and in `projectConfig.domain`), `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` in `wrangler.jsonc` if creation is restricted, then, in `src/project/config/index.ts`, `deployConfig.githubRepo`, `deployConfig.signingKeyFingerprint` (the signing key's fingerprint, see below) and `projectConfig.sourceUrl`.
 
-   The daily check verifies deployment signatures with the repository's public key. So that this key does not publish your email address, add an identity without an address to your key, then export that identity alone:
+   The daily check verifies deployment signatures with the repository's public key. Create a key used only for deployments, with no name or address: its fingerprint is public, and it leads to none of your identities. gpg asks for a passphrase; keep it in your password manager.
 
    ```bash
-   gpg --quick-add-uid <fingerprint> "secret-share deploy"
+   gpg --quick-generate-key "secret-share deploy" ed25519 sign 2y
    ```
+
+   Put its fingerprint in `deployConfig.signingKeyFingerprint` and in `SIGNING_KEY` in `.github/workflows/integrity.yml` (a test checks that they agree), then export its public key:
 
    ```bash
    gpg --armor --export-options export-minimal --export-filter "keep-uid=uid = secret-share deploy" --export <fingerprint> > .github/deploy-key.asc
    ```
 
-   Commit, push, wait for a green CI.
+   Before it expires, extend it (`gpg --quick-set-expire <fingerprint> 2y`) and export it again. Commit, push, wait for a green CI.
 8. Run the dry run, then the deployment:
 
    ```bash

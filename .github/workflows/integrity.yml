@@ -28,7 +28,7 @@ jobs:
         id: deployed
         env:
           # deployConfig.signingKeyFingerprint ; test/node/config.test.ts vérifie l'accord.
-          SIGNING_KEY: F4F620DCD49573D47F6D3037605694D558931543
+          SIGNING_KEY: 00551BF996DFC328C84943D7DFB25E0E323255A3
         run: |
           tag=$(git describe --tags --match 'deploy-*' --abbrev=0 HEAD 2>/dev/null || true)
           echo "tag=$tag" >> "$GITHUB_OUTPUT"

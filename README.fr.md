@@ -90,19 +90,21 @@ La mise en ligne part de votre poste, et son script parle la langue du système,
    Chaque mise en ligne y pose la règle de `r2-lifecycle.json` : le stockage supprime de lui-même tout ce qui a plus de 8 jours. Ce n'est qu'un filet de sécurité, puisque le Worker efface chaque secret bien avant.
 
 6. Forkez ce dépôt sur GitHub. Sur un fork, GitHub laisse les workflows éteints : ouvrez l'onglet Actions et activez-les, sinon ni la CI ni le contrôle quotidien ne tournent. La CI tourne ensuite à chaque commit sur `main`.
-7. Renseignez les valeurs que le script de mise en ligne réclame : `account_id`, le domaine (dans `wrangler.jsonc` et dans `projectConfig.domain`), `ACCESS_TEAM_DOMAIN` et `ACCESS_AUD` dans `wrangler.jsonc` si la création est réservée, puis, dans `src/project/config/index.ts`, `deployConfig.githubRepo`, `deployConfig.signingKeyFingerprint` (l'empreinte de votre clé GPG) et `projectConfig.sourceUrl`.
+7. Renseignez les valeurs que le script de mise en ligne réclame : `account_id`, le domaine (dans `wrangler.jsonc` et dans `projectConfig.domain`), `ACCESS_TEAM_DOMAIN` et `ACCESS_AUD` dans `wrangler.jsonc` si la création est réservée, puis, dans `src/project/config/index.ts`, `deployConfig.githubRepo`, `deployConfig.signingKeyFingerprint` (l'empreinte de la clé qui signe, voir ci-dessous) et `projectConfig.sourceUrl`.
 
-   Le contrôle quotidien vérifie la signature des déploiements avec la clé publique du dépôt. Pour qu'elle ne publie pas votre adresse, ajoutez à votre clé une identité sans adresse, puis exportez cette seule identité :
+   Le contrôle quotidien vérifie la signature des déploiements avec la clé publique du dépôt. Créez une clé réservée aux mises en ligne, sans nom ni adresse : son empreinte, publique, ne mène à aucune de vos identités. gpg demande une phrase de passe ; gardez-la dans votre gestionnaire de mots de passe.
 
    ```bash
-   gpg --quick-add-uid <empreinte> "secret-share deploy"
+   gpg --quick-generate-key "secret-share deploy" ed25519 sign 2y
    ```
+
+   Mettez son empreinte dans `deployConfig.signingKeyFingerprint` et dans `SIGNING_KEY` de `.github/workflows/integrity.yml` (un test vérifie l'accord), puis exportez sa clé publique :
 
    ```bash
    gpg --armor --export-options export-minimal --export-filter "keep-uid=uid = secret-share deploy" --export <empreinte> > .github/deploy-key.asc
    ```
 
-   Commitez, poussez, attendez la CI verte.
+   Avant qu'elle expire, prolongez-la (`gpg --quick-set-expire <empreinte> 2y`) et exportez-la de nouveau. Commitez, poussez, attendez la CI verte.
 8. Lancez la simulation, puis la mise en ligne :
 
    ```bash

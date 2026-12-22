@@ -143,11 +143,11 @@ export const deployConfig = {
   /** Dépôt GitHub « propriétaire/nom » dont la CI doit être verte. */
   githubRepo: "ronael/secret-share" as string | null,
   /** Empreinte complète de la clé GPG qui signe chaque étiquette deploy-… (publique par nature). */
-  signingKeyFingerprint: "F4F620DCD49573D47F6D3037605694D558931543",
+  signingKeyFingerprint: "00551BF996DFC328C84943D7DFB25E0E323255A3",
   /**
-   * Identité sans adresse, ajoutée à cette clé et seule publiée dans `publicKeyFile` :
-   * le contrôle quotidien vérifie la signature des étiquettes sans rendre publique
-   * l'adresse de la clé.
+   * Identité sans adresse de cette clé, la seule publiée dans `publicKeyFile` : le
+   * contrôle quotidien vérifie la signature des étiquettes sans rien publier de qui
+   * la détient. Une clé réservée aux mises en ligne n'en porte pas d'autre.
    */
   signingKeyIdentity: "secret-share deploy",
   publicKeyFile: ".github/deploy-key.asc",
