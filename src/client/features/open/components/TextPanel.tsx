@@ -6,12 +6,12 @@ import { cn } from "../../../design-system/cn";
 import { scramble } from "../../../design-system/glyphs";
 import { Icon } from "../../../design-system/Icon";
 import { EXIT, SPRING_SWAP } from "../../../design-system/motion";
+import { Panel, PanelBody, PanelHeader } from "../../../design-system/Panel";
 import { ScrollArea } from "../../../design-system/ScrollArea";
 import { useMessages } from "../../../i18n/context";
 import { openMessages } from "../messages";
 import type { Mask } from "../store";
 import { fitText } from "../text-fit";
-import { Panel, PanelBody, PanelHeader } from "./Panel";
 
 const FADE = { initial: { opacity: 0 }, animate: { opacity: 1, transition: SPRING_SWAP }, exit: { opacity: 0, transition: EXIT } };
 

@@ -1,14 +1,12 @@
 import { useReducedMotion } from "motion/react";
 import { useEffect, useRef } from "react";
-import { cn } from "../../../design-system/cn";
 import { Field } from "../../../design-system/Field";
-import { Icon } from "../../../design-system/Icon";
+import { Panel, PanelBody, PanelDeadline, PanelHeader } from "../../../design-system/Panel";
 import { PasswordInput } from "../../../design-system/PasswordInput";
 import { SealBadge } from "../../../design-system/SealBadge";
 import { useFormat, useMessages } from "../../../i18n/context";
 import { openMessages } from "../messages";
 import type { OpenState, OpenStore } from "../store";
-import { Panel, PanelBody, PanelHeader } from "./Panel";
 
 const SHAKE = ["0", "-7px", "7px", "-4px", "4px", "-1.5px", "0"].map((translate) => ({ translate }));
 
@@ -25,15 +23,11 @@ export function SealedPanel({ store, state, formId }: { store: OpenStore; state:
   return (
     <Panel>
       <PanelHeader icon="lock" label={info === null ? t.content : t.label(info)}>
-        <p aria-hidden={info === null || undefined} className={cn("flex items-center gap-2 transition-opacity duration-300 ease-out", info === null && "opacity-0")}>
-          <Icon name="clock" className="size-4" />
-          {info === null ? null : (
-            <>
-              <span className="max-[23rem]:hidden">{t.expires(format.deadline(info.expiresAt))}</span>
-              <span className="min-[23rem]:hidden">{t.expires(format.shortDeadline(info.expiresAt))}</span>
-            </>
-          )}
-        </p>
+        <PanelDeadline
+          deadline={
+            info === null ? null : { long: t.expires(format.deadline(info.expiresAt)), short: t.expires(format.shortDeadline(info.expiresAt)) }
+          }
+        />
       </PanelHeader>
       <PanelBody noise={opening ? "busy" : "calm"} hole={hasPassphrase ? "wide" : "seal"}>
         <div className="relative grid place-items-center pt-2 pb-5">

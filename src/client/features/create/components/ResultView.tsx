@@ -1,4 +1,5 @@
 import { type ReactNode, useRef, useState } from "react";
+import { NEW_TAB } from "../../../core/links";
 import { selectText } from "../../../core/select-text";
 import { ActionBar, BAR_ACTION } from "../../../design-system/ActionBar";
 import { Button } from "../../../design-system/Button";
@@ -7,6 +8,7 @@ import { splitFileName } from "../../../design-system/file-name";
 import { Heading } from "../../../design-system/Heading";
 import { Icon, type IconName } from "../../../design-system/Icon";
 import { Slab } from "../../../design-system/Slab";
+import { TEXT_LINK } from "../../../design-system/text-link";
 import { useFormat, useMessages } from "../../../i18n/context";
 import { createMessages } from "../messages";
 import type { CreatedSecret } from "../usecases/create-secret";
@@ -124,6 +126,12 @@ export function ResultView({ result, onStartOver, titled }: ResultViewProps) {
             {t.passphraseApart}
           </Detail>
         ) : null}
+        {/* Un lien à ouvrir, pas un bouton « Copier » : le lien de suivi, copié par erreur, partirait à la place du secret. */}
+        <Detail icon="eye" term={t.follow}>
+          <a href={result.followLink} {...NEW_TAB} className={`${TEXT_LINK} touch-target relative rounded-sm`}>
+            {t.followAction}
+          </a>
+        </Detail>
       </dl>
 
       <ActionBar

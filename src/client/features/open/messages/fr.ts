@@ -1,9 +1,9 @@
 import { projectConfig } from "../../../../project/config/index";
 import type { Format } from "../../../i18n/format";
 import type { Mask, OpenPhase, SealedProblem } from "../store";
-import type { SecretInfo } from "../usecases/open-secret";
 import { nextUtcDay } from "../../../../shared/day";
 import { receiveWindowSeconds } from "../../../../shared/receive-window";
+import type { SecretInfo } from "../../../../shared/secret-state";
 
 export type EndPhase = Extract<OpenPhase, { name: "gone" | "corrupt" | "invalid-link" }>;
 
@@ -79,7 +79,7 @@ export function openFr(f: Format) {
         },
         {
           term: "Il ne s'ouvre qu'une fois",
-          text: "Si quelqu'un l'a ouvert avant vous, cette page vous le dira\u00a0: prévenez alors l'expéditeur.",
+          text: "Si quelqu'un l'a ouvert avant vous, cette page vous le dira\u00a0: prévenez alors l'expéditeur. Lui peut voir que le secret a été ouvert, pas par qui.",
         },
         {
           term: "Vérifiez l'adresse",
@@ -180,6 +180,12 @@ export function openFr(f: Format) {
             lead: "Ce secret a été effacé.",
             soft: "Trop d'essais.",
             body: `Après ${limits.openAttempts}\u00a0essais ratés, il s'efface par précaution, sans avoir été lu. Demandez un nouveau lien à la personne qui vous l'a envoyé. Si ces essais ne viennent pas de vous, dites-\u2060le-\u2060lui\u00a0: quelqu'un d'autre a eu le lien.`,
+          };
+        case "withdrawn":
+          return {
+            lead: "Ce secret a été repris.",
+            soft: "Personne ne l'a ouvert.",
+            body: "La personne qui vous l'a envoyé l'a effacé avant qu'il soit lu. Si vous l'attendiez, demandez-\u2060lui un nouveau lien.",
           };
         case "unreceived":
           return {

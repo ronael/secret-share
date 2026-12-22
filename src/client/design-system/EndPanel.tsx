@@ -1,5 +1,5 @@
 import { type CSSProperties, useEffect, useState } from "react";
-import { Noise } from "../../../design-system/Noise";
+import { Noise } from "./Noise";
 import { Panel } from "./Panel";
 
 /**

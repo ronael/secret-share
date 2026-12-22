@@ -4,10 +4,9 @@ import { NEW_TAB } from "../../../core/links";
 import { useDocumentTitle } from "../../../core/use-document-title";
 import { Heading } from "../../../design-system/Heading";
 import { Template } from "../../../design-system/Template";
+import { TEXT_LINK } from "../../../design-system/text-link";
 import { useMessages } from "../../../i18n/context";
 import { legalMessages } from "../messages";
-
-const LINK = "text-foreground underline decoration-border-strong underline-offset-[0.2em] transition-[text-decoration-color] duration-150 hover:decoration-foreground";
 
 function Card({ id, label, children }: { id: string; label: string; children: ReactNode }) {
   return (
@@ -43,12 +42,12 @@ export function LegalPage() {
   useDocumentTitle(t.title);
   const email =
     contact.abuse === null ? null : (
-      <a href={`mailto:${contact.abuse}`} className={`${LINK} whitespace-nowrap`}>
+      <a href={`mailto:${contact.abuse}`} className={`${TEXT_LINK} whitespace-nowrap`}>
         {contact.abuse}
       </a>
     );
   const policy = (
-    <a href={host.privacyPolicy} {...NEW_TAB} className={LINK}>
+    <a href={host.privacyPolicy} {...NEW_TAB} className={TEXT_LINK}>
       {t.data.policy}
     </a>
   );

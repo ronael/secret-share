@@ -1,4 +1,3 @@
-import { AnimatePresence, m } from "motion/react";
 import { type ReactNode, type RefObject, useCallback, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { projectConfig } from "../../../../project/config/index";
@@ -15,15 +14,14 @@ import { Button, ButtonLink, ProgressButton } from "../../../design-system/Butto
 import { CopyButton } from "../../../design-system/CopyButton";
 import { Crossfade } from "../../../design-system/Crossfade";
 import { DrawnCheck } from "../../../design-system/DrawnCheck";
-import { Heading } from "../../../design-system/Heading";
+import { EndPanel } from "../../../design-system/EndPanel";
 import { Icon } from "../../../design-system/Icon";
-import { EASE_EXIT, EASE_OUT, UNFILTERED } from "../../../design-system/motion";
 import { Slab } from "../../../design-system/Slab";
+import { StepHeading } from "../../../design-system/StepHeading";
 import { Swap } from "../../../design-system/Swap";
 import { useFormat, useMessages } from "../../../i18n/context";
 import { type EndPhase, type OpenMessages, openMessages } from "../messages";
 import type { OpenPhase, OpenState, OpenStore } from "../store";
-import { EndPanel } from "./EndPanel";
 import { downloaded, FilePanel, type FilePhase } from "./FilePanel";
 import { LinkHelp } from "./LinkHelp";
 import { SealedPanel } from "./SealedPanel";
@@ -44,12 +42,6 @@ const STEPS: Record<EnvelopePhase["name"], Step> = {
   gone: "fin",
   corrupt: "fin",
   "invalid-link": "fin",
-};
-
-const FADE = {
-  initial: { opacity: 0, filter: "blur(4px)" },
-  animate: { opacity: 1, filter: "blur(0px)", transition: { duration: 0.3, ease: EASE_OUT }, transitionEnd: UNFILTERED },
-  exit: { opacity: 0, filter: "blur(4px)", transition: { duration: 0.2, ease: EASE_EXIT } },
 };
 
 export function isEnd(phase: OpenPhase): phase is EndPhase {
@@ -100,13 +92,7 @@ export function Envelope({ store, state, firstView }: { store: OpenStore; state:
 
   return (
     <section aria-labelledby="pli-titre">
-      <AutoHeight>
-        <AnimatePresence mode="wait" initial={false}>
-          <m.div key={heading.key} variants={FADE} initial="initial" animate="animate" exit="exit">
-            <Heading id="pli-titre" lead={heading.lead} soft={heading.soft} focusOnMount={!firstView} />
-          </m.div>
-        </AnimatePresence>
-      </AutoHeight>
+      <StepHeading step={heading.key} id="pli-titre" lead={heading.lead} soft={heading.soft} focusOnMount={!firstView} />
 
       <Slab className="mt-8 sm:mt-10">
         <AutoHeight>

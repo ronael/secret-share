@@ -40,11 +40,11 @@ export function legalEn(): LegalMessages {
       items: [
         {
           term: "Your secret",
-          text: `Encrypted in your browser: the server never receives the key, and cannot read it. It is erased once read, when it expires (${Math.max(...ttl.optionsSeconds) / DAY} days at most), or after ${limits.openAttempts} wrong passphrases.`,
+          text: `Encrypted in your browser: the server never receives the key, and cannot read it. It is erased once read, when it expires (${Math.max(...ttl.optionsSeconds) / DAY} days at most), after ${limits.openAttempts} wrong passphrases, or when the person who sent it erases it.`,
         },
         {
           term: `A ${limits.tombstoneSeconds / DAY}-day trace`,
-          text: "The server still knows why the link no longer opens (already read, expired, too many attempts), to tell anyone who arrives late. Then nothing is left.",
+          text: "The server still knows why the link no longer opens (already read, expired, erased, too many attempts), to tell anyone who arrives late. Then nothing is left.",
         },
         {
           term: "Your IP address",

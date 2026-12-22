@@ -6,6 +6,8 @@ import { describe, expect, it } from "vitest";
 import { appMessages } from "../../src/client/app/messages";
 import { createMessages } from "../../src/client/features/create/messages";
 import type { CreateMode, CreateProblem } from "../../src/client/features/create/store";
+import { type FollowEnd, followMessages } from "../../src/client/features/follow/messages";
+import type { FollowProblem } from "../../src/client/features/follow/store";
 import { landingMessages } from "../../src/client/features/landing/messages";
 import { legalMessages } from "../../src/client/features/legal/messages";
 import { type EndPhase, openMessages } from "../../src/client/features/open/messages";
@@ -14,6 +16,7 @@ import type { Dictionary } from "../../src/client/i18n/dictionary";
 import { createFormat } from "../../src/client/i18n/format";
 import { detectLocale, type Locale, regionalTag } from "../../src/client/i18n/locale";
 import { projectConfig } from "../../src/project/config";
+import { GONE_REASONS } from "../../src/shared/protocol";
 
 const NBSP = "\u00a0";
 
@@ -88,11 +91,14 @@ const CREATE_PROBLEMS: Record<CreateProblem, true> = {
   server: true,
 };
 const SEALED_PROBLEMS: Record<SealedProblem, true> = { "passphrase-required": true, "bad-passphrase": true, network: true, blocked: true, quota: true };
+const FOLLOW_PROBLEMS: Record<FollowProblem, true> = { network: true, blocked: true, quota: true, refused: true };
+const GONE = [...GONE_REASONS, "unknown" as const].map((reason) => ({ name: "gone" as const, reason }));
 const END_PHASES: EndPhase[] = [
   { name: "corrupt" },
   ...(["damaged", "newer", "exposed", "refused"] as const).map((reason) => ({ name: "invalid-link" as const, reason })),
-  ...(["opened", "expired", "attempts", "unreceived", "unknown"] as const).map((reason) => ({ name: "gone" as const, reason })),
+  ...GONE,
 ];
+const FOLLOW_ENDS: FollowEnd[] = [{ name: "damaged" }, ...GONE];
 
 function build<M>(dictionary: Dictionary<M>, locale: Locale): M {
   return dictionary[locale](createFormat(locale, regionalTag(locale, [])));
@@ -101,6 +107,7 @@ function build<M>(dictionary: Dictionary<M>, locale: Locale): M {
 function everyText(locale: Locale): [string, string][] {
   const create = build(createMessages, locale);
   const open = build(openMessages, locale);
+  const follow = build(followMessages, locale);
   const landing = build(landingMessages, locale);
   const modes: CreateMode[] = ["text", "file"];
   const calls = {
@@ -113,12 +120,23 @@ function everyText(locale: Locale): [string, string][] {
       ...Object.keys(SEALED_PROBLEMS).flatMap((problem) => [1, 3, null].map((left) => open.sealed.problem(problem as SealedProblem, left))),
     ],
     ends: END_PHASES.flatMap((phase) => Object.values(open.end(phase))),
+    followed: [
+      follow.waiting.label({ kind: "text", expiresAt: 0 }),
+      follow.waiting.label({ kind: "file", expiresAt: 0, approxBytes: 100_000 }),
+      follow.waiting.label({ kind: "file", expiresAt: 0, approxBytes: 5_000_000 }),
+      follow.waiting.expires("x"),
+      follow.waiting.checked("x"),
+      follow.waiting.lastChecked("x"),
+      ...Object.keys(FOLLOW_PROBLEMS).map((problem) => follow.problem(problem as FollowProblem)),
+      ...FOLLOW_ENDS.flatMap((phase) => Object.values(follow.end(phase))),
+    ],
     chunks: [landing.files.chunks(40)],
   };
   return [
     ...strings(build(appMessages, locale), "app"),
     ...strings(create, "create"),
     ...strings(open, "open"),
+    ...strings(follow, "follow"),
     ...strings(landing, "landing"),
     ...strings(build(legalMessages, locale), "legal"),
     ...strings(calls, "calls"),

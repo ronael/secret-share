@@ -64,6 +64,7 @@ export function landingEn(f: Format): LandingMessages {
       rows: {
         id: { label: "identifier", note: "Picked at random. It says nothing about the content." },
         hash: { label: "fingerprint", note: "Proves the opener has the link, without revealing it." },
+        follow: { label: "status", note: "Recognizes your status link, which can erase the secret, not read it." },
         content: { label: "content", note: "Encrypted. Without the key, noise." },
         attempts: { label: "attempts", note: "Passphrase attempts allowed before erasure." },
         expiry: { label: "expiry", note: "After this time, the content is erased." },
@@ -80,7 +81,7 @@ export function landingEn(f: Format): LandingMessages {
         },
         link: {
           title: "An intercepted link",
-          body: "Whoever opens the link first reads the secret. The recipient will know, because they will find a link already used. A passphrase, given another way, closes that door.",
+          body: "Whoever opens the link first reads the secret. The recipient will know, because they will find a link already used, and so will you, from your status link. A passphrase, given another way, closes that door.",
         },
         code: {
           title: "The code served on each visit",

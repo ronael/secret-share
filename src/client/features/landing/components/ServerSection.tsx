@@ -17,13 +17,14 @@ const LIMIT_ICONS = { device: "laptop", link: "link", code: "shield", traces: "s
 export function ServerSection() {
   const record = useRef<HTMLDListElement>(null);
   const seen = useInView(record, { once: true, margin: "0px 0px -20% 0px" });
-  const [values] = useState(() => ({ id: randomGlyphs(22), hash: randomGlyphs(43) }));
+  const [values] = useState(() => ({ id: randomGlyphs(22), hash: randomGlyphs(43), follow: randomGlyphs(43) }));
   const { server } = useMessages(landingMessages);
   const format = useFormat();
 
   const rows: readonly { key: string; label: string; value: string; note: string }[] = [
     { key: "id", ...server.rows.id, value: values.id },
     { key: "hash", ...server.rows.hash, value: `${values.hash.slice(0, 22)}…` },
+    { key: "follow", ...server.rows.follow, value: `${values.follow.slice(0, 22)}…` },
     { key: "content", ...server.rows.content, value: format.bytes(TEXT_CIPHERTEXT_BYTES) },
     { key: "attempts", ...server.rows.attempts, value: String(projectConfig.limits.openAttempts) },
     { key: "expiry", ...server.rows.expiry, value: format.duration(projectConfig.ttl.defaultSeconds) },

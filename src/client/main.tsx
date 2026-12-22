@@ -5,7 +5,7 @@
 import { domAnimation, LazyMotion, MotionConfig } from "motion/react";
 import { StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { LINK_FORMAT, linkFormatOf, parseLinkFragment } from "../crypto";
+import { isFollowFragment, LINK_FORMAT, linkFormatOf, parseFollowFragment, parseLinkFragment } from "../crypto";
 import { projectConfig } from "../project/config/index";
 import { isToken, newReaderToken } from "../shared/protocol";
 import { App, type Route } from "./app/App";
@@ -13,6 +13,9 @@ import { createStore } from "./core/store";
 import { HttpSecretUploader } from "./features/create/adapters/http-uploader";
 import { createCreateStore } from "./features/create/store";
 import { createSecret } from "./features/create/usecases/create-secret";
+import { HttpSecretFollower } from "./features/follow/adapters/http-follower";
+import { createFollowStore } from "./features/follow/store";
+import { createFollowed } from "./features/follow/usecases/follow-secret";
 import { landingMessages } from "./features/landing/messages";
 import { createDemoStore } from "./features/landing/store";
 import { createSealPreview } from "./features/landing/usecases/seal-preview";
@@ -47,13 +50,20 @@ function keptLink(state: unknown): KeptLink | null {
 //
 // Seuls un rechargement et un retour sur la page reprennent ce lien : Chrome garde aussi
 // l'état quand une nouvelle visite aboutit à la même adresse, et celle-là veut l'accueil.
+//
+// Un lien de suivi, lui, reste dans la barre d'adresse : il ne contient aucune clé, et on veut
+// pouvoir recharger la page ou la garder en favori. Si une application l'a récrit avec
+// « %23 », on le remet d'aplomb : son jeton ne permet que d'effacer, ce que le serveur peut déjà.
+const rewrittenFollow = /^\/%23(s\d{1,3}\..+)$/i.exec(window.location.pathname)?.[1];
+if (rewrittenFollow !== undefined) window.history.replaceState(null, "", `/#${rewrittenFollow}`);
 const arrived = window.location.hash;
+const following = isFollowFragment(arrived);
 const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
 const resuming = navigation?.type === "reload" || navigation?.type === "back_forward";
 const kept = arrived === "" && resuming && window.location.pathname === projectConfig.paths.open ? keptLink(window.history.state) : null;
 const fragment = arrived !== "" ? arrived : (kept?.link ?? "");
-if (arrived !== "" || (kept === null && window.history.state !== null)) {
-  window.history.replaceState(null, "", window.location.pathname + window.location.search);
+if ((arrived !== "" && !following) || (kept === null && window.history.state !== null)) {
+  window.history.replaceState(null, "", window.location.pathname + window.location.search + (following ? arrived : ""));
 }
 
 // Une application qui récrit le « # » en « %23 » met la clé dans le chemin : elle est
@@ -106,6 +116,12 @@ function chooseRoute(): Route {
   // Création ouverte : le Worker renvoie /new vers l'accueil, où se trouve le formulaire.
   if (window.location.pathname === projectConfig.paths.create && projectConfig.creation === "private") {
     return { name: "create", store: creator() };
+  }
+  if (following) {
+    const link = parseFollowFragment(fragment);
+    const store = createFollowStore(link === null ? null : createFollowed(new HttpSecretFollower(), link));
+    void store.check();
+    return { name: "follow", store, link: `${origin}/${fragment}` };
   }
   if (exposedKey) return { name: "open", store: createOpenStore({ name: "invalid-link", reason: "exposed" }, false) };
   if (fragment !== "") {

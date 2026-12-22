@@ -26,6 +26,8 @@ Une phrase de passe facultative s'ajoute à la clé (PBKDF2-SHA-256, 600 000 
 
 Avant d'ouvrir, la page demande seulement si le secret attend encore. Un lien déjà lu ou expiré le dit tout de suite, avec la raison, sans que personne ait à cliquer. Si la connexion lâche pendant l'ouverture, la même page peut réessayer pendant 15 minutes, davantage pour un gros fichier (27 minutes pour 100 Mo) ; pour toute autre, le secret est déjà ouvert. Le serveur efface le contenu dès que la page confirme l'avoir reçu, ou au bout de ce délai. Un texte ouvert se masque dès qu'on passe à un autre onglet ou à une autre application, et il faut un clic pour le revoir.
 
+La personne qui envoie garde un second lien, pour le suivi. Il dit si le secret attend encore ou s'il a été ouvert, et permet de l'effacer tant que personne ne l'a lu, après un envoi à la mauvaise personne par exemple. Il ne contient pas la clé : il ne peut ni l'ouvrir, ni le lire.
+
 Côté serveur, tout tourne sur Cloudflare : un Worker, un Durable Object par secret, qui compte les essais et efface le contenu au bon moment, et un stockage R2 situé dans l'Union européenne. [docs/security.fr.md](docs/security.fr.md) détaille ce qui reste lisible si une partie de la chaîne est compromise, les limites de l'approche et ce qu'il faut vérifier dans la durée.
 
 ## Essayer en local
@@ -44,7 +46,7 @@ Le site s'ouvre sur <http://localhost:8787>, avec le formulaire de création en 
 
 `pnpm check` lance tout ce que la CI lance : les types, le linter, les tests du chiffrement et des parcours de création et d'ouverture sous Node, les tests du Worker dans le runtime de Cloudflare, et la construction.
 
-La construction est reproductible : depuis le même commit, n'importe qui obtient exactement les mêmes octets. `dist/manifest.json` liste l'empreinte de chaque fichier servi, la CI publie la sienne à chaque commit, et `pnpm live-check https://<domaine>` compare un site en ligne à votre construction dans Google Chrome, fichier par fichier, en-têtes de sécurité compris, puis y crée un secret de test et l'ouvre. `pnpm e2e` joue ce même contrôle sur un Worker local ; la CI le lance à chaque commit. Ce contrôle voit une erreur ou une modification grossière, pas un attaquant prudent : [docs/security.fr.md](docs/security.fr.md#les-limites) explique pourquoi. Pour vérifier ce que votre propre navigateur a reçu, lors d'une visite que rien ne distingue d'une autre, `pnpm live-check --har export.har` compare hors ligne l'export HAR de l'onglet Réseau à la construction ; [docs/security.fr.md](docs/security.fr.md#vérifier-sa-visite) explique comment faire l'export.
+La construction est reproductible : depuis le même commit, n'importe qui obtient exactement les mêmes octets. `dist/manifest.json` liste l'empreinte de chaque fichier servi, la CI publie la sienne à chaque commit, et `pnpm live-check https://<domaine>` compare un site en ligne à votre construction dans Google Chrome, fichier par fichier, en-têtes de sécurité compris, puis y crée un secret de test, l'ouvre et regarde son suivi. `pnpm e2e` joue ce même contrôle sur un Worker local ; la CI le lance à chaque commit. Ce contrôle voit une erreur ou une modification grossière, pas un attaquant prudent : [docs/security.fr.md](docs/security.fr.md#les-limites) explique pourquoi. Pour vérifier ce que votre propre navigateur a reçu, lors d'une visite que rien ne distingue d'une autre, `pnpm live-check --har export.har` compare hors ligne l'export HAR de l'onglet Réseau à la construction ; [docs/security.fr.md](docs/security.fr.md#vérifier-sa-visite) explique comment faire l'export.
 
 Pour vérifier la version en ligne, construisez le dernier déploiement, pas `main`, qui peut avoir avancé depuis. Chaque déploiement porte une étiquette `deploy-…` signée ; la clé publique qui la vérifie est dans `.github/deploy-key.asc` :
 
@@ -58,7 +60,7 @@ git checkout "$tag" && pnpm install --frozen-lockfile && pnpm live-check https:/
 
 Le chiffrement est dans `src/crypto` (WebCrypto seulement, aucune dépendance), le protocole partagé dans `src/shared`, le Worker et le Durable Object dans `src/worker`.
 
-L'interface, dans `src/client`, est écrite en React, avec Motion pour les animations et Tailwind CSS pour le style. Le design system est dans `src/client/design-system` ; chaque écran (`landing`, `create`, `open`) est une feature avec son adaptateur HTTP, ses cas d'usage, son état et ses composants. Seul `src/client/main.tsx` les assemble.
+L'interface, dans `src/client`, est écrite en React, avec Motion pour les animations et Tailwind CSS pour le style. Le design system est dans `src/client/design-system` ; chaque écran (`landing`, `create`, `open`, `follow`) est une feature avec son adaptateur HTTP, ses cas d'usage, son état et ses composants. Seul `src/client/main.tsx` les assemble.
 
 Chaque feature range ses textes dans `messages/fr.ts` et `messages/en.ts`, côte à côte. Le français sert de référence : le typage refuse un dictionnaire anglais auquel il manque un texte. `src/client/i18n` choisit la langue, écrit les tailles, les dates et les durées à la manière du pays, et retient sur l'appareil la langue choisie avec le bouton.
 

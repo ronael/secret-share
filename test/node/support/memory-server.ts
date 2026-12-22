@@ -5,6 +5,7 @@
  */
 import { ApiError } from "../../../src/client/core/http";
 import type { SecretUploader } from "../../../src/client/features/create/ports";
+import type { SecretFollower } from "../../../src/client/features/follow/ports";
 import type { SecretFetcher } from "../../../src/client/features/open/ports";
 import { projectConfig } from "../../../src/project/config";
 import { fromBase64Url, toBase64Url } from "../../../src/shared/base64url";
@@ -23,6 +24,7 @@ import {
 interface StoredSecret {
   kind: "text" | "file";
   tokenHash: string;
+  followHash: string;
   state: "uploading" | "ready" | "opened" | "gone";
   attemptsLeft: number;
   ttlSeconds: number;
@@ -40,20 +42,20 @@ async function sha256(text: string): Promise<string> {
   return toBase64Url(new Uint8Array(await crypto.subtle.digest("SHA-256", fromBase64Url(text))));
 }
 
-export class MemorySecretServer implements SecretUploader, SecretFetcher {
+export class MemorySecretServer implements SecretUploader, SecretFetcher, SecretFollower {
   readonly secrets = new Map<string, StoredSecret>();
   /** Coupe la connexion au milieu du prochain téléchargement. */
   failNextDownload = false;
   /** Fait échouer les prochains appels comme une connexion coupée. */
   offline = false;
   /** Traite la prochaine demande de cette sorte, mais perd sa réponse en route. */
-  loseNextAnswer: "open" | "received" | null = null;
+  loseNextAnswer: "open" | "received" | "withdraw" | null = null;
 
   private check(): void {
     if (this.offline) throw new ApiError("network", 0);
   }
 
-  private answer<T>(request: "open" | "received", response: T): T {
+  private answer<T>(request: "open" | "received" | "withdraw", response: T): T {
     if (this.loseNextAnswer !== request) return response;
     this.loseNextAnswer = null;
     throw new ApiError("network", 0);
@@ -67,6 +69,7 @@ export class MemorySecretServer implements SecretUploader, SecretFetcher {
     this.secrets.set(id, {
       kind: "text",
       tokenHash: request.tokenHash,
+      followHash: request.followHash,
       state: "ready",
       attemptsLeft: projectConfig.limits.openAttempts,
       ttlSeconds: request.ttlSeconds,
@@ -88,6 +91,7 @@ export class MemorySecretServer implements SecretUploader, SecretFetcher {
     this.secrets.set(id, {
       kind: "file",
       tokenHash: request.tokenHash,
+      followHash: request.followHash,
       state: "uploading",
       attemptsLeft: projectConfig.limits.openAttempts,
       ttlSeconds: request.ttlSeconds,
@@ -158,6 +162,22 @@ export class MemorySecretServer implements SecretUploader, SecretFetcher {
       return reason === null ? { state: "gone" } : { state: "gone", reason };
     }
     return { state: "sealed", kind: secret.kind, expiresAt: secret.expiresAt, size: secret.kind === "file" ? secret.size : null };
+  }
+
+  async withdraw(id: string, followToken: string): Promise<StatusResponse> {
+    this.check();
+    const secret = this.secrets.get(id);
+    if (secret?.state === "ready") {
+      if ((await sha256(followToken)) !== secret.followHash) throw new ApiError("bad-token", 403);
+      this.destroy(secret, "withdrawn");
+    }
+    return this.answer("withdraw", await this.status(id));
+  }
+
+  /** L'échéance est passée sans que personne ne l'ait ouvert. */
+  expire(id: string): void {
+    const secret = this.secrets.get(id);
+    if (secret?.state === "ready") this.destroy(secret, "expired");
   }
 
   private openedBy(id: string, readerToken: string): StoredSecret | null {

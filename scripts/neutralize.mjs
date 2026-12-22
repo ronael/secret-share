@@ -88,6 +88,8 @@ export function outcome({ before, after }) {
       return { ok: true, text: say("Déjà effacé après trop d'essais faux\u00a0: rien à faire.", "Already erased after too many wrong tries: nothing to do.") };
     case "expired":
       return { ok: true, text: say("Déjà effacé, à son expiration\u00a0: rien à faire.", "Already erased when it expired: nothing to do.") };
+    case "withdrawn":
+      return { ok: true, text: say("Déjà effacé par la personne qui l'a créé\u00a0: rien à faire.", "Already erased by the person who created it: nothing to do.") };
     case "unreceived":
       return { ok: true, text: say("Déjà effacé, faute d'avoir été reçu à temps\u00a0: rien à faire.", "Already erased, as it was not received in time: nothing to do.") };
     default:

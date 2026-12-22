@@ -97,8 +97,10 @@ export function createEn(f: Format): CreateMessages {
       expires: "Expires",
       passphrase: "Passphrase",
       passphraseApart: "Give it separately, never with the link",
-      shownOnce: "This link is shown only here. Copy it before leaving the page.",
-      dontTry: "Don't open it to test it: it works only once.",
+      follow: "Status",
+      followAction: "See if it was opened, or erase it",
+      shownOnce: "The link is shown only here. Copy it before leaving the page.",
+      dontTry: "Don't open the link to test it: it works only once.",
       again: "Create another secret",
     },
   };

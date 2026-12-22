@@ -1,7 +1,7 @@
 /**
  * Point d'entrée du Worker : pages, création (ouverte à tous dans une limite
  * par adresse IP, ou réservée par Cloudflare Access, toujours sous le plafond
- * du jour), ouverture et téléchargement. Le Worker ne voit passer que des
+ * du jour), ouverture, téléchargement et suivi. Le Worker ne voit passer que des
  * données chiffrées ; les clés restent dans le navigateur.
  */
 import { projectConfig } from "../project/config/index";
@@ -145,14 +145,21 @@ async function serveApp(url: URL, env: Env, status = 200): Promise<Response> {
   return withHeaders(new Response(page.body, { status, headers: page.headers }), { "Cache-Control": PAGE_CACHE_CONTROL });
 }
 
+/** Ce que toute création annonce, vérifié. Sans empreinte de suivi, le secret se crée quand même. */
+function announced(body: unknown): { tokenHash: string; followHash: string | null; ttlSeconds: number } {
+  const tokenHash = field(body, "tokenHash");
+  const followHash = field(body, "followHash") ?? null;
+  const ttlSeconds = field(body, "ttlSeconds");
+  if (!isToken(tokenHash) || !isTtl(ttlSeconds)) throw new HttpError("invalid-request");
+  if (followHash !== null && !isToken(followHash)) throw new HttpError("invalid-request");
+  return { tokenHash, followHash, ttlSeconds };
+}
+
 async function newText(request: Request, env: Env, daily: DailyLimits): Promise<Response> {
   const body = await readJson(request);
-  const tokenHash = field(body, "tokenHash");
-  const ttlSeconds = field(body, "ttlSeconds");
+  const common = announced(body);
   const ciphertext = field(body, "ciphertext");
-  if (!isToken(tokenHash) || !isTtl(ttlSeconds) || typeof ciphertext !== "string") {
-    throw new HttpError("invalid-request");
-  }
+  if (typeof ciphertext !== "string") throw new HttpError("invalid-request");
   let bytes: Uint8Array;
   try {
     bytes = fromBase64Url(ciphertext);
@@ -163,24 +170,22 @@ async function newText(request: Request, env: Env, daily: DailyLimits): Promise<
   // Un texte compte pour une création, pas dans le volume : de gros fichiers ne bloquent pas les textes.
   await withinDailyBudget(env, 0, daily);
   const id = newSecretId();
-  const result = await box(env, id).createText({ id, tokenHash, ttlSeconds, ciphertext: bytes });
+  const result = await box(env, id).createText({ id, ...common, ciphertext: bytes });
   if (result.status === "conflict") throw new HttpError("conflict");
   return jsonResponse({ id, expiresAt: result.expiresAt ?? 0 } satisfies CreatedResponse, 201);
 }
 
 async function newFile(request: Request, env: Env, daily: DailyLimits): Promise<Response> {
   const body = await readJson(request);
-  const tokenHash = field(body, "tokenHash");
-  const ttlSeconds = field(body, "ttlSeconds");
+  const common = announced(body);
   const size = field(body, "size");
   const partCount = field(body, "partCount");
-  if (!isToken(tokenHash) || !isTtl(ttlSeconds)) throw new HttpError("invalid-request");
   if (typeof size === "number" && size > FILE_CIPHERTEXT_MAX_BYTES) throw new HttpError("too-large");
   if (typeof size !== "number" || !isValidFileCiphertextSize(size)) throw new HttpError("invalid-request");
   if (partCount !== partCountFor(size)) throw new HttpError("invalid-request");
   await withinDailyBudget(env, size, daily);
   const id = newSecretId();
-  const result = await box(env, id).createFile({ id, tokenHash, ttlSeconds, size, partCount });
+  const result = await box(env, id).createFile({ id, ...common, size, partCount });
   if (result.status === "conflict") throw new HttpError("conflict");
   return jsonResponse({ id } satisfies StartedFileResponse, 201);
 }
@@ -215,11 +220,14 @@ function goneError(reason: GoneReason | null): HttpError {
   return new HttpError("gone", reason === null ? {} : { reason });
 }
 
+/** Un secret qui n'est plus là, dit comme un état et non comme une erreur. */
+function goneState(reason: GoneReason | null): Response {
+  return jsonResponse((reason === null ? { state: "gone" } : { state: "gone", reason }) satisfies StatusResponse);
+}
+
 async function secretStatus(env: Env, id: string): Promise<Response> {
   const result = await box(env, id).status();
-  if (result.status === "gone") {
-    return jsonResponse((result.reason === null ? { state: "gone" } : { state: "gone", reason: result.reason }) satisfies StatusResponse);
-  }
+  if (result.status === "gone") return goneState(result.reason);
   return jsonResponse({ state: "sealed", kind: result.kind, expiresAt: result.expiresAt, size: result.size } satisfies StatusResponse);
 }
 
@@ -256,6 +264,13 @@ async function secretReceived(request: Request, env: Env, id: string): Promise<R
   const readerToken = field(await readJson(request), "readerToken");
   if (!isToken(readerToken)) throw new HttpError("invalid-request");
   return jsonResponse({ erased: await box(env, id).received(readerToken) } satisfies ReceivedResponse);
+}
+
+async function withdrawSecret(request: Request, env: Env, id: string): Promise<Response> {
+  const followToken = field(await readJson(request), "followToken");
+  if (!isToken(followToken)) throw new HttpError("invalid-request");
+  const result = await box(env, id).withdraw(followToken);
+  return result.status === "bad-token" ? errorResponse("bad-token") : goneState(result.reason);
 }
 
 async function create(request: Request, url: URL, env: WorkerEnv, options: WorkerOptions): Promise<Response> {
@@ -295,6 +310,8 @@ async function route(request: Request, url: URL, env: WorkerEnv, options: Worker
         return download(request, env, secretIdOf(request));
       case `POST ${apiPaths.received}`:
         return secretReceived(request, env, secretIdOf(request));
+      case `POST ${apiPaths.withdraw}`:
+        return withdrawSecret(request, env, secretIdOf(request));
     }
     throw new HttpError("not-found");
   }

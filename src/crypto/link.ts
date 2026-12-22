@@ -27,7 +27,7 @@ const FRAGMENT_PATTERN = /^(v1\.([A-Za-z0-9_-]{22})\.([A-Za-z0-9_-]{43})(\.p)?)\
  * seize millions. Ce n'est pas une protection contre une modification voulue : celle-ci
  * fait échouer le jeton ou le déchiffrement.
  */
-function checkCode(body: string): string {
+export function checkCode(body: string): string {
   let crc = 0xb704ce;
   for (let index = 0; index < body.length; index++) {
     crc ^= body.charCodeAt(index) << 16;

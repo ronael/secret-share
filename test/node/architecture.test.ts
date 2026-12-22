@@ -114,7 +114,7 @@ describe("frontières", () => {
   });
 
   it("n'assemble les adaptateurs et les stores qu'au point d'entrée", () => {
-    const assembly = /new Http\w+\(|(?<!function )\b(createCreateStore|createOpenStore|createDemoStore|createSealPreview)\(/;
+    const assembly = /new Http\w+\(|(?<!function )\b(createCreateStore|createOpenStore|createFollowStore|createDemoStore|createSealPreview)\(/;
     for (const file of where((path) => path.startsWith("client/") && path !== "client/main.tsx")) {
       expect(file.code, file.path).not.toMatch(assembly);
     }

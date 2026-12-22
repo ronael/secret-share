@@ -1,8 +1,7 @@
 /**
  * Contrat HTTP entre le navigateur et le Worker. Les valeurs binaires circulent
- * en base64url. Le serveur ne reçoit jamais une clé : seulement l'empreinte d'un
- * jeton d'ouverture et des données chiffrées. En retour, il donne au secret son
- * identifiant.
+ * en base64url. Le serveur ne reçoit jamais une clé : seulement des empreintes de
+ * jetons et des données chiffrées. En retour, il donne au secret son identifiant.
  */
 import { toBase64Url } from "./base64url";
 
@@ -49,6 +48,7 @@ export const apiPaths = {
   open: "/api/open",
   download: "/api/download",
   received: "/api/received",
+  withdraw: "/api/withdraw",
 } as const;
 
 export const SECRET_ID_HEADER = "Secret-Id";
@@ -62,16 +62,24 @@ export function secretHeader(id: string): Record<string, string> {
   return { [SECRET_ID_HEADER]: id };
 }
 
-export interface NewTextRequest {
+/** Ce que toute création annonce. */
+export interface NewSecretRequest {
+  /** Empreinte du jeton d'ouverture. */
   tokenHash: string;
+  /**
+   * Empreinte du jeton de suivi, qui permet à l'expéditeur de reprendre son secret. Une page
+   * chargée avant son arrivée ne l'envoie pas : le secret se crée quand même, sans suivi.
+   */
+  followHash: string;
   ttlSeconds: number;
+}
+
+export interface NewTextRequest extends NewSecretRequest {
   /** IV, texte chiffré et étiquette, en base64url. */
   ciphertext: string;
 }
 
-export interface NewFileRequest {
-  tokenHash: string;
-  ttlSeconds: number;
+export interface NewFileRequest extends NewSecretRequest {
   /** Taille totale du fichier chiffré, en octets. */
   size: number;
   partCount: number;
@@ -122,6 +130,14 @@ export interface ReceivedResponse {
   erased: boolean;
 }
 
+/**
+ * L'expéditeur reprend un secret que personne n'a ouvert. La réponse dit ce qu'il est devenu,
+ * comme `StatusResponse` : repris, ou déjà ouvert s'il est trop tard.
+ */
+export interface WithdrawRequest {
+  followToken: string;
+}
+
 export type ErrorCode =
   | "gone"
   | "bad-token"
@@ -136,16 +152,18 @@ export type ErrorCode =
   | "unavailable";
 
 /**
- * Pourquoi un secret n'est plus là : ouvert, expiré sans avoir été lu, ou effacé
- * après trop d'essais. « unreceived » n'est dit qu'à la page qui l'avait ouvert : le
- * délai pour tout recevoir est passé, et personne d'autre ne l'a lu. Le serveur ne sait
- * tout cela que pendant `limits.tombstoneSeconds`, sans rien garder de la taille ni du
- * contenu. Absente, la raison est inconnue : lien erroné, ou trop ancien.
+ * Pourquoi un secret n'est plus là : ouvert, expiré sans avoir été lu, effacé après trop
+ * d'essais, ou repris par son expéditeur avant d'être lu (« withdrawn »). « unreceived »
+ * n'est dit qu'à la page qui l'avait ouvert : le délai pour tout recevoir est passé, et
+ * personne d'autre ne l'a lu. Le serveur ne sait tout cela que pendant
+ * `limits.tombstoneSeconds`, sans rien garder de la taille ni du contenu. Absente, la raison
+ * est inconnue : lien erroné, ou trop ancien.
  */
-export type GoneReason = "opened" | "expired" | "attempts" | "unreceived";
+export const GONE_REASONS = ["opened", "expired", "attempts", "withdrawn", "unreceived"] as const;
+export type GoneReason = (typeof GONE_REASONS)[number];
 
 export function isGoneReason(value: unknown): value is GoneReason {
-  return value === "opened" || value === "expired" || value === "attempts" || value === "unreceived";
+  return (GONE_REASONS as readonly unknown[]).includes(value);
 }
 
 export interface ErrorResponse {

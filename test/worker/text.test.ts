@@ -200,7 +200,7 @@ describe("secret texte", () => {
 
   it("ne remplace pas un secret, même si le hasard donnait deux fois la même adresse", async () => {
     const secret = await createTextSecret("premier");
-    const second = { id: secret.id, tokenHash: randomToken(), ttlSeconds: 3600, ciphertext: new Uint8Array(TEXT_CIPHERTEXT_BYTES) };
+    const second = { id: secret.id, tokenHash: randomToken(), followHash: null, ttlSeconds: 3600, ciphertext: new Uint8Array(TEXT_CIPHERTEXT_BYTES) };
     expect(await stubFor(secret.id).createText(second)).toEqual({ status: "conflict" });
     expect((await openSecret(secret.id, secret.token)).response.status).toBe(200);
     expect(await stubFor(secret.id).createText(second)).toEqual({ status: "conflict" });

@@ -2,6 +2,8 @@ import { useMemo, useRef } from "react";
 import { CreatePage } from "../features/create/components/CreatePage";
 import { CreatePanel, type CreatePanelHandle } from "../features/create/components/CreatePanel";
 import type { CreateStore } from "../features/create/store";
+import { FollowPage } from "../features/follow/components/FollowPage";
+import type { FollowStore } from "../features/follow/store";
 import { Footer } from "../features/landing/components/Footer";
 import { HomePage } from "../features/landing/components/HomePage";
 import type { Pulse } from "../features/landing/pulse";
@@ -15,6 +17,7 @@ export type Route =
   | { name: "home"; origin: string; start: { kind: "tool"; store: CreateStore } | { kind: "demo"; demo: DemoStore } }
   | { name: "create"; store: CreateStore }
   | { name: "open"; store: OpenStore }
+  | { name: "follow"; store: FollowStore; link: string }
   | { name: "legal" };
 
 /** Choisit l'écran ; chaque écran reçoit le store que le point d'entrée a préparé pour lui. */
@@ -31,6 +34,12 @@ export function App({ route }: { route: Route }) {
       return (
         <Shell footer={<Footer />}>
           <OpenPage store={route.store} />
+        </Shell>
+      );
+    case "follow":
+      return (
+        <Shell footer={<Footer />}>
+          <FollowPage store={route.store} link={route.link} />
         </Shell>
       );
     case "legal":

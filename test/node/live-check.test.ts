@@ -191,9 +191,11 @@ describe("contrôle d'une visite, sur son export HAR", () => {
     expect(problems).toEqual([expect.stringContaining("/assets/app.js")]);
   });
 
-  it("refuse un export qui contient un lien de secret, et donc sa clé", async () => {
-    const { problems } = await checkHar(har(VISIT, `${ORIGIN}/#v1.AAAAAAAAAAAAAAAAAAAAAA.clef`), MANIFEST, ORIGIN);
-    expect(problems).toHaveLength(1);
+  it("refuse un export qui contient le lien d'un secret, et donc sa clé, ou son lien de suivi", async () => {
+    for (const fragment of ["v1.AAAAAAAAAAAAAAAAAAAAAA.clef", "s1.AAAAAAAAAAAAAAAAAAAAAA.jeton"]) {
+      const { problems } = await checkHar(har(VISIT, `${ORIGIN}/#${fragment}`), MANIFEST, ORIGIN);
+      expect(problems, fragment).toHaveLength(1);
+    }
   });
 
   it("refuse un fichier qui n'est pas un export, ou sans page du site", async () => {

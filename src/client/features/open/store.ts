@@ -2,7 +2,8 @@ import { CryptoError, type DecryptedFile, type FileHeader, normalizePassphrase }
 import { ApiError } from "../../core/http";
 import { createStore, type Store } from "../../core/store";
 import type { GoneReason } from "../../../shared/protocol";
-import type { PeekResult, SecretInfo, UnsealedSecret, UnsealFn } from "./usecases/open-secret";
+import type { SecretInfo, SecretState } from "../../../shared/secret-state";
+import type { UnsealedSecret, UnsealFn } from "./usecases/open-secret";
 
 /** `network`, `blocked` et `quota` tiennent au service, pas à la phrase de passe : ils s'affichent près du bouton. */
 export type SealedProblem = "passphrase-required" | "bad-passphrase" | "network" | "blocked" | "quota";
@@ -63,7 +64,7 @@ export interface OpenStore extends Store<OpenState> {
   showText(): void;
 }
 
-export type PeekFn = () => Promise<PeekResult>;
+export type PeekFn = () => Promise<SecretState>;
 
 /** Ce qu'on sait dès l'arrivée quand l'adresse ne permet de rien ouvrir. */
 export type DeadLink = Extract<OpenPhase, { name: "gone" | "invalid-link" }>;

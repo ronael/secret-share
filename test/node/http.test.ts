@@ -5,6 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, NETWORK_PROBE_PATH, send } from "../../src/client/core/http";
 import { HttpSecretUploader, NETWORK_WAIT_MS } from "../../src/client/features/create/adapters/http-uploader";
+import { HttpSecretFollower } from "../../src/client/features/follow/adapters/http-follower";
 import { HttpSecretFetcher } from "../../src/client/features/open/adapters/http-fetcher";
 import { projectConfig } from "../../src/project/config";
 import { apiPaths, newReaderToken, newSecretId, SECRET_ID_HEADER } from "../../src/shared/protocol";
@@ -103,7 +104,7 @@ describe("connexion qui lâche", () => {
 
   it("ne crée jamais deux fois un secret de sa propre initiative", async () => {
     const requests = network();
-    const request = { tokenHash: newReaderToken(), ttlSeconds: 3600, ciphertext: "" };
+    const request = { tokenHash: newReaderToken(), followHash: newReaderToken(), ttlSeconds: 3600, ciphertext: "" };
     await expect(new HttpSecretUploader().createText(request)).rejects.toMatchObject({ code: "network" });
     expect(requests).toHaveLength(1);
   });
@@ -139,6 +140,8 @@ describe("identifiant du secret", () => {
       () => Promise.resolve(new Response(new Uint8Array(1))),
       answers({ erased: true }),
       answers({ id, expiresAt: 1 }, 201),
+      answers({ state: "gone" }),
+      answers({ state: "gone" }),
     );
     const page = newReaderToken();
     const fetcher = new HttpSecretFetcher();
@@ -147,7 +150,9 @@ describe("identifiant du secret", () => {
     await fetcher.download(id, page, 1, async () => {});
     await fetcher.received(id, page);
     await new HttpSecretUploader().completeFile(id);
-    expect(requests).toHaveLength(5);
+    await new HttpSecretFollower().status(id);
+    await new HttpSecretFollower().withdraw(id, page);
+    expect(requests).toHaveLength(7);
     for (const { path, init } of requests) {
       expect(path).not.toContain(id);
       expect(new Headers(init.headers).get(SECRET_ID_HEADER), path).toBe(id);

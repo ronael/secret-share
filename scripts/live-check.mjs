@@ -1,7 +1,7 @@
 // Contrôle le site en ligne dans un vrai navigateur, le Google Chrome de la machine :
 // chaque fichier qu'il reçoit doit avoir l'empreinte de la construction faite ici
 // (dist/manifest.json) et exactement les en-têtes de sécurité du code ; puis un secret
-// créé s'ouvre, et un second navigateur le trouve déjà ouvert.
+// créé s'ouvre, un second navigateur le trouve déjà ouvert, et son lien de suivi le dit.
 //
 // Il voit une erreur, une option de Cloudflare qui réécrit les pages ou une attaque
 // grossière. Pas un attaquant prudent : celui-là peut reconnaître ce navigateur, ou les
@@ -37,8 +37,12 @@ const UNWANTED_HEADERS = ["refresh", "link", "speculation-rules", "set-cookie", 
 const SCREEN = {
   textLabel: "Secret to send",
   create: "Create the link",
+  follow: "See if it was opened, or erase it",
+  waiting: /^Not opened yet\./,
   open: "Open the secret",
   opened: /^Already opened\./,
+  checkAgain: "Check again",
+  wasOpened: /^Your secret was opened\./,
 };
 
 /** Assez pour un site lent ; une étape qui dépasse a échoué. */
@@ -117,8 +121,8 @@ const API_PREFIX = "/api/";
 /** Les adresses qui servent la page elle-même (index.html) : l'accueil, la création, les mentions légales. */
 const PAGE_PATHS = new Set(Object.values(projectConfig.paths));
 
-/** Un lien de secret porte sa clé après « # » : un export qui en contient un ne doit pas circuler. */
-const SECRET_LINK = /#v\d+\./;
+/** Après « # », le lien d'un secret porte sa clé, et son lien de suivi de quoi l'effacer : un export qui en contient un ne doit pas circuler. */
+const PRIVATE_LINK = /#[vs]\d+\./;
 
 function parseHar(text) {
   try {
@@ -198,11 +202,11 @@ export async function checkHar(text, manifest, origin) {
   const har = parseHar(text);
   if (har === null) return { problems: [say("ce fichier n'est pas un export HAR", "this file is not a HAR export")], checked: 0 };
   const problems = [];
-  if (SECRET_LINK.test(text)) {
+  if (PRIVATE_LINK.test(text)) {
     problems.push(
       say(
-        "l'export contient un lien de secret, et donc sa clé : effacez ce fichier, et refaites l'export depuis la page d'accueil",
-        "the export contains a secret link, and so its key: delete this file, and export again from the home page",
+        "l'export contient le lien d'un secret, ou son lien de suivi : effacez ce fichier, et refaites l'export depuis la page d'accueil",
+        "the export contains a secret's link, or its status link: delete this file, and export again from the home page",
       ),
     );
   }
@@ -280,8 +284,29 @@ async function visit(context, origin) {
   return { get };
 }
 
+/** La page d'une personne anglophone qui n'est jamais venue. */
+export async function visitor(browser, userAgent) {
+  const context = await browser.newContext({ locale: "en-US", ...(userAgent === undefined ? {} : { userAgent }) });
+  context.setDefaultTimeout(STEP_MS);
+  return context.newPage();
+}
+
+/** Crée un secret depuis l'accueil ; rend son lien, et la page de suivi qui s'ouvre à côté. */
+export async function sendSecret(sender, origin, secret) {
+  await sender.goto(new URL("/", origin).href);
+  await sender.getByLabel(SCREEN.textLabel, { exact: true }).fill(secret);
+  await sender.getByRole("button", { name: SCREEN.create, exact: true }).click();
+  const link = ((await sender.getByText(/#v\d+\./).textContent()) ?? "").trim();
+  if (!link.startsWith(`${origin}/#`)) throw new Error(say(`lien inattendu : ${link}`, `unexpected link: ${link}`));
+  const opening = sender.waitForEvent("popup");
+  await sender.getByRole("link", { name: SCREEN.follow }).click();
+  const follow = await opening;
+  await follow.getByRole("heading", { name: SCREEN.waiting }).waitFor();
+  return { link, follow };
+}
+
 /** Une étape du parcours ; rend le problème si elle échoue. */
-async function stage(name, action) {
+export async function stage(name, action) {
   try {
     await action();
     return null;
@@ -292,36 +317,31 @@ async function stage(name, action) {
 
 /**
  * Le parcours d'un secret, comme deux personnes le feraient : l'une le crée, l'autre l'ouvre,
- * et une troisième, arrivée après, le trouve déjà ouvert. Rend le premier problème, ou null.
+ * une troisième, arrivée après, le trouve déjà ouvert, et la première l'apprend par le lien
+ * de suivi. Rend le premier problème, ou null.
  */
 export async function roundTrip(browser, origin, userAgent) {
-  const visitor = async () => {
-    const context = await browser.newContext({ locale: "en-US", userAgent });
-    context.setDefaultTimeout(STEP_MS);
-    return context.newPage();
-  };
   const secret = `live-check ${randomUUID()}`;
-  let link = "";
+  let sent;
   return (
     (await stage(say("création", "creation"), async () => {
-      const sender = await visitor();
-      await sender.goto(new URL("/", origin).href);
-      await sender.getByLabel(SCREEN.textLabel, { exact: true }).fill(secret);
-      await sender.getByRole("button", { name: SCREEN.create, exact: true }).click();
-      link = ((await sender.getByText(/#v\d+\./).textContent()) ?? "").trim();
-      if (!link.startsWith(`${origin}/#`)) throw new Error(say(`lien inattendu : ${link}`, `unexpected link: ${link}`));
+      sent = await sendSecret(await visitor(browser, userAgent), origin, secret);
     })) ??
     (await stage(say("ouverture", "opening"), async () => {
-      const reader = await visitor();
-      await reader.goto(link);
+      const reader = await visitor(browser, userAgent);
+      await reader.goto(sent.link);
       await reader.getByRole("button", { name: SCREEN.open, exact: true }).click();
       await reader.getByText(secret, { exact: true }).waitFor();
       await reader.waitForLoadState("networkidle");
     })) ??
     (await stage(say("seconde ouverture", "second opening"), async () => {
-      const late = await visitor();
-      await late.goto(link);
+      const late = await visitor(browser, userAgent);
+      await late.goto(sent.link);
       await late.getByRole("heading", { name: SCREEN.opened }).waitFor();
+    })) ??
+    (await stage(say("suivi", "status"), async () => {
+      await sent.follow.getByRole("button", { name: SCREEN.checkAgain, exact: true }).click();
+      await sent.follow.getByRole("heading", { name: SCREEN.wasOpened }).waitFor();
     }))
   );
 }

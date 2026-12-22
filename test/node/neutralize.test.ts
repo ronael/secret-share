@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { API, neutralize, outcome, target } from "../../scripts/neutralize.mjs";
 import { projectConfig } from "../../src/project/config";
-import { apiPaths, newSecretId, SECRET_ID_HEADER } from "../../src/shared/protocol";
+import { apiPaths, GONE_REASONS, newSecretId, SECRET_ID_HEADER } from "../../src/shared/protocol";
 
 const ORIGIN = "https://secret.example";
 const KEY = "k".repeat(43);
@@ -75,11 +75,13 @@ describe("neutralisation", () => {
   });
 
   it("ne touche à rien quand le secret n'attend plus", async () => {
-    for (const reason of ["opened", "expired", "attempts", "unreceived", undefined]) {
+    for (const reason of [...GONE_REASONS, undefined]) {
       const { request, calls } = fakeServer(reason === undefined ? { sealed: false } : { sealed: false, reason });
       const result = await neutralize(ORIGIN, newSecretId(), request);
       expect(calls.map(({ url }) => url)).toEqual([ORIGIN + apiPaths.status]);
       expect(outcome(result).ok).toBe(true);
+      // Chaque raison a sa phrase ; « jamais existé » ne vaut que si le serveur n'en sait rien.
+      expect(outcome(result).text.includes("jamais existé") || outcome(result).text.includes("never existed"), reason).toBe(reason === undefined);
     }
   });
 

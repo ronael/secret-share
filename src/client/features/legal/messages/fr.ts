@@ -42,11 +42,11 @@ export function legalFr() {
       items: [
         {
           term: "Votre secret",
-          text: `Chiffré dans votre navigateur\u00a0: le serveur ne reçoit jamais la clé, et ne peut pas le lire. Il est effacé une fois lu, à son échéance (${Math.max(...ttl.optionsSeconds) / DAY}\u00a0jours au plus), ou après ${limits.openAttempts}\u00a0phrases de passe fausses.`,
+          text: `Chiffré dans votre navigateur\u00a0: le serveur ne reçoit jamais la clé, et ne peut pas le lire. Il est effacé une fois lu, à son échéance (${Math.max(...ttl.optionsSeconds) / DAY}\u00a0jours au plus), après ${limits.openAttempts}\u00a0phrases de passe fausses, ou quand la personne qui l'a envoyé l'efface.`,
         },
         {
           term: `Une trace de ${limits.tombstoneSeconds / DAY}\u00a0jours`,
-          text: "Le serveur sait encore pourquoi le lien ne s'ouvre plus (déjà lu, expiré, trop d'essais), pour le dire à qui arrive tard. Ensuite, il n'en reste rien.",
+          text: "Le serveur sait encore pourquoi le lien ne s'ouvre plus (déjà lu, expiré, effacé, trop d'essais), pour le dire à qui arrive tard. Ensuite, il n'en reste rien.",
         },
         {
           term: "Votre adresse IP",

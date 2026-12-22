@@ -4,11 +4,12 @@ import type { SendEvents } from "../../src/client/features/create/ports";
 import { createCreateStore } from "../../src/client/features/create/store";
 import { createSecret } from "../../src/client/features/create/usecases/create-secret";
 import { createOpenStore } from "../../src/client/features/open/store";
-import { createUnsealer, type PeekResult, peekSecret, type UnsealedSecret } from "../../src/client/features/open/usecases/open-secret";
+import { createUnsealer, peekSecret, type UnsealedSecret } from "../../src/client/features/open/usecases/open-secret";
 import { parseLinkFragment, type SecretLink } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
 import { toBase64Url } from "../../src/shared/base64url";
 import { newReaderToken } from "../../src/shared/protocol";
+import type { SecretState } from "../../src/shared/secret-state";
 import { PART_BYTES } from "../../src/shared/layout";
 import { MemorySecretServer } from "./support/memory-server";
 
@@ -500,12 +501,12 @@ describe("écran d'ouverture (store)", () => {
 
   /** Une vérification qui ne répond que quand le test le décide. */
   function slowPeek() {
-    let answer: ((result: PeekResult) => void) | undefined;
+    let answer: ((result: SecretState) => void) | undefined;
     const peek = () =>
-      new Promise<PeekResult>((resolve) => {
+      new Promise<SecretState>((resolve) => {
         answer = resolve;
       });
-    return { peek, answer: (result: PeekResult) => answer?.(result) };
+    return { peek, answer: (result: SecretState) => answer?.(result) };
   }
 
   const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

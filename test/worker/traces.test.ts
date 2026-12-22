@@ -8,7 +8,7 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { projectConfig } from "../../src/project/config";
 import { newSecretId } from "../../src/shared/protocol";
-import { breakStorage, call, confirmReceived, createTextSecret, expireNow, openSecret, randomToken, readOnce, storedState, stubFor } from "./support";
+import { breakStorage, call, confirmReceived, createTextSecret, expireNow, openSecret, randomToken, readOnce, storedState, stubFor, withdraw } from "./support";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NOTHING = { tables: [], alarm: null };
@@ -28,11 +28,12 @@ describe("traces laissées dans le stockage", () => {
       await call("/api/status", { id, origin: null }),
       await openSecret(id, randomToken()),
       await confirmReceived(id, randomToken()),
+      await withdraw(id, randomToken()),
       await call("/api/download", { id, headers: { Authorization: `Bearer ${randomToken()}` } }),
       await call("/api/new/file/parts/1", { id, method: "PUT", headers: { "Content-Length": "4" }, body: new Uint8Array(4) }),
       await call("/api/new/file/complete", { id, method: "POST" }),
     ];
-    expect(answers.map(({ response }) => response.status)).toEqual([200, 404, 200, 404, 404, 404]);
+    expect(answers.map(({ response }) => response.status)).toEqual([200, 404, 200, 200, 404, 404, 404]);
     expect(await footprint(stubFor(id))).toEqual(NOTHING);
   });
 

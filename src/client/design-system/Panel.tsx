@@ -1,10 +1,10 @@
 import { AnimatePresence, m } from "motion/react";
 import type { CSSProperties, ReactNode, Ref } from "react";
-import { cn } from "../../../design-system/cn";
-import { Crossfade } from "../../../design-system/Crossfade";
-import { Icon, type IconName } from "../../../design-system/Icon";
-import { EASE_EXIT, EASE_OUT } from "../../../design-system/motion";
-import { Noise } from "../../../design-system/Noise";
+import { cn } from "./cn";
+import { Crossfade } from "./Crossfade";
+import { Icon, type IconName } from "./Icon";
+import { EASE_EXIT, EASE_OUT } from "./motion";
+import { Noise } from "./Noise";
 
 /**
  * Le contenu du pli à une étape. Le tout garde la même hauteur d'une étape à l'autre, même
@@ -36,6 +36,21 @@ export function PanelHeader({ icon, label, labelId, children }: { icon: IconName
       </Crossfade>
       {children}
     </div>
+  );
+}
+
+/** L'échéance d'un pli fermé, à droite de sa première ligne : abrégée sur un écran étroit, et en fondu si elle arrive après coup. */
+export function PanelDeadline({ deadline }: { deadline: { long: string; short: string } | null }) {
+  return (
+    <p aria-hidden={deadline === null || undefined} className={cn("flex items-center gap-2 transition-opacity duration-300 ease-out", deadline === null && "opacity-0")}>
+      <Icon name="clock" className="size-4" />
+      {deadline === null ? null : (
+        <>
+          <span className="max-[23rem]:hidden">{deadline.long}</span>
+          <span className="min-[23rem]:hidden">{deadline.short}</span>
+        </>
+      )}
+    </p>
   );
 }
 

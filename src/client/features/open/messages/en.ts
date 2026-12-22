@@ -59,7 +59,7 @@ export function openEn(f: Format): OpenMessages {
         },
         {
           term: "It opens only once",
-          text: "If someone opened it before you, this page will tell you: let the sender know.",
+          text: "If someone opened it before you, this page will tell you: let the sender know. The sender can see that it was opened, not by whom.",
         },
         {
           term: "Check the address",
@@ -150,6 +150,12 @@ export function openEn(f: Format): OpenMessages {
             lead: "This secret was erased.",
             soft: "Too many attempts.",
             body: `After ${limits.openAttempts}\u00a0failed attempts, it is erased as a precaution, without being read. Ask the person who sent it to you for a new link. If those attempts were not yours, tell them: someone else has had the link.`,
+          };
+        case "withdrawn":
+          return {
+            lead: "This secret was withdrawn.",
+            soft: "Nobody opened it.",
+            body: "The person who sent it to you erased it before it was read. If you were expecting it, ask them for a new link.",
           };
         case "unreceived":
           return {

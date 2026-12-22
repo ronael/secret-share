@@ -102,9 +102,11 @@ export function createFr(f: Format) {
       expires: "Expire",
       passphrase: "Phrase de passe",
       passphraseApart: "À donner à part, jamais avec le lien",
-      shownOnce: "Ce lien n'est affiché qu'ici. Copiez-\u2060le avant de quitter la page.",
+      follow: "Suivi",
+      followAction: "Voir s'il a été ouvert, ou l'effacer",
+      shownOnce: "Le lien n'est affiché qu'ici. Copiez-\u2060le avant de quitter la page.",
       /** Une fois copié, le piège est de l'ouvrir soi-même pour vérifier. */
-      dontTry: "Ne l'ouvrez pas pour l'essayer\u00a0: il ne marche qu'une fois.",
+      dontTry: "N'ouvrez pas le lien pour l'essayer\u00a0: il ne marche qu'une fois.",
       again: "Créer un autre secret",
     },
   };

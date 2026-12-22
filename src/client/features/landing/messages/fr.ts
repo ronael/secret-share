@@ -65,6 +65,7 @@ export function landingFr(f: Format) {
       rows: {
         id: { label: "identifiant", note: "Tiré au hasard. Il ne dit rien du contenu." },
         hash: { label: "empreinte", note: "Prouve qu'on détient le lien, sans le révéler." },
+        follow: { label: "suivi", note: "Reconnaît votre lien de suivi, qui peut effacer le secret, pas le lire." },
         content: { label: "contenu", note: "Chiffrés. Sans la clé, du bruit." },
         attempts: { label: "essais", note: "Pour la phrase de passe, avant effacement." },
         expiry: { label: "expiration", note: "Passé ce délai, le contenu est effacé." },
@@ -86,7 +87,7 @@ export function landingFr(f: Format) {
         },
         link: {
           title: "Un lien intercepté",
-          body: "Qui ouvre le lien en premier lit le secret. Le destinataire le saura, car il trouvera un lien déjà utilisé. Une phrase de passe, donnée autrement, ferme cette porte.",
+          body: "Qui ouvre le lien en premier lit le secret. Le destinataire le saura, car il trouvera un lien déjà utilisé, et vous aussi, par votre lien de suivi. Une phrase de passe, donnée autrement, ferme cette porte.",
         },
         code: {
           title: "Le code servi à chaque visite",

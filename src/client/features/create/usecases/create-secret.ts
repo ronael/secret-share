@@ -1,15 +1,18 @@
 /**
  * Créer un secret : tirer une clé, chiffrer sur l'appareil, n'envoyer que du
  * chiffré, rendre le lien, à l'adresse que donne le serveur. La clé ne quitte
- * jamais cette fonction autrement que dans le lien.
+ * jamais cette fonction autrement que dans le lien. Un second lien, sans la clé,
+ * permet à la personne qui crée le secret de le suivre.
  */
 import {
+  buildFollowLink,
   buildLink,
   clampFileName,
   cleanFileName,
   deriveSecretKeys,
   encryptText,
   FileEncryptor,
+  newFollowToken,
   newMasterSecret,
   normalizePassphrase,
 } from "../../../../crypto";
@@ -32,7 +35,10 @@ export interface CreateOptions {
 }
 
 export interface CreatedSecret {
+  /** À envoyer : il contient la clé, et s'ouvre une fois. */
   link: string;
+  /** À garder pour soi : il ne permet pas de lire le secret, mais de voir s'il l'a été, ou de l'effacer avant. */
+  followLink: string;
   expiresAt: number;
   hasPassphrase: boolean;
   /** Le fichier envoyé, rappelé à côté du lien ; null pour un texte. */
@@ -48,6 +54,8 @@ export async function createSecret(
   const master = newMasterSecret();
   const passphrase = options.passphrase === null || normalizePassphrase(options.passphrase) === "" ? undefined : options.passphrase;
   const keys = await deriveSecretKeys(master, passphrase);
+  const follow = await newFollowToken();
+  const announced = { tokenHash: keys.tokenHash, followHash: follow.tokenHash, ttlSeconds: options.ttlSeconds };
   signal?.throwIfAborted();
 
   let created: CreatedResponse;
@@ -55,23 +63,12 @@ export async function createSecret(
   if (content.kind === "text") {
     const ciphertext = await encryptText(keys, content.text);
     signal?.throwIfAborted();
-    created = await uploader.createText(
-      { tokenHash: keys.tokenHash, ttlSeconds: options.ttlSeconds, ciphertext: toBase64Url(ciphertext) },
-      signal,
-    );
+    created = await uploader.createText({ ...announced, ciphertext: toBase64Url(ciphertext) }, signal);
   } else {
     const { file } = content;
     sentFile = { name: clampFileName(cleanFileName(file.name)), size: file.size };
     const encryptor = new FileEncryptor(keys, file, { name: sentFile.name, type: file.type, size: file.size });
-    const { id } = await uploader.startFile(
-      {
-        tokenHash: keys.tokenHash,
-        ttlSeconds: options.ttlSeconds,
-        size: encryptor.ciphertextBytes,
-        partCount: encryptor.partCount,
-      },
-      signal,
-    );
+    const { id } = await uploader.startFile({ ...announced, size: encryptor.ciphertextBytes, partCount: encryptor.partCount }, signal);
     // L'avancement suit les octets partis, pas seulement les morceaux finis : un
     // fichier d'un seul morceau avance aussi. Il ne recule pas quand un morceau repart.
     let sentBefore = 0;
@@ -93,5 +90,6 @@ export async function createSecret(
   options.onProgress?.(1);
   const hasPassphrase = passphrase !== undefined;
   const link = buildLink(options.origin, { id: created.id, master, hasPassphrase });
-  return { link, expiresAt: created.expiresAt, hasPassphrase, file: sentFile };
+  const followLink = buildFollowLink(options.origin, { id: created.id, token: follow.token });
+  return { link, followLink, expiresAt: created.expiresAt, hasPassphrase, file: sentFile };
 }

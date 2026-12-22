@@ -1,7 +1,7 @@
 import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { expect } from "vitest";
-import { deriveSecretKeys, encryptText, newMasterSecret, type SecretKeys } from "../../src/crypto";
+import { deriveSecretKeys, encryptText, newFollowToken, newMasterSecret, type SecretKeys } from "../../src/crypto";
 import { toBase64Url } from "../../src/shared/base64url";
 import { type CreatedResponse, SECRET_ID_HEADER } from "../../src/shared/protocol";
 import worker, { secretBoxes, type SecretBox } from "../../src/worker/index";
@@ -60,15 +60,16 @@ export function stubFor(id: string): DurableObjectStub<SecretBox> {
   return namespace.get(namespace.idFromName(id));
 }
 
-/** Un secret déposé : ses clés, et l'identifiant que le serveur lui a donné. */
-export type StoredSecret = SecretKeys & { readonly id: string };
+/** Un secret déposé : ses clés, l'identifiant que le serveur lui a donné, et de quoi le reprendre. */
+export type StoredSecret = SecretKeys & { readonly id: string; readonly followToken: string };
 
 export async function createTextSecret(text: string, ttlSeconds = 3600): Promise<StoredSecret> {
   const keys = await deriveSecretKeys(newMasterSecret());
+  const follow = await newFollowToken();
   const ciphertext = toBase64Url(await encryptText(keys, text));
-  const { response, json } = await postJson("/api/new/text", { tokenHash: keys.tokenHash, ttlSeconds, ciphertext });
+  const { response, json } = await postJson("/api/new/text", { tokenHash: keys.tokenHash, followHash: follow.tokenHash, ttlSeconds, ciphertext });
   expect(response.status).toBe(201);
-  return { ...keys, id: (json() as CreatedResponse).id };
+  return { ...keys, id: (json() as CreatedResponse).id, followToken: follow.token };
 }
 
 /** Chaque appel est une autre page, sauf à lui redonner le même `readerToken`. */
@@ -79,6 +80,11 @@ export function openSecret(id: string, token: string, readerToken = randomToken(
 /** Cette page dit avoir tout reçu. */
 export function confirmReceived(id: string, readerToken: string): Promise<CallResult> {
   return postJson("/api/received", { readerToken }, { id });
+}
+
+/** L'expéditeur reprend son secret, avec le jeton de son lien de suivi. */
+export function withdraw(id: string, followToken: string): Promise<CallResult> {
+  return postJson("/api/withdraw", { followToken }, { id });
 }
 
 /** Une page ouvre le secret, le reçoit et le confirme : il n'en reste que la pierre tombale. */

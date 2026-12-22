@@ -2,12 +2,12 @@ import { CipherText } from "../../../design-system/CipherText";
 import { splitFileName } from "../../../design-system/file-name";
 import { Icon } from "../../../design-system/Icon";
 import { Noise } from "../../../design-system/Noise";
+import { Panel, PanelBody, PanelHeader } from "../../../design-system/Panel";
 import { Swap } from "../../../design-system/Swap";
 import { useFormat, useMessages } from "../../../i18n/context";
 import { openMessages } from "../messages";
 import { isRiskyFile } from "../risky-file";
 import type { OpenPhase, OpenState } from "../store";
-import { Panel, PanelBody, PanelHeader } from "./Panel";
 
 export type FilePhase = Extract<OpenPhase, { name: "file-downloading" | "file-failed" | "file-ready" }>;
 

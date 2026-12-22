@@ -2,9 +2,10 @@
  * Un Durable Object par secret : il garde l'état et décide seul qui peut lire.
  *
  * Il ne stocke jamais le contenu (qui vit chiffré dans R2) ni aucune clé :
- * seulement l'empreinte du jeton d'ouverture, des tailles et des échéances.
+ * seulement les empreintes des jetons d'ouverture et de suivi, des tailles et des échéances.
  * Un secret ouvert n'est lisible que par la page qui l'a ouvert ; il s'efface quand elle
- * confirme l'avoir reçu, ou à l'échéance.
+ * confirme l'avoir reçu, ou à l'échéance. Tant que personne ne l'a ouvert, son expéditeur
+ * peut le reprendre.
  *
  * Après destruction, il reste une pierre tombale « gone », qui dit pourquoi le
  * secret n'est plus là. À son terme (`limits.tombstoneSeconds`), l'objet s'efface en
@@ -48,6 +49,8 @@ interface WholeSecret {
   kind: "text" | "file";
   key: string;
   tokenHash: string;
+  /** Empreinte du jeton de suivi. Null ou absente : créé par une page, ou une version, qui n'en donnait pas. */
+  followHash?: string | null;
   size: number;
   attemptsLeft: number;
   deadline: number;
@@ -64,6 +67,7 @@ type SecretRecord =
       kind: "file";
       key: string;
       tokenHash: string;
+      followHash?: string | null;
       ttlSeconds: number;
       size: number;
       partCount: number;
@@ -102,21 +106,23 @@ export type CompleteResult =
   | { status: "busy" }
   | { status: "invalid" };
 export type DownloadResult = { status: "ok"; key: string } | Gone;
+export type WithdrawResult = { status: "bad-token" } | Gone;
 export type StatusResult =
   | { status: "sealed"; kind: "text" | "file"; expiresAt: number; size: number | null }
   | Gone;
 
-export interface NewTextInput {
+interface NewSecretInput {
   readonly id: string;
   readonly tokenHash: string;
+  readonly followHash: string | null;
   readonly ttlSeconds: number;
+}
+
+export interface NewTextInput extends NewSecretInput {
   readonly ciphertext: Uint8Array;
 }
 
-export interface NewFileInput {
-  readonly id: string;
-  readonly tokenHash: string;
-  readonly ttlSeconds: number;
+export interface NewFileInput extends NewSecretInput {
   readonly size: number;
   readonly partCount: number;
 }
@@ -200,6 +206,7 @@ export class SecretBox extends DurableObject<Env> {
       kind: "text",
       key,
       tokenHash: input.tokenHash,
+      followHash: input.followHash,
       size: input.ciphertext.byteLength,
       attemptsLeft: projectConfig.limits.openAttempts,
       deadline: expiresAt,
@@ -217,6 +224,7 @@ export class SecretBox extends DurableObject<Env> {
       kind: "file" as const,
       key,
       tokenHash: input.tokenHash,
+      followHash: input.followHash,
       ttlSeconds: input.ttlSeconds,
       size: input.size,
       partCount: input.partCount,
@@ -304,6 +312,7 @@ export class SecretBox extends DurableObject<Env> {
       kind: "file",
       key: record.key,
       tokenHash: record.tokenHash,
+      followHash: record.followHash ?? null,
       size: record.size,
       attemptsLeft: projectConfig.limits.openAttempts,
       deadline: expiresAt,
@@ -401,6 +410,23 @@ export class SecretBox extends DurableObject<Env> {
     if (isOpenedBy(record, reader)) return this.destroy(this.cleanupFor(record), "opened");
     // Arrivé de justesse : l'alarme a déjà effacé, à l'échéance.
     return record?.state === "gone" && record.cleanup === null && hasReader(record, reader);
+  }
+
+  // --- Suivi -----------------------------------------------------------------
+
+  /**
+   * L'expéditeur reprend son secret tant que personne ne l'a ouvert. Ensuite, il est trop tard :
+   * le contenu est à la page qui le reçoit. Un jeton faux ne compte pas comme un essai d'ouverture.
+   */
+  async withdraw(followToken: string): Promise<WithdrawResult> {
+    const presented = await sha256(fromBase64Url(followToken));
+    const record = this.load();
+    // Déjà repris, lu ou expiré : la réponse que donnerait `status`, sans rien demander de plus.
+    if (record?.state !== "ready" || Date.now() >= record.deadline) return this.gone(record);
+    const expected = record.followHash ?? null;
+    if (expected === null || !sameBytes(presented, fromBase64Url(expected))) return { status: "bad-token" };
+    await this.destroy(this.cleanupFor(record), "withdrawn");
+    return { status: "gone", reason: "withdrawn" };
   }
 
   // --- Échéances ----------------------------------------------------------
