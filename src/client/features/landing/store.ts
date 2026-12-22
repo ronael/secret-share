@@ -16,8 +16,11 @@ export interface DemoStore extends Store<DemoState> {
   isSample(text: string): boolean;
 }
 
-/** Longueur maximale de l'essai : de quoi voir que la taille chiffrée ne bouge pas. */
-export const DEMO_MAX_CHARS = 2000;
+/**
+ * Longueur maximale d'un essai : une dizaine de pages. Même tout en accents ou en idéogrammes,
+ * un tel texte tient dans `limits.textMaxBytes` : ce qu'on y colle se chiffre donc toujours.
+ */
+export const DEMO_MAX_CHARS = 20_000;
 
 /** `samples` : le texte de départ dans chaque langue, celui de la langue de la page en premier. */
 export function createDemoStore(seal: SealPreviewFn, samples: readonly string[]): DemoStore {

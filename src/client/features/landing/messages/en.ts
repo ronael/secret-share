@@ -23,6 +23,32 @@ export function landingEn(f: Format): LandingMessages {
       link: "The link you would send",
       linkNote: "After the #, the key. Browsers never send it to the server.",
     },
+    proof: {
+      lead: "Don't take our word for it.",
+      soft: "Check for yourself.",
+      body: "Type a word or paste a page: the server always receives the same size, down to the byte. It can't guess whether your text is short or long.",
+      label: "Your text",
+      placeholder: "Type or paste some text",
+      examples: "Examples to try",
+      code: { label: "A code", short: "Code", text: "4821B" },
+      message: {
+        label: "A message",
+        short: "Message",
+        text: "The door code is 4821B. The garage keys are with the neighbor: ring before eight.",
+      },
+      page: { label: "A page", short: "Page" },
+      unpadded: (size: string) => `Without this precaution, it would receive ${size}, and work out the exact length of your text.`,
+      once: {
+        title: "Twenty visitors at the same moment",
+        body: "Only one gets the secret. The test plays the scene again at every change to the code.",
+        action: "Read the test",
+      },
+      daily: {
+        title: "A check every day",
+        body: "A GitHub machine rebuilds the published code and compares it with this site, file by file.",
+        action: "See the checks",
+      },
+    },
     steps: {
       lead: "The secret only travels encrypted.",
       soft: "The key never goes through the server.",
@@ -119,6 +145,8 @@ export function landingEn(f: Format): LandingMessages {
     },
     footer: {
       license: "free software, MIT license",
+      version: "Version {commit}, {checked}",
+      checked: "checked every day",
       nav: "Site links",
       source: "Source code",
       security: "Report a vulnerability",

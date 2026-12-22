@@ -30,6 +30,14 @@ describe("configuration", () => {
     expect(routes).toEqual([{ pattern: projectConfig.domain, custom_domain: true }]);
   });
 
+  it("ne renvoie depuis l'accueil qu'à des preuves qui existent", () => {
+    const { singleReadTest, dailyCheck } = projectConfig.evidence;
+    expect(existsSync(new URL(`../../${singleReadTest}`, import.meta.url))).toBe(true);
+    const workflow = readFileSync(new URL(`../../.github/workflows/${dailyCheck}`, import.meta.url), "utf8");
+    expect(workflow).toMatch(/schedule:\s+- cron:/);
+    expect(workflow).toContain("pnpm live-check");
+  });
+
   it("n'appelle le Worker que pour l'API et la page de création", () => {
     const assets = readWranglerConfig().assets as { run_worker_first: string[] };
     expect(assets.run_worker_first).toEqual(["/api/*", projectConfig.paths.create]);

@@ -75,6 +75,8 @@ pnpm live-check --har path/to/export.har https://<domain>
 
 Nothing is requested from the site: the command reads the export, and says whether every file received carries the build's hash and the code's headers, and whether the page received a file that is not part of the build. It refuses an export that contains a secret's link, and so its key, or its status link. This check covers only the recorded visit, and does not protect the next one; but since nobody knows which visitor is recording, it makes serving a tampered version to anyone risky.
 
+The commit shown in the footer helps find the live code, it proves nothing: a tampered version would write whatever it wants there. Only comparing the files counts.
+
 ## Open to everyone
 
 With `projectConfig.creation` set to `"public"`, anyone can drop a secret from the home page, without an account. The Worker limits each IP address to 10 creations per minute (`limits.creationsPerMinute`); for IPv6, the limit applies to the /56 block, what providers most often assign to a subscriber, who can switch addresses within it at will. On a mobile network, where each device only gets a /64 block, neighbors therefore share this counter. The address only serves as the key of this counter, kept by Cloudflare; the service records it nowhere. The counter is kept separately in each Cloudflare location and remains approximate: it slows down a script run from one machine, it does not stop abuse spread over many addresses.

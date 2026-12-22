@@ -1,11 +1,11 @@
 import { type Ref, useEffect, useId } from "react";
 import { useStore } from "../../../core/use-store";
 import { SECRET_FIELD } from "../../../design-system/Field";
-import { Icon } from "../../../design-system/Icon";
 import { useFormat, useMessages } from "../../../i18n/context";
 import { landingMessages } from "../messages";
 import { DEMO_MAX_CHARS, type DemoStore } from "../store";
 import { CipherStream } from "./CipherStream";
+import { TrialWindow } from "./TrialWindow";
 
 /**
  * L'essai : on tape un secret, on voit ce que recevrait le serveur et le
@@ -29,15 +29,7 @@ export function DemoWindow({ demo, ref }: { demo: DemoStore; ref?: Ref<HTMLDivEl
   const key = preview === null ? "" : preview.link.slice(hash + 1);
 
   return (
-    <div ref={ref} className="rounded-window bg-card/80 p-1.5 shadow-window backdrop-blur-xl backdrop-saturate-150">
-      <div className="flex items-center justify-between gap-4 px-3.5 pt-2.5 pb-3">
-        <p className="text-sm font-medium">{t.title}</p>
-        <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-          <Icon name="shield" className="size-4" />
-          {t.nothingSent}
-        </p>
-      </div>
-
+    <TrialWindow ref={ref} className="bg-card/80 shadow-window backdrop-blur-xl backdrop-saturate-150">
       <div className="rounded-[22px] bg-background/70 px-4 pt-3 pb-3.5 shadow-[inset_0_0_0_1px_var(--border)] has-focus-visible:shadow-[inset_0_0_0_1.5px_var(--ring)]">
         <label htmlFor={`${id}-essai`} className="text-[0.8125rem] text-muted-foreground">
           {t.label}
@@ -74,6 +66,6 @@ export function DemoWindow({ demo, ref }: { demo: DemoStore; ref?: Ref<HTMLDivEl
           {t.linkNote}
         </p>
       </div>
-    </div>
+    </TrialWindow>
   );
 }

@@ -9,6 +9,8 @@ export interface Format {
   size(bytes: number): string;
   /** Taille exacte, chiffres groupés : « 1 052 octets », « 1,052 bytes ». */
   bytes(bytes: number): string;
+  /** Longueur d'un texte : « 1 052 caractères », « 1,052 characters ». */
+  characters(count: number): string;
   percent(fraction: number): string;
   /** « jeudi 19 décembre à 11:32 », « Thursday 19 December at 11:32 ». */
   date(timestamp: number): string;
@@ -25,6 +27,7 @@ export interface Format {
 interface Words {
   units: readonly [string, string, string];
   byte: (count: number) => string;
+  character: (count: number) => string;
   today: (time: string) => string;
   tomorrow: (time: string) => string;
   minutes: (count: number) => string;
@@ -40,6 +43,7 @@ const WORDS: Record<Locale, Words> = {
   fr: {
     units: ["Ko", "Mo", "Go"],
     byte: plural("octet", "octets"),
+    character: plural("caractère", "caractères"),
     today: (time) => `aujourd'hui à ${time}`,
     tomorrow: (time) => `demain à ${time}`,
     minutes: plural("minute", "minutes"),
@@ -51,6 +55,7 @@ const WORDS: Record<Locale, Words> = {
     units: ["KB", "MB", "GB"],
     // En anglais, 0 aussi prend le pluriel.
     byte: (count) => (count === 1 ? "byte" : "bytes"),
+    character: (count) => (count === 1 ? "character" : "characters"),
     today: (time) => `today at ${time}`,
     tomorrow: (time) => `tomorrow at ${time}`,
     minutes: (count) => (count === 1 ? "minute" : "minutes"),
@@ -101,6 +106,7 @@ export function createFormat(locale: Locale, tag: string): Format {
       return `${decimal.format(scaled)}\u00a0${words.units[unit]}`;
     },
     bytes,
+    characters: (value) => `${count.format(value)}\u00a0${words.character(value)}`,
     percent: (fraction) => percent.format(Math.min(Math.max(fraction, 0), 1)),
     date: (timestamp) => date.format(new Date(timestamp)),
     deadline: (timestamp, now = Date.now()) => near(timestamp, now, date),

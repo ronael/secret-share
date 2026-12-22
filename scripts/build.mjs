@@ -14,6 +14,7 @@ import { build, context } from "esbuild";
 // Node lit directement ce fichier TypeScript (types effacés) : une seule source pour le nom.
 import { projectConfig } from "../src/project/config/index.ts";
 import { assetCacheControl, HTTPS_ONLY_HEADERS, PAGE_CACHE_CONTROL, SECURITY_HEADERS } from "../src/shared/security-headers.ts";
+import { commitOf } from "./commit.mjs";
 import { say } from "./language.mjs";
 
 const watch = process.argv.includes("--watch");
@@ -117,7 +118,8 @@ const scriptOptions = {
   platform: "browser",
   target: ["es2022", "chrome111", "firefox114", "safari16.4"],
   jsx: "automatic",
-  define: { "process.env.NODE_ENV": '"production"' },
+  // Le commit est le seul fait extérieur au code : le même dépôt, au même commit, rend les mêmes octets.
+  define: { "process.env.NODE_ENV": '"production"', BUILD_COMMIT: JSON.stringify(commitOf(root)) },
   minify: true,
   sourcemap: false,
   // Les licences des bibliothèques incluses restent publiées, à côté du script.

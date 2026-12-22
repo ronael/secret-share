@@ -14,7 +14,7 @@ import { OpenPage } from "../features/open/components/OpenPage";
 import { Shell } from "./Shell";
 
 export type Route =
-  | { name: "home"; origin: string; start: { kind: "tool"; store: CreateStore } | { kind: "demo"; demo: DemoStore } }
+  | { name: "home"; origin: string; trial: DemoStore; start: { kind: "tool"; store: CreateStore } | { kind: "demo"; demo: DemoStore } }
   | { name: "create"; store: CreateStore }
   | { name: "open"; store: OpenStore }
   | { name: "follow"; store: FollowStore; link: string }
@@ -50,17 +50,17 @@ export function App({ route }: { route: Route }) {
       );
     case "home":
       return route.start.kind === "tool" ? (
-        <ToolHome store={route.start.store} origin={route.origin} />
+        <ToolHome store={route.start.store} trial={route.trial} origin={route.origin} />
       ) : (
         <Shell footer={<Footer />}>
-          <HomePage start={{ kind: "demo", demo: route.start.demo }} origin={route.origin} />
+          <HomePage start={{ kind: "demo", demo: route.start.demo }} trial={route.trial} origin={route.origin} />
         </Shell>
       );
   }
 }
 
 /** Création ouverte : le formulaire est en haut de l'accueil, et le bas de page sait y ramener. */
-function ToolHome({ store, origin }: { store: CreateStore; origin: string }) {
+function ToolHome({ store, trial, origin }: { store: CreateStore; trial: DemoStore; origin: string }) {
   const panel = useRef<CreatePanelHandle>(null);
   // Le fond du haut de page s'agite quand un secret se scelle, pas pendant qu'on l'écrit.
   const pulse = useMemo<Pulse>(
@@ -75,7 +75,11 @@ function ToolHome({ store, origin }: { store: CreateStore; origin: string }) {
   const create = () => panel.current?.focus();
   return (
     <Shell footer={<Footer onCreate={create} />}>
-      <HomePage start={{ kind: "tool", tool: <CreatePanel ref={panel} store={store} variant="embedded" />, pulse, onCreate: create }} origin={origin} />
+      <HomePage
+        start={{ kind: "tool", tool: <CreatePanel ref={panel} store={store} variant="embedded" />, pulse, onCreate: create }}
+        trial={trial}
+        origin={origin}
+      />
     </Shell>
   );
 }

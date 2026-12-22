@@ -1,10 +1,14 @@
 import { projectConfig } from "../../../../project/config/index";
+import { COMMIT } from "../../../core/commit";
 import { IN_PLACE, NEW_TAB } from "../../../core/links";
 import { Mark } from "../../../design-system/Mark";
+import { Template } from "../../../design-system/Template";
 import { useMessages } from "../../../i18n/context";
 import { landingMessages } from "../messages";
 
 const LINK = "touch-target relative rounded-sm transition-colors duration-150 hover:text-foreground";
+/** Un lien pris dans une phrase : souligné, sinon rien ne le distingue des mots voisins. */
+const LINK_IN_TEXT = `${LINK} underline decoration-border-strong underline-offset-[0.2em]`;
 
 /** `onCreate` : la création est sur cette page ; le lien y ramène au lieu d'ouvrir /new. */
 export function Footer({ onCreate }: { onCreate?: () => void }) {
@@ -14,10 +18,13 @@ export function Footer({ onCreate }: { onCreate?: () => void }) {
     <footer className="gutter mx-auto w-full max-w-[76rem]">
       {/* Côte à côte seulement quand les cinq liens tiennent sur une ligne à côté de la marque. */}
       <div className="flex flex-col gap-6 border-t border-border py-10 text-sm text-muted-foreground xl:flex-row xl:items-center xl:justify-between">
-        <p className="flex items-center gap-2.5">
-          <Mark className="size-5" />
-          {name.display} · {t.license}
-        </p>
+        <div>
+          <p className="flex items-center gap-2.5">
+            <Mark className="size-5" />
+            {name.display} · {t.license}
+          </p>
+          <Version />
+        </div>
         <nav aria-label={t.nav} className="flex flex-wrap gap-x-6 gap-y-2 pointer-coarse:gap-y-6">
           {sourceUrl === null ? null : (
             <>
@@ -49,5 +56,31 @@ export function Footer({ onCreate }: { onCreate?: () => void }) {
         </nav>
       </div>
     </footer>
+  );
+}
+
+/** Quel code est en ligne, et où voir qu'il est bien celui-là. Une page piégée peut mentir ici : les contrôles, eux, sont chez GitHub. */
+function Version() {
+  const { sourceUrl, evidence } = projectConfig;
+  const t = useMessages(landingMessages).footer;
+  if (sourceUrl === null || COMMIT === null) return null;
+  return (
+    <p className="mt-2 pl-[1.875rem]">
+      <Template
+        text={t.version}
+        slots={{
+          commit: (
+            <a href={`${sourceUrl}/commit/${COMMIT}`} {...NEW_TAB} className={`${LINK_IN_TEXT} font-mono text-[0.8125rem]`}>
+              {COMMIT.slice(0, 7)}
+            </a>
+          ),
+          checked: (
+            <a href={`${sourceUrl}/actions/workflows/${evidence.dailyCheck}`} {...NEW_TAB} className={LINK_IN_TEXT}>
+              {t.checked}
+            </a>
+          ),
+        }}
+      />
+    </p>
   );
 }

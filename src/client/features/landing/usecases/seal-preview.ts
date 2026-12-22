@@ -3,8 +3,9 @@
  * vrai secret, et montrer ce qui partirait. Rien n'est envoyé : ce cas d'usage
  * n'a aucun port vers le réseau.
  */
-import { buildLink, deriveSecretKeys, encryptText, newMasterSecret, type SecretKeys } from "../../../../crypto";
+import { buildLink, deriveSecretKeys, encryptText, newMasterSecret, type SecretKeys, textByteLength } from "../../../../crypto";
 import { toBase64Url } from "../../../../shared/base64url";
+import { GCM_IV_BYTES, GCM_TAG_BYTES } from "../../../../shared/layout";
 import { newSecretId } from "../../../../shared/protocol";
 
 export interface SealedPreview {
@@ -12,6 +13,8 @@ export interface SealedPreview {
   ciphertext: string;
   /** Taille exacte de ce qui serait envoyé. */
   bytes: number;
+  /** Celle qu'aurait ce texte chiffré sans être d'abord complété : elle trahirait sa longueur. */
+  unpaddedBytes: number;
   /** Le lien qu'on donnerait au destinataire. */
   link: string;
 }
@@ -29,6 +32,7 @@ export function createSealPreview(origin: string): SealPreviewFn {
   return async (text) => {
     keys ??= deriveSecretKeys(master);
     const sealed = await encryptText(await keys, text);
-    return { ciphertext: toBase64Url(sealed), bytes: sealed.length, link };
+    const unpaddedBytes = GCM_IV_BYTES + textByteLength(text) + GCM_TAG_BYTES;
+    return { ciphertext: toBase64Url(sealed), bytes: sealed.length, unpaddedBytes, link };
   };
 }

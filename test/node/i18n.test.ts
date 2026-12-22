@@ -50,6 +50,8 @@ describe("mises en forme", () => {
     expect(en.size(0)).toBe(`0${NBSP}bytes`);
     expect(en.bytes(65_564)).toBe(`65,564${NBSP}bytes`);
     expect(fr.bytes(65_564)).toBe(`65\u202f564${NBSP}octets`);
+    expect(fr.characters(1)).toBe(`1${NBSP}caractère`);
+    expect(en.characters(2500)).toBe(`2,500${NBSP}characters`);
   });
 
   it("dit les durées et les échéances proches comme on les dit", () => {
@@ -131,6 +133,7 @@ function everyText(locale: Locale): [string, string][] {
       ...FOLLOW_ENDS.flatMap((phase) => Object.values(follow.end(phase))),
     ],
     chunks: [landing.files.chunks(40)],
+    unpadded: [landing.proof.unpadded("33 x")],
   };
   return [
     ...strings(build(appMessages, locale), "app"),

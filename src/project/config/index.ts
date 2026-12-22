@@ -58,6 +58,14 @@ export const projectConfig = {
   /** Adresse publique du code source, affichée sur la page une fois le dépôt publié. */
   sourceUrl: "https://github.com/ronael/secret-share" as string | null,
 
+  /** Ce que la page d'accueil donne à vérifier dans ce dépôt ; un test s'assure que chaque fichier existe. */
+  evidence: {
+    /** Le test où plusieurs visiteurs ouvrent le même lien au même instant. */
+    singleReadTest: "test/worker/single-read.test.ts",
+    /** Le contrôle quotidien du site en ligne : GitHub montre à tous chacun de ses passages. */
+    dailyCheck: "integrity.yml",
+  },
+
   /**
    * Adresse où signaler un lien abusif, affichée en bas de chaque page. Tant qu'elle
    * manque, le déploiement refuse la création ouverte à tous : personne, pas même

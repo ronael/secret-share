@@ -157,9 +157,11 @@ function chooseRoute(): Route {
   if (window.location.pathname !== projectConfig.paths.open) {
     return { name: "open", store: createOpenStore({ name: "gone", reason: "unknown" }, false) };
   }
-  if (projectConfig.creation === "public") return { name: "home", origin, start: { kind: "tool", store: creator() } };
-  // Création réservée : l'essai de la page d'accueil chiffre sur place, avec une clé tirée pour cette visite.
-  return { name: "home", origin, start: { kind: "demo", demo: createDemoStore(createSealPreview(origin), demoSamples()) } };
+  // Les essais de la page d'accueil chiffrent sur place, avec une clé tirée pour cette visite.
+  const seal = createSealPreview(origin);
+  const trial = createDemoStore(seal, []);
+  if (projectConfig.creation === "public") return { name: "home", origin, trial, start: { kind: "tool", store: creator() } };
+  return { name: "home", origin, trial, start: { kind: "demo", demo: createDemoStore(seal, demoSamples()) } };
 }
 
 const route = chooseRoute();

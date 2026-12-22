@@ -14,7 +14,8 @@ export interface SegmentedProps<V extends string> {
   /** Nom du groupe, lu par les lecteurs d'écran. */
   legend: string;
   options: readonly SegmentedOption<V>[];
-  value: V;
+  /** Le choix courant ; null quand aucun ne l'est, ou ne l'est plus. */
+  value: V | null;
   onChange: (value: V) => void;
   disabled?: boolean;
   className?: string;
@@ -22,7 +23,8 @@ export interface SegmentedProps<V extends string> {
 
 /**
  * Choix exclusif en pastilles. Ce sont de vrais boutons radio : les flèches
- * du clavier changent le choix, et la pastille glisse jusqu'à lui.
+ * du clavier changent le choix, et la pastille glisse jusqu'à lui. Sans choix,
+ * elle s'efface sur place.
  */
 export function Segmented<V extends string>({ legend, options, value, onChange, disabled = false, className }: SegmentedProps<V>) {
   const name = useId();
@@ -50,7 +52,8 @@ export function Segmented<V extends string>({ legend, options, value, onChange, 
     return () => cancelAnimationFrame(frame);
   }, [pill, glide]);
 
-  const pillStyle: CSSProperties = pill === null ? { opacity: 0 } : { translate: `${pill.x}px 0`, width: `${pill.width}px` };
+  const pillStyle: CSSProperties =
+    pill === null ? { opacity: 0 } : { translate: `${pill.x}px 0`, width: `${pill.width}px`, opacity: value === null ? 0 : 1 };
 
   return (
     <fieldset disabled={disabled} className={cn("min-w-0 disabled:opacity-60", className)}>
@@ -61,7 +64,7 @@ export function Segmented<V extends string>({ legend, options, value, onChange, 
           style={pillStyle}
           className={cn(
             "absolute top-1 bottom-1 left-0 -z-10 rounded-full bg-raised shadow-raised",
-            glide && "transition-[translate,width] duration-300 ease-drawer motion-reduce:duration-0",
+            glide && "transition-[translate,width,opacity] duration-300 ease-drawer motion-reduce:duration-0",
           )}
         />
         {options.map((option) => {

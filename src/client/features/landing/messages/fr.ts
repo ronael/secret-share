@@ -23,6 +23,33 @@ export function landingFr(f: Format) {
       link: "Le lien que vous enverriez",
       linkNote: "Après le #, la clé. Les navigateurs ne l'envoient jamais au serveur.",
     },
+    proof: {
+      lead: "Ne nous croyez pas.",
+      soft: "Vérifiez.",
+      body: "Écrivez un mot ou collez une page\u00a0: le serveur reçoit toujours la même taille, à l'octet près. Il ne peut pas deviner si votre texte est court ou long.",
+      label: "Votre texte",
+      placeholder: "Écrivez ou collez un texte",
+      examples: "Exemples à essayer",
+      /** Trois textes de plus en plus longs ; le dernier est celui de la page d'accueil. */
+      code: { label: "Un code", short: "Code", text: "4821B" },
+      message: {
+        label: "Un message",
+        short: "Message",
+        text: "Le code de la porte est 4821B. Les clés du garage sont chez la voisine\u00a0: sonne avant huit heures.",
+      },
+      page: { label: "Une page", short: "Page" },
+      unpadded: (size: string) => `Sans cette précaution, il recevrait ${size}, et en déduirait la longueur exacte de votre texte.`,
+      once: {
+        title: "Vingt visiteurs au même instant",
+        body: "Un seul obtient le secret. Le test rejoue la scène à chaque changement du code.",
+        action: "Lire le test",
+      },
+      daily: {
+        title: "Un contrôle chaque jour",
+        body: "Une machine de GitHub reconstruit le code publié et le compare à ce site, fichier par fichier.",
+        action: "Voir les contrôles",
+      },
+    },
     steps: {
       lead: "Le secret ne voyage que chiffré.",
       soft: "La clé, elle, ne passe jamais par le serveur.",
@@ -125,6 +152,9 @@ export function landingFr(f: Format) {
     },
     footer: {
       license: "logiciel libre, licence MIT",
+      /** Le commit en ligne, puis les contrôles : deux liens vers GitHub. */
+      version: "Version {commit}, {checked}",
+      checked: "contrôlée chaque jour",
       nav: "Liens du site",
       source: "Code source",
       security: "Signaler une faille",

@@ -75,6 +75,8 @@ pnpm live-check --har chemin/vers/export.har https://<domaine>
 
 Rien n'est demandé au site : la commande lit l'export, et dit si chaque fichier reçu a l'empreinte de la construction et les en-têtes du code, et si la page a reçu un fichier qui n'en fait pas partie. Elle refuse un export qui contient le lien d'un secret, et donc sa clé, ou son lien de suivi. Ce contrôle ne vaut que pour la visite enregistrée, et ne protège pas la suivante ; mais comme personne ne sait quel visiteur enregistre, il rend risqué de servir une version piégée à qui que ce soit.
 
+Le commit affiché en bas de page aide à retrouver le code en ligne, il ne prouve rien : une version piégée y écrirait ce qu'elle veut. Seule la comparaison des fichiers compte.
+
 ## Création ouverte à tous
 
 Avec `projectConfig.creation` à `"public"`, n'importe qui peut déposer un secret depuis la page d'accueil, sans compte. Le Worker limite chaque adresse IP à 10 créations par minute (`limits.creationsPerMinute`) ; en IPv6, la limite porte sur le bloc /56, ce que les fournisseurs attribuent le plus souvent à un abonné, qui peut y changer d'adresse à volonté. Sur un réseau mobile, où chaque appareil n'a qu'un bloc /64, des voisins partagent donc ce compteur. L'adresse sert seulement de clé à ce compteur, tenu par Cloudflare ; le service ne l'enregistre nulle part. Le compteur est tenu séparément dans chaque centre de Cloudflare et reste approximatif : il freine un script lancé depuis une machine, il n'arrête pas un abus réparti sur beaucoup d'adresses.

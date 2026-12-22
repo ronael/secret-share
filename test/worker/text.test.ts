@@ -151,12 +151,6 @@ describe("secret texte", () => {
     expect(await env.BLOBS.head(key(secret.id))).toBeNull();
   });
 
-  it("ne donne le texte qu'à une seule de deux ouvertures simultanées", async () => {
-    const secret = await createTextSecret("une seule lecture");
-    const results = await Promise.all([openSecret(secret.id, secret.token), openSecret(secret.id, secret.token)]);
-    expect(results.map((result) => result.response.status).toSorted()).toEqual([200, 404]);
-  });
-
   it("est effacé à l'échéance par l'alarme", async () => {
     const secret = await createTextSecret("éphémère");
     await expireNow(secret.id);
