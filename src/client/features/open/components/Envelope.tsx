@@ -65,7 +65,7 @@ function headingFor(phase: EnvelopePhase, t: OpenMessages): { key: string; lead:
       return { key: "pret", lead: headings.ready, soft: phase.erased ? headings.erased : headings.toErase };
     default: {
       const { lead, soft } = t.end(phase);
-      return { key: lead, lead, soft };
+      return { key: "reason" in phase ? phase.reason : phase.name, lead, soft };
     }
   }
 }

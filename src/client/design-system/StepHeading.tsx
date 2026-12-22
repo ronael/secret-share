@@ -10,7 +10,7 @@ const FADE = {
 };
 
 export interface StepHeadingProps extends HeadingProps {
-  /** Change quand l'écran passe à une autre étape. */
+  /** Change quand l'écran passe à une autre étape, jamais avec la langue : le titre prendrait le focus. */
   step: string;
 }
 

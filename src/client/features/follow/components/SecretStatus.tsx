@@ -34,7 +34,7 @@ export function SecretStatus({ store, phase, link, announce }: SecretStatusProps
   const { lead, soft } = waiting ? t.waiting : t.end(phase);
   return (
     <section aria-labelledby="suivi-titre">
-      <StepHeading step={lead} id="suivi-titre" lead={lead} soft={soft} focusOnMount={announce} />
+      <StepHeading step={phase.name === "gone" ? phase.reason : phase.name} id="suivi-titre" lead={lead} soft={soft} focusOnMount={announce} />
 
       <Slab className="mt-8 sm:mt-10">
         <AutoHeight>
