@@ -77,6 +77,14 @@ Rien n'est demandé au site : la commande lit l'export, et dit si chaque fichie
 
 Le commit affiché en bas de page aide à retrouver le code en ligne, il ne prouve rien : une version piégée y écrirait ce qu'elle veut. Seule la comparaison des fichiers compte.
 
+Pour un seul fichier, la construction n'est pas nécessaire. À chaque commit sur `main`, la CI fait signer par GitHub l'empreinte de chaque fichier construit, et la signature entre dans le journal public de Sigstore, où rien ne s'efface. Enregistrez un fichier depuis l'onglet Réseau, puis, avec la ligne de commande de GitHub et n'importe quel compte :
+
+```bash
+gh attestation verify app-….js --repo ronael/secret-share --source-ref refs/heads/main
+```
+
+La commande confirme que la CI de ce dépôt a construit ce fichier à partir de `main`. Elle ne dit pas que le code est sûr, ni que c'est la dernière version : un ancien script garde sa signature, même si une faille y a été corrigée depuis. Vérifiez aussi la page (`index.html`), puisque c'est elle qui désigne le script. Les en-têtes de sécurité, eux, ne sont pas signés : seule la comparaison complète les couvre.
+
 ## Création ouverte à tous
 
 Avec `projectConfig.creation` à `"public"`, n'importe qui peut déposer un secret depuis la page d'accueil, sans compte. Le Worker limite chaque adresse IP à 10 créations par minute (`limits.creationsPerMinute`) ; en IPv6, la limite porte sur le bloc /56, ce que les fournisseurs attribuent le plus souvent à un abonné, qui peut y changer d'adresse à volonté. Sur un réseau mobile, où chaque appareil n'a qu'un bloc /64, des voisins partagent donc ce compteur. L'adresse sert seulement de clé à ce compteur, tenu par Cloudflare ; le service ne l'enregistre nulle part. Le compteur est tenu séparément dans chaque centre de Cloudflare et reste approximatif : il freine un script lancé depuis une machine, il n'arrête pas un abus réparti sur beaucoup d'adresses.

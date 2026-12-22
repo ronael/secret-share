@@ -56,6 +56,14 @@ gpg --import .github/deploy-key.asc && git verify-tag "$tag"
 git checkout "$tag" && pnpm install --frozen-lockfile && pnpm live-check https://<domaine>
 ```
 
+Pour un seul fichier, pas besoin de construire : à chaque commit sur `main`, GitHub signe l'empreinte de chaque fichier construit. Enregistrez un fichier du site, puis, avec la ligne de commande de GitHub et n'importe quel compte :
+
+```bash
+gh attestation verify app-….js --repo ronael/secret-share --source-ref refs/heads/main
+```
+
+[docs/security.fr.md](docs/security.fr.md#vérifier-sa-visite) dit ce que cela prouve, et ce que cela ne prouve pas.
+
 ## Comment le code est rangé
 
 Le chiffrement est dans `src/crypto` (WebCrypto seulement, aucune dépendance), le protocole partagé dans `src/shared`, le Worker et le Durable Object dans `src/worker`.

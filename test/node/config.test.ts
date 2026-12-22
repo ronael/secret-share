@@ -134,6 +134,14 @@ describe("configuration", () => {
     expect(workflow).toContain(`gpg --batch --quiet --import ${deployConfig.publicKeyFile}`);
   });
 
+  it("ne donne le droit de signer qu'au job qui ne lance ni le code du dépôt, ni ses dépendances", () => {
+    const workflow = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
+    const [others = "", attest = ""] = workflow.split("\n  attest:\n");
+    expect(others).not.toMatch(/: write$/m);
+    expect(attest).toContain("id-token: write");
+    expect(attest).not.toMatch(/checkout|pnpm|node /);
+  });
+
   it("garde de la place pour la longueur d'un texte une fois complété", () => {
     expect(projectConfig.limits.textMaxBytes + 4).toBeLessThanOrEqual(projectConfig.crypto.textPaddedBytes);
   });

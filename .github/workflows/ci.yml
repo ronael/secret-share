@@ -1,7 +1,8 @@
 # Contrôles de chaque commit : types, linter, tests (Node et runtime Cloudflare), construction,
-# puis le parcours d'un secret dans Chrome.
+# puis le parcours d'un secret dans Chrome. Sur main, GitHub signe ensuite l'empreinte de
+# chaque fichier construit.
 # La CI ne déploie rien : la mise en ligne part du Mac (scripts/deploy.mjs), qui
-# vérifie que ce job est vert et que ses fichiers construits sont identiques.
+# vérifie qu'elle est verte et que ses fichiers construits sont identiques.
 # Linux seulement : aucun job macOS ou Windows.
 name: Checks
 
@@ -43,3 +44,26 @@ jobs:
       # Le contrôle du site en ligne, joué sur un Worker local dans le Google Chrome de
       # l'image Ubuntu : un secret créé, ouvert, puis refusé à un second navigateur.
       - run: pnpm e2e
+
+  # Chacun peut ainsi vérifier qu'un fichier du site a été construit depuis ce dépôt, sans rien
+  # reconstruire : docs/security.fr.md, « Vérifier sa visite ». La signature entre dans un
+  # journal public et définitif, avec le nom du dépôt et le commit.
+  # Un job à part, sans code du dépôt ni dépendance : le droit de signer ne va qu'à lui.
+  attest:
+    needs: check
+    # GitHub ne signe pas pour un dépôt privé, sauf offre Enterprise.
+    if: github.event_name == 'push' && !github.event.repository.private
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: manifest
+      # Une ligne par fichier servi, au format de sha256sum.
+      - run: jq -r 'to_entries[] | "\(.value)  \(.key[1:])"' manifest.json > files.sha256
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: files.sha256
