@@ -11,6 +11,7 @@ import {
   encryptText,
   FileEncryptor,
   newMasterSecret,
+  normalizePassphrase,
 } from "../../../../crypto";
 import { toBase64Url } from "../../../../shared/base64url";
 import type { CreatedResponse } from "../../../../shared/protocol";
@@ -43,7 +44,7 @@ export async function createSecret(
 ): Promise<CreatedSecret> {
   const { signal } = options;
   const master = newMasterSecret();
-  const passphrase = options.passphrase === null || options.passphrase === "" ? undefined : options.passphrase;
+  const passphrase = options.passphrase === null || normalizePassphrase(options.passphrase) === "" ? undefined : options.passphrase;
   const keys = await deriveSecretKeys(master, passphrase);
   signal?.throwIfAborted();
 

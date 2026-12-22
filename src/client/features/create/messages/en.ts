@@ -32,6 +32,7 @@ export function createEn(f: Format): CreateMessages {
       passphrase: "Passphrase",
       passphraseHint: "Extra protection for the link.",
       passphraseApart: "Don't send it with the link: say it out loud, for example.",
+      passphraseShort: `Short phrases are easy to guess: aim for at least ${projectConfig.crypto.passphraseAdvisedLength} characters.`,
       passphrasePlaceholder: "Choose a phrase",
       reveal: "Show the passphrase",
       local: "Encrypted on this device before sending.",

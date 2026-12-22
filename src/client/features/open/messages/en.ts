@@ -76,19 +76,33 @@ export function openEn(f: Format): OpenMessages {
           body: "Its content no longer matches the link: decryption failed. Ask the person who sent it to you for a new link.",
         };
       }
-      if (phase.name === "invalid-link" && phase.newer) {
-        return {
-          lead: "This link is too recent.",
-          soft: "This page cannot read it.",
-          body: "Nothing was opened. It comes from a newer version of the service than this one: ask the person who sent it to you for a new link.",
-        };
-      }
       if (phase.name === "invalid-link") {
-        return {
-          lead: "This link is incomplete.",
-          soft: "Part of it is missing.",
-          body: "Copy the whole link again, down to the last character, then open it.",
-        };
+        switch (phase.reason) {
+          case "newer":
+            return {
+              lead: "This link is too recent.",
+              soft: "This page cannot read it.",
+              body: "Nothing was opened. It comes from a newer version of the service than this one: ask the person who sent it to you for a new link.",
+            };
+          case "damaged":
+            return {
+              lead: "This link is damaged.",
+              soft: "It was not copied correctly.",
+              body: "Nothing was opened. Copy the whole link again, down to the last character, from the original message, then open it.",
+            };
+          case "exposed":
+            return {
+              lead: "This link is no longer safe.",
+              soft: "An app changed it.",
+              body: "While rewriting it, the app sent its key to the server along with the address. Nothing was opened. To be safe, ask the person who sent it for a new link, and for a new secret if it is a password.",
+            };
+          case "refused":
+            return {
+              lead: "This link does not match.",
+              soft: "Nothing was read.",
+              body: "The server does not recognize it: it was probably changed on the way. The secret is still waiting. Ask the person who sent it to send it to you again, unchanged.",
+            };
+        }
       }
       switch (phase.reason) {
         case "opened":

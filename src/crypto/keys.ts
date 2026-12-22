@@ -60,13 +60,22 @@ async function hkdfAesKey(ikm: Bytes, label: string): Promise<CryptoKey> {
 }
 
 /**
+ * La phrase de passe telle qu'elle compte : composée en NFC (un « é » tapé sur un
+ * clavier ou un autre s'écrit pareil), sans les espaces des deux bouts, qu'un champ
+ * masqué ne laisse pas voir et qu'un copier-coller ajoute souvent. Vide, il n'y en a pas.
+ */
+export function normalizePassphrase(passphrase: string): string {
+  return passphrase.normalize("NFC").trim();
+}
+
+/**
  * Étire la phrase de passe. Le sel dépend de M : un même mot de passe donne des
  * valeurs différentes d'un secret à l'autre, et le serveur, qui ignore M, ne
  * peut rien précalculer.
  */
 async function stretchPassphrase(master: Bytes, passphrase: string): Promise<Bytes> {
   const salt = await hkdfBytes(master, "passphrase-salt", 16);
-  const key = await crypto.subtle.importKey("raw", utf8(passphrase.normalize("NFC")), "PBKDF2", false, [
+  const key = await crypto.subtle.importKey("raw", utf8(normalizePassphrase(passphrase)), "PBKDF2", false, [
     "deriveBits",
   ]);
   const bits = await crypto.subtle.deriveBits(
@@ -79,7 +88,9 @@ async function stretchPassphrase(master: Bytes, passphrase: string): Promise<Byt
 
 export async function deriveSecretKeys(master: Bytes, passphrase?: string): Promise<SecretKeys> {
   if (master.length !== MASTER_BYTES) throw new RangeError("Le secret maître doit faire 32 octets");
-  if (passphrase === "") throw new RangeError("Une phrase de passe vide n'est pas une phrase de passe");
+  if (passphrase !== undefined && normalizePassphrase(passphrase) === "") {
+    throw new RangeError("Une phrase de passe vide n'est pas une phrase de passe");
+  }
   const ikm = passphrase === undefined ? master : concatBytes(master, await stretchPassphrase(master, passphrase));
   const token = await hkdfBytes(ikm, "open-token", 32);
   const tokenHash = new Uint8Array(await crypto.subtle.digest("SHA-256", token));

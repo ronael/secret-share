@@ -35,6 +35,7 @@ export function createFr(f: Format) {
       passphrase: "Phrase de passe",
       passphraseHint: "Une protection en plus du lien.",
       passphraseApart: "Donnez-\u2060la autrement que par le lien\u00a0: de vive voix, par exemple.",
+      passphraseShort: `Courte, elle se devine vite\u00a0: visez au moins ${projectConfig.crypto.passphraseAdvisedLength}\u00a0caractères.`,
       passphrasePlaceholder: "Choisissez une phrase",
       reveal: "Afficher la phrase de passe",
       local: "Chiffré sur cet appareil avant l'envoi.",

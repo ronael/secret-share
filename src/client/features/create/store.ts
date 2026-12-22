@@ -1,4 +1,4 @@
-import { CryptoError, textByteLength } from "../../../crypto";
+import { CryptoError, normalizePassphrase, textByteLength } from "../../../crypto";
 import { projectConfig } from "../../../project/config/index";
 import { ApiError, isAbort } from "../../core/http";
 import { createStore, type Store } from "../../core/store";
@@ -152,7 +152,7 @@ export function createCreateStore(createSecret: CreateSecretFn): CreateStore {
         }
         content = { kind: "file", file: state.file };
       }
-      if (state.passphraseOn && state.passphrase === "") {
+      if (state.passphraseOn && normalizePassphrase(state.passphrase) === "") {
         return store.set({ ...state, phase: { name: "editing", problem: "passphrase-empty" } });
       }
 
@@ -161,7 +161,7 @@ export function createCreateStore(createSecret: CreateSecretFn): CreateStore {
       try {
         const result = await createSecret(content, {
           ttlSeconds: state.ttlSeconds,
-          passphrase: state.passphraseOn && state.passphrase !== "" ? state.passphrase : null,
+          passphrase: state.passphraseOn ? state.passphrase : null,
           signal: controller.signal,
           onProgress: (fraction) => {
             const phase = store.get().phase;

@@ -1,4 +1,4 @@
-import { CryptoError, type DecryptedFile, type FileHeader } from "../../../crypto";
+import { CryptoError, type DecryptedFile, type FileHeader, normalizePassphrase } from "../../../crypto";
 import { ApiError } from "../../core/http";
 import { createStore, type Store } from "../../core/store";
 import type { GoneReason } from "../../../shared/protocol";
@@ -23,8 +23,16 @@ export type OpenPhase =
    */
   | { name: "gone"; reason: GoneReason | "unknown" }
   | { name: "corrupt" }
-  /** `newer` : le lien vient d'une version plus récente du service, que cette page ne sait pas lire. */
-  | { name: "invalid-link"; newer: boolean };
+  | { name: "invalid-link"; reason: InvalidLinkReason };
+
+/**
+ * Pourquoi un lien ne peut pas s'ouvrir. `damaged` : il a été abîmé en route, et la page
+ * l'a vu sans rien demander au serveur. `newer` : il vient d'une version plus récente du
+ * service, que cette page ne sait pas lire. `exposed` : une application a mis sa clé dans
+ * l'adresse, qui est partie au serveur. `refused` : le serveur ne le reconnaît pas, alors
+ * qu'aucune phrase de passe n'était attendue ; le même lien échouerait à chaque essai.
+ */
+export type InvalidLinkReason = "damaged" | "newer" | "exposed" | "refused";
 
 /** Pourquoi le texte ouvert est caché : on l'a demandé, on a quitté la page, ou on vient de le copier. */
 export type Mask = "asked" | "away" | "copied";
@@ -144,7 +152,7 @@ export function createOpenStore(
     async open() {
       const state = store.get();
       if (state.phase.name !== "sealed" || typeof unseal !== "function") return;
-      if (state.hasPassphrase && state.passphrase === "") {
+      if (state.hasPassphrase && normalizePassphrase(state.passphrase) === "") {
         store.set({ ...state, phase: { ...state.phase, problem: "passphrase-required" } });
         return;
       }
@@ -158,10 +166,11 @@ export function createOpenStore(
         if (error instanceof ApiError && error.code === "gone") {
           phase = { name: "gone", reason: error.reason ?? "unknown" };
         } else if (error instanceof ApiError && error.code === "bad-token") {
-          phase =
-            error.attemptsLeft === 0
-              ? { name: "gone", reason: "attempts" }
-              : { name: "sealed", problem: "bad-passphrase", attemptsLeft: error.attemptsLeft };
+          // Sans phrase de passe, le jeton ne dépend que du lien : réessayer ne ferait
+          // qu'user les essais qui restent, jusqu'à effacer le secret.
+          if (error.attemptsLeft === 0) phase = { name: "gone", reason: "attempts" };
+          else if (!state.hasPassphrase) phase = { name: "invalid-link", reason: "refused" };
+          else phase = { name: "sealed", problem: "bad-passphrase", attemptsLeft: error.attemptsLeft };
         } else if (error instanceof CryptoError) {
           phase = { name: "corrupt" };
         } else {

@@ -87,8 +87,7 @@ const CREATE_PROBLEMS: Record<CreateProblem, true> = {
 const SEALED_PROBLEMS: Record<SealedProblem, true> = { "passphrase-required": true, "bad-passphrase": true, network: true };
 const END_PHASES: EndPhase[] = [
   { name: "corrupt" },
-  { name: "invalid-link", newer: false },
-  { name: "invalid-link", newer: true },
+  ...(["damaged", "newer", "exposed", "refused"] as const).map((reason) => ({ name: "invalid-link" as const, reason })),
   ...(["opened", "expired", "attempts", "unreceived", "unknown"] as const).map((reason) => ({ name: "gone" as const, reason })),
 ];
 

@@ -28,6 +28,11 @@ import { detectLocale, isLocale, type Locale, regionalTag } from "./i18n/locale"
 const fragment = window.location.hash;
 if (fragment !== "") window.history.replaceState(null, "", window.location.pathname + window.location.search);
 
+// Une application qui récrit le « # » en « %23 » met la clé dans le chemin : elle est
+// partie au serveur avec l'adresse. On la retire de l'onglet, et on ne l'ouvre pas.
+const exposedKey = /^\/%23v\d{1,3}\./i.test(window.location.pathname);
+if (exposedKey) window.history.replaceState(null, "", "/");
+
 // Un autre lien collé dans cet onglet ne change que le fragment : le navigateur
 // ne recharge pas la page. On la recharge pour le lire et le retirer pareil.
 // (Aucun lien interne de ce site n'utilise de fragment.)
@@ -74,11 +79,12 @@ function chooseRoute(): Route {
   if (window.location.pathname === projectConfig.paths.create && projectConfig.creation === "private") {
     return { name: "create", store: creator() };
   }
+  if (exposedKey) return { name: "open", store: createOpenStore({ name: "invalid-link", reason: "exposed" }, false) };
   if (fragment !== "") {
     const link = parseLinkFragment(fragment);
     if (link === null) {
-      const newer = (linkFormatOf(fragment) ?? 0) > LINK_FORMAT;
-      return { name: "open", store: createOpenStore({ name: "invalid-link", newer }, false) };
+      const reason = (linkFormatOf(fragment) ?? 0) > LINK_FORMAT ? "newer" : "damaged";
+      return { name: "open", store: createOpenStore({ name: "invalid-link", reason }, false) };
     }
     const fetcher = new HttpSecretFetcher();
     const store = createOpenStore(createUnsealer(fetcher, link), link.hasPassphrase, () => peekSecret(fetcher, link));

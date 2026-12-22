@@ -119,6 +119,8 @@ export const projectConfig = {
     partRecords: 128,
     /** Réglage recommandé par l'OWASP pour PBKDF2-HMAC-SHA256. */
     pbkdf2Iterations: 600_000,
+    /** En dessous, la création conseille une phrase de passe plus longue, sans l'imposer. */
+    passphraseAdvisedLength: 8,
     /**
      * Tout texte est complété jusqu'à cette taille avant d'être chiffré : un code de
      * quatre chiffres et une page entière donnent un chiffré de même longueur.

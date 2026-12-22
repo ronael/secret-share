@@ -5,6 +5,6 @@
 export type { Bytes } from "./bytes";
 export { CryptoError, type CryptoErrorCode } from "./errors";
 export { clampFileName, cleanFileName, FileDecryptor, FileEncryptor, type DecryptedFile, type FileHeader } from "./file";
-export { deriveSecretKeys, newMasterSecret, type SecretKeys } from "./keys";
+export { deriveSecretKeys, newMasterSecret, normalizePassphrase, type SecretKeys } from "./keys";
 export { buildLink, LINK_FORMAT, linkFormatOf, parseLinkFragment, type SecretLink } from "./link";
 export { decryptText, encryptText, textByteLength } from "./text";

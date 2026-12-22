@@ -30,8 +30,18 @@ describe("dérivation des clés", () => {
     expect(decomposed.token).toBe(composed.token);
   });
 
+  it("ne compte pas les espaces des deux bouts, invisibles dans un champ masqué", async () => {
+    const typed = await deriveSecretKeys(MASTER, "cheval agrafe");
+    for (const pasted of [" cheval agrafe", "cheval agrafe ", "\tcheval agrafe\n", "cheval agrafe\u00a0"]) {
+      expect((await deriveSecretKeys(MASTER, pasted)).token, JSON.stringify(pasted)).toBe(typed.token);
+    }
+    // Les espaces du milieu, eux, font partie de la phrase.
+    expect((await deriveSecretKeys(MASTER, "chevalagrafe")).token).not.toBe(typed.token);
+  });
+
   it("refuse une phrase de passe vide et un secret maître de mauvaise taille", async () => {
     await expect(deriveSecretKeys(MASTER, "")).rejects.toThrow(RangeError);
+    await expect(deriveSecretKeys(MASTER, "  \u00a0 ")).rejects.toThrow(RangeError);
     await expect(deriveSecretKeys(new Uint8Array(31))).rejects.toThrow(RangeError);
   });
 
@@ -54,15 +64,47 @@ describe("identifiant", () => {
   });
 });
 
+/** Les deux liens de référence : leur dernière partie est le CRC-24 d'OpenPGP de ce qui précède. */
+const PLAIN = `v1.${ID}.${KEY}.VLp_`;
+const WITH_PASSPHRASE = `v1.${ID}.${KEY}.p.WFWb`;
+
 describe("lien", () => {
-  it("met l'identifiant et le secret maître dans le fragment, avec ou sans phrase de passe", () => {
+  it("met l'identifiant, le secret maître et un contrôle dans le fragment, avec ou sans phrase de passe", () => {
     const link = buildLink("https://exemple.test", { id: ID, master: MASTER, hasPassphrase: false });
-    expect(link).toBe(`https://exemple.test/#v1.${ID}.${KEY}`);
+    expect(link).toBe(`https://exemple.test/#${PLAIN}`);
     expect(parseLinkFragment(new URL(link).hash)).toEqual({ id: ID, master: MASTER, hasPassphrase: false });
 
     const withPassphrase = buildLink("https://exemple.test", { id: ID, master: MASTER, hasPassphrase: true });
-    expect(withPassphrase).toBe(`${link}.p`);
+    expect(withPassphrase).toBe(`https://exemple.test/#${WITH_PASSPHRASE}`);
     expect(parseLinkFragment(new URL(withPassphrase).hash)).toEqual({ id: ID, master: MASTER, hasPassphrase: true });
+  });
+
+  it.each([PLAIN, WITH_PASSPHRASE])("reconnaît %s abîmé de toutes les façons courantes", (fragment) => {
+    const damaged = new Set<string>();
+    const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.";
+    for (let index = 0; index < fragment.length; index++) {
+      for (const other of alphabet) damaged.add(fragment.slice(0, index) + other + fragment.slice(index + 1)); // un caractère changé
+      damaged.add(fragment.slice(0, index) + fragment.slice(index + 1)); // un caractère perdu
+      damaged.add(fragment.slice(0, index + 1) + fragment.slice(index)); // un caractère doublé
+      damaged.add(fragment.slice(0, index) + fragment.slice(index + 1, index + 2) + fragment.slice(index, index + 1) + fragment.slice(index + 2)); // deux voisins inversés
+      damaged.add(fragment.slice(0, index)); // fin coupée
+    }
+    damaged.add(fragment.toLowerCase());
+    damaged.add(fragment.toUpperCase());
+    damaged.add(fragment.replace(".p.", ".")); // « .p » perdu, contrôle gardé
+    damaged.delete(fragment);
+    expect(damaged.size).toBeGreaterThan(4000);
+    const accepted = [...damaged].filter((each) => parseLinkFragment(each) !== null);
+    expect(accepted).toEqual([]);
+  });
+
+  it.each([
+    // Dernier caractère hors de [AQgw] : 22 caractères qui ne tiennent pas dans les 16 octets d'un identifiant.
+    `v1.${ID.slice(0, -1)}x.${KEY}.A_Lh`,
+    // Bits de fin non nuls : une écriture non canonique de M.
+    `v1.${ID}.${KEY.slice(0, -1)}9.0vaE`,
+  ])("refuse %s malgré un contrôle juste", (fragment) => {
+    expect(parseLinkFragment(fragment)).toBeNull();
   });
 
   it.each(["", "court", `${ID}A`, "../../../api/new/text", undefined])("ne se construit pas avec l'identifiant %j", (id) => {
@@ -72,14 +114,15 @@ describe("lien", () => {
   it.each([
     "",
     "#",
-    `#v2.${ID}.${KEY}`,
-    `#v1.${KEY}`,
-    `#v1.${KEY}.${ID}`,
-    `#v1.${ID.slice(1)}.${KEY}`,
-    `#v1.${ID}.${KEY.slice(1)}`,
-    `#v1.${ID}.${KEY}.x`,
-    `#v1.${ID}.${KEY}=`,
-    `#v1.${ID}.${KEY.slice(0, -1)}9`, // bits de fin non nuls : écriture non canonique
+    `#v1.${ID}.${KEY}`, // sans contrôle : le format d'avant la première mise en ligne
+    `#v1.${ID}.${KEY}.p`,
+    `#v2.${ID}.${KEY}.VLp_`,
+    `#v1.${KEY}.VLp_`,
+    `#v1.${KEY}.${ID}.VLp_`,
+    `#v1.${ID}.${KEY}.x.VLp_`,
+    `#v1.${ID}.${KEY}=.VLp_`,
+    `#v1.${ID}.${KEY}.VLp_=`,
+    `#v1.${ID}.${KEY}.VLp`,
   ])("refuse le fragment %j", (fragment) => {
     expect(parseLinkFragment(fragment)).toBeNull();
   });

@@ -101,20 +101,34 @@ export function openFr(f: Format) {
           body: "Son contenu ne correspond plus au lien\u00a0: le déchiffrement a échoué. Demandez un nouveau lien à la personne qui vous l'a envoyé.",
         };
       }
-      if (phase.name === "invalid-link" && phase.newer) {
-        return {
-          lead: "Ce lien est trop récent.",
-          soft: "Impossible à lire ici.",
-          // La page et ses scripts sont toujours relus à l'ouverture : recharger n'y changerait rien.
-          body: "Rien n'a été ouvert. Il vient d'une version du service plus récente que celle-ci\u00a0: demandez un nouveau lien à la personne qui vous l'a envoyé.",
-        };
-      }
       if (phase.name === "invalid-link") {
-        return {
-          lead: "Ce lien est incomplet.",
-          soft: "Une partie manque.",
-          body: "Copiez à nouveau le lien en entier, jusqu'au dernier caractère, puis ouvrez-le.",
-        };
+        switch (phase.reason) {
+          case "newer":
+            return {
+              lead: "Ce lien est trop récent.",
+              soft: "Impossible à lire ici.",
+              // La page et ses scripts sont toujours relus à l'ouverture : recharger n'y changerait rien.
+              body: "Rien n'a été ouvert. Il vient d'une version du service plus récente que celle-ci\u00a0: demandez un nouveau lien à la personne qui vous l'a envoyé.",
+            };
+          case "damaged":
+            return {
+              lead: "Ce lien est abîmé.",
+              soft: "Il a mal été copié.",
+              body: "Rien n'a été ouvert. Copiez à nouveau le lien en entier, jusqu'au dernier caractère, depuis le message d'origine, puis ouvrez-\u2060le.",
+            };
+          case "exposed":
+            return {
+              lead: "Ce lien n'est plus sûr.",
+              soft: "Une application l'a modifié.",
+              body: "En le récrivant, elle a envoyé sa clé au serveur avec l'adresse. Rien n'a été ouvert. Par prudence, demandez un nouveau lien à la personne qui vous l'a envoyé, et un nouveau secret si c'est un mot de passe.",
+            };
+          case "refused":
+            return {
+              lead: "Ce lien ne correspond pas.",
+              soft: "Rien n'a été lu.",
+              body: "Le serveur ne le reconnaît pas\u00a0: il a sans doute été modifié en route. Le secret attend toujours. Demandez à la personne qui vous l'a envoyé de vous le renvoyer tel quel.",
+            };
+        }
       }
       switch (phase.reason) {
         case "opened":

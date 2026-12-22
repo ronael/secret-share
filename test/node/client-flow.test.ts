@@ -72,6 +72,16 @@ describe("créer puis ouvrir (cas d'usage)", () => {
     expect(await unseal("cheval agrafe")).toEqual({ kind: "text", text: "coffre : 1234", erased: true });
   });
 
+  it("ouvre avec la phrase de passe, quelles que soient les espaces collées autour", async () => {
+    const server = new MemorySecretServer();
+    const created = await create(server, "coffre : 1234", " cheval agrafe ");
+    expect(await createUnsealer(server, linkOf(created.link))("cheval agrafe\u00a0")).toEqual({ kind: "text", text: "coffre : 1234", erased: true });
+    // Des espaces seules ne font pas une phrase de passe : le lien n'en demande pas.
+    const spaces = await create(server, "sans phrase", "   ");
+    expect(spaces.hasPassphrase).toBe(false);
+    expect(await openLink(server, spaces.link)).toEqual({ kind: "text", text: "sans phrase", erased: true });
+  });
+
   it("transmet un fichier en plusieurs morceaux et le reconstitue à l'identique", async () => {
     const server = new MemorySecretServer();
     const file = sampleFile(PART_BYTES + 12_345);
@@ -135,6 +145,10 @@ describe("écran de création (store)", () => {
     store.setPassphraseOn(true);
     await store.submit();
     expect(store.get().phase).toEqual({ name: "editing", problem: "passphrase-empty" });
+    store.setPassphrase("   ");
+    await store.submit();
+    expect(store.get().phase).toEqual({ name: "editing", problem: "passphrase-empty" });
+    expect(server.secrets.size).toBe(0);
     store.setPassphrase("phrase");
     expect(store.get().phase).toEqual({ name: "editing", problem: null });
     store.setPassphraseOn(false);
@@ -225,6 +239,29 @@ describe("écran d'ouverture (store)", () => {
     await store.open();
     expect(store.get().phase).toEqual({ name: "text", text: "texte protégé", erased: true });
     expect(store.get().passphrase).toBe("");
+  });
+
+  it("demande la phrase de passe plutôt que d'envoyer des espaces seules", async () => {
+    const server = new MemorySecretServer();
+    const store = openStoreFor(server, (await create(server, "texte protégé", "bonne phrase")).link);
+    store.setPassphrase(" \u00a0 ");
+    await store.open();
+    expect(store.get().phase).toMatchObject({ name: "sealed", problem: "passphrase-required" });
+  });
+
+  it("n'use pas les essais d'un lien que le serveur refuse alors qu'aucune phrase n'était attendue", async () => {
+    const server = new MemorySecretServer();
+    const created = await create(server, "attend toujours", "phrase oubliée du lien");
+    // Le lien a perdu sa marque de phrase de passe, mais son contrôle est juste.
+    const link = { ...linkOf(created.link), hasPassphrase: false };
+    const store = createOpenStore(createUnsealer(server, link), false);
+    await store.open();
+    expect(store.get().phase).toEqual({ name: "invalid-link", reason: "refused" });
+    // Un autre clic ne repart pas au serveur : il n'y a pas de bouton, et le store refuse.
+    await store.open();
+    await expect(createUnsealer(server, link)(null)).rejects.toMatchObject({ code: "bad-token", attemptsLeft: projectConfig.limits.openAttempts - 2 });
+    // Le secret attend toujours la bonne phrase.
+    expect(await createUnsealer(server, linkOf(created.link))("phrase oubliée du lien")).toMatchObject({ kind: "text", text: "attend toujours" });
   });
 
   it("cache le texte ouvert, puis le remontre tel quel", async () => {
@@ -492,10 +529,11 @@ describe("écran d'ouverture (store)", () => {
   });
 
   it("dit pourquoi, et n'ouvre rien, quand l'adresse ne le permet pas", async () => {
-    // Lien incomplet, lien d'une version plus récente, adresse inconnue.
+    // Lien abîmé, d'une version plus récente, ou dont la clé est partie au serveur ; adresse inconnue.
     for (const phase of [
-      { name: "invalid-link", newer: false },
-      { name: "invalid-link", newer: true },
+      { name: "invalid-link", reason: "damaged" },
+      { name: "invalid-link", reason: "newer" },
+      { name: "invalid-link", reason: "exposed" },
       { name: "gone", reason: "unknown" },
     ] as const) {
       const store = createOpenStore(phase, false);

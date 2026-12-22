@@ -18,7 +18,7 @@ import { Switch } from "../../../design-system/Switch";
 import { TextArea } from "../../../design-system/TextArea";
 import { useFormat, useMessages } from "../../../i18n/context";
 import { createMessages } from "../messages";
-import { problemPlace } from "../problems";
+import { isShortPassphrase, problemPlace } from "../problems";
 import { type CreateMode, type CreateState, type CreateStore, textUsage } from "../store";
 
 /** Le compteur n'apparaît qu'à l'approche de la limite. */
@@ -258,7 +258,12 @@ export function Composer({ handle, variant, store, state, sealingText, onSealed,
           </div>
           <Collapse open={state.passphraseOn}>
             <div className="pt-3 pb-1">
-              <Field label={c.passphrase} hideLabel hint={c.passphraseApart} error={place === "passphrase" ? message : null}>
+              <Field
+                label={c.passphrase}
+                hideLabel
+                hint={isShortPassphrase(state.passphrase) ? c.passphraseShort : c.passphraseApart}
+                error={place === "passphrase" ? message : null}
+              >
                 {(control) => (
                   <PasswordInput
                     ref={passphraseRef}
