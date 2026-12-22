@@ -1,7 +1,7 @@
 import { useReducedMotion } from "motion/react";
 import { type RefObject, useEffect, useRef } from "react";
 import { cn } from "../../../design-system/cn";
-import { CIPHER_ALPHABET } from "../../../design-system/glyphs";
+import { CIPHER_ALPHABET, randomIndexes } from "../../../design-system/glyphs";
 import type { Pulse } from "../pulse";
 
 const CELL_W = 13;
@@ -161,10 +161,11 @@ export function CipherField({ pulse, origin, className }: { pulse: Pulse; origin
 
       // Scintillement : quelques caractères changent à chaque image.
       const twinkle = Math.max(2, Math.round(count * 0.0016));
-      const picks = crypto.getRandomValues(new Uint32Array(twinkle * 2));
+      const cells = randomIndexes(twinkle, count);
+      const letters = crypto.getRandomValues(new Uint8Array(twinkle));
       for (let i = 0; i < twinkle; i++) {
-        const index = (picks[i] ?? 0) % count;
-        glyphs[index] = (picks[twinkle + i] ?? 0) & 63;
+        const index = cells[i] ?? 0;
+        glyphs[index] = (letters[i] ?? 0) & 63;
         glow[index] = Math.max(glow[index] ?? 0, 0.09);
       }
 
