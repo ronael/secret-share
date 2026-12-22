@@ -15,6 +15,7 @@
     "dev": "node scripts/dev.mjs",
     "live-check": "node scripts/build.mjs && node scripts/live-check.mjs",
     "e2e": "node scripts/build.mjs && node scripts/e2e.mjs",
+    "neutralize": "node scripts/neutralize.mjs",
     "deploy:dry-run": "node scripts/deploy.mjs --dry-run",
     "deploy:prod": "node scripts/deploy.mjs"
   },

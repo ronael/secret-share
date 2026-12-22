@@ -1,0 +1,131 @@
+// Neutralise un lien signalé sans l'ouvrir : cinq jetons faux, et le serveur efface le
+// secret comme pour quiconque se tromperait cinq fois. Rien n'est lu ni déchiffré : seul
+// l'identifiant du secret part au serveur, et la clé du lien ne sert à rien ici.
+//
+// Usage : pnpm neutralize [lien ou identifiant] [origine]. Sans argument, le script demande
+// le lien, qui ne reste pas dans l'historique du terminal. L'origine vient du lien ; pour un
+// identifiant seul, c'est https://<domaine>, sauf si on en donne une autre.
+import { randomBytes } from "node:crypto";
+import { createInterface } from "node:readline/promises";
+import { projectConfig } from "../src/project/config/index.ts";
+import { say } from "./language.mjs";
+
+/** Les chemins et l'en-tête de l'API, comme dans src/shared/protocol.ts (un test le vérifie). */
+export const API = { status: "/api/status", open: "/api/open", header: "Secret-Id" };
+
+const ID = /^[A-Za-z0-9_-]{22}$/;
+/** Le secret dans un lien : `#v1.<identifiant>.…`, ou `%23v1.…` quand un outil a remplacé le `#`. */
+const IN_LINK = /(?:#|%23)v1\.([A-Za-z0-9_-]{22})\./i;
+/** Le serveur efface au cinquième jeton faux ; au-delà, c'est qu'il ne répond pas comme prévu. */
+const MAX_SENDS = projectConfig.limits.openAttempts + 1;
+
+/** Le secret visé : son identifiant et l'origine du site, jamais la clé du lien. Null si rien n'y ressemble. */
+export function target(input, fallbackOrigin) {
+  const text = input.trim();
+  if (ID.test(text)) return { id: text, origin: fallbackOrigin };
+  let url;
+  try {
+    url = new URL(text);
+  } catch {
+    return null;
+  }
+  const match = IN_LINK.exec(`${url.pathname}${url.hash}`);
+  return match === null ? null : { id: match[1], origin: url.origin };
+}
+
+function randomToken() {
+  return randomBytes(32).toString("base64url");
+}
+
+/**
+ * Envoie des jetons faux jusqu'à l'effacement, puis demande au serveur ce qu'il en est.
+ * Rend `{ before, after }` : l'état avant (« sealed » ou « gone », avec sa raison), et après.
+ */
+export async function neutralize(origin, id, request = fetch) {
+  const headers = { [API.header]: id };
+  const status = async () => {
+    const response = await request(origin + API.status, { headers, cache: "no-store" });
+    if (!response.ok) throw new Error(say(`le serveur répond ${response.status} à la question de l'état`, `the server answers ${response.status} when asked for the state`));
+    return response.json();
+  };
+  const before = await status();
+  if (before.state !== "sealed") return { before, after: before };
+  for (let sent = 0; sent < MAX_SENDS; sent++) {
+    const response = await request(origin + API.open, {
+      method: "POST",
+      // La page fait de même : le serveur refuse une ouverture venue d'un autre site.
+      headers: { ...headers, "Content-Type": "application/json", Origin: origin },
+      body: JSON.stringify({ token: randomToken(), readerToken: randomToken() }),
+    });
+    const body = await response.json().catch(() => ({}));
+    if (body.error === "gone") break;
+    if (body.error !== "bad-token") {
+      throw new Error(say(`réponse inattendue à un jeton faux\u00a0: ${response.status} ${body.error ?? ""}`, `unexpected answer to a wrong token: ${response.status} ${body.error ?? ""}`));
+    }
+    if (body.attemptsLeft === 0 || body.attemptsLeft === null) break;
+  }
+  return { before, after: await status() };
+}
+
+/** Ce que l'opérateur lit, d'après l'état final. */
+export function outcome({ before, after }) {
+  if (before.state === "sealed" && after.state === "gone" && after.reason === "attempts") {
+    return { ok: true, text: say("Effacé sans avoir été lu\u00a0: le lien ne mène plus à rien.", "Erased without being read: the link now leads nowhere.") };
+  }
+  if (after.state === "sealed") {
+    return { ok: false, text: say("Le secret attend toujours\u00a0: le serveur ne l'a pas effacé.", "The secret is still waiting: the server did not erase it.") };
+  }
+  switch (after.reason) {
+    case "opened":
+      return {
+        ok: true,
+        text: say(
+          "Déjà ouvert\u00a0: personne d'autre ne peut plus le lire, et le serveur l'efface dès sa réception, au plus tard à la fin du délai pour le recevoir.",
+          "Already opened: nobody else can read it, and the server erases it once received, at the latest when the time to receive it ends.",
+        ),
+      };
+    case "attempts":
+      return { ok: true, text: say("Déjà effacé après trop d'essais faux\u00a0: rien à faire.", "Already erased after too many wrong tries: nothing to do.") };
+    case "expired":
+      return { ok: true, text: say("Déjà effacé, à son expiration\u00a0: rien à faire.", "Already erased when it expired: nothing to do.") };
+    case "unreceived":
+      return { ok: true, text: say("Déjà effacé, faute d'avoir été reçu à temps\u00a0: rien à faire.", "Already erased, as it was not received in time: nothing to do.") };
+    default:
+      return {
+        ok: true,
+        text: say(
+          "Aucun secret à cet identifiant\u00a0: il n'a jamais existé, ou il est effacé depuis plus longtemps que le serveur n'en garde la trace.",
+          "No secret with this id: it never existed, or it was erased longer ago than the server keeps a trace.",
+        ),
+      };
+  }
+}
+
+async function ask(question) {
+  const prompt = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    return await prompt.question(question);
+  } finally {
+    prompt.close();
+  }
+}
+
+if (import.meta.main) {
+  const fallback = new URL(process.argv[3] ?? `https://${projectConfig.domain}`).origin;
+  const input = process.argv[2] ?? (await ask(say("Lien ou identifiant du secret\u00a0: ", "Link or secret id: ")));
+  const found = target(input, fallback);
+  if (found === null) {
+    console.error(say("Ni un lien ni un identifiant de secret.", "Neither a link nor a secret id."));
+    process.exit(1);
+  }
+  const { origin, id } = found;
+  console.log(say(`Secret ${id}, sur ${origin}.`, `Secret ${id}, on ${origin}.`));
+  try {
+    const result = outcome(await neutralize(origin, id));
+    (result.ok ? console.log : console.error)(result.text);
+    process.exit(result.ok ? 0 : 1);
+  } catch (error) {
+    console.error(say(`Échec\u00a0: ${error.message}`, `Failed: ${error.message}`));
+    process.exit(1);
+  }
+}
