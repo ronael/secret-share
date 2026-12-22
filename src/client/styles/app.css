@@ -38,6 +38,13 @@
   --raised: oklch(0.996 0.001 84);
   --border: oklch(0.205 0.005 84 / 0.1);
   --border-strong: oklch(0.205 0.005 84 / 0.18);
+  /*
+   * Le bord d'une commande (champ, interrupteur, sélecteur, zone de dépôt) : 3:1 au moins
+   * contre la carte, le fond et le gris des commandes (WCAG 1.4.11). Les bords décoratifs,
+   * qui ne désignent rien qu'on manipule, gardent --border.
+   */
+  --control: oklch(0.615 0.008 84);
+  --control-hover: oklch(0.5 0.008 84);
   --primary: oklch(0.205 0.005 84);
   --primary-foreground: oklch(0.985 0.002 84);
   --primary-hover: oklch(0.29 0.006 84);
@@ -58,6 +65,8 @@
   --ink-foreground: oklch(0.94 0.004 84);
   --ink-muted: oklch(0.68 0.006 84);
   --ink-border: oklch(1 0 0 / 0.09);
+  --ink-control: oklch(0.55 0.006 84);
+  --ink-control-hover: oklch(0.66 0.006 84);
   --ink-danger: oklch(0.76 0.13 22);
 
   --shadow-tint: 30 12% 12%;
@@ -74,6 +83,8 @@
     --raised: oklch(0.275 0.005 84);
     --border: oklch(1 0 0 / 0.085);
     --border-strong: oklch(1 0 0 / 0.15);
+    --control: oklch(0.565 0.006 84);
+    --control-hover: oklch(0.69 0.006 84);
     --primary: oklch(0.955 0.004 84);
     --primary-foreground: oklch(0.18 0.004 84);
     --primary-hover: oklch(0.88 0.004 84);
@@ -89,8 +100,35 @@
     --ink-foreground: oklch(0.93 0.004 84);
     --ink-muted: oklch(0.64 0.006 84);
     --ink-border: oklch(1 0 0 / 0.08);
+    --ink-control: oklch(0.505 0.004 84);
+    --ink-control-hover: oklch(0.62 0.004 84);
 
     --shadow-tint: 0 0% 0%;
+  }
+}
+
+/* Contraste renforcé, à la demande du système : bords des commandes à 4,5:1, textes secondaires à 7:1. */
+@media (prefers-contrast: more) {
+  :root {
+    --border: oklch(0.205 0.005 84 / 0.3);
+    --border-strong: oklch(0.205 0.005 84 / 0.45);
+    --control: oklch(0.515 0.008 84);
+    --control-hover: oklch(0.4 0.008 84);
+    --muted-foreground: oklch(0.42 0.008 84);
+    --ink-border: oklch(1 0 0 / 0.25);
+    --ink-control: oklch(0.65 0.006 84);
+  }
+}
+
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root {
+    --border: oklch(1 0 0 / 0.28);
+    --border-strong: oklch(1 0 0 / 0.4);
+    --control: oklch(0.66 0.006 84);
+    --control-hover: oklch(0.78 0.006 84);
+    --muted-foreground: oklch(0.8 0.006 84);
+    --ink-border: oklch(1 0 0 / 0.25);
+    --ink-control: oklch(0.6 0.004 84);
   }
 }
 

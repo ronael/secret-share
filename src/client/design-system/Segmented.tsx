@@ -55,7 +55,7 @@ export function Segmented<V extends string>({ legend, options, value, onChange, 
   return (
     <fieldset disabled={disabled} className={cn("min-w-0 disabled:opacity-60", className)}>
       <legend className="sr-only">{legend}</legend>
-      <div ref={track} className="relative isolate inline-flex rounded-full bg-muted p-1 shadow-[inset_0_0_0_1px_var(--border)]">
+      <div ref={track} className="relative isolate inline-flex rounded-full bg-muted p-1 shadow-[inset_0_0_0_1px_var(--control)]">
         <span
           aria-hidden="true"
           style={pillStyle}

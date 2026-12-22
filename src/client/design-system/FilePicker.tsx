@@ -73,7 +73,7 @@ export function FilePicker({
           "has-focus-visible:outline-2 has-focus-visible:outline-offset-3",
           invalid
             ? "shadow-[inset_0_0_0_1.5px_var(--danger)] has-focus-visible:outline-danger"
-            : "shadow-[inset_0_0_0_1px_var(--border)] has-focus-visible:outline-ring",
+            : "shadow-[inset_0_0_0_1px_var(--control)] hover:shadow-[inset_0_0_0_1px_var(--control-hover)] has-focus-visible:outline-ring",
           disabled && "pointer-events-none",
           className,
         )}

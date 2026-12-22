@@ -80,21 +80,22 @@ const FIELD_FOCUS =
 export const FIELD_TEXT = "text-[0.9375rem] pointer-coarse:text-base";
 
 export const FIELD_CLASS =
-  "w-full rounded-field bg-card px-4 text-foreground shadow-raised " +
+  "w-full rounded-field bg-card px-4 text-foreground " +
+  "shadow-[0_0_0_1px_var(--control),0_1px_1px_hsl(var(--shadow-tint)/0.06),0_2px_6px_-1px_hsl(var(--shadow-tint)/0.08)] " +
   FIELD_TEXT +
   " " +
   "placeholder:text-muted-foreground transition-[box-shadow,background-color] duration-150 ease-out " +
-  "hover:shadow-[0_0_0_1px_var(--border-strong),0_1px_1px_hsl(var(--shadow-tint)/0.06)] " +
+  "hover:shadow-[0_0_0_1px_var(--control-hover),0_1px_1px_hsl(var(--shadow-tint)/0.06)] " +
   FIELD_FOCUS +
   " " +
   "aria-invalid:shadow-[0_0_0_1.5px_var(--danger),0_0_0_5px_color-mix(in_oklab,var(--danger)_14%,transparent)]";
 
 /** Le même champ, posé sur une surface d'encre. */
 export const FIELD_ON_INK =
-  "w-full rounded-field bg-ink-raised px-4 text-ink-foreground shadow-[0_0_0_1px_var(--ink-border)] " +
+  "w-full rounded-field bg-ink-raised px-4 text-ink-foreground shadow-[0_0_0_1px_var(--ink-control)] " +
   FIELD_TEXT +
   " " +
   "placeholder:text-ink-muted transition-[box-shadow,background-color] duration-150 ease-out " +
-  "hover:shadow-[0_0_0_1px_oklch(1_0_0/0.18)] " +
+  "hover:shadow-[0_0_0_1px_var(--ink-control-hover)] " +
   "focus-visible:outline-hidden focus-visible:shadow-[0_0_0_1.5px_var(--ink-muted),0_0_0_5px_color-mix(in_oklab,var(--ink-muted)_20%,transparent)] " +
   "aria-invalid:shadow-[0_0_0_1.5px_var(--ink-danger),0_0_0_5px_color-mix(in_oklab,var(--ink-danger)_16%,transparent)]";
