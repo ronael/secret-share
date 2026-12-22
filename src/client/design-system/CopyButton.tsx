@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type Ref, useEffect, useRef, useState } from "react";
 import { buttonClass, type ButtonSize, type ButtonVariant } from "./Button";
 import { DrawnCheck } from "./DrawnCheck";
 import { Icon } from "./Icon";
@@ -19,6 +19,7 @@ export interface CopyButtonProps {
   variant?: ButtonVariant;
   size?: ButtonSize;
   className?: string;
+  ref?: Ref<HTMLButtonElement>;
 }
 
 /**
@@ -35,6 +36,7 @@ export function CopyButton({
   variant = "primary",
   size = "lg",
   className,
+  ref,
 }: CopyButtonProps) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -44,6 +46,7 @@ export function CopyButton({
   return (
     <>
       <button
+        ref={ref}
         type="button"
         onClick={async () => {
           clearTimeout(timer.current);

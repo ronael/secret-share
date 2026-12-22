@@ -1,7 +1,8 @@
 import { useReducedMotion } from "motion/react";
 import { type RefObject, useEffect, useRef } from "react";
 import { cn } from "../../../design-system/cn";
-import { CIPHER_ALPHABET, randomIndexes } from "../../../design-system/glyphs";
+import { randomIndexes } from "../../../../shared/random-indexes";
+import { CIPHER_ALPHABET } from "../../../design-system/glyphs";
 import type { Pulse } from "../pulse";
 
 const CELL_W = 13;

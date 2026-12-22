@@ -3,7 +3,7 @@
  * nu y ferait sortir certains indices plus souvent que d'autres, ce que CodeQL signale.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { randomIndexes } from "../../src/client/design-system/glyphs";
+import { randomIndexes } from "../../src/shared/random-indexes";
 
 describe("randomIndexes", () => {
   afterEach(() => {

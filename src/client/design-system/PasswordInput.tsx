@@ -1,6 +1,7 @@
 import { m } from "motion/react";
-import { type ReactNode, type Ref, useState } from "react";
+import { isValidElement, type ReactNode, type Ref, useState } from "react";
 import { cn } from "./cn";
+import { Crossfade } from "./Crossfade";
 import { FIELD_CLASS, FIELD_ON_INK, type FieldControlProps, SECRET_FIELD } from "./Field";
 import { EASE_OUT } from "./motion";
 
@@ -21,12 +22,25 @@ export interface PasswordInputProps extends FieldControlProps {
   readOnly?: boolean;
   /** Ce qui précède la saisie, dans le champ (le cachet du pli). */
   leading?: ReactNode;
+  /**
+   * Une commande dans le champ, juste avant l'œil (« Proposer »), d'au plus 6 rem. Le texte
+   * saisi lui laisse sa place ; `null` la retire en fondu.
+   */
+  trailing?: ReactNode;
+  /** Texte montré ou caché, si l'appelant en décide (après une phrase proposée, par exemple). */
+  visible?: boolean;
+  onVisibleChange?: (visible: boolean) => void;
   tone?: "paper" | "ink";
   /** Ce que fait la touche « Entrée » d'un clavier de téléphone, écrit dessus : ouvrir, ou finir. */
   enterKeyHint?: "go" | "done";
   /** Nom du bouton qui montre ou cache le texte. */
   revealLabel: string;
   ref?: Ref<HTMLInputElement>;
+}
+
+/** La commande change : l'une s'efface pendant que l'autre arrive, à la même place. */
+function keyOf(node: ReactNode): string {
+  return isValidElement(node) && node.key !== null ? node.key : "commande";
 }
 
 /** Champ masqué, avec un œil qui s'ouvre pour montrer ce qui est saisi. */
@@ -37,13 +51,22 @@ export function PasswordInput({
   disabled = false,
   readOnly = false,
   leading,
+  trailing,
+  visible: shownByCaller,
+  onVisibleChange,
   tone = "paper",
   revealLabel,
   ref,
   ...control
 }: PasswordInputProps) {
-  const [visible, setVisible] = useState(false);
+  const [shownHere, setShownHere] = useState(false);
+  const visible = shownByCaller ?? shownHere;
+  const setVisible = (next: boolean) => {
+    if (shownByCaller === undefined) setShownHere(next);
+    onVisibleChange?.(next);
+  };
   const ink = tone === "ink";
+  const hasTrailing = trailing !== undefined && trailing !== null;
   return (
     <div className="relative">
       {leading === undefined ? null : <span className="pointer-events-none absolute inset-y-0 left-2 z-10 grid place-items-center">{leading}</span>}
@@ -57,15 +80,27 @@ export function PasswordInput({
         readOnly={readOnly}
         {...SECRET_FIELD}
         {...control}
-        className={cn(ink ? FIELD_ON_INK : FIELD_CLASS, "h-12 pr-13 font-mono placeholder:font-sans", leading !== undefined && "pl-13")}
+        className={cn(
+          ink ? FIELD_ON_INK : FIELD_CLASS,
+          "h-12 font-mono placeholder:font-sans",
+          hasTrailing ? "pr-[9.25rem]" : "pr-13",
+          leading !== undefined && "pl-13",
+        )}
       />
+      {trailing === undefined ? null : (
+        <div className="absolute inset-y-0 right-12 flex items-center">
+          <Crossfade id={hasTrailing ? keyOf(trailing) : "rien"} className="justify-items-end">
+            {trailing}
+          </Crossfade>
+        </div>
+      )}
       <button
         type="button"
         aria-label={revealLabel}
         aria-pressed={visible}
         aria-controls={control.id}
         disabled={disabled}
-        onClick={() => setVisible((shown) => !shown)}
+        onClick={() => setVisible(!visible)}
         className={cn(
           // Toute la hauteur du champ répond ; la pastille du survol, elle, reste discrète.
           "absolute inset-y-0 right-0 grid w-12 place-items-center rounded-field",

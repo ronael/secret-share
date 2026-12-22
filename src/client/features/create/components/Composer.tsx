@@ -8,19 +8,19 @@ import { CipherText } from "../../../design-system/CipherText";
 import { cn } from "../../../design-system/cn";
 import { Collapse } from "../../../design-system/Collapse";
 import { Crossfade } from "../../../design-system/Crossfade";
-import { Field, FIELD_TEXT, SECRET_FIELD } from "../../../design-system/Field";
+import { FIELD_TEXT, SECRET_FIELD } from "../../../design-system/Field";
 import { FilePicker } from "../../../design-system/FilePicker";
 import { Icon } from "../../../design-system/Icon";
 import { ENTER, EXIT } from "../../../design-system/motion";
 import { Notice } from "../../../design-system/Notice";
-import { PasswordInput } from "../../../design-system/PasswordInput";
 import { Segmented } from "../../../design-system/Segmented";
 import { Switch } from "../../../design-system/Switch";
 import { TextArea } from "../../../design-system/TextArea";
 import { useFormat, useMessages } from "../../../i18n/context";
 import { createMessages } from "../messages";
-import { isShortPassphrase, problemPlace } from "../problems";
+import { problemPlace } from "../problems";
 import { type CreateMode, type CreateState, type CreateStore, textUsage } from "../store";
+import { PassphraseField } from "./PassphraseField";
 
 /** Le compteur n'apparaît qu'à l'approche de la limite. */
 const COUNTER_FROM = 0.75;
@@ -269,25 +269,14 @@ export function Composer({ handle, variant, store, state, sealingText, onSealed,
           </div>
           <Collapse open={state.passphraseOn}>
             <div className="pt-3 pb-1">
-              <Field
-                label={c.passphrase}
-                hideLabel
-                hint={isShortPassphrase(state.passphrase) ? c.passphraseShort : c.passphraseApart}
+              <PassphraseField
+                store={store}
+                state={state}
+                working={working}
+                shownValue={shownPassphrase}
                 error={place === "passphrase" ? message : null}
-              >
-                {(control) => (
-                  <PasswordInput
-                    ref={passphraseRef}
-                    {...control}
-                    value={working ? shownPassphrase : state.passphrase}
-                    onValueChange={(value) => store.setPassphrase(value)}
-                    readOnly={working}
-                    placeholder={c.passphrasePlaceholder}
-                    enterKeyHint="go"
-                    revealLabel={c.reveal}
-                  />
-                )}
-              </Field>
+                inputRef={passphraseRef}
+              />
             </div>
           </Collapse>
         </div>

@@ -207,6 +207,31 @@ describe("écran de création (store)", () => {
     expect(server.secrets.size).toBe(1);
   });
 
+  it("propose une phrase de passe qui ouvre le secret, et la tient pour choisie dès qu'on la retouche", async () => {
+    const server = new MemorySecretServer();
+    const store = storeWith(server);
+    store.setText("le secret");
+    store.setPassphraseOn(true);
+    await store.submit();
+    expect(store.get().phase).toEqual({ name: "editing", problem: "passphrase-empty" });
+    store.suggestPassphrase();
+    expect(store.get()).toMatchObject({ passphraseOn: true, passphraseSuggested: true, phase: { name: "editing", problem: null } });
+    expect(store.get().passphrase).toMatch(/^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$/);
+    store.setPassphrase(`${store.get().passphrase}!`);
+    expect(store.get().passphraseSuggested).toBe(false);
+    store.suggestPassphrase();
+    const suggested = store.get().passphrase;
+    await store.submit();
+    const { phase } = store.get();
+    if (phase.name !== "done") throw new Error(`lien non créé : ${phase.name}`);
+    expect(store.get()).toMatchObject({ passphrase: "", passphraseSuggested: false });
+    const link = linkOf(phase.result.link);
+    const open = createOpenStore(createUnsealer(server, link), link.hasPassphrase);
+    open.setPassphrase(suggested);
+    await open.open();
+    expect(open.get().phase).toEqual({ name: "text", text: "le secret", erased: true });
+  });
+
   it("signale un fichier trop lourd dès qu'il est choisi", () => {
     const store = storeWith(new MemorySecretServer());
     store.setMode("file");

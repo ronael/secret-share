@@ -1,7 +1,8 @@
 import { useReducedMotion } from "motion/react";
 import { type CSSProperties, useEffect, useRef } from "react";
 import { cn } from "./cn";
-import { randomGlyphs, randomIndexes } from "./glyphs";
+import { randomIndexes } from "../../shared/random-indexes";
+import { randomGlyphs } from "./glyphs";
 
 export interface NoiseProps {
   /** Nombre de caractères affichés. */

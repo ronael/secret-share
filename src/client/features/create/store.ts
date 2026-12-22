@@ -2,6 +2,7 @@ import { CryptoError, normalizePassphrase, textByteLength } from "../../../crypt
 import { projectConfig } from "../../../project/config/index";
 import { ApiError, isAbort } from "../../core/http";
 import { createStore, type Store } from "../../core/store";
+import { suggestPassphrase } from "./passphrase";
 import type { CreatedSecret, CreateOptions, SecretContent } from "./usecases/create-secret";
 
 export type CreateMode = "text" | "file";
@@ -34,6 +35,8 @@ export interface CreateState {
   /** Une phrase de passe est demandée en plus du lien. */
   passphraseOn: boolean;
   passphrase: string;
+  /** La phrase de passe vient du service, et personne ne l'a retouchée : il faut la noter. */
+  passphraseSuggested: boolean;
   phase: CreatePhase;
 }
 
@@ -46,6 +49,8 @@ export interface CreateStore extends Store<CreateState> {
   setTtl(seconds: number): void;
   setPassphraseOn(on: boolean): void;
   setPassphrase(passphrase: string): void;
+  /** Remplace la phrase de passe par une phrase tirée au hasard. */
+  suggestPassphrase(): void;
   submit(): Promise<void>;
   cancel(): void;
   startOver(): void;
@@ -61,6 +66,7 @@ function initialState(): CreateState {
     ttlSeconds: projectConfig.ttl.defaultSeconds,
     passphraseOn: false,
     passphrase: "",
+    passphraseSuggested: false,
     phase: { name: "editing", problem: null },
   };
 }
@@ -128,6 +134,7 @@ export function createCreateStore(createSecret: CreateSecretFn): CreateStore {
         ...state,
         passphraseOn,
         passphrase: passphraseOn ? state.passphrase : "",
+        passphraseSuggested: passphraseOn && state.passphraseSuggested,
         phase: state.phase.name === "editing" && state.phase.problem === "passphrase-empty" ? { name: "editing", problem: null } : state.phase,
       }));
     },
@@ -136,6 +143,18 @@ export function createCreateStore(createSecret: CreateSecretFn): CreateStore {
       store.set((state) => ({
         ...state,
         passphrase,
+        // Retouchée, elle est à la personne : elle la connaît.
+        passphraseSuggested: false,
+        phase: state.phase.name === "editing" && state.phase.problem === "passphrase-empty" ? { name: "editing", problem: null } : state.phase,
+      }));
+    },
+    suggestPassphrase() {
+      if (!editable()) return;
+      store.set((state) => ({
+        ...state,
+        passphraseOn: true,
+        passphrase: suggestPassphrase(),
+        passphraseSuggested: true,
         phase: state.phase.name === "editing" && state.phase.problem === "passphrase-empty" ? { name: "editing", problem: null } : state.phase,
       }));
     },
@@ -180,7 +199,7 @@ export function createCreateStore(createSecret: CreateSecretFn): CreateStore {
           },
         });
         // Le contenu et la phrase de passe ne restent pas en mémoire une fois le lien créé.
-        store.set((current) => ({ ...current, text: "", file: null, passphrase: "", phase: { name: "done", result } }));
+        store.set((current) => ({ ...current, text: "", file: null, passphrase: "", passphraseSuggested: false, phase: { name: "done", result } }));
       } catch (error) {
         const problem = isAbort(error) ? null : problemFor(error, state.mode);
         store.set((current) => ({ ...current, phase: { name: "editing", problem } }));
