@@ -5,5 +5,5 @@
     "types": ["node"],
     "allowJs": true
   },
-  "include": ["node", "../src/crypto", "../src/shared", "../src/project", "../vitest.node.config.ts"]
+  "include": ["node", "shared", "../src/crypto", "../src/shared", "../src/project", "../vitest.node.config.ts"]
 }

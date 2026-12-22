@@ -4,8 +4,8 @@ import { createStore, type Store } from "../../core/store";
 import type { GoneReason } from "../../../shared/protocol";
 import type { PeekResult, SecretInfo, UnsealedSecret, UnsealFn } from "./usecases/open-secret";
 
-/** `network` et `quota` tiennent au service, pas à la phrase de passe : ils s'affichent près du bouton. */
-export type SealedProblem = "passphrase-required" | "bad-passphrase" | "network" | "quota";
+/** `network`, `blocked` et `quota` tiennent au service, pas à la phrase de passe : ils s'affichent près du bouton. */
+export type SealedProblem = "passphrase-required" | "bad-passphrase" | "network" | "blocked" | "quota";
 
 export type OpenPhase =
   /** On demande au serveur si le secret attend encore ; rien n'est affiché si la réponse est rapide. */
@@ -179,8 +179,8 @@ export function createOpenStore(unseal: UnsealFn | DeadLink, hasPassphrase: bool
           else phase = { name: "sealed", problem: "bad-passphrase", attemptsLeft: error.attemptsLeft };
         } else if (error instanceof CryptoError) {
           phase = { name: "corrupt" };
-        } else if (error instanceof ApiError && error.code === "quota") {
-          phase = { name: "sealed", problem: "quota", attemptsLeft: null };
+        } else if (error instanceof ApiError && (error.code === "quota" || error.code === "blocked")) {
+          phase = { name: "sealed", problem: error.code, attemptsLeft: null };
         } else {
           phase = { name: "sealed", problem: "network", attemptsLeft: null };
         }

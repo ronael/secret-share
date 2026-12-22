@@ -60,6 +60,8 @@ export function openFr(f: Format) {
           case "network":
             // La demande a pu arriver jusqu'au serveur : seule cette page peut alors recommencer.
             return "Le serveur ne répond pas. Vérifiez votre connexion, puis réessayez sans fermer cette page.";
+          case "blocked":
+            return "Le service a refusé cette demande. Le secret attend toujours\u00a0: réessayez dans un moment, ou depuis une autre connexion.";
           case "quota":
             return `Le service a atteint sa limite du jour. Le secret attend toujours\u00a0: revenez ${f.deadline(nextUtcDay(Date.now()))}.`;
         }

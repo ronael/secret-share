@@ -58,6 +58,8 @@ export function createFr(f: Format) {
           return "Choisissez une phrase de passe, ou désactivez-la.";
         case "session-expired":
           return "Votre session a expiré. Rechargez la page pour vous reconnecter, puis recommencez.";
+        case "blocked":
+          return "Le service a refusé cette demande. Réessayez dans un moment, ou depuis une autre connexion.";
         case "rate-limited":
           return `Trop de secrets créés d'un coup depuis cette connexion\u00a0: au plus ${limits.creationsPerMinute} par minute. Réessayez dans une minute.`;
         case "daily-limit": {

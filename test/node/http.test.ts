@@ -1,7 +1,12 @@
-/** Ce que font les adaptateurs HTTP quand la connexion lâche, avant, pendant ou après une réponse. */
+/**
+ * Ce que font les adaptateurs HTTP quand la connexion lâche, avant, pendant ou après une réponse,
+ * et ce que le client comprend d'une réponse refusée.
+ */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError, send } from "../../src/client/core/http";
 import { HttpSecretUploader } from "../../src/client/features/create/adapters/http-uploader";
 import { HttpSecretFetcher } from "../../src/client/features/open/adapters/http-fetcher";
+import { projectConfig } from "../../src/project/config";
 import { apiPaths, newReaderToken, newSecretId, SECRET_ID_HEADER } from "../../src/shared/protocol";
 
 type Answer = () => Promise<Response>;
@@ -110,5 +115,32 @@ describe("identifiant du secret", () => {
       expect(path).not.toContain(id);
       expect(new Headers(init.headers).get(SECRET_ID_HEADER), path).toBe(id);
     }
+  });
+});
+
+describe("réponse refusée", () => {
+  async function errorFrom(answer: Answer): Promise<ApiError> {
+    network(answer);
+    const error = await send(apiPaths.status, {}).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(ApiError);
+    return error as ApiError;
+  }
+
+  it("garde le code et les essais restants que le Worker donne en JSON", async () => {
+    const error = await errorFrom(answers({ error: "bad-token", attemptsLeft: 2 }, 403));
+    expect([error.code, error.attemptsLeft]).toEqual(["bad-token", 2]);
+  });
+
+  it("lit un 429 sans JSON comme le quota du jour de Cloudflare", async () => {
+    expect((await errorFrom(() => Promise.resolve(new Response("<html>1015</html>", { status: 429 })))).code).toBe("quota");
+  });
+
+  it("lit un 403 sans JSON comme un refus du pare-feu, sans parler de session quand la création est ouverte", async () => {
+    expect(projectConfig.creation).toBe("public");
+    expect((await errorFrom(() => Promise.resolve(new Response("<html>Blocked</html>", { status: 403 })))).code).toBe("blocked");
+  });
+
+  it("distingue une réponse qui n'arrive pas", async () => {
+    expect((await errorFrom(cutBefore)).code).toBe("network");
   });
 });

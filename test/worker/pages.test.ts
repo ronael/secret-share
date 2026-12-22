@@ -1,6 +1,6 @@
 import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { deriveSecretKeys, encryptText, newMasterSecret } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config/index";
 import { toBase64Url } from "../../src/shared/base64url";
@@ -29,6 +29,14 @@ function expectSecurityHeaders(response: Response) {
 }
 
 describe("pages et en-têtes", () => {
+  beforeAll(async () => {
+    // `pnpm dev` construit des scripts sans empreinte : ces tests échoueraient sans dire pourquoi.
+    const page = new TextDecoder().decode((await call("/")).body);
+    if (!/\/assets\/app-[0-9a-f]{16}\.js/.test(page)) {
+      throw new Error("dist/ vient de « pnpm dev » ou manque : lancez « pnpm build » avant ces tests (« pnpm test » le fait).");
+    }
+  });
+
   it("sert la page d'accueil sans cache, avec toutes les protections", async () => {
     const { response, body } = await call("/");
     expect(response.status).toBe(200);

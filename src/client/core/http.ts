@@ -2,14 +2,16 @@
  * Requêtes vers le Worker, pour les adaptateurs HTTP seulement. Les erreurs
  * deviennent des `ApiError` au code stable ; le texte n'est jamais le contrat.
  */
+import { projectConfig } from "../../project/config/index";
 import { type ErrorCode, type ErrorResponse, type GoneReason, isGoneReason } from "../../shared/protocol";
 
 /**
  * En plus des codes du Worker : « network », la réponse n'est pas arrivée ; « session-expired »,
- * Cloudflare Access redemande de se connecter ; « quota », Cloudflare refuse d'appeler le Worker,
- * dont les requêtes du jour sont épuisées.
+ * Cloudflare Access redemande de se connecter ; « blocked », le pare-feu de Cloudflare a refusé
+ * la requête ; « quota », Cloudflare refuse d'appeler le Worker, dont les requêtes du jour sont
+ * épuisées.
  */
-export type ApiErrorCode = ErrorCode | "network" | "session-expired" | "quota";
+export type ApiErrorCode = ErrorCode | "network" | "session-expired" | "blocked" | "quota";
 
 export class ApiError extends Error {
   constructor(
@@ -39,7 +41,9 @@ const KNOWN_CODES: ReadonlySet<string> = new Set<ErrorCode>([
 ]);
 
 function codeForStatus(status: number): ApiErrorCode {
-  if (status === 401 || status === 403) return "session-expired";
+  // Seul Cloudflare Access, qui garde la création réservée, parle de session. Ailleurs, c'est
+  // son pare-feu : le site n'a pas de compte.
+  if (status === 401 || status === 403) return projectConfig.creation === "private" ? "session-expired" : "blocked";
   if (status === 413) return "too-large";
   // Le Worker répond toujours en JSON : un 429 sans corps lisible vient de Cloudflare, qui
   // ne l'appelle plus une fois ses requêtes du jour épuisées.

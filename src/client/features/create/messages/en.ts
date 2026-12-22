@@ -54,6 +54,8 @@ export function createEn(f: Format): CreateMessages {
           return "Choose a passphrase, or turn it off.";
         case "session-expired":
           return "Your session has expired. Reload the page to sign in again, then start over.";
+        case "blocked":
+          return "The service refused this request. Try again in a moment, or from another connection.";
         case "rate-limited":
           return `Too many secrets created at once from this connection: ${limits.creationsPerMinute} per minute at most. Try again in a minute.`;
         case "daily-limit": {

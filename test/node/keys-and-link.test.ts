@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildLink, deriveSecretKeys, LINK_FORMAT, linkFormatOf, newMasterSecret, parseLinkFragment } from "../../src/crypto";
-import { fromBase64Url, toBase64Url } from "../../src/shared/base64url";
+import { toBase64Url } from "../../src/shared/base64url";
+import { base64UrlCases } from "../shared/base64url-cases";
 import { isSecretId, isToken, newSecretId } from "../../src/shared/protocol";
 
 const MASTER = new Uint8Array(32).map((_, index) => index);
@@ -136,15 +137,4 @@ describe("lien", () => {
   });
 });
 
-describe("base64url", () => {
-  it("fait l'aller-retour sur toutes les longueurs", () => {
-    for (let length = 0; length < 70; length++) {
-      const bytes = new Uint8Array(length).map((_, index) => (index * 37 + length) & 0xff);
-      expect(Array.from(fromBase64Url(toBase64Url(bytes)))).toEqual(Array.from(bytes));
-    }
-  });
-
-  it.each(["a", "ab=c", "a+b/", "abc$"])("refuse %j", (text) => {
-    expect(() => fromBase64Url(text)).toThrow(TypeError);
-  });
-});
+base64UrlCases();

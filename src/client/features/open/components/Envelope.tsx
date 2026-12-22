@@ -180,7 +180,7 @@ function Footer({ store, state, phase, formId, secretRef }: FooterProps) {
       } else {
         note = state.info?.kind === "file" ? t.sealed.whereFile : t.sealed.whereText;
       }
-      if (phase.name === "sealed" && (phase.problem === "network" || phase.problem === "quota")) error = t.sealed.problem(phase.problem, null);
+      if (phase.name === "sealed" && (phase.problem === "network" || phase.problem === "blocked" || phase.problem === "quota")) error = t.sealed.problem(phase.problem, null);
       action = (
         <Button
           {...(state.hasPassphrase ? { type: "submit", form: formId } : { onClick: () => void store.open() })}

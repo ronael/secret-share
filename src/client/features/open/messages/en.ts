@@ -41,6 +41,8 @@ export function openEn(f: Format): OpenMessages {
             return `This passphrase is not the right one. ${attemptsLeft}\u00a0${attemptsLeft > 1 ? "attempts" : "attempt"} left, then the secret will be erased.`;
           case "network":
             return "The server is not responding. Check your connection, then try again without closing this page.";
+          case "blocked":
+            return "The service refused this request. The secret is still waiting: try again in a moment, or from another connection.";
           case "quota":
             return `The service has reached its daily limit. The secret is still waiting: come back ${f.deadline(nextUtcDay(Date.now()))}.`;
         }

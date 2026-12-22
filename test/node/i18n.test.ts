@@ -79,13 +79,14 @@ const CREATE_PROBLEMS: Record<CreateProblem, true> = {
   "file-too-large": true,
   "passphrase-empty": true,
   "session-expired": true,
+  blocked: true,
   "rate-limited": true,
   "daily-limit": true,
   quota: true,
   network: true,
   server: true,
 };
-const SEALED_PROBLEMS: Record<SealedProblem, true> = { "passphrase-required": true, "bad-passphrase": true, network: true, quota: true };
+const SEALED_PROBLEMS: Record<SealedProblem, true> = { "passphrase-required": true, "bad-passphrase": true, network: true, blocked: true, quota: true };
 const END_PHASES: EndPhase[] = [
   { name: "corrupt" },
   ...(["damaged", "newer", "exposed", "refused"] as const).map((reason) => ({ name: "invalid-link" as const, reason })),
