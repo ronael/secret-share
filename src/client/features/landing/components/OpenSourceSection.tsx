@@ -39,8 +39,9 @@ function Address({ text }: { text: string }) {
 }
 
 /**
- * Les commandes réelles pour comparer ce site-ci à son dernier déploiement, et la
- * réponse à attendre (la page ne la vérifie pas elle-même).
+ * Les commandes réelles pour vérifier la signature du dernier déploiement et comparer
+ * ce site-ci à sa construction, et la réponse à attendre (la page ne la vérifie pas
+ * elle-même). Les mêmes que dans le README.
  */
 function Terminal({ origin }: { origin: string }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -48,8 +49,9 @@ function Terminal({ origin }: { origin: string }) {
   const { openSource } = useMessages(landingMessages);
   const lines = [
     { kind: "command", text: `git clone ${projectConfig.sourceUrl ?? "https://github.com/…"} && cd ${projectConfig.id}` },
-    { kind: "command", text: "git checkout $(git describe --tags --match 'deploy-*' --abbrev=0)" },
-    { kind: "command", text: "pnpm install --frozen-lockfile" },
+    { kind: "command", text: "tag=$(git describe --tags --match 'deploy-*' --abbrev=0)" },
+    { kind: "command", text: 'gpg --import .github/deploy-key.asc && git verify-tag "$tag"' },
+    { kind: "command", text: 'git checkout "$tag" && pnpm install --frozen-lockfile' },
     { kind: "command", text: `pnpm live-check ${origin}` },
     { kind: "result", text: openSource.expected },
   ] as const;

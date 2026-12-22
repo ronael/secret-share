@@ -44,10 +44,17 @@ function keptLink(state: unknown): KeptLink | null {
 // La clé est dans le fragment : on la lit, puis on la retire aussitôt de la barre
 // d'adresse. L'onglet la garde dans son état le temps de l'ouverture ; l'historique du
 // navigateur, lui, garde le lien visité : aucune page ne peut l'en effacer.
+//
+// Seuls un rechargement et un retour sur la page reprennent ce lien : Chrome garde aussi
+// l'état quand une nouvelle visite aboutit à la même adresse, et celle-là veut l'accueil.
 const arrived = window.location.hash;
-const kept = arrived === "" && window.location.pathname === projectConfig.paths.open ? keptLink(window.history.state) : null;
+const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+const resuming = navigation?.type === "reload" || navigation?.type === "back_forward";
+const kept = arrived === "" && resuming && window.location.pathname === projectConfig.paths.open ? keptLink(window.history.state) : null;
 const fragment = arrived !== "" ? arrived : (kept?.link ?? "");
-if (arrived !== "") window.history.replaceState(null, "", window.location.pathname + window.location.search);
+if (arrived !== "" || (kept === null && window.history.state !== null)) {
+  window.history.replaceState(null, "", window.location.pathname + window.location.search);
+}
 
 // Une application qui récrit le « # » en « %23 » met la clé dans le chemin : elle est
 // partie au serveur avec l'adresse. On la retire de l'onglet, et on ne l'ouvre pas.

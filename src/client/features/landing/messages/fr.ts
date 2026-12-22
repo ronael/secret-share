@@ -30,7 +30,7 @@ export function landingFr(f: Format) {
       items: [
         {
           title: "Chiffré avant de partir.",
-          body: "Votre navigateur tire une clé au hasard et s'en sert pour chiffrer le secret (AES-\u2060256). Le serveur ne reçoit que le résultat\u00a0: du bruit, toujours de la même taille.",
+          body: "Votre navigateur tire une clé au hasard et s'en sert pour chiffrer le secret (AES-\u2060256). Le serveur ne reçoit que le résultat\u00a0: du bruit, de la même taille pour tous les textes.",
           instead: "un mot de passe collé dans une messagerie, lisible dans l'historique pendant des années.",
         },
         {
@@ -76,7 +76,7 @@ export function landingFr(f: Format) {
         "La clé, qui reste dans le lien",
         "La phrase de passe, s'il y en a une",
       ],
-      fullAccess: `Même avec un accès complet au serveur et à son stockage, ces fiches ne permettent de lire aucun secret. Après la lecture, il n'en reste qu'une trace, sans contenu, pendant ${f.duration(projectConfig.limits.tombstoneSeconds)}\u00a0: elle permet de dire pourquoi le lien ne marche plus.`,
+      fullAccess: `Même avec une copie complète de ce stockage, ces fiches ne permettent de lire aucun secret. Après la lecture, il n'en reste qu'une trace, sans contenu, pendant ${f.duration(projectConfig.limits.tombstoneSeconds)}\u00a0: elle permet de dire pourquoi le lien ne marche plus.`,
       limitsLead: "Ses limites,",
       limitsSoft: "sans détour.",
       limits: {
@@ -90,7 +90,7 @@ export function landingFr(f: Format) {
         },
         code: {
           title: "Le code servi à chaque visite",
-          body: "Le chiffrement dépend du code que le site envoie à chaque visite. Ce code est public et comparé chaque jour à la version en ligne, mais une version piégée réservée à certains visiteurs passerait inaperçue.",
+          body: "Le chiffrement dépend du code que le site envoie à chaque visite. Ce code est public et comparé chaque jour à la version en ligne. Ce contrôle repère une erreur ou une modification grossière, pas un attaquant prudent, qui lui servirait la bonne version et une version piégée aux autres.",
         },
         traces: {
           title: "Les traces de connexion",
@@ -111,11 +111,11 @@ export function landingFr(f: Format) {
     openSource: {
       lead: "Libre, et vérifiable.",
       soft: "Le code est public, la version en ligne aussi.",
-      body: "Le code est publié sous licence MIT. Chaque version se reconstruit à l'identique\u00a0: n'importe qui peut comparer, fichier par fichier, ce que reçoit son navigateur avec le dernier déploiement signé. Une vérification automatique le fait chaque jour.",
+      body: "Le code est publié sous licence MIT. Chaque version se reconstruit à l'identique\u00a0: n'importe qui peut vérifier la signature du dernier déploiement, le reconstruire et le comparer, fichier par fichier, au site en ligne. Une vérification automatique le fait chaque jour.",
       private: "Sur ce site, la création de secrets est réservée. Le code permet d'installer le vôtre, sur votre propre compte Cloudflare.",
       viewSource: "Voir le code source",
       terminal: "Vérifier la version en ligne",
-      expected: "Réponse attendue\u00a0: conforme, chaque fichier a l'empreinte de la construction.",
+      expected: "Réponse attendue\u00a0: conforme, chaque fichier a l'empreinte de la construction, et un secret s'y ouvre une fois.",
     },
     closing: {
       lead: "Un secret à transmettre\u00a0?",

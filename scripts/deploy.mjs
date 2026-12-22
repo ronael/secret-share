@@ -9,8 +9,9 @@
 // rien de ce qui a été récupéré ne tourne sur ce Mac avant cette relecture, à part
 // ce script lui-même. Il lance alors pnpm check, exige que la CI de ce commit soit
 // verte et ait construit les mêmes fichiers, signe une étiquette deploy-… avec la
-// clé épinglée, déploie avec le jeton du trousseau macOS, vérifie le site en ligne
-// et pousse l'étiquette.
+// clé épinglée, déploie avec le jeton du trousseau macOS, contrôle le site en ligne
+// dans Chrome (scripts/live-check.mjs) et pousse l'étiquette. Si le contrôle échoue,
+// il propose de revenir à la version précédente.
 //
 // Usage : pnpm deploy:dry-run   toutes les vérifications, rien n'est signé ni déployé
 //         pnpm deploy:prod      la mise en ligne
@@ -244,16 +245,21 @@ function describeChanges() {
   console.log(`\n  ${say("Le détail :", "In detail:")} git diff ${range}`);
 }
 
-async function confirm() {
+/** Vrai si la réponse est « oui » (« yes » en anglais). */
+async function ask(question) {
   const prompt = createInterface({ input: process.stdin, output: process.stdout });
-  const word = say("oui", "yes");
-  const answer = await prompt.question(
-    dryRun
-      ? say(`\nTapez « ${word} » si vous avez relu ces changements : leurs tests vont tourner ici. `, `\nType "${word}" if you have reviewed these changes: their tests are about to run here. `)
-      : say(`\nTapez « ${word} » si vous avez relu ces changements, pour les tester, les signer et les déployer : `, `\nType "${word}" if you have reviewed these changes, to test, sign and deploy them: `),
-  );
+  const answer = await prompt.question(question);
   prompt.close();
-  if (answer.trim().toLowerCase() !== word) throw new Refusal(say("non confirmé", "not confirmed"));
+  return answer.trim().toLowerCase() === say("oui", "yes");
+}
+
+async function confirm() {
+  const accepted = await ask(
+    dryRun
+      ? say(`\nTapez « oui » si vous avez relu ces changements : leurs tests vont tourner ici. `, `\nType "yes" if you have reviewed these changes: their tests are about to run here. `)
+      : say(`\nTapez « oui » si vous avez relu ces changements, pour les tester, les signer et les déployer : `, `\nType "yes" if you have reviewed these changes, to test, sign and deploy them: `),
+  );
+  if (!accepted) throw new Refusal(say("non confirmé", "not confirmed"));
 }
 
 /** Étiquette signée par la clé épinglée : la trace de qui a approuvé quel commit. */
@@ -308,10 +314,11 @@ async function main() {
   }
 
   step("5. Signature");
+  // Le jeton d'abord : s'il manque, rien n'est encore signé.
+  const env = { ...process.env, CLOUDFLARE_API_TOKEN: readToken(), CLOUDFLARE_ACCOUNT_ID: wrangler.account_id, WRANGLER_SEND_METRICS: "false" };
   const tag = signTag(head);
   console.log(say(`  ${tag} signée par la clé ${deployConfig.signingKeyFingerprint}.`, `  ${tag} signed with key ${deployConfig.signingKeyFingerprint}.`));
   step(say("6. Déploiement", "6. Deployment"));
-  const env = { ...process.env, CLOUDFLARE_API_TOKEN: readToken(), CLOUDFLARE_ACCOUNT_ID: wrangler.account_id, WRANGLER_SEND_METRICS: "false" };
   const wranglerDoes = (args) => {
     if (spawnSync(join(root, "node_modules", ".bin", "wrangler"), args, { cwd: root, stdio: "inherit", env }).status === 0) return;
     capture("git", ["tag", "--delete", tag]);
@@ -331,16 +338,30 @@ async function main() {
     await sleep(10_000);
   }
   if (problems.length > 0) {
+    console.error(say(`  Déployé, mais le site ne passe pas le contrôle :\n    ${problems.join("\n    ")}`, `  Deployed, but the site fails the check:\n    ${problems.join("\n    ")}`));
+    const back =
+      (await ask(say(`\nTapez « oui » pour revenir tout de suite à la version précédente : `, `\nType "yes" to go back to the previous version right away: `))) &&
+      spawnSync(join(root, "node_modules", ".bin", "wrangler"), ["rollback", "--message", say(`Contrôle en ligne échoué après ${tag}`, `Live check failed after ${tag}`), "--yes"], {
+        cwd: root,
+        stdio: "inherit",
+        env,
+      }).status === 0;
     throw new Incident(
-      say(
-        `Déployé, mais le site ne sert pas la construction attendue :\n  ${problems.join("\n  ")}\n` +
-          `L'étiquette ${tag} reste locale. Cherchez ce qui modifie les réponses (options de la zone Cloudflare, en particulier).`,
-        `Deployed, but the site does not serve the expected build:\n  ${problems.join("\n  ")}\n` +
-          `Tag ${tag} stays local. Look for what changes the responses (the Cloudflare zone's settings, in particular).`,
-      ),
+      [
+        back
+          ? say("La version précédente est de nouveau en ligne.", "The previous version is live again.")
+          : say(
+              "Pour revenir plus tard à la version précédente : tableau de bord Cloudflare, Workers, ce Worker, onglet Deployments.",
+              "To go back to the previous version later: Cloudflare dashboard, Workers, this Worker, Deployments tab.",
+            ),
+        say(
+          `L'étiquette ${tag} reste locale. Cherchez ce qui modifie les réponses (options de la zone Cloudflare, en particulier) ou fait échouer le parcours (juridiction des Durable Objects, R2).`,
+          `Tag ${tag} stays local. Look for what changes the responses (the Cloudflare zone's settings, in particular) or breaks the run (Durable Objects jurisdiction, R2).`,
+        ),
+      ].join("\n"),
     );
   }
-  console.log(say("  Chaque fichier servi a l'empreinte de la construction.", "  Every file served carries the build's fingerprint."));
+  console.log(say("  Chaque fichier servi a l'empreinte de la construction, et un secret s'ouvre une fois.", "  Every file served carries the build's fingerprint, and a secret opens once."));
   if (spawnSync("git", ["push", "origin", tag], { cwd: root, stdio: "inherit" }).status !== 0) {
     throw new Incident(
       say(

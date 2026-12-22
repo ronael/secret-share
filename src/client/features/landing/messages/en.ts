@@ -30,7 +30,7 @@ export function landingEn(f: Format): LandingMessages {
       items: [
         {
           title: "Encrypted before it leaves.",
-          body: "Your browser picks a random key and uses it to encrypt the secret (AES-\u2060256). The server only receives the result: noise, always the same size.",
+          body: "Your browser picks a random key and uses it to encrypt the secret (AES-\u2060256). The server only receives the result: noise, the same size for every text.",
           instead: "a password pasted into a chat app, readable in the history for years.",
         },
         {
@@ -70,7 +70,7 @@ export function landingEn(f: Format): LandingMessages {
       },
       neverTitle: "What it never sees",
       never: ["The secret in plain text", "A file's name, type and exact size", "The key, which stays in the link", "The passphrase, if there is one"],
-      fullAccess: `Even with full access to the server and its storage, these records don't let anyone read a single secret. Once a secret is read, only a trace remains for ${f.duration(projectConfig.limits.tombstoneSeconds)}, without the content: it lets the page say why the link no longer works.`,
+      fullAccess: `Even with a full copy of this storage, these records don't let anyone read a single secret. Once a secret is read, only a trace remains for ${f.duration(projectConfig.limits.tombstoneSeconds)}, without the content: it lets the page say why the link no longer works.`,
       limitsLead: "Its limits,",
       limitsSoft: "stated plainly.",
       limits: {
@@ -84,7 +84,7 @@ export function landingEn(f: Format): LandingMessages {
         },
         code: {
           title: "The code served on each visit",
-          body: "Encryption depends on the code the site sends on each visit. That code is public and compared every day with the live version, but a tampered version reserved for certain visitors would go unnoticed.",
+          body: "Encryption depends on the code the site sends on each visit. That code is public and compared every day with the live version. This check catches a mistake or a crude change, not a careful attacker, who would serve it the right version and a tampered one to everyone else.",
         },
         traces: {
           title: "Connection traces",
@@ -105,11 +105,11 @@ export function landingEn(f: Format): LandingMessages {
     openSource: {
       lead: "Open, and verifiable.",
       soft: "The code is public, and so is the live version.",
-      body: "The code is published under the MIT license. Every version rebuilds identically: anyone can compare, file by file, what their browser receives with the latest signed deployment. An automatic check does it every day.",
+      body: "The code is published under the MIT license. Every version rebuilds identically: anyone can verify the latest deployment's signature, rebuild it and compare it, file by file, with the live site. An automatic check does it every day.",
       private: "On this site, creating secrets is restricted. The code lets you install your own, on your own Cloudflare account.",
       viewSource: "View the source code",
       terminal: "Check the live version",
-      expected: "Expected result: a match; every file carries the build's fingerprint.",
+      expected: "Expected result: a match; every file carries the build's fingerprint, and a secret opens there once.",
     },
     closing: {
       lead: "Got a secret to send?",

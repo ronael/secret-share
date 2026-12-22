@@ -1,4 +1,5 @@
-# Contrôles de chaque commit : types, tests (Node et runtime Cloudflare), construction.
+# Contrôles de chaque commit : types, tests (Node et runtime Cloudflare), construction,
+# puis le parcours d'un secret dans Chrome.
 # La CI ne déploie rien : la mise en ligne part du Mac (scripts/deploy.mjs), qui
 # vérifie que ce job est vert et que ses fichiers construits sont identiques.
 # Linux seulement : aucun job macOS ou Windows.
@@ -39,3 +40,6 @@ jobs:
           path: dist/manifest.json
           if-no-files-found: error
           retention-days: 90
+      # Le contrôle du site en ligne, joué sur un Worker local dans le Google Chrome de
+      # l'image Ubuntu : un secret créé, ouvert, puis refusé à un second navigateur.
+      - run: pnpm e2e

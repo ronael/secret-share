@@ -26,7 +26,7 @@ The site runs at <http://localhost:8787> and rebuilds on every change.
 
 ## What is checked
 
-`pnpm check` must pass before any proposal: it runs the types, the Node tests, the Worker tests in Cloudflare's runtime and the build, like the CI. Every bug fixed comes with the test that would have caught it.
+`pnpm check` must pass before any proposal: it runs the types, the Node tests, the Worker tests in Cloudflare's runtime and the build, like the CI. The CI also runs `pnpm e2e`, which plays a secret's journey in Google Chrome: run it if you touch the interface. Every bug fixed comes with the test that would have caught it.
 
 ## Code rules
 

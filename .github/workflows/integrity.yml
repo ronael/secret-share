@@ -3,8 +3,10 @@
 # GitHub suspend les tâches planifiées d'un dépôt public sans activité depuis
 # 60 jours : un commit ou un lancement manuel les relance.
 #
-# Ce contrôle voit une version modifiée servie à tout le monde. Il ne peut pas voir
-# une version piégée réservée à certains visiteurs : docs/security.fr.md en parle.
+# Ce contrôle (scripts/live-check.mjs, dans le Google Chrome de la machine) voit une
+# erreur ou une modification grossière. Un attaquant prudent peut le reconnaître, par
+# exemple aux adresses de GitHub, qui sont publiques, et ne servir qu'à lui la bonne
+# version : docs/security.fr.md en parle.
 name: Live site integrity
 
 on:
