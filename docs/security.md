@@ -50,6 +50,8 @@ Cloudflare itself keeps the history of Durable Objects for 30 days: whoever cont
 
 The link stays in the chat app where it was pasted. The browser that visits it can also keep it in its history, key included, and sync it with other devices: the page removes it from the address bar, but cannot erase it from there. A private window keeps nothing. The link is useless after opening, but it opens the secret as long as nobody has read it.
 
+Its QR code is shown only on request, because a photo of the screen is then enough to open the secret. Scan it with the phone's camera: a scanning app can keep the address in its history, key included, or send it to a service that checks it.
+
 Once opened, the secret stays on screen only while you look at the page. Switching to another tab or app, or locking the screen, hides it: the text leaves the page, noise takes its place, and “Show the secret” brings it back. On a computer, a window that is merely behind another does not hide it, so that you can copy from one to the other by hand. A phone also hides it in its tab overview, and as soon as you touch the address bar.
 
 One case is beyond the page's reach: an iPhone takes the picture for its app switcher before telling the page that you are leaving (measured on iOS 27). On a phone or a tablet, “Copy the secret” therefore hides the text at once, since people usually leave to paste it elsewhere. But if you read it without copying it, then leave the browser, that picture shows the secret until you come back; and if you lock the screen, it reappears for a fraction of a second when you unlock, before the page takes over with the secret hidden. On a shared device, hide it before leaving, or close the tab.

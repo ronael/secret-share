@@ -26,6 +26,8 @@ An optional passphrase is mixed into the key (PBKDF2-SHA-256, 600,000 iteration
 
 Before opening, the page only asks whether the secret is still waiting. A link already read or expired says so right away, with the reason, before anyone has to click. If the connection drops during the opening, the same page can try again for 15 minutes, longer for a large file (27 minutes for 100 MB); for any other, the secret has already been opened. The server erases the content as soon as the page confirms it has received it, or when that time runs out. An opened text hides as soon as you switch to another tab or app, and takes a click to show again.
 
+The link can be copied, shared, or shown as a QR code, to go from a computer to a phone without a chat app. The code is computed in the page: no library and no service sees the link.
+
 The sender keeps a second link, for status. It says whether the secret is still waiting or has been opened, and can erase it as long as nobody has read it, after sending it to the wrong person for example. It does not contain the key: it can neither open nor read the secret.
 
 On the server side, everything runs on Cloudflare: a Worker, one Durable Object per secret, which counts attempts and erases the content at the right time, and R2 storage located in the European Union. [docs/security.md](docs/security.md) details what remains readable if part of the chain is compromised, the limits of the approach and what to check over time.
