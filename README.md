@@ -42,7 +42,7 @@ The site opens at <http://localhost:8787>, with the creation form at the top of 
 
 ## Verify
 
-`pnpm check` runs everything the CI runs: the types, the tests of the encryption and of the creation and opening flows under Node, the Worker tests in Cloudflare's runtime, and the build.
+`pnpm check` runs everything the CI runs: the types, the linter, the tests of the encryption and of the creation and opening flows under Node, the Worker tests in Cloudflare's runtime, and the build.
 
 The build is reproducible: from the same commit, anyone gets exactly the same bytes. `dist/manifest.json` lists the hash of every file served, the CI publishes its own on every commit, and `pnpm live-check https://<domain>` compares a live site with your build in Google Chrome, file by file, security headers included, then creates a test secret there and opens it. `pnpm e2e` runs the same check on a local Worker; the CI runs it on every commit. This check sees a mistake or a crude change, not a careful attacker: [docs/security.md](docs/security.md#the-limits) explains why.
 

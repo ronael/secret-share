@@ -143,7 +143,7 @@ async function listFiles(directory) {
   const nested = await Promise.all(
     entries.map((entry) => (entry.isDirectory() ? listFiles(join(directory, entry.name)) : [join(directory, entry.name)])),
   );
-  return nested.flat().sort();
+  return nested.flat().toSorted();
 }
 
 /** Chaque fichier servi, avec son adresse. `_headers` est lu par Cloudflare, jamais servi. */

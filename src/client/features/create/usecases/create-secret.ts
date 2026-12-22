@@ -51,7 +51,7 @@ export async function createSecret(
   signal?.throwIfAborted();
 
   let created: CreatedResponse;
-  let sent: CreatedSecret["file"] = null;
+  let sentFile: CreatedSecret["file"] = null;
   if (content.kind === "text") {
     const ciphertext = await encryptText(keys, content.text);
     signal?.throwIfAborted();
@@ -61,8 +61,8 @@ export async function createSecret(
     );
   } else {
     const { file } = content;
-    sent = { name: clampFileName(cleanFileName(file.name)), size: file.size };
-    const encryptor = new FileEncryptor(keys, file, { name: sent.name, type: file.type, size: file.size });
+    sentFile = { name: clampFileName(cleanFileName(file.name)), size: file.size };
+    const encryptor = new FileEncryptor(keys, file, { name: sentFile.name, type: file.type, size: file.size });
     const { id } = await uploader.startFile(
       {
         tokenHash: keys.tokenHash,
@@ -76,15 +76,15 @@ export async function createSecret(
     // fichier d'un seul morceau avance aussi. Il ne recule pas quand un morceau repart.
     let sentBefore = 0;
     let shown = 0;
-    const report = (sent: number) => {
-      shown = Math.max(shown, Math.min(sent / encryptor.ciphertextBytes, 1));
+    const report = (bytesSent: number) => {
+      shown = Math.max(shown, Math.min(bytesSent / encryptor.ciphertextBytes, 1));
       options.onProgress?.(shown);
     };
     for (let part = 1; part <= encryptor.partCount; part++) {
       signal?.throwIfAborted();
       // Chiffré une seule fois : un nouvel essai renvoie exactement ces octets.
       const bytes = await encryptor.encryptPart(part);
-      await uploader.uploadPart(id, part, bytes, signal, { onSent: (sent) => report(sentBefore + sent), onWaiting: options.onWaiting });
+      await uploader.uploadPart(id, part, bytes, signal, { onSent: (partBytes) => report(sentBefore + partBytes), onWaiting: options.onWaiting });
       sentBefore += bytes.byteLength;
       report(sentBefore);
     }
@@ -93,5 +93,5 @@ export async function createSecret(
   options.onProgress?.(1);
   const hasPassphrase = passphrase !== undefined;
   const link = buildLink(options.origin, { id: created.id, master, hasPassphrase });
-  return { link, expiresAt: created.expiresAt, hasPassphrase, file: sent };
+  return { link, expiresAt: created.expiresAt, hasPassphrase, file: sentFile };
 }

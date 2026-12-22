@@ -124,7 +124,7 @@ describe("secret fichier", () => {
     await putPart(id, 1, opaque(ENCRYPTED_RECORD_BYTES));
     // Deux demandes à la fois : la seconde est priée de revenir, pas refusée pour de bon.
     const both = await Promise.all([completeFile(id), completeFile(id)]);
-    expect(both.map(({ response }) => response.status).sort()).toEqual([201, 503]);
+    expect(both.map(({ response }) => response.status).toSorted()).toEqual([201, 503]);
     const first = both.find(({ response }) => response.status === 201)?.json() as CreatedResponse;
     const again = await completeFile(id);
     expect(again.response.status).toBe(201);

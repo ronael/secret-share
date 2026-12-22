@@ -57,6 +57,7 @@ export function recordNonce(counter: number, last: boolean): Bytes {
  * « rapportexe.pdf ». Les jointures dont ont besoin les émojis composés (U+200D)
  * et certaines écritures (U+200C) restent.
  */
+// oxlint-disable-next-line no-control-regex -- les caractères de contrôle sont justement ceux qu'on retire.
 const HIDDEN_CHARACTERS = /[\u0000-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
 
 /**

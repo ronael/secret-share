@@ -73,7 +73,7 @@ describe("pages et en-têtes", () => {
     // Sous un nom fixe, Safari exécuterait encore l'ancien script après une mise à jour.
     const page = new TextDecoder().decode((await call("/")).body);
     const paths = [...page.matchAll(/"(\/assets\/app[^"]*)"/g)].map((found) => found[1] ?? "");
-    expect(paths.map((path) => path.split(".").at(-1)).sort()).toEqual(["css", "js"]);
+    expect(paths.map((path) => path.split(".").at(-1)).toSorted()).toEqual(["css", "js"]);
     for (const path of paths) {
       const { response, body } = await call(path);
       expect(response.status, path).toBe(200);

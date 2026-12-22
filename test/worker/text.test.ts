@@ -15,7 +15,6 @@ import {
   openSecret,
   postJson,
   randomToken,
-  readOnce,
   type StoredSecret,
   storedState,
   stubFor,
@@ -155,7 +154,7 @@ describe("secret texte", () => {
   it("ne donne le texte qu'à une seule de deux ouvertures simultanées", async () => {
     const secret = await createTextSecret("une seule lecture");
     const results = await Promise.all([openSecret(secret.id, secret.token), openSecret(secret.id, secret.token)]);
-    expect(results.map((result) => result.response.status).sort()).toEqual([200, 404]);
+    expect(results.map((result) => result.response.status).toSorted()).toEqual([200, 404]);
   });
 
   it("est effacé à l'échéance par l'alarme", async () => {

@@ -96,6 +96,8 @@ export function Composer({ handle, variant, store, state, sealingText, onSealed,
   const focusAtMount = useRef(focusOnMount);
   useEffect(() => {
     if (focusAtMount.current) focusField();
+    // À l'arrivée seulement : focusField lit le store et les refs, rien qui vieillisse.
+    // oxlint-disable-next-line react/exhaustive-deps
   }, []);
 
   // Activer la phrase de passe amène tout de suite dans son champ.

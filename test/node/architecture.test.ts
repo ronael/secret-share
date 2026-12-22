@@ -62,12 +62,15 @@ describe("frontières", () => {
       if (file.path === "client/core/http.ts") continue;
       expect(file.code, file.path).not.toMatch(/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon/);
     }
+    const reaching: string[] = [];
     for (const file of where((path) => /client\/(app|design-system)\/|\/components\/|\/store\.ts$|\/usecases\//.test(path))) {
       for (const target of imports(file.code)) {
-        expect(target, file.path).not.toMatch(/adapters\//);
-        if (!file.path.endsWith("/store.ts")) expect(target, file.path).not.toMatch(/core\/http/);
+        // Un store peut lire les erreurs du client HTTP ; aucun n'appelle un adaptateur.
+        const forbidden = file.path.endsWith("/store.ts") ? /adapters\// : /adapters\/|core\/http/;
+        if (forbidden.test(target)) reaching.push(`${file.path} → ${target}`);
       }
     }
+    expect(reaching).toEqual([]);
   });
 
   it("ne fait pas dépendre une feature d'une autre, ni de l'application qui les assemble", () => {
@@ -98,11 +101,14 @@ describe("frontières", () => {
   });
 
   it("ne laisse les composants lire que des types venant des cas d'usage et du chiffrement", () => {
-    for (const file of where((path) => path.includes("/components/"))) {
-      for (const statement of file.code.match(/import[^;]*from\s+"[^"]+";/g) ?? []) {
-        if (/usecases\/|adapters\/|\/crypto"|\/crypto\//.test(statement)) expect(statement, file.path).toMatch(/^import type /);
-      }
-    }
+    const components = where((path) => path.includes("/components/"));
+    expect(components.length).toBeGreaterThan(0);
+    const valueImports = components.flatMap((file) =>
+      (file.code.match(/import[^;]*from\s+"[^"]+";/g) ?? [])
+        .filter((statement) => /usecases\/|adapters\/|\/crypto"|\/crypto\//.test(statement) && !statement.startsWith("import type "))
+        .map((statement) => `${file.path} : ${statement}`),
+    );
+    expect(valueImports).toEqual([]);
   });
 
   it("n'assemble les adaptateurs et les stores qu'au point d'entrée", () => {
