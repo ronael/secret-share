@@ -44,6 +44,9 @@ export function openFr(f: Format) {
       reveal: "Afficher la phrase de passe",
       whereFile: "Ouvrez-le sur l'appareil où vous voulez l'enregistrer.",
       whereText: "Ouvrez-le sur l'appareil où vous en avez besoin.",
+      /** Dans le navigateur intégré d'une application, qui peut perdre un fichier téléchargé. */
+      inApp: (platform: "ios" | "android") =>
+        `Ce navigateur intégré peut perdre le fichier\u00a0: ouvrez le lien dans ${platform === "ios" ? "Safari" : "Chrome"}.`,
       open: "Ouvrir le secret",
       opening: "Ouverture…",
       problem(problem: SealedProblem, attemptsLeft: number | null): string {
@@ -55,7 +58,7 @@ export function openFr(f: Format) {
             return `Cette phrase de passe ne convient pas. Encore ${attemptsLeft}\u00a0${attemptsLeft > 1 ? "essais" : "essai"}, puis le secret sera effacé.`;
           case "network":
             // La demande a pu arriver jusqu'au serveur : seule cette page peut alors recommencer.
-            return "Le serveur ne répond pas. Vérifiez votre connexion, puis réessayez sans fermer ni recharger cette page.";
+            return "Le serveur ne répond pas. Vérifiez votre connexion, puis réessayez sans fermer cette page.";
         }
       },
     },
@@ -78,7 +81,7 @@ export function openFr(f: Format) {
     },
     file: {
       encrypted: "Nom et taille chiffrés",
-      failed: `Le téléchargement s'est arrêté en route. Vous avez ${f.duration(limits.receiveWindowSeconds)} après l'ouverture pour réessayer, sans fermer ni recharger cette page.`,
+      failed: `Le téléchargement s'est arrêté en route. Vous avez ${f.duration(limits.receiveWindowSeconds)} après l'ouverture pour réessayer, sans fermer cette page.`,
       risky: "Ce type de fichier peut être dangereux. Ne l'ouvrez que si vous l'attendiez.",
       onlyHere: "Il n'est plus lisible que sur cet appareil. Enregistrez-\u2060le avant de fermer la page.",
       notSaved: "Rien n'est enregistré tant que vous ne le demandez pas.",
@@ -86,7 +89,9 @@ export function openFr(f: Format) {
       decrypting: "Déchiffrement",
       save: "Enregistrer le fichier",
       started: "Téléchargement lancé",
+      shared: "C'est fait",
       check: "Vérifiez qu'il est bien dans vos téléchargements avant de fermer la page.",
+      checkShared: "Vérifiez qu'il est bien là où vous l'avez mis avant de fermer la page.",
     },
     discover: `Découvrir ${name.display}`,
     /**

@@ -42,11 +42,6 @@ export async function peekSecret(fetcher: SecretFetcher, link: SecretLink): Prom
 export type DownloadProgress = (receivedBytes: number, header: FileHeader | null) => void;
 
 /** `erased` : le serveur a confirmé avoir effacé le contenu. Sinon, il le fera à l'échéance. */
-export interface ReceivedFile {
-  file: DecryptedFile;
-  erased: boolean;
-}
-
 export type UnsealedSecret =
   | { kind: "text"; text: string; erased: boolean }
   | {
@@ -54,7 +49,12 @@ export type UnsealedSecret =
       /** Taille chiffrée, en octets. */
       size: number;
       /** Télécharge et déchiffre ; peut être relancé tant que court `limits.receiveWindowSeconds`. */
-      download(onProgress: DownloadProgress): Promise<ReceivedFile>;
+      download(onProgress: DownloadProgress): Promise<DecryptedFile>;
+      /**
+       * Dit au serveur que le fichier est enregistré, pour qu'il l'efface ; vrai s'il l'a
+       * confirmé à temps. Sans cela, il l'efface au bout de `limits.receiveWindowSeconds`.
+       */
+      received(): Promise<boolean>;
     };
 
 export type UnsealFn = (passphrase: string | null) => Promise<UnsealedSecret>;
@@ -62,15 +62,25 @@ export type UnsealFn = (passphrase: string | null) => Promise<UnsealedSecret>;
 /** Au-delà, le secret s'affiche sans attendre que le serveur confirme l'avoir effacé. */
 export const CONFIRM_PATIENCE_MS = 2000;
 
+export interface UnsealerOptions {
+  /** Combien attendre que le serveur confirme l'effacement. */
+  patienceMs?: number;
+  /** Le jeton de lecture de cette page, quand elle le reprend d'avant un rechargement. */
+  readerToken?: string;
+  /** Tout est arrivé : appelé juste avant de le dire au serveur. */
+  onReceived?: () => void;
+}
+
 /**
- * Prépare l'ouverture d'un lien par cette page. Le jeton qu'elle tire ici reste dans sa
- * mémoire : si la connexion lâche en route, un nouvel essai redonne le contenu, à elle
- * seule. Une autre page munie du même lien trouve le secret déjà ouvert.
+ * Prépare l'ouverture d'un lien par cette page. Son jeton de lecture lui est propre :
+ * si la connexion lâche en route, un nouvel essai redonne le contenu, à elle seule.
+ * Une autre page munie du même lien trouve le secret déjà ouvert.
  */
-export function createUnsealer(fetcher: SecretFetcher, link: SecretLink, patienceMs = CONFIRM_PATIENCE_MS): UnsealFn {
-  const readerToken = newReaderToken();
+export function createUnsealer(fetcher: SecretFetcher, link: SecretLink, options: UnsealerOptions = {}): UnsealFn {
+  const { patienceMs = CONFIRM_PATIENCE_MS, readerToken = newReaderToken(), onReceived } = options;
 
   async function confirmReceived(): Promise<boolean> {
+    onReceived?.();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const patience = new Promise<boolean>((resolve) => {
       timer = setTimeout(resolve, patienceMs, false);
@@ -100,9 +110,10 @@ export function createUnsealer(fetcher: SecretFetcher, link: SecretLink, patienc
           received += chunk.byteLength;
           onProgress(received, decryptor.pendingHeader);
         });
-        const file = await decryptor.finish();
-        return { file, erased: await confirmReceived() };
+        return decryptor.finish();
       },
+      // Pas avant l'enregistrement : un fichier déchiffré mais perdu en route se télécharge encore.
+      received: confirmReceived,
     };
   };
 }

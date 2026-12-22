@@ -7,6 +7,7 @@ import { StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { LINK_FORMAT, linkFormatOf, parseLinkFragment } from "../crypto";
 import { projectConfig } from "../project/config/index";
+import { isToken, newReaderToken } from "../shared/protocol";
 import { App, type Route } from "./app/App";
 import { createStore } from "./core/store";
 import { HttpSecretUploader } from "./features/create/adapters/http-uploader";
@@ -22,11 +23,31 @@ import { I18nProvider } from "./i18n/context";
 import { createFormat } from "./i18n/format";
 import { detectLocale, isLocale, type Locale, regionalTag } from "./i18n/locale";
 
-// La clé est dans le fragment : on la lit, puis on la retire aussitôt de la
-// barre d'adresse et de l'historique de l'onglet. L'historique du navigateur, lui,
-// garde le lien visité : aucune page ne peut l'en effacer.
-const fragment = window.location.hash;
-if (fragment !== "") window.history.replaceState(null, "", window.location.pathname + window.location.search);
+/**
+ * Ce que l'onglet garde d'un lien en cours d'ouverture, dans son propre état, jusqu'à ce que
+ * tout soit arrivé : rechargé, il retrouve le pli fermé, ou reprend l'ouverture commencée
+ * avec le même jeton de lecture. `tried` : on a déjà demandé à l'ouvrir.
+ */
+interface KeptLink {
+  link: string;
+  reader: string;
+  tried: boolean;
+}
+
+function keptLink(state: unknown): KeptLink | null {
+  if (typeof state !== "object" || state === null) return null;
+  const { link, reader, tried } = state as Partial<Record<keyof KeptLink, unknown>>;
+  if (typeof link !== "string" || !isToken(reader)) return null;
+  return { link, reader, tried: tried === true };
+}
+
+// La clé est dans le fragment : on la lit, puis on la retire aussitôt de la barre
+// d'adresse. L'onglet la garde dans son état le temps de l'ouverture ; l'historique du
+// navigateur, lui, garde le lien visité : aucune page ne peut l'en effacer.
+const arrived = window.location.hash;
+const kept = arrived === "" && window.location.pathname === projectConfig.paths.open ? keptLink(window.history.state) : null;
+const fragment = arrived !== "" ? arrived : (kept?.link ?? "");
+if (arrived !== "") window.history.replaceState(null, "", window.location.pathname + window.location.search);
 
 // Une application qui récrit le « # » en « %23 » met la clé dans le chemin : elle est
 // partie au serveur avec l'adresse. On la retire de l'onglet, et on ne l'ouvre pas.
@@ -86,8 +107,24 @@ function chooseRoute(): Route {
       const reason = (linkFormatOf(fragment) ?? 0) > LINK_FORMAT ? "newer" : "damaged";
       return { name: "open", store: createOpenStore({ name: "invalid-link", reason }, false) };
     }
+    const reader = kept?.reader ?? newReaderToken();
+    const keep = (tried: boolean) => window.history.replaceState({ link: fragment, reader, tried } satisfies KeptLink, "");
+    const forget = () => window.history.replaceState(null, "");
+    keep(kept?.tried ?? false);
     const fetcher = new HttpSecretFetcher();
-    const store = createOpenStore(createUnsealer(fetcher, link), link.hasPassphrase, () => peekSecret(fetcher, link));
+    const unseal = createUnsealer(fetcher, link, { readerToken: reader, onReceived: forget });
+    const store = createOpenStore(
+      (passphrase) => {
+        keep(true);
+        return unseal(passphrase);
+      },
+      link.hasPassphrase,
+      { peek: () => peekSecret(fetcher, link), resumed: kept?.tried ?? false },
+    );
+    // Une fin (déjà ouvert, expiré, refusé) n'a plus rien à reprendre.
+    store.subscribe(({ phase }) => {
+      if (phase.name === "gone" || phase.name === "corrupt" || phase.name === "invalid-link") forget();
+    });
     // Un lien déjà ouvert ou expiré le dit dès l'arrivée, sans attendre un clic.
     void store.check();
     return { name: "open", store };

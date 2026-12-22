@@ -3,8 +3,10 @@ import { type ReactNode, type RefObject, useCallback, useEffect, useId, useRef, 
 import { flushSync } from "react-dom";
 import { projectConfig } from "../../../../project/config/index";
 import { IN_PLACE } from "../../../core/links";
-import { saveFile } from "../../../core/save-file";
+import { inAppBrowser } from "../../../core/in-app-browser";
+import { type SaveOutcome, saveFile } from "../../../core/save-file";
 import { selectText } from "../../../core/select-text";
+import { useLeaveWarning } from "../../../core/use-leave-warning";
 import { isPhotographedOnLeave, useLeaving } from "../../../core/use-leaving";
 import { ActionBar, BAR_ACTION } from "../../../design-system/ActionBar";
 import { AutoHeight } from "../../../design-system/AutoHeight";
@@ -157,18 +159,27 @@ function Footer({ store, state, phase, formId, secretRef }: FooterProps) {
   const t = useMessages(openMessages);
   const step = STEPS[phase.name];
   // Copié ou enregistré, la phrase dit ce qu'il reste à faire ; copie refusée, comment s'en passer.
-  const [outcome, setOutcome] = useState<"done" | "refused" | null>(null);
+  const [outcome, setOutcome] = useState<"done" | "shared" | "refused" | null>(null);
   // Le secret caché n'est plus sélectionné.
   if (outcome === "refused" && state.mask !== null) setOutcome(null);
+  // Un fichier reçu mais pas encore enregistré serait perdu pour de bon.
+  useLeaveWarning(phase.name === "file-downloading" || phase.name === "file-failed" || (phase.name === "file-ready" && !phase.saved));
 
   let note: string;
+  let noteIcon: "alert" | undefined;
   let error: string | null = null;
   let action: ReactNode;
   let actionId: string = step;
   switch (phase.name) {
     case "sealed":
-    case "opening":
-      note = state.info?.kind === "file" ? t.sealed.whereFile : t.sealed.whereText;
+    case "opening": {
+      const inApp = state.info?.kind === "file" ? inAppBrowser(navigator.userAgent) : null;
+      if (inApp !== null) {
+        note = t.sealed.inApp(inApp);
+        noteIcon = "alert";
+      } else {
+        note = state.info?.kind === "file" ? t.sealed.whereFile : t.sealed.whereText;
+      }
       if (phase.name === "sealed" && phase.problem === "network") error = t.sealed.problem("network", null);
       action = (
         <Button
@@ -183,6 +194,7 @@ function Footer({ store, state, phase, formId, secretRef }: FooterProps) {
         </Button>
       );
       break;
+    }
     case "text": {
       note = outcome === "done" ? t.text.clipboard : t.text.onlyHere;
       if (outcome === "refused") error = t.text.copyRefused;
@@ -222,24 +234,45 @@ function Footer({ store, state, phase, formId, secretRef }: FooterProps) {
       break;
     case "file-downloading":
     case "file-ready":
-      note = phase.name === "file-downloading" ? t.file.notSaved : outcome === "done" ? t.file.check : t.file.onlyHere;
-      action = <SaveButton phase={phase} onSaved={() => setOutcome("done")} />;
+      if (phase.name === "file-downloading") note = t.file.notSaved;
+      else if (!phase.saved) note = t.file.onlyHere;
+      else note = outcome === "shared" ? t.file.checkShared : t.file.check;
+      action = (
+        <SaveButton
+          phase={phase}
+          onSaved={(how) => {
+            setOutcome(how === "shared" ? "shared" : "done");
+            void store.fileSaved();
+          }}
+        />
+      );
       break;
   }
 
   return (
     // Deux lignes sur un téléphone, trois ailleurs : la phrase change sans déplacer le bouton.
-    <ActionBar note={note} error={error} actionId={actionId} className="mt-5 sm:mt-6 sm:min-h-16" noteClassName="max-sm:min-h-10">
+    <ActionBar
+      note={note}
+      {...(noteIcon === undefined ? {} : { noteIcon })}
+      error={error}
+      actionId={actionId}
+      className="mt-5 sm:mt-6 sm:min-h-16"
+      noteClassName="max-sm:min-h-10"
+    >
       {action}
     </ActionBar>
   );
 }
 
+type Saved = Exclude<SaveOutcome, "cancelled">;
+
 /** Le bouton est la jauge du téléchargement, puis il enregistre le fichier. */
-function SaveButton({ phase, onSaved }: { phase: Extract<FilePhase, { name: "file-downloading" | "file-ready" }>; onSaved: () => void }) {
+function SaveButton({ phase, onSaved }: { phase: Extract<FilePhase, { name: "file-downloading" | "file-ready" }>; onSaved: (how: Saved) => void }) {
   // La page ne peut pas savoir si le fichier est arrivé : un iPhone, par exemple, demande
   // d'abord l'accord, qu'on peut refuser. Elle dit ce qu'elle a fait, puis où vérifier.
   const [started, setStarted] = useState(false);
+  // Gardé après coup : le libellé ne change pas pendant qu'il s'efface.
+  const [how, setHow] = useState<Saved>("downloaded");
   const t = useMessages(openMessages).file;
   const format = useFormat();
   useEffect(() => {
@@ -258,9 +291,13 @@ function SaveButton({ phase, onSaved }: { phase: Extract<FilePhase, { name: "fil
       progressLabel={progress === null ? undefined : format.percent(progress)}
       onClick={() => {
         if (phase.name !== "file-ready") return;
-        saveFile(phase.file.blob, phase.file.header.name);
-        setStarted(true);
-        onSaved();
+        // La feuille de partage annulée n'a rien enregistré : le bouton reste à presser.
+        void saveFile(phase.file.blob, phase.file.header.name).then((outcome) => {
+          if (outcome === "cancelled") return;
+          setHow(outcome);
+          setStarted(true);
+          onSaved(outcome);
+        });
       }}
       className={BAR_ACTION}
     >
@@ -276,7 +313,7 @@ function SaveButton({ phase, onSaved }: { phase: Extract<FilePhase, { name: "fil
         alt={
           <>
             <DrawnCheck drawn={started} className="size-5" />
-            {t.started}
+            {how === "shared" ? t.shared : t.started}
           </>
         }
       />

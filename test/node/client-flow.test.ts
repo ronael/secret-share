@@ -7,6 +7,7 @@ import { createUnsealer, type PeekResult, peekSecret, type UnsealedSecret } from
 import { parseLinkFragment, type SecretLink } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
 import { toBase64Url } from "../../src/shared/base64url";
+import { newReaderToken } from "../../src/shared/protocol";
 import { PART_BYTES } from "../../src/shared/layout";
 import { MemorySecretServer } from "./support/memory-server";
 
@@ -96,10 +97,29 @@ describe("créer puis ouvrir (cas d'usage)", () => {
 
     const opened = await openLink(server, created.link);
     if (opened.kind !== "file") throw new Error("fichier attendu");
-    const { file: result, erased } = await opened.download(() => undefined);
-    expect(erased).toBe(true);
+    const result = await opened.download(() => undefined);
     expect(result.header).toEqual({ name: "contrat signé.pdf", type: "application/pdf", size: file.size });
     expect(Buffer.from(await result.blob.arrayBuffer()).equals(Buffer.from(await file.arrayBuffer()))).toBe(true);
+
+    // Tant qu'il n'est pas enregistré, le serveur le garde pour cette page, et pour elle seule.
+    expect((await opened.download(() => undefined)).header.name).toBe("contrat signé.pdf");
+    await expect(openLink(server, created.link)).rejects.toMatchObject({ code: "gone", reason: "opened" });
+    expect(await opened.received()).toBe(true);
+    await expect(opened.download(() => undefined)).rejects.toMatchObject({ code: "gone" });
+  });
+
+  it("reprend une ouverture avec le jeton de lecture d'avant le rechargement", async () => {
+    const server = new MemorySecretServer();
+    const created = await create(server, "repris");
+    const link = linkOf(created.link);
+    const reader = newReaderToken();
+    server.loseNextAnswer = "open";
+    await expect(createUnsealer(server, link, { readerToken: reader })(null)).rejects.toMatchObject({ code: "network" });
+    // La page rechargée retrouve son jeton : le serveur la reconnaît.
+    const received: string[] = [];
+    const reloaded = createUnsealer(server, link, { readerToken: reader, onReceived: () => received.push("reçu") });
+    expect(await reloaded(null)).toEqual({ kind: "text", text: "repris", erased: true });
+    expect(received).toEqual(["reçu"]);
   });
 });
 
@@ -193,7 +213,7 @@ describe("écran de création (store)", () => {
     if (phase.name !== "done") throw new Error(`état inattendu : ${phase.name}`);
     const opened = await openLink(server, phase.result.link);
     if (opened.kind !== "file") throw new Error("fichier attendu");
-    const { file } = await opened.download(() => undefined);
+    const file = await opened.download(() => undefined);
     expect(file.header.name).toBe("secret.txt");
     expect(await file.blob.text()).toBe(text);
   });
@@ -224,7 +244,7 @@ describe("écran d'ouverture (store)", () => {
   /** Une page ouverte sur ce lien : chaque appel en est une autre. */
   function openStoreFor(server: MemorySecretServer, url: string, patienceMs?: number) {
     const link = linkOf(url);
-    return createOpenStore(createUnsealer(server, link, patienceMs), link.hasPassphrase);
+    return createOpenStore(createUnsealer(server, link, patienceMs === undefined ? {} : { patienceMs }), link.hasPassphrase);
   }
 
   it("demande la phrase de passe, signale l'erreur avec les essais restants, puis ouvre", async () => {
@@ -359,7 +379,26 @@ describe("écran d'ouverture (store)", () => {
     await store.open();
     expect(store.get().phase).toMatchObject({ name: "sealed", problem: "network" });
     await store.open();
-    expect(store.get().phase).toMatchObject({ name: "file-ready", erased: true, file: { header: { name: "bail.pdf" } } });
+    expect(store.get().phase).toMatchObject({ name: "file-ready", saved: false, erased: false, file: { header: { name: "bail.pdf" } } });
+    await store.fileSaved();
+    expect(store.get().phase).toMatchObject({ name: "file-ready", saved: true, erased: true });
+  });
+
+  it("ne dit le fichier reçu qu'une fois enregistré, et une seule fois", async () => {
+    const server = new MemorySecretServer();
+    const { link } = await createSecret(
+      server,
+      { kind: "file", file: sampleFile(150_000, "devis.pdf") },
+      { origin: ORIGIN, ttlSeconds: 3600, passphrase: null },
+    );
+    const { id } = linkOf(link);
+    const store = openStoreFor(server, link);
+    await store.open();
+    expect(store.get().phase).toMatchObject({ name: "file-ready", saved: false, erased: false });
+    expect(server.secrets.get(id)?.ciphertext.length).toBeGreaterThan(0);
+    await Promise.all([store.fileSaved(), store.fileSaved()]);
+    expect(store.get().phase).toMatchObject({ name: "file-ready", saved: true, erased: true });
+    expect(server.secrets.get(id)?.ciphertext).toHaveLength(0);
   });
 
   it("dit que le délai est passé, sans laisser croire que quelqu'un d'autre a lu", async () => {
@@ -403,7 +442,7 @@ describe("écran d'ouverture (store)", () => {
 
   function checkedStoreFor(server: MemorySecretServer, url: string) {
     const link = linkOf(url);
-    return createOpenStore(createUnsealer(server, link), link.hasPassphrase, () => peekSecret(server, link));
+    return createOpenStore(createUnsealer(server, link), link.hasPassphrase, { peek: () => peekSecret(server, link) });
   }
 
   /** Une vérification qui ne répond que quand le test le décide. */
@@ -426,6 +465,35 @@ describe("écran d'ouverture (store)", () => {
     expect(store.get().phase).toEqual({ name: "checking" });
     await store.check();
     expect(store.get().phase).toEqual({ name: "gone", reason: "opened" });
+  });
+
+  it("rechargée après une ouverture perdue en route, ne crie pas à la fuite et reprend", async () => {
+    const server = new MemorySecretServer();
+    const { link } = await create(server, "toujours là");
+    const secret = linkOf(link);
+    const reader = newReaderToken();
+    server.loseNextAnswer = "open";
+    await expect(createUnsealer(server, secret, { readerToken: reader })(null)).rejects.toMatchObject({ code: "network" });
+
+    const reloaded = createOpenStore(createUnsealer(server, secret, { readerToken: reader }), false, {
+      peek: () => peekSecret(server, secret),
+      resumed: true,
+    });
+    await reloaded.check();
+    expect(reloaded.get().phase).toEqual({ name: "sealed", problem: null, attemptsLeft: null });
+    await reloaded.open();
+    expect(reloaded.get().phase).toEqual({ name: "text", text: "toujours là", erased: true });
+  });
+
+  it("rechargée, dit aussitôt un secret expiré ou effacé après trop d'essais", async () => {
+    for (const reason of ["expired", "attempts"] as const) {
+      const store = createOpenStore(async () => ({ kind: "text", text: "x", erased: true }), false, {
+        peek: async () => ({ state: "gone", reason }),
+        resumed: true,
+      });
+      await store.check();
+      expect(store.get().phase).toEqual({ name: "gone", reason });
+    }
   });
 
   it("présente le pli sans le consommer : sa nature, son échéance, la taille approchée d'un fichier", async () => {
@@ -461,7 +529,7 @@ describe("écran d'ouverture (store)", () => {
 
   it("n'attend pas une vérification lente, mais tient compte de sa réponse", async () => {
     const slow = slowPeek();
-    const store = createOpenStore(async () => ({ kind: "text", text: "x", erased: true }), false, slow.peek, 5);
+    const store = createOpenStore(async () => ({ kind: "text", text: "x", erased: true }), false, { peek: slow.peek, patienceMs: 5 });
     const checking = store.check();
     expect(store.get().phase).toEqual({ name: "checking" });
     await pause(30);
@@ -475,7 +543,7 @@ describe("écran d'ouverture (store)", () => {
     const server = new MemorySecretServer();
     const { link } = await create(server, "toujours à moi");
     const slow = slowPeek();
-    const store = createOpenStore(createUnsealer(server, linkOf(link)), false, slow.peek, 5);
+    const store = createOpenStore(createUnsealer(server, linkOf(link)), false, { peek: slow.peek, patienceMs: 5 });
     const checking = store.check();
     await pause(30);
     server.loseNextAnswer = "open";
@@ -492,7 +560,7 @@ describe("écran d'ouverture (store)", () => {
     const server = new MemorySecretServer();
     const { link } = await create(server, "toujours à moi", "juste");
     const slow = slowPeek();
-    const store = createOpenStore(createUnsealer(server, linkOf(link)), true, slow.peek, 5);
+    const store = createOpenStore(createUnsealer(server, linkOf(link)), true, { peek: slow.peek, patienceMs: 5 });
     const checking = store.check();
     await pause(30);
     store.setPassphrase("juste");
@@ -510,7 +578,7 @@ describe("écran d'ouverture (store)", () => {
 
   it("ne laisse pas une réponse tardive défaire une ouverture réussie", async () => {
     const slow = slowPeek();
-    const store = createOpenStore(async () => ({ kind: "text", text: "lu", erased: true }), false, slow.peek, 5);
+    const store = createOpenStore(async () => ({ kind: "text", text: "lu", erased: true }), false, { peek: slow.peek, patienceMs: 5 });
     const checking = store.check();
     await pause(30);
     await store.open();

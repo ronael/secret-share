@@ -24,8 +24,9 @@ export function newSecretId(): string {
 }
 
 /**
- * Tire au hasard le jeton d'une page qui ouvre un secret. Elle le garde en mémoire : si
- * la connexion lâche en route, il prouve que c'est bien elle qui redemande le contenu.
+ * Tire au hasard le jeton d'une page qui ouvre un secret. Elle le garde, avec le lien, dans
+ * l'état de son onglet le temps de tout recevoir : si la connexion lâche en route, ou si la
+ * page est rechargée, il prouve que c'est bien elle qui redemande le contenu.
  */
 export function newReaderToken(): string {
   return toBase64Url(crypto.getRandomValues(new Uint8Array(32)));

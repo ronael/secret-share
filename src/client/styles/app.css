@@ -203,6 +203,8 @@
     text-rendering: optimizeLegibility;
     scrollbar-gutter: stable;
     -webkit-text-size-adjust: 100%;
+    /* Pas de « tirer pour rafraîchir » : un geste de trop ferait perdre un lien tout neuf ou un secret ouvert. */
+    overscroll-behavior-y: contain;
   }
 
   body {

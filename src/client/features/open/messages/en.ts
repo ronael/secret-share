@@ -28,6 +28,7 @@ export function openEn(f: Format): OpenMessages {
       reveal: "Show the passphrase",
       whereFile: "Open it on the device where you want to save it.",
       whereText: "Open it on the device where you need it.",
+      inApp: (platform) => `This in-app browser may lose the file: open the link in ${platform === "ios" ? "Safari" : "Chrome"}.`,
       open: "Open the secret",
       opening: "Opening…",
       problem(problem, attemptsLeft) {
@@ -38,7 +39,7 @@ export function openEn(f: Format): OpenMessages {
             if (attemptsLeft === null) return "This passphrase is not the right one.";
             return `This passphrase is not the right one. ${attemptsLeft}\u00a0${attemptsLeft > 1 ? "attempts" : "attempt"} left, then the secret will be erased.`;
           case "network":
-            return "The server is not responding. Check your connection, then try again without closing or reloading this page.";
+            return "The server is not responding. Check your connection, then try again without closing this page.";
         }
       },
     },
@@ -57,7 +58,7 @@ export function openEn(f: Format): OpenMessages {
     },
     file: {
       encrypted: "Name and size encrypted",
-      failed: `The download stopped partway. You have ${f.duration(limits.receiveWindowSeconds)} from opening to try again, without closing or reloading this page.`,
+      failed: `The download stopped partway. You have ${f.duration(limits.receiveWindowSeconds)} from opening to try again, without closing this page.`,
       risky: "This type of file can be dangerous. Only open it if you were expecting it.",
       onlyHere: "It can now be read only on this device. Save it before closing the page.",
       notSaved: "Nothing is saved until you ask.",
@@ -65,7 +66,9 @@ export function openEn(f: Format): OpenMessages {
       decrypting: "Decrypting",
       save: "Save the file",
       started: "Download started",
+      shared: "Done",
       check: "Check that it is in your downloads before closing the page.",
+      checkShared: "Check that it is where you put it before closing the page.",
     },
     discover: `Discover ${name.display}`,
     end(phase) {

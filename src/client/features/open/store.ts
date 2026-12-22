@@ -15,7 +15,8 @@ export type OpenPhase =
   | { name: "text"; text: string; erased: boolean }
   | { name: "file-downloading"; size: number; received: number; header: FileHeader | null }
   | { name: "file-failed"; header: FileHeader | null }
-  | { name: "file-ready"; file: DecryptedFile; erased: boolean }
+  /** `saved` : on a demandé à l'enregistrer, et le serveur en est prévenu. */
+  | { name: "file-ready"; file: DecryptedFile; saved: boolean; erased: boolean }
   /**
    * « opened » : quelqu'un l'a ouvert, peut-être pas vous. « unreceived » : ouvert ici,
    * mais le délai pour tout recevoir est passé. « unknown » : aucun secret à cette
@@ -53,6 +54,8 @@ export interface OpenStore extends Store<OpenState> {
   setPassphrase(passphrase: string): void;
   open(): Promise<void>;
   retryDownload(): Promise<void>;
+  /** Le fichier est enregistré : le serveur peut effacer sa copie. Une seule fois. */
+  fileSaved(): Promise<void>;
   /** Cache le texte ouvert ; sans effet s'il n'y en a pas, ou s'il l'est déjà. */
   hideText(why: Mask): void;
   showText(): void;
@@ -68,16 +71,17 @@ export const CHECK_PATIENCE_MS = 700;
 
 const SEALED: OpenPhase = { name: "sealed", problem: null, attemptsLeft: null };
 
-/**
- * `unseal` : comment ouvrir le secret, ou pourquoi il n'y a rien à ouvrir.
- * `peek` : vérification sans consommer ; sans elle, le pli s'affiche aussitôt.
- */
-export function createOpenStore(
-  unseal: UnsealFn | DeadLink,
-  hasPassphrase: boolean,
-  peek: PeekFn | null = null,
-  patienceMs = CHECK_PATIENCE_MS,
-): OpenStore {
+export interface OpenStoreOptions {
+  /** Vérification sans consommer ; sans elle, le pli s'affiche aussitôt. */
+  peek?: PeekFn | null;
+  patienceMs?: number;
+  /** Cette page a déjà demandé à l'ouvrir avant d'être rechargée : « déjà ouvert » parle peut-être d'elle. */
+  resumed?: boolean;
+}
+
+/** `unseal` : comment ouvrir le secret, ou pourquoi il n'y a rien à ouvrir. */
+export function createOpenStore(unseal: UnsealFn | DeadLink, hasPassphrase: boolean, options: OpenStoreOptions = {}): OpenStore {
+  const { peek = null, patienceMs = CHECK_PATIENCE_MS, resumed = false } = options;
   const store = createStore<OpenState>({
     hasPassphrase,
     passphrase: "",
@@ -87,21 +91,21 @@ export function createOpenStore(
   });
   let pendingFile: Extract<UnsealedSecret, { kind: "file" }> | null = null;
   /** On a déjà demandé à l'ouvrir ici, même si la réponse s'est perdue. */
-  let attempted = false;
+  let attempted = resumed;
 
   async function download(file: Extract<UnsealedSecret, { kind: "file" }>): Promise<void> {
     pendingFile = file;
     store.set((state) => ({ ...state, phase: { name: "file-downloading", size: file.size, received: 0, header: null } }));
     let lastShown = 0;
     try {
-      const { file: decrypted, erased } = await file.download((received, header) => {
+      const decrypted = await file.download((received, header) => {
         // Une mise à jour par point de pourcentage suffit à l'affichage.
         if (received - lastShown < file.size / 100 && received < file.size) return;
         lastShown = received;
         store.set((state) => ({ ...state, phase: { name: "file-downloading", size: file.size, received, header } }));
       });
-      pendingFile = null;
-      store.set((state) => ({ ...state, phase: { name: "file-ready", file: decrypted, erased } }));
+      // Le serveur garde sa copie jusqu'à l'enregistrement : `pendingFile` le lui dira.
+      store.set((state) => ({ ...state, phase: { name: "file-ready", file: decrypted, saved: false, erased: false } }));
     } catch (error) {
       if (error instanceof CryptoError) {
         pendingFile = null;
@@ -126,13 +130,14 @@ export function createOpenStore(
       }, patienceMs);
       try {
         const result = await peek();
-        const { phase } = store.get();
         if (result.state === "sealed") {
-          store.set((state) => ({ ...state, info: result.info, phase: phase.name === "checking" ? SEALED : state.phase }));
-        } else if (!attempted) {
-          // Ouvert ou expiré : inutile d'attendre un clic pour le dire. Une ouverture déjà
-          // tentée ici, elle, le découvrira d'elle-même : « ouvert » parle peut-être d'elle.
+          store.set((state) => ({ ...state, info: result.info, phase: state.phase.name === "checking" ? SEALED : state.phase }));
+        } else if (!attempted || result.reason !== "opened") {
+          // Ouvert ou expiré : inutile d'attendre un clic pour le dire.
           store.set((state) => ({ ...state, phase: { name: "gone", reason: result.reason ?? "unknown" } }));
+        } else if (store.get().phase.name === "checking") {
+          // Une ouverture déjà tentée ici le découvrira d'elle-même : « ouvert » parle peut-être d'elle.
+          store.set((state) => ({ ...state, phase: SEALED }));
         }
       } catch {
         // La vérification n'est qu'un confort : en cas de souci, on laisse ouvrir.
@@ -190,6 +195,14 @@ export function createOpenStore(
 
     async retryDownload() {
       if (store.get().phase.name === "file-failed" && pendingFile !== null) await download(pendingFile);
+    },
+
+    async fileSaved() {
+      const { phase } = store.get();
+      if (phase.name !== "file-ready" || phase.saved || pendingFile === null) return;
+      store.set((state) => ({ ...state, phase: { ...phase, saved: true } }));
+      const erased = await pendingFile.received();
+      store.set((state) => (state.phase.name === "file-ready" ? { ...state, phase: { ...state.phase, erased } } : state));
     },
 
     hideText(why) {
