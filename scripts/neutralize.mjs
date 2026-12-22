@@ -15,7 +15,7 @@ export const API = { status: "/api/status", open: "/api/open", header: "Secret-I
 
 const ID = /^[A-Za-z0-9_-]{22}$/;
 /** Le secret dans un lien : `#v1.<identifiant>.…`, ou `%23v1.…` quand un outil a remplacé le `#`. */
-const IN_LINK = /(?:#|%23)v1\.([A-Za-z0-9_-]{22})\./i;
+const IN_LINK = /(?:#|%23)[vV]1\.([A-Za-z0-9_-]{22})\./;
 /** Le serveur efface au cinquième jeton faux ; au-delà, c'est qu'il ne répond pas comme prévu. */
 const MAX_SENDS = projectConfig.limits.openAttempts + 1;
 

@@ -7,3 +7,9 @@ minimumReleaseAge: 10080
 # Rien ne s'installe sans être écrit dans package.json, pas même une dépendance
 # « pair » qu'un paquet réclame.
 autoInstallPeers: false
+
+peerDependencyRules:
+  # eslint-plugin-sonarjs réclame ESLint, mais ses règles tournent dans oxlint, qui
+  # n'en a pas besoin (oxlint.config.ts).
+  ignoreMissing:
+    - eslint

@@ -15,8 +15,13 @@ export interface TextFit {
 /** Colonnes occupées par une ligne : idéogrammes et émojis en prennent deux, une tabulation quatre. */
 function columnsOf(line: string): number {
   let columns = 0;
-  for (const char of line) columns += char === "\t" ? 4 : (char.codePointAt(0) ?? 0) >= 0x1100 ? 2 : 1;
+  for (const char of line) columns += charColumns(char);
   return columns;
+}
+
+function charColumns(char: string): number {
+  if (char === "\t") return 4;
+  return (char.codePointAt(0) ?? 0) >= 0x1100 ? 2 : 1;
 }
 
 /**

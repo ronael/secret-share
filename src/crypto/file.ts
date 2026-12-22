@@ -16,6 +16,7 @@ import {
   partCountFor,
   recordCountFor,
 } from "../shared/layout";
+import { trimEndWhere } from "../shared/trim-end";
 import { type Bytes, ByteQueue, fromUtf8, utf8 } from "./bytes";
 import { CryptoError } from "./errors";
 import { FORMAT_LABEL, type SecretKeys } from "./keys";
@@ -67,7 +68,7 @@ const HIDDEN_CHARACTERS = /[\u0000-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u
  */
 export function cleanFileName(name: string): string {
   const visible = name.replace(HIDDEN_CHARACTERS, "");
-  return visible.replace(/[\s.]+$/, "") || visible;
+  return trimEndWhere(visible, (character) => character === "." || /\s/.test(character)) || visible;
 }
 
 /** Ramène un nom à `FILE_NAME_MAX_CHARS` caractères, sans couper un caractère en deux. */

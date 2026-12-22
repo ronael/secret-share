@@ -26,7 +26,7 @@ Le site tourne sur <http://localhost:8787> et se reconstruit à chaque modificat
 
 ## Ce qui est vérifié
 
-`pnpm check` doit passer avant toute proposition : il lance les types, le linter (oxlint), les tests sous Node, les tests du Worker dans le runtime de Cloudflare et la construction, comme la CI. La CI lance aussi `pnpm e2e`, qui joue le parcours d'un secret dans Google Chrome : lancez-le si vous touchez à l'interface. Chaque bug corrigé arrive avec le test qui l'aurait attrapé.
+`pnpm check` doit passer avant toute proposition : il lance les types, le linter (oxlint, avec les règles de SonarQube pour JavaScript, sécurité comprise), les tests sous Node, les tests du Worker dans le runtime de Cloudflare et la construction, comme la CI. La CI lance aussi `pnpm e2e`, qui joue le parcours d'un secret dans Google Chrome : lancez-le si vous touchez à l'interface. Chaque bug corrigé arrive avec le test qui l'aurait attrapé. Une exception au linter tient sur une ligne, nomme sa règle et dit pourquoi après deux tirets.
 
 ## Règles du code
 

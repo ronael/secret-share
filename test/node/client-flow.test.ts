@@ -475,12 +475,12 @@ describe("écran d'ouverture (store)", () => {
 
   /** Une vérification qui ne répond que quand le test le décide. */
   function slowPeek() {
-    let answer: (result: PeekResult) => void = () => undefined;
+    let answer: ((result: PeekResult) => void) | undefined;
     const peek = () =>
       new Promise<PeekResult>((resolve) => {
         answer = resolve;
       });
-    return { peek, answer: (result: PeekResult) => answer(result) };
+    return { peek, answer: (result: PeekResult) => answer?.(result) };
   }
 
   const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

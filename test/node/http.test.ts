@@ -80,8 +80,7 @@ describe("connexion qui lâche", () => {
     const failed = new HttpSecretUploader().completeFile(id, undefined, { onWaiting: (waiting) => waits.push(waiting) }).finally(() => {
       settled = true;
     });
-    // Attendue plus bas : le refus doit avoir son écouteur avant que les minuteurs avancent.
-    // oxlint-disable-next-line vitest/valid-expect
+    // oxlint-disable-next-line vitest/valid-expect -- attendue plus bas : le refus doit avoir son écouteur avant que les minuteurs avancent.
     const checked = expect(failed).rejects.toMatchObject({ code: "network" });
     await vi.advanceTimersByTimeAsync(NETWORK_WAIT_MS - 1000);
     expect(settled).toBe(false);
@@ -95,8 +94,7 @@ describe("connexion qui lâche", () => {
   it("s'arrête aussitôt qu'on annule, même en attendant le réseau", async () => {
     network();
     const controller = new AbortController();
-    // Attendue plus bas, une fois l'envoi annulé.
-    // oxlint-disable-next-line vitest/valid-expect
+    // oxlint-disable-next-line vitest/valid-expect -- attendue plus bas, une fois l'envoi annulé.
     const failed = expect(new HttpSecretUploader().completeFile(id, controller.signal)).rejects.toMatchObject({ name: "AbortError" });
     await vi.advanceTimersByTimeAsync(5000);
     controller.abort(new DOMException("Envoi annulé", "AbortError"));

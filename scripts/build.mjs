@@ -54,7 +54,9 @@ async function copyStatic() {
  */
 function securityTxtContent() {
   const { domain, sourceUrl, contact } = projectConfig;
-  const reach = sourceUrl !== null ? `${sourceUrl}/security/advisories/new` : contact.abuse === null ? null : `mailto:${contact.abuse}`;
+  let reach = null;
+  if (sourceUrl !== null) reach = `${sourceUrl}/security/advisories/new`;
+  else if (contact.abuse !== null) reach = `mailto:${contact.abuse}`;
   if (reach === null) return null;
   return [
     `Contact: ${reach}`,

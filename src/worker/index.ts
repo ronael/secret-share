@@ -43,7 +43,7 @@ const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 /** Script et feuille de style : l'empreinte de leur contenu est dans leur nom (scripts/build.mjs). */
 
 /** `apiPaths.filePart`, avec le numéro du morceau. */
-const PART_PATH = /^\/api\/new\/file\/parts\/([1-9][0-9]{0,4})$/;
+const PART_PATH = /^\/api\/new\/file\/parts\/([1-9]\d{0,4})$/;
 
 /**
  * Espace des Durable Objects. En production, ils restent dans l'Union européenne ;
@@ -342,7 +342,8 @@ export function createWorker(options: WorkerOptions) {
         if (error instanceof HttpError) return secured(errorResponse(error.code, error.extra), url);
         // En production, seul le type d'erreur est journalisé : un message peut contenir un identifiant.
         const local = env.DEV_SKIP_ACCESS === "1" && LOCAL_HOSTS.has(url.hostname);
-        console.error("Erreur inattendue", local ? error : error instanceof Error ? error.name : "inconnue");
+        const kind = error instanceof Error ? error.name : "inconnue";
+        console.error("Erreur inattendue", local ? error : kind);
         return secured(errorResponse("unavailable"), url);
       }
     },

@@ -28,7 +28,8 @@ export function OpenPage({ store }: { store: OpenStore }) {
   }, [checking]);
 
   const opened = phase.name === "text" || phase.name.startsWith("file-");
-  useDocumentTitle(isEnd(phase) ? t.end(phase).lead.replace(/\.$/, "") : opened ? t.titles.opened : t.titles.sealed);
+  const pageTitle = opened ? t.titles.opened : t.titles.sealed;
+  useDocumentTitle(isEnd(phase) ? t.end(phase).lead.replace(/\.$/, "") : pageTitle);
   return (
     <div className="gutter mx-auto w-full max-w-[42rem] pt-8 pb-24 sm:pt-[clamp(1.5rem,9svh,5rem)]">
       <AnimatePresence initial={false}>

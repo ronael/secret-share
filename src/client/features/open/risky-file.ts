@@ -1,3 +1,5 @@
+import { trimEndWhere } from "../../../shared/trim-end";
+
 /**
  * Fichiers qui agissent sur l'appareil dès qu'on les ouvre : programmes, scripts,
  * raccourcis, réglages, images disque, documents à macros, pages web et images SVG,
@@ -32,7 +34,7 @@ const RISKY_EXTENSIONS: ReadonlySet<string> = new Set(
 export function isRiskyFile(name: string): boolean {
   // Un espace ou un caractère invisible dans l'extension ne la rend pas plus sûre :
   // il peut disparaître à l'enregistrement.
-  const visible = name.replace(/[\s\p{Default_Ignorable_Code_Point}]/gu, "").replace(/\.+$/, "");
+  const visible = trimEndWhere(name.replace(/[\s\p{Default_Ignorable_Code_Point}]/gu, ""), (character) => character === ".");
   const dot = visible.lastIndexOf(".");
   return dot >= 0 && RISKY_EXTENSIONS.has(visible.slice(dot + 1).toLowerCase());
 }

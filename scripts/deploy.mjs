@@ -104,7 +104,7 @@ async function checkConfiguration() {
     }
   }
   // Création ouverte : personne ne peut lire ce qui est déposé, seul un signalement permet d'agir.
-  if (projectConfig.creation === "public" && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(projectConfig.contact.abuse ?? "")) {
+  if (projectConfig.creation === "public" && !/^[^@\s]+@[^@\s.]+(?:\.[^@\s.]+)+$/.test(projectConfig.contact.abuse ?? "")) {
     missing.push(
       say(
         "contact.abuse dans src/project/config/index.ts : l'adresse où signaler un lien abusif, obligatoire quand la création est ouverte à tous",
@@ -204,7 +204,7 @@ async function checkCi(head) {
   const ci = runs[0];
   if (ci === undefined) throw new Refusal(say("la CI n'a pas tourné sur ce commit", "the CI has not run on this commit"));
   if (ci.status !== "completed" || ci.conclusion !== "success") {
-    const state = `${ci.status}${ci.conclusion ? `, ${ci.conclusion}` : ""}`;
+    const state = ci.conclusion ? `${ci.status}, ${ci.conclusion}` : ci.status;
     throw new Refusal(say(`la CI de ce commit n'est pas verte (${state})`, `this commit's CI is not green (${state})`));
   }
   run(process.execPath, ["scripts/build.mjs"]);
@@ -240,7 +240,8 @@ function describeChanges() {
   const range = `${tag}..HEAD`;
   const commits = run("git", ["log", "--oneline", "--no-decorate", range]);
   if (commits === "") throw new Refusal(say(`rien de nouveau depuis ${tag}`, `nothing new since ${tag}`));
-  console.log(`  ${say(`Depuis ${tag} :`, `Since ${tag}:`)}\n${printable(commits).replace(/^/gm, "    ")}\n`);
+  const since = say(`Depuis ${tag} :`, `Since ${tag}:`);
+  console.log(`  ${since}\n${printable(commits).replace(/^/gm, "    ")}\n`);
   console.log(printable(run("git", ["diff", "--stat", range])).replace(/^/gm, "    "));
   console.log(`\n  ${say("Le détail :", "In detail:")} git diff ${range}`);
 }
@@ -280,7 +281,9 @@ function signTag(head) {
 
 /** Le jeton ne quitte le trousseau que pour l'environnement de wrangler ; il n'est jamais affiché. */
 function readToken() {
-  const token = capture("security", ["find-generic-password", "-s", deployConfig.keychainService, "-w"]);
+  // Par son chemin complet : un faux « security » placé plus tôt dans le PATH recevrait le jeton.
+  // macOS le livre là, dans un dossier que seul le système peut modifier.
+  const token = capture("/usr/bin/security", ["find-generic-password", "-s", deployConfig.keychainService, "-w"]);
   if (token.status !== 0 || token.stdout === "") {
     throw new Refusal(
       say(

@@ -20,6 +20,15 @@ describe("nom d'un fichier reçu", () => {
     }
   });
 
+  it("retire les points et les espaces de la fin en un seul passage, même d'un nom piégé", () => {
+    expect(cleanFileName("facture.exe. ")).toBe("facture.exe");
+    expect(isRiskyFile("facture.exe. . .")).toBe(true);
+    // Une expression comme /\.+$/ repartirait de chaque point : la page de celui qui reçoit figerait.
+    const trap = `${".".repeat(100_000)}x`;
+    expect(cleanFileName(trap)).toBe(trap);
+    expect(isRiskyFile(trap)).toBe(false);
+  });
+
   it("prévient des mêmes fichiers que Gmail", () => {
     // https://support.google.com/mail/answer/6590, lu le 21 décembre 2026.
     const blocked =

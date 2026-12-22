@@ -84,10 +84,12 @@ export interface OpenStoreOptions {
 /** `unseal` : comment ouvrir le secret, ou pourquoi il n'y a rien à ouvrir. */
 export function createOpenStore(unseal: UnsealFn | DeadLink, hasPassphrase: boolean, options: OpenStoreOptions = {}): OpenStore {
   const { peek = null, patienceMs = CHECK_PATIENCE_MS, resumed = false } = options;
+  // Un lien mort le dit tout de suite ; sinon, l'enveloppe attend la réponse du serveur, s'il faut la lui demander.
+  const ready: OpenPhase = peek === null ? SEALED : { name: "checking" };
   const store = createStore<OpenState>({
     hasPassphrase,
     passphrase: "",
-    phase: typeof unseal !== "function" ? unseal : peek === null ? SEALED : { name: "checking" },
+    phase: typeof unseal === "function" ? ready : unseal,
     mask: null,
     info: null,
   });

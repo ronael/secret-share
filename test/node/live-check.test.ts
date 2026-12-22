@@ -63,7 +63,7 @@ describe("contrôle du site en ligne", () => {
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain("Content-Security-Policy");
     server?.close();
-    const { "Referrer-Policy": _absent, ...others } = HEADERS;
+    const others = Object.fromEntries(Object.entries(HEADERS).filter(([name]) => name !== "Referrer-Policy"));
     expect(await checkSite(await serve({ "/": PAGE, "/assets/app.js": SCRIPT }, others))).toEqual([expect.stringContaining("Referrer-Policy")]);
   });
 
