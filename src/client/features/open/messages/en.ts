@@ -115,7 +115,7 @@ export function openEn(f: Format): OpenMessages {
           case "damaged":
             return {
               lead: "This link is damaged.",
-              soft: "It was not copied correctly.",
+              soft: "It was copied wrong.",
               body: "Nothing was opened. Copy the whole link again, down to the last character, from the original message, then open it.",
             };
           case "exposed":

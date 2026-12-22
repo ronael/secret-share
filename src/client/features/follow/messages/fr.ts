@@ -82,7 +82,7 @@ export function followFr(f: Format) {
           return {
             lead: "Le secret a été ouvert.",
             soft: "Son lien ne marche plus.",
-            body: "Le service ne sait ni par qui, ni quand. Demandez à la personne à qui vous l'avez envoyé si c'était bien elle. Sinon, quelqu'un d'autre l'a lu\u00a0: changez tout de suite ce qu'il contenait, un mot de passe par exemple.",
+            body: "Le service ne sait pas par qui. Demandez à la personne à qui vous l'avez envoyé si c'était bien elle. Sinon, quelqu'un d'autre l'a lu\u00a0: changez tout de suite ce qu'il contenait, un mot de passe par exemple.",
           };
         case "expired":
           return {
@@ -98,9 +98,10 @@ export function followFr(f: Format) {
           };
         case "withdrawn":
           return {
-            lead: "Le secret est effacé.",
+            // Pas « effacé » : si le stockage ne répond pas, le contenu part un peu plus tard. L'accès, lui, est fermé.
+            lead: "Le lien ne marche plus.",
             soft: "Personne ne l'a ouvert.",
-            body: "Le lien que vous avez envoyé ne s'ouvre plus. Il dit à qui l'essaie que vous avez repris ce secret.",
+            body: "Le serveur efface le secret. Si quelqu'un essaie le lien, la page lui dit que vous l'avez repris.",
           };
         case "unknown":
           return {

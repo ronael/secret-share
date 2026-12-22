@@ -151,8 +151,24 @@ describe("effacer un secret envoyé", () => {
     await withdrawForGood(store);
     expect(store.get().phase).toEqual({ name: "gone", reason: "withdrawn" });
     answerCheck?.(sealed);
-    await slow;
+    // Rien à en dire non plus : « toujours pas ouvert » serait la réponse d'avant l'effacement.
+    expect(await slow).toBeNull();
     expect(store.get().phase).toEqual({ name: "gone", reason: "withdrawn" });
+  });
+
+  it("ne vérifie rien pendant l'effacement, et ne laisse pas croire le contraire", async () => {
+    let answerWithdraw: ((state: SecretState) => void) | undefined;
+    const check = vi.fn<Followed["check"]>().mockResolvedValue({ state: "sealed", info: { kind: "text", expiresAt: 1 } });
+    const store = createFollowStore({ check, withdraw: () => new Promise((resolve) => (answerWithdraw = resolve)) });
+    await store.check();
+    const erasing = withdrawForGood(store);
+    expect(store.get().phase).toMatchObject({ name: "waiting", asking: "withdraw" });
+    // Le secret vient peut-être d'être ouvert : seule la réponse attendue le dira.
+    expect(await store.check()).toBeNull();
+    expect(check).toHaveBeenCalledTimes(1);
+    answerWithdraw?.({ state: "gone", reason: "opened" });
+    await erasing;
+    expect(store.get().phase).toEqual({ name: "gone", reason: "opened" });
   });
 });
 
@@ -178,10 +194,10 @@ describe("page de suivi", () => {
     const checkedAt = Date.now();
     vi.advanceTimersByTime(60_000);
     server.offline = true;
-    await store.check();
+    expect(await store.check()).toBeNull();
     expect(store.get().phase).toMatchObject({ name: "waiting", checkedAt, asking: null, failure: { question: "check", problem: "network" } });
     server.offline = false;
-    await store.check();
+    expect(await store.check()).toMatchObject({ state: "sealed" });
     expect(store.get().phase).toMatchObject({ name: "waiting", checkedAt: Date.now(), failure: null });
   });
 

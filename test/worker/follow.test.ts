@@ -2,6 +2,7 @@
  * L'expéditeur suit son secret, et peut le reprendre tant que personne ne l'a ouvert. Son
  * jeton ne donne rien à lire, et le lien du secret ne permet pas de se faire passer pour lui.
  */
+import { runDurableObjectAlarm } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { deriveSecretKeys, newFollowToken, newMasterSecret } from "../../src/crypto";
@@ -9,7 +10,7 @@ import { projectConfig } from "../../src/project/config";
 import { toBase64Url } from "../../src/shared/base64url";
 import { ENCRYPTED_RECORD_BYTES, TEXT_CIPHERTEXT_BYTES } from "../../src/shared/layout";
 import type { CreatedResponse, StartedFileResponse, StatusResponse } from "../../src/shared/protocol";
-import { call, confirmReceived, createTextSecret, expireNow, openSecret, postJson, randomToken, withdraw } from "./support";
+import { breakStorage, call, confirmReceived, createTextSecret, expireNow, openSecret, postJson, randomToken, stubFor, withdraw } from "./support";
 
 const { textPrefix, filePrefix } = projectConfig.storage;
 const status = async (id: string) => (await call("/api/status", { id, origin: null })).json() as StatusResponse;
@@ -28,6 +29,19 @@ describe("secret repris par son expéditeur", () => {
     expect(await status(secret.id)).toEqual({ state: "gone", reason: "withdrawn" });
     // La réponse a pu se perdre : redemander donne la même.
     expect((await withdraw(secret.id, secret.followToken)).json()).toEqual({ state: "gone", reason: "withdrawn" });
+  });
+
+  it("ne s'ouvre plus, même si R2 ne répond pas à ce moment-là, et son contenu s'efface ensuite", async () => {
+    const secret = await createTextSecret("repris pendant une panne");
+    await breakStorage(secret.id, "delete");
+    expect((await withdraw(secret.id, secret.followToken)).json()).toEqual({ state: "gone", reason: "withdrawn" });
+    // La page de suivi dit donc que le lien ne marche plus, pas que le secret est effacé.
+    expect(await env.BLOBS.head(textPrefix + secret.id)).not.toBeNull();
+    expect((await openSecret(secret.id, secret.token)).json()).toEqual({ error: "gone", reason: "withdrawn" });
+
+    await breakStorage(secret.id);
+    expect(await runDurableObjectAlarm(stubFor(secret.id))).toBe(true);
+    expect(await env.BLOBS.head(textPrefix + secret.id)).toBeNull();
   });
 
   it("résiste à un jeton faux, au jeton d'ouverture aussi, sans coûter d'essai au destinataire", async () => {

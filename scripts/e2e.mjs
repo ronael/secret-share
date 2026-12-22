@@ -16,7 +16,7 @@ import { checkHar, checkLiveSite, sendSecret, stage, visitor } from "./live-chec
 const SCREEN = {
   erase: "Erase the secret",
   confirm: "Yes, erase it",
-  erased: /^Your secret is erased\./,
+  erased: /^The link no longer works\./,
   withdrawn: /^This secret was withdrawn\./,
 };
 

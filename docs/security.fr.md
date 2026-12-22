@@ -40,7 +40,7 @@ Cloudflare voit les métadonnées : adresses IP, heures, tailles arrondies et, 
 
 Toute personne qui a le lien peut savoir, sans l'ouvrir, si le secret attend encore, s'il s'agit d'un texte ou d'un fichier, sa taille chiffrée (la même pour tous les textes, arrondie à 64 Kio pour un fichier) et son échéance. C'est ce qui permet à la page de dire tout de suite qu'un lien a déjà servi. L'adresse du secret suffit pour cela, sans la clé. Elle suffit aussi pour épuiser les essais et le faire effacer, jamais pour le lire. Elle ne se devine pas : 16 octets, tirés au hasard par le serveur. Et la page l'envoie dans un en-tête, pas dans l'URL de ses requêtes, qui finit dans des journaux.
 
-Le lien de suivi n'en montre pas davantage. La personne qui a envoyé le secret apprend qu'il a été ouvert, pas par qui, ni quand, sauf à vérifier sans cesse : le serveur ne note ni l'un ni l'autre. Et « ouvert » ne veut pas dire « lu par la bonne personne » : c'est à elle de le demander.
+Le lien de suivi n'en montre pas davantage. La personne qui a envoyé le secret apprend qu'il a été ouvert, pas par qui, ni quand, sauf à vérifier sans cesse. Par qui, le serveur ne le sait pas. L'heure, il la garde jusqu'à ce que la page confirme avoir tout reçu, ou que son délai passe ; ensuite, il n'en reste que le jour, qu'il ne montre à personne. Et « ouvert » ne veut pas dire « lu par la bonne personne » : c'est à elle de le demander.
 
 D'un secret détruit, le serveur garde pendant 30 jours (`limits.tombstoneSeconds`) une pierre tombale : l'adresse, la raison (ouvert, expiré sans avoir été lu, trop d'essais, effacé par la personne qui l'a envoyé) et le jour où elle s'effacera à son tour, sans taille ni contenu. Elle évite une fausse alerte : un lien expiré ne dit pas « quelqu'un l'a lu avant vous ». Si la page qui a ouvert le secret n'a jamais confirmé avoir tout reçu, la pierre tombale garde aussi l'empreinte de son jeton, pour dire à cette page, et à elle seule, que personne d'autre ne l'a lu.
 
@@ -50,7 +50,9 @@ Cloudflare conserve de son côté l'historique des Durable Objects pendant 30 j
 
 Le lien reste dans la messagerie où il a été collé. Le navigateur qui le visite peut aussi le garder dans son historique, clé comprise, et le synchroniser avec d'autres appareils : la page le retire de la barre d'adresse, elle ne peut pas l'effacer de là. Une fenêtre de navigation privée ne garde rien. Le lien ne sert plus après l'ouverture, mais il ouvre le secret tant que personne ne l'a lu.
 
-Son QR code ne s'affiche qu'à la demande, parce qu'une photo de l'écran suffit alors pour ouvrir le secret. Scannez-le avec l'appareil photo du téléphone : une application de scan peut garder l'adresse dans son historique, clé comprise, ou l'envoyer à un service qui la vérifie.
+Quelques applications récrivent le `#` d'un lien en `%23` : ce qui le suit n'est alors plus un fragment, et part au serveur avec l'adresse. La page n'ouvre pas un tel lien, puisque sa clé a voyagé ; elle le dit, et conseille d'en demander un nouveau. Un lien de suivi récrit marche encore : son jeton ne permet que d'effacer, ce que le serveur peut déjà faire.
+
+Le QR code du lien ne s'affiche qu'à la demande, parce qu'une photo de l'écran suffit alors pour ouvrir le secret. Scannez-le avec l'appareil photo du téléphone : une application de scan peut garder l'adresse dans son historique, clé comprise, ou l'envoyer à un service qui la vérifie.
 
 Une fois ouvert, le secret ne reste affiché que pendant qu'on regarde la page. Changer d'onglet ou d'application, ou verrouiller l'écran, le masque : le texte quitte la page, du bruit prend sa place, et « Afficher le secret » le fait revenir. Sur un ordinateur, une fenêtre passée derrière une autre ne le masque pas, pour qu'on puisse le recopier de l'une à l'autre. Un téléphone le masque aussi dans l'aperçu de ses onglets, et dès qu'on touche la barre d'adresse.
 

@@ -101,14 +101,21 @@ function CheckBar({ store, phase }: { store: FollowStore; phase: Waiting }) {
 
   async function checkAgain() {
     setStill(false);
-    await store.check();
-    const { phase: answer } = store.get();
-    setStill(answer.name === "waiting" && answer.failure === null);
+    const answer = await store.check();
+    setStill(answer?.state === "sealed");
   }
 
   return (
     <ActionBar note={t.waiting.checked(when)} noteIcon="clock" error={failure} className="mt-5 sm:mt-6 sm:min-h-16" noteClassName="max-sm:min-h-5">
-      <Button variant="secondary" size="lg" onClick={() => void checkAgain()} busy={phase.asking === "check"} busyLabel={t.checking} className={BAR_ACTION}>
+      <Button
+        variant="secondary"
+        size="lg"
+        onClick={() => void checkAgain()}
+        disabled={phase.asking === "withdraw"}
+        busy={phase.asking === "check"}
+        busyLabel={t.checking}
+        className={BAR_ACTION}
+      >
         <Swap
           showAlt={still}
           main={

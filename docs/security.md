@@ -40,7 +40,7 @@ Cloudflare sees metadata: IP addresses, times, rounded sizes and, when creation 
 
 Anyone who has the link can find out, without opening it, whether the secret is still waiting, whether it is a text or a file, its encrypted size (the same for all texts, rounded to 64 KiB for a file) and its expiry. That is what lets the page say right away that a link has already been used. The secret's address is enough for that, without the key. It is also enough to use up the attempts and have the secret erased, never to read it. It cannot be guessed: 16 bytes, drawn at random by the server. And the page sends it in a header, not in the URL of its requests, which ends up in logs.
 
-The status link shows no more than that. The sender learns that the secret was opened, not by whom, nor when, short of checking over and over: the server records neither. And “opened” does not mean “read by the right person”: that is for the sender to ask.
+The status link shows no more than that. The sender learns that the secret was opened, not by whom, nor when, short of checking over and over. By whom, the server does not know. It keeps the time until the page confirms that it has received everything, or until its time runs out; after that, only the day remains, and the server shows it to nobody. And “opened” does not mean “read by the right person”: that is for the sender to ask.
 
 For a destroyed secret, the server keeps a tombstone for 30 days (`limits.tombstoneSeconds`): the address, the reason (opened, expired without being read, too many attempts, erased by the sender) and the day it will itself be erased, with no size and no content. It avoids a false alarm: an expired link does not say that someone read it before you. If the page that opened the secret never confirmed that it had received everything, the tombstone also keeps the hash of its token, to tell that page, and no other, that nobody else read it.
 
@@ -50,7 +50,9 @@ Cloudflare itself keeps the history of Durable Objects for 30 days: whoever cont
 
 The link stays in the chat app where it was pasted. The browser that visits it can also keep it in its history, key included, and sync it with other devices: the page removes it from the address bar, but cannot erase it from there. A private window keeps nothing. The link is useless after opening, but it opens the secret as long as nobody has read it.
 
-Its QR code is shown only on request, because a photo of the screen is then enough to open the secret. Scan it with the phone's camera: a scanning app can keep the address in its history, key included, or send it to a service that checks it.
+A few apps rewrite the `#` of a link as `%23`: what follows it is then no longer a fragment, and goes to the server with the address. The page does not open such a link, since its key has traveled; it says so, and advises asking for a new one. A rewritten status link still works: its token can only erase, which the server can already do.
+
+The link's QR code is shown only on request, because a photo of the screen is then enough to open the secret. Scan it with the phone's camera: a scanning app can keep the address in its history, key included, or send it to a service that checks it.
 
 Once opened, the secret stays on screen only while you look at the page. Switching to another tab or app, or locking the screen, hides it: the text leaves the page, noise takes its place, and “Show the secret” brings it back. On a computer, a window that is merely behind another does not hide it, so that you can copy from one to the other by hand. A phone also hides it in its tab overview, and as soon as you touch the address bar.
 

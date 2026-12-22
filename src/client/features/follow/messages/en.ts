@@ -67,7 +67,7 @@ export function followEn(f: Format): FollowMessages {
           return {
             lead: "Your secret was opened.",
             soft: "Its link no longer works.",
-            body: "The service does not know by whom, or when. Ask the person you sent it to whether it was them. If not, someone else read it: change what it contained right away, a password for example.",
+            body: "The service does not know by whom. Ask the person you sent it to whether it was them. If not, someone else read it: change what it contained right away, a password for example.",
           };
         case "expired":
           return {
@@ -83,9 +83,9 @@ export function followEn(f: Format): FollowMessages {
           };
         case "withdrawn":
           return {
-            lead: "Your secret is erased.",
+            lead: "The link no longer works.",
             soft: "Nobody opened it.",
-            body: "The link you sent no longer opens. Anyone who tries it is told that you withdrew this secret.",
+            body: "The server erases the secret. If someone tries the link, the page tells them that you withdrew it.",
           };
         case "unknown":
           return {

@@ -39,8 +39,12 @@ export interface FollowState {
 }
 
 export interface FollowStore extends Store<FollowState> {
-  /** Demande où en est le secret : à l'arrivée, puis à chaque « Vérifier de nouveau ». */
-  check(): Promise<void>;
+  /**
+   * Demande où en est le secret : à l'arrivée, puis à chaque « Vérifier de nouveau ». Rend la
+   * réponse affichée ; null si le serveur n'a pas répondu, ou si une autre question est en cours
+   * ou posée depuis.
+   */
+  check(): Promise<SecretState | null>;
   /** On revient sur l'onglet : la question est reposée si la réponse date un peu. */
   comeBack(): Promise<void>;
   /** Premier clic sur « Effacer » : la page demande de confirmer. */
@@ -85,15 +89,17 @@ export function createFollowStore(followed: Followed | null): FollowStore {
 
   // Effacer n'attend pas la fin d'une vérification : seule la réponse à la dernière question compte.
   let lastTurn = 0;
-  async function ask(question: FollowQuestion): Promise<void> {
-    if (followed === null) return;
+  async function ask(question: FollowQuestion): Promise<SecretState | null> {
+    if (followed === null) return null;
     lastTurn += 1;
     const turn = lastTurn;
     const next = await followed[question]().then(
-      (answer) => () => answered(answer),
-      (error: unknown) => () => unanswered(question, error),
+      (answer) => ({ answer, phase: () => answered(answer) }),
+      (error: unknown) => ({ answer: null, phase: () => unanswered(question, error) }),
     );
-    if (turn === lastTurn) store.set({ phase: next() });
+    if (turn !== lastTurn) return null;
+    store.set({ phase: next.phase() });
+    return next.answer;
   }
 
   /** Montre que la question est posée ; faux si une autre est déjà en cours, ou s'il n'y a rien à demander. */
@@ -105,13 +111,14 @@ export function createFollowStore(followed: Followed | null): FollowStore {
     return true;
   }
 
-  async function check(): Promise<void> {
-    if (!startChecking()) return;
+  async function check(): Promise<SecretState | null> {
+    if (!startChecking()) return null;
     const patience = setTimeout(() => {
       if (store.get().phase.name === "checking") store.set({ phase: { name: "checking", slow: true } });
     }, CHECK_PATIENCE_MS);
-    await ask("check");
+    const answer = await ask("check");
     clearTimeout(patience);
+    return answer;
   }
 
   return {
