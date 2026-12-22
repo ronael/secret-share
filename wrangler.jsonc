@@ -16,10 +16,15 @@
   "workers_dev": false,
   "preview_urls": false,
 
+  // Le Worker ne voit que l'API et la page de création : Cloudflare sert lui-même la page et
+  // ses fichiers, avec les en-têtes de dist/client/_headers (scripts/build.mjs), sans les compter
+  // dans les 100 000 requêtes du jour de l'offre gratuite. Une adresse inconnue arrive aussi au
+  // Worker, qui sert la page avec le statut 404. L'option « Always Use HTTPS » de la zone
+  // redirige ce qui arrive en clair, que le Worker ne voit plus.
   "assets": {
     "directory": "./dist/client",
     "binding": "ASSETS",
-    "run_worker_first": true
+    "run_worker_first": ["/api/*", "/new"]
   },
 
   "durable_objects": {

@@ -1,6 +1,7 @@
 import { projectConfig } from "../../../../project/config/index";
 import type { Format } from "../../../i18n/format";
 import type { OpenMessages } from "./fr";
+import { nextUtcDay } from "../../../../shared/day";
 
 /** Opening a secret, in English. */
 export function openEn(f: Format): OpenMessages {
@@ -40,6 +41,8 @@ export function openEn(f: Format): OpenMessages {
             return `This passphrase is not the right one. ${attemptsLeft}\u00a0${attemptsLeft > 1 ? "attempts" : "attempt"} left, then the secret will be erased.`;
           case "network":
             return "The server is not responding. Check your connection, then try again without closing this page.";
+          case "quota":
+            return `The service has reached its daily limit. The secret is still waiting: come back ${f.deadline(nextUtcDay(Date.now()))}.`;
         }
       },
     },

@@ -1,6 +1,7 @@
 import { projectConfig } from "../../../../project/config/index";
 import type { Format } from "../../../i18n/format";
 import type { CreateMode, CreateProblem } from "../store";
+import { nextUtcDay } from "../../../../shared/day";
 
 /** Les textes de la création, en français : la référence des autres langues. */
 export function createFr(f: Format) {
@@ -59,8 +60,14 @@ export function createFr(f: Format) {
           return "Votre session a expiré. Rechargez la page pour vous reconnecter, puis recommencez.";
         case "rate-limited":
           return `Trop de secrets créés d'un coup depuis cette connexion\u00a0: au plus ${limits.creationsPerMinute} par minute. Réessayez dans une minute.`;
-        case "daily-limit":
-          return mode === "text" ? "Le service a reçu trop de secrets aujourd'hui. Réessayez demain." : "Le service ne prend plus de fichiers aujourd'hui. Réessayez demain.";
+        case "daily-limit": {
+          const reopens = f.deadline(nextUtcDay(Date.now()));
+          return mode === "text"
+            ? `Le service a reçu trop de secrets aujourd'hui. Réessayez ${reopens}.`
+            : `Le service ne prend plus de fichiers aujourd'hui. Réessayez ${reopens}.`;
+        }
+        case "quota":
+          return `Le service a atteint sa limite de requêtes du jour. Il rouvre ${f.deadline(nextUtcDay(Date.now()))}.`;
         case "network":
           return "L'envoi n'a pas abouti. Vérifiez votre connexion, puis réessayez.";
         case "server":

@@ -1,6 +1,7 @@
 import { projectConfig } from "../../../../project/config/index";
 import type { Format } from "../../../i18n/format";
 import type { CreateMessages } from "./fr";
+import { nextUtcDay } from "../../../../shared/day";
 
 /** Creating a secret, in English. */
 export function createEn(f: Format): CreateMessages {
@@ -55,8 +56,14 @@ export function createEn(f: Format): CreateMessages {
           return "Your session has expired. Reload the page to sign in again, then start over.";
         case "rate-limited":
           return `Too many secrets created at once from this connection: ${limits.creationsPerMinute} per minute at most. Try again in a minute.`;
-        case "daily-limit":
-          return mode === "text" ? "The service has received too many secrets today. Try again tomorrow." : "The service can't take any more files today. Try again tomorrow.";
+        case "daily-limit": {
+          const reopens = f.deadline(nextUtcDay(Date.now()));
+          return mode === "text"
+            ? `The service has received too many secrets today. Try again ${reopens}.`
+            : `The service can't take any more files today. Try again ${reopens}.`;
+        }
+        case "quota":
+          return `The service has reached its daily request limit. It reopens ${f.deadline(nextUtcDay(Date.now()))}.`;
         case "network":
           return "Sending failed. Check your connection, then try again.";
         case "server":

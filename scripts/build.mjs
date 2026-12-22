@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { build, context } from "esbuild";
 // Node lit directement ce fichier TypeScript (types effacés) : une seule source pour le nom.
 import { projectConfig } from "../src/project/config/index.ts";
+import { assetCacheControl, HTTPS_ONLY_HEADERS, PAGE_CACHE_CONTROL, SECURITY_HEADERS } from "../src/shared/security-headers.ts";
 import { say } from "./language.mjs";
 
 const watch = process.argv.includes("--watch");
@@ -112,12 +113,29 @@ async function listFiles(directory) {
   return nested.flat().sort();
 }
 
+/** Chaque fichier servi, avec son adresse. `_headers` est lu par Cloudflare, jamais servi. */
+async function servedFiles() {
+  const files = await listFiles(client);
+  return files.map((file) => ({ file, path: `/${relative(client, file).split(sep).join("/")}` })).filter(({ path }) => path !== "/_headers");
+}
+
+/**
+ * Les en-têtes des fichiers que Cloudflare sert sans appeler le Worker, tirés des mêmes
+ * constantes que les siens. Chaque règle qui fixe Cache-Control commence par l'effacer :
+ * sans cela, Cloudflare joindrait sa valeur à celle d'une autre règle, ou à la sienne.
+ */
+async function writeHeaders() {
+  const security = Object.entries({ ...SECURITY_HEADERS, ...HTTPS_ONLY_HEADERS }).map(([name, value]) => `  ${name}: ${value}`);
+  const rules = [["/*", ...security].join("\n")];
+  const cache = (path, value) => rules.push(`${path}\n  ! Cache-Control\n  Cache-Control: ${value}`);
+  cache("/", PAGE_CACHE_CONTROL);
+  for (const { path } of await servedFiles()) if (path !== "/index.html") cache(path, assetCacheControl(path));
+  await writeFile(join(client, "_headers"), `${rules.join("\n\n")}\n`);
+}
+
 async function writeManifest() {
   const manifest = {};
-  for (const file of await listFiles(client)) {
-    const path = `/${relative(client, file).split(sep).join("/")}`;
-    manifest[path] = await sha256(file);
-  }
+  for (const { file, path } of await servedFiles()) manifest[path] = await sha256(file);
   await writeFile(join(dist, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
   return Object.keys(manifest).length;
 }
@@ -130,6 +148,8 @@ await copyStatic();
 if (watch) {
   await writePage("app.js", "app.css");
   const scripts = await context(scriptOptions);
+  await scripts.rebuild();
+  await writeHeaders();
   await scripts.watch();
   // « always » : sans terminal (lancé par dev.mjs), Tailwind cesserait sinon de surveiller.
   const styles = tailwind(["--watch=always"]);
@@ -144,6 +164,7 @@ if (watch) {
 } else {
   await Promise.all([build(scriptOptions), waitFor(tailwind([]))]);
   await writePage(await fingerprint("app.js"), await fingerprint("app.css"));
+  await writeHeaders();
   const count = await writeManifest();
   console.log(say(`dist/client : ${count} fichiers, empreintes dans dist/manifest.json`, `dist/client: ${count} files, hashes in dist/manifest.json`));
 }

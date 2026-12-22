@@ -2,6 +2,7 @@ import { projectConfig } from "../../../../project/config/index";
 import type { Format } from "../../../i18n/format";
 import type { Mask, OpenPhase, SealedProblem } from "../store";
 import type { SecretInfo } from "../usecases/open-secret";
+import { nextUtcDay } from "../../../../shared/day";
 
 export type EndPhase = Extract<OpenPhase, { name: "gone" | "corrupt" | "invalid-link" }>;
 
@@ -59,6 +60,8 @@ export function openFr(f: Format) {
           case "network":
             // La demande a pu arriver jusqu'au serveur : seule cette page peut alors recommencer.
             return "Le serveur ne répond pas. Vérifiez votre connexion, puis réessayez sans fermer cette page.";
+          case "quota":
+            return `Le service a atteint sa limite du jour. Le secret attend toujours\u00a0: revenez ${f.deadline(nextUtcDay(Date.now()))}.`;
         }
       },
     },

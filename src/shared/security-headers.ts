@@ -1,7 +1,7 @@
 /**
- * Les en-têtes de sécurité de chaque réponse, posés par le Worker et comparés un
- * à un au site en ligne par scripts/live-check.mjs. Ce fichier n'importe rien :
- * Node le lit tel quel.
+ * Les en-têtes de sécurité de chaque réponse, posés par le Worker et, pour les fichiers
+ * servis sans lui, par dist/client/_headers (scripts/build.mjs). scripts/live-check.mjs
+ * les compare un à un au site en ligne. Ce fichier n'importe rien : Node le lit tel quel.
  */
 
 /**
@@ -50,6 +50,16 @@ export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
  * cache, elle ferait tourner l'ancien après une correction.
  */
 export const PAGE_CACHE_CONTROL = "no-store, no-transform";
+
+/**
+ * Combien de temps garder un fichier servi. Ceux dont le nom suit le contenu (voir
+ * scripts/build.mjs) se gardent un an sans rien redemander ; les autres (polices, icônes)
+ * sont revalidés à chaque visite. « no-transform » demande à Cloudflare de ne rien réécrire.
+ */
+export function assetCacheControl(path: string): string {
+  const fingerprinted = /^\/assets\/app-[0-9a-f]{16}\.(?:js|css)$/.test(path);
+  return `${fingerprinted ? "max-age=31536000, immutable" : "no-cache"}, no-transform`;
+}
 
 /** En HTTPS seulement : pendant deux ans, le navigateur ne demande plus jamais ce domaine en clair. */
 export const HTTPS_ONLY_HEADERS: Readonly<Record<string, string>> = {

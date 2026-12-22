@@ -25,7 +25,7 @@ import {
   type StartedFileResponse,
   type StatusResponse,
 } from "../shared/protocol";
-import { PAGE_CACHE_CONTROL } from "../shared/security-headers";
+import { assetCacheControl, PAGE_CACHE_CONTROL } from "../shared/security-headers";
 import { AccessKeyCache, verifyAccessJwt } from "./access";
 import type { DailyBudget, DailyLimits } from "./daily-budget";
 import { errorResponse, HttpError, isSameOrigin, jsonResponse, readJson, secured, withHeaders } from "./http";
@@ -41,7 +41,6 @@ const accessKeys = new AccessKeyCache();
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 /** Script et feuille de style : l'empreinte de leur contenu est dans leur nom (scripts/build.mjs). */
-const FINGERPRINTED = /^\/assets\/app-[0-9a-f]{16}\.(?:js|css)$/;
 
 /** `apiPaths.filePart`, avec le numéro du morceau. */
 const PART_PATH = /^\/api\/new\/file\/parts\/([1-9][0-9]{0,4})$/;
@@ -306,21 +305,21 @@ async function route(request: Request, url: URL, env: WorkerEnv, options: Worker
     if (!(await isCreator(request, url, env))) throw new HttpError("unauthorized");
     return serveApp(url, env);
   }
-  // Fichiers statiques. Ceux dont le nom suit le contenu se gardent sans rien redemander ; les
-  // autres (polices, icônes) sont revalidés à chaque visite. « no-transform » demande aussi à
-  // Cloudflare de ne rien réécrire dans ce qui est servi.
+  // En ligne, Cloudflare sert la page et les fichiers sans appeler le Worker (wrangler.jsonc,
+  // `run_worker_first`), avec les en-têtes de dist/client/_headers : n'arrivent ici que les
+  // adresses inconnues. Le même traitement vaut pour les tests et pour tout autre hébergement.
   const asset = await env.ASSETS.fetch(request);
   // Adresse inconnue, ou lien abîmé en route : la page l'explique. Une réponse vide, un iPhone
   // proposerait de la télécharger.
   if (asset.status === 404) return serveApp(url, env, 404);
   const found = asset.ok || asset.status === 304;
-  const kept = FINGERPRINTED.test(pathname) ? "max-age=31536000, immutable" : "no-cache";
-  return withHeaders(asset, { "Cache-Control": found ? `${kept}, no-transform` : "no-store" });
+  return withHeaders(asset, { "Cache-Control": found ? assetCacheControl(pathname) : "no-store" });
 }
 
 /**
  * En clair, la page et ses scripts pourraient être modifiés en route, et le
- * chiffrement avec : rien n'est servi ni accepté en HTTP, sauf en local.
+ * chiffrement avec : rien n'est servi ni accepté en HTTP, sauf en local. Pour les
+ * fichiers servis sans le Worker, c'est l'option « Always Use HTTPS » de la zone.
  */
 function inHttps(url: URL): Response {
   const target = new URL(url);

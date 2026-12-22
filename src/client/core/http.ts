@@ -4,7 +4,12 @@
  */
 import { type ErrorCode, type ErrorResponse, type GoneReason, isGoneReason } from "../../shared/protocol";
 
-export type ApiErrorCode = ErrorCode | "network" | "session-expired";
+/**
+ * En plus des codes du Worker : « network », la réponse n'est pas arrivée ; « session-expired »,
+ * Cloudflare Access redemande de se connecter ; « quota », Cloudflare refuse d'appeler le Worker,
+ * dont les requêtes du jour sont épuisées.
+ */
+export type ApiErrorCode = ErrorCode | "network" | "session-expired" | "quota";
 
 export class ApiError extends Error {
   constructor(
@@ -36,7 +41,9 @@ const KNOWN_CODES: ReadonlySet<string> = new Set<ErrorCode>([
 function codeForStatus(status: number): ApiErrorCode {
   if (status === 401 || status === 403) return "session-expired";
   if (status === 413) return "too-large";
-  if (status === 429) return "rate-limited";
+  // Le Worker répond toujours en JSON : un 429 sans corps lisible vient de Cloudflare, qui
+  // ne l'appelle plus une fois ses requêtes du jour épuisées.
+  if (status === 429) return "quota";
   if (status >= 500) return "unavailable";
   return "invalid-request";
 }

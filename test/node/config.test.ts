@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { SEND_ATTEMPTS } from "../../src/client/features/create/adapters/http-uploader";
 import { deployConfig, projectConfig } from "../../src/project/config";
+import { apiPaths } from "../../src/shared/protocol";
 import {
   FILE_CIPHERTEXT_MAX_BYTES,
   PART_BYTES,
@@ -25,6 +26,15 @@ describe("configuration", () => {
   it("garde le même domaine dans wrangler.jsonc et dans projectConfig", () => {
     const routes = readWranglerConfig().routes as { pattern: string; custom_domain: boolean }[];
     expect(routes).toEqual([{ pattern: projectConfig.domain, custom_domain: true }]);
+  });
+
+  it("n'appelle le Worker que pour l'API et la page de création", () => {
+    const assets = readWranglerConfig().assets as { run_worker_first: string[] };
+    expect(assets.run_worker_first).toEqual(["/api/*", projectConfig.paths.create]);
+    for (const path of Object.values(apiPaths)) {
+      const example = typeof path === "function" ? path(1) : path;
+      expect(example.startsWith("/api/"), example).toBe(true);
+    }
   });
 
   it("garde les Durable Objects dans l'Union européenne et n'ouvre pas la création sans Access", () => {

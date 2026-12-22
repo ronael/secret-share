@@ -34,13 +34,16 @@ describe("pages et en-têtes", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("Content-Type")).toContain("text/html");
     expect(response.headers.get("Cache-Control")).toBe("no-store, no-transform");
-    expect(response.headers.has("Strict-Transport-Security")).toBe(false);
     expect(new TextDecoder().decode(body)).toMatch(/<script type="module" src="\/assets\/app-[0-9a-f]{16}\.js">/);
     expectSecurityHeaders(response);
+    // Servie sans le Worker, avec les en-têtes de dist/client/_headers : HSTS compris, qu'un
+    // navigateur ignore sur une réponse en clair, et qu'il retient en HTTPS.
+    expect(response.headers.get("Strict-Transport-Security")).toBe("max-age=63072000; includeSubDomains; preload");
   });
 
-  it("ajoute HSTS en HTTPS", async () => {
-    const { response } = await call("/", { base: REMOTE });
+  it("n'ajoute HSTS à ses propres réponses qu'en HTTPS", async () => {
+    expect((await call("/api/inconnu")).response.headers.has("Strict-Transport-Security")).toBe(false);
+    const { response } = await call("/api/inconnu", { base: REMOTE });
     expect(response.headers.get("Strict-Transport-Security")).toBe("max-age=63072000; includeSubDomains; preload");
   });
 

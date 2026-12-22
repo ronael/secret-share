@@ -47,7 +47,7 @@ export function SealedPanel({ store, state, formId }: { store: OpenStore; state:
 function PassphraseForm({ store, state, id }: { store: OpenStore; state: OpenState; id: string }) {
   const { phase } = state;
   const opening = phase.name === "opening";
-  const problem = phase.name === "sealed" && phase.problem !== "network" ? phase.problem : null;
+  const problem = phase.name === "sealed" && (phase.problem === "passphrase-required" || phase.problem === "bad-passphrase") ? phase.problem : null;
   const attemptsLeft = phase.name === "sealed" ? phase.attemptsLeft : null;
   const t = useMessages(openMessages).sealed;
   const input = useRef<HTMLInputElement>(null);

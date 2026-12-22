@@ -1,4 +1,5 @@
 import { projectConfig } from "../project/config/index";
+import { nextUtcDay } from "../shared/day";
 import type { ErrorCode, ErrorResponse } from "../shared/protocol";
 import { HTTPS_ONLY_HEADERS, SECURITY_HEADERS } from "../shared/security-headers";
 
@@ -44,8 +45,7 @@ export function jsonResponse(body: unknown, status = 200): Response {
 
 /** Secondes jusqu'au prochain minuit UTC, quand le plafond du jour repart de zéro. */
 export function secondsToNextUtcDay(now: number): number {
-  const day = 24 * 60 * 60 * 1000;
-  return Math.ceil((Math.floor(now / day + 1) * day - now) / 1000);
+  return Math.ceil((nextUtcDay(now) - now) / 1000);
 }
 
 export function errorResponse(error: ErrorCode, extra: Omit<ErrorResponse, "error"> = {}): Response {
