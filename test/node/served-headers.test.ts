@@ -4,6 +4,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { projectConfig } from "../../src/project/config";
 import { assetCacheControl, HTTPS_ONLY_HEADERS, PAGE_CACHE_CONTROL, SECURITY_HEADERS } from "../../src/shared/security-headers";
 
 function built(path: string): string {
@@ -40,5 +41,32 @@ describe("en-têtes des fichiers servis sans le Worker", () => {
       expect(parsed.get(path), path).toEqual(["! Cache-Control", `Cache-Control: ${assetCacheControl(path)}`]);
     }
     expect(Object.keys(manifest).some((path) => assetCacheControl(path).includes("immutable"))).toBe(true);
+  });
+});
+
+describe("security.txt", () => {
+  const { domain, sourceUrl, contact } = projectConfig;
+
+  it("dit où signaler une faille, comme SECURITY.md, à l'adresse que les chercheurs essaient d'abord", () => {
+    const fields = built("client/.well-known/security.txt")
+      .trim()
+      .split("\n")
+      .map((line) => line.split(": "));
+    expect(Object.fromEntries(fields)).toEqual({
+      Contact: sourceUrl === null ? `mailto:${contact.abuse}` : `${sourceUrl}/security/advisories/new`,
+      Expires: contact.securityTxtExpires,
+      "Preferred-Languages": "fr, en",
+      Canonical: `https://${domain}/.well-known/security.txt`,
+      ...(sourceUrl === null ? {} : { Policy: `${sourceUrl}/blob/main/SECURITY.md` }),
+    });
+    expect(rules().get("/.well-known/security.txt")).toEqual(["! Cache-Control", `Cache-Control: ${assetCacheControl("/.well-known/security.txt")}`]);
+  });
+
+  it("n'expire pas dans le mois qui vient : sinon, repoussez contact.securityTxtExpires", () => {
+    const left = Date.parse(contact.securityTxtExpires) - Date.now();
+    const day = 24 * 60 * 60 * 1000;
+    expect(left).toBeGreaterThan(30 * day);
+    // RFC 9116 : moins d'un an.
+    expect(left).toBeLessThan(366 * day);
   });
 });

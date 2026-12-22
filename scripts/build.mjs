@@ -35,12 +35,35 @@ async function sha256(file) {
 
 async function copyStatic() {
   await cp(join(root, "public"), client, { recursive: true });
+  const securityTxt = securityTxtContent();
+  if (securityTxt !== null) {
+    await mkdir(join(client, ".well-known"), { recursive: true });
+    await writeFile(join(client, ".well-known", "security.txt"), securityTxt);
+  }
 
   const fonts = join(assets, "fonts");
   await mkdir(fonts, { recursive: true });
   for (const [source, name] of FONTS) await copyFile(require.resolve(source), join(fonts, name));
   // Licence des polices (SIL OFL 1.1), qui doit les accompagner.
   await copyFile(require.resolve("@fontsource-variable/geist/LICENSE"), join(fonts, "LICENSE.txt"));
+}
+
+/**
+ * /.well-known/security.txt (RFC 9116) : où signaler une faille. Le signalement privé de
+ * GitHub, comme le dit SECURITY.md, ou à défaut l'adresse de signalement.
+ */
+function securityTxtContent() {
+  const { domain, sourceUrl, contact } = projectConfig;
+  const reach = sourceUrl !== null ? `${sourceUrl}/security/advisories/new` : contact.abuse === null ? null : `mailto:${contact.abuse}`;
+  if (reach === null) return null;
+  return [
+    `Contact: ${reach}`,
+    `Expires: ${contact.securityTxtExpires}`,
+    "Preferred-Languages: fr, en",
+    `Canonical: https://${domain}/.well-known/security.txt`,
+    ...(sourceUrl === null ? [] : [`Policy: ${sourceUrl}/blob/main/SECURITY.md`]),
+    "",
+  ].join("\n");
 }
 
 /**

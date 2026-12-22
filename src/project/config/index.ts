@@ -44,6 +44,12 @@ export const projectConfig = {
    */
   contact: {
     abuse: "abuse@readoncesecret.com" as string | null,
+    /**
+     * Fin de validité de /.well-known/security.txt, où un chercheur cherche d'abord comment
+     * signaler une faille (RFC 9116 : moins d'un an). Fixe, pour que la construction reste la
+     * même d'un jour à l'autre ; un test échoue un mois avant : il suffit alors de la repousser.
+     */
+    securityTxtExpires: "2027-12-01T00:00:00.000Z",
   },
 
   /**
