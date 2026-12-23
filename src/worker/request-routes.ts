@@ -1,6 +1,6 @@
 /** Les demandes de secret, telles que la page les adresse au Worker ; request-desk.ts les garde. */
 import { toBase64Url } from "../shared/base64url";
-import { ANSWER_BYTES, INVITATION_BYTES, KEYRING_BYTES } from "../shared/layout";
+import { ANSWER_BYTES, INVITATION_BYTES, KEYRING_BYTES, SPARE_KEY_BYTES } from "../shared/layout";
 import {
   type AnswerResponse,
   type CancelResponse,
@@ -9,6 +9,9 @@ import {
   newSecretId,
   type RequestGoneReason,
   type RequestStatusResponse,
+  type SpareKey,
+  type SpareKeyResponse,
+  type UnlockResponse,
 } from "../shared/protocol";
 import { binaryField, errorResponse, HttpError, jsonResponse, readJson, tokenField } from "./http";
 import { box } from "./objects";
@@ -63,6 +66,29 @@ export async function collectAnswer(request: Request, env: Env, id: string): Pro
   if (result.status === "bad-token") return errorResponse("bad-token");
   const { status: state, ...rest } = result;
   return jsonResponse({ state, ...rest } as CollectResponse);
+}
+
+function readSpareKey(body: unknown): SpareKey {
+  const { kind } = (body ?? {}) as { kind?: unknown };
+  const spareKey = sealedField(body, "spareKey", SPARE_KEY_BYTES);
+  if (kind === "passkey") return { kind, spareKey };
+  if (kind === "passphrase") return { kind, spareKey, tokenHash: tokenField(body, "tokenHash") };
+  throw new HttpError("invalid-request");
+}
+
+export async function keepSpareKey(request: Request, env: Env, id: string): Promise<Response> {
+  const body = await readJson(request);
+  const result = await box(env, id).keepSpareKey(tokenField(body, "token"), readSpareKey(body));
+  if (result.status === "gone") return gone(result.reason);
+  if (result.status === "bad-token") return errorResponse("bad-token");
+  return jsonResponse({ state: "kept" } satisfies SpareKeyResponse);
+}
+
+export async function unlockRequest(request: Request, env: Env, id: string): Promise<Response> {
+  const result = await box(env, id).unlockRequest(tokenField(await readJson(request), "token"));
+  if (result.status === "gone") return gone(result.reason);
+  if (result.status === "bad-token") return errorResponse("bad-token", { attemptsLeft: result.attemptsLeft });
+  return jsonResponse({ state: "unlocked", spareKey: result.spareKey } satisfies UnlockResponse);
 }
 
 export async function cancelRequest(request: Request, env: Env, id: string): Promise<Response> {

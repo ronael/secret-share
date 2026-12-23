@@ -133,8 +133,12 @@ export async function compareToBuild(get, manifest, secure, paths = Object.keys(
 /** Ce que la page demande à son site sans que ce soit un fichier de la construction. */
 const API_PREFIX = "/api/";
 
-/** Après « # », le lien d'un secret porte sa clé, et son lien de suivi de quoi l'effacer : un export qui en contient un ne doit pas circuler. */
-const PRIVATE_LINK = /#[vs]\d+\./;
+/**
+ * Après « # », ou « %23 » quand une application l'a remplacé, le lien d'un secret porte sa clé, son lien
+ * de suivi de quoi l'effacer, et les deux liens d'une demande de quoi y répondre ou en lire la réponse :
+ * un export qui en contient un ne doit pas circuler.
+ */
+const PRIVATE_LINK = /(?:#|%23)[vsdr]\d+\./i;
 
 function parseHar(text) {
   try {
@@ -216,8 +220,8 @@ export async function checkHar(text, manifest, origin) {
   if (PRIVATE_LINK.test(text)) {
     problems.push(
       say(
-        "l'export contient le lien d'un secret, ou son lien de suivi : effacez ce fichier, et refaites l'export depuis la page d'accueil",
-        "the export contains a secret's link, or its status link: delete this file, and export again from the home page",
+        "l'export contient un lien de secret, de suivi ou de demande : effacez ce fichier, et refaites l'export depuis la page d'accueil",
+        "the export contains a secret, status or request link: delete this file, and export again from the home page",
       ),
     );
   }

@@ -2,7 +2,7 @@ import { m } from "motion/react";
 import { isValidElement, type ReactNode, type Ref, useState } from "react";
 import { cn } from "./cn";
 import { Crossfade } from "./Crossfade";
-import { FIELD_CLASS, FIELD_ON_INK, type FieldControlProps, SECRET_FIELD } from "./Field";
+import { FIELD_CLASS, FIELD_ON_INK, type FieldControlProps, REMEMBERED_FIELD, SECRET_FIELD } from "./Field";
 import { EASE_OUT } from "./motion";
 
 // Les paupières sont des courbes de même forme : le tracé se transforme point par point.
@@ -27,12 +27,19 @@ export interface PasswordInputProps extends FieldControlProps {
    * saisi lui laisse sa place ; `null` la retire en fondu.
    */
   trailing?: ReactNode;
+  /** Sur un petit téléphone, cette commande ne garde que son icône : la saisie reprend la place. */
+  trailingShrinks?: boolean;
   /** Texte montré ou caché, si l'appelant en décide (après une phrase proposée, par exemple). */
   visible?: boolean;
   onVisibleChange?: (visible: boolean) => void;
   tone?: "paper" | "ink";
   /** Ce que fait la touche « Entrée » d'un clavier de téléphone, écrit dessus : ouvrir, ou finir. */
   enterKeyHint?: "go" | "done";
+  /**
+   * La personne la reverra : son gestionnaire de mots de passe peut retenir ce qu'elle choisit ici, ou
+   * le remettre. Sans cela, le champ est celui d'un secret, que rien ne doit mémoriser.
+   */
+  remembered?: "new-password" | "current-password";
   /** Nom du bouton qui montre ou cache le texte. */
   revealLabel: string;
   ref?: Ref<HTMLInputElement>;
@@ -41,6 +48,12 @@ export interface PasswordInputProps extends FieldControlProps {
 /** La commande change : l'une s'efface pendant que l'autre arrive, à la même place. */
 function keyOf(node: ReactNode): string {
   return isValidElement(node) && node.key !== null ? node.key : "commande";
+}
+
+/** La place laissée, à droite de la saisie, à l'œil et à la commande. */
+function roomFor(trailing: ReactNode, shrinks: boolean): string {
+  if (trailing === undefined || trailing === null) return "pr-13";
+  return shrinks ? "pr-[9.25rem] max-[24rem]:pr-24" : "pr-[9.25rem]";
 }
 
 /** Champ masqué, avec un œil qui s'ouvre pour montrer ce qui est saisi. */
@@ -52,9 +65,11 @@ export function PasswordInput({
   readOnly = false,
   leading,
   trailing,
+  trailingShrinks = false,
   visible: shownByCaller,
   onVisibleChange,
   tone = "paper",
+  remembered,
   revealLabel,
   ref,
   ...control
@@ -66,7 +81,6 @@ export function PasswordInput({
     onVisibleChange?.(next);
   };
   const ink = tone === "ink";
-  const hasTrailing = trailing !== undefined && trailing !== null;
   return (
     <div className="relative">
       {leading === undefined ? null : <span className="pointer-events-none absolute inset-y-0 left-2 z-10 grid place-items-center">{leading}</span>}
@@ -78,18 +92,18 @@ export function PasswordInput({
         placeholder={placeholder}
         disabled={disabled}
         readOnly={readOnly}
-        {...SECRET_FIELD}
+        {...(remembered === undefined ? SECRET_FIELD : { ...REMEMBERED_FIELD, autoComplete: remembered })}
         {...control}
         className={cn(
           ink ? FIELD_ON_INK : FIELD_CLASS,
           "h-12 font-mono placeholder:font-sans",
-          hasTrailing ? "pr-[9.25rem]" : "pr-13",
+          roomFor(trailing, trailingShrinks),
           leading !== undefined && "pl-13",
         )}
       />
       {trailing === undefined ? null : (
         <div className="absolute inset-y-0 right-12 flex items-center">
-          <Crossfade id={hasTrailing ? keyOf(trailing) : "rien"} className="justify-items-end">
+          <Crossfade id={trailing === null ? "rien" : keyOf(trailing)} className="justify-items-end">
             {trailing}
           </Crossfade>
         </div>

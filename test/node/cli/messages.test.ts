@@ -9,7 +9,7 @@ import { TTL_SECONDS } from "../../../src/cli/ttl";
 import { createFormat } from "../../../src/client/i18n/format";
 import { type Locale, regionalTag } from "../../../src/client/i18n/locale";
 import { cliConfig, projectConfig } from "../../../src/project/config";
-import { GONE_REASONS } from "../../../src/shared/protocol";
+import { GONE_REASONS, REQUEST_GONE_REASONS } from "../../../src/shared/protocol";
 import { stillFrench, strings, type Texts, untidy } from "../support/texts";
 
 /** Les textes propres au terminal : ceux du site ont leur propre test (i18n.test.ts). */
@@ -53,7 +53,8 @@ describe.each(projectConfig.locales)("aide (%s)", (locale) => {
     for (const option of Object.keys(OPTIONS)) expect(help(locale)).toContain(` --${option}`);
     for (const told of [...TTL_SECONDS.keys(), ...Object.values(cliConfig.env)]) expect(help(locale)).toContain(told);
     // « unreceived » n'est dit qu'à qui a ouvert le secret, jamais à qui demande où il en est.
-    for (const state of ["waiting", "unknown", ...GONE_REASONS.filter((reason) => reason !== "unreceived")]) expect(help(locale)).toContain(state);
+    const states = ["waiting", "answered", "unknown", ...GONE_REASONS.filter((reason) => reason !== "unreceived"), ...REQUEST_GONE_REASONS];
+    for (const state of states) expect(help(locale)).toMatch(new RegExp(`\\b${state}\\b`));
   });
 
   it("donne chaque code de sortie, une seule fois, et le README du paquet aussi", () => {

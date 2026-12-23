@@ -190,6 +190,12 @@ describe("configuration", () => {
     expect(attest).not.toMatch(/checkout|pnpm|node /);
   });
 
+  it("fait signer les fichiers du site et ceux de l'outil en ligne de commande", () => {
+    const workflow = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
+    for (const list of ["manifest.json", "cli-manifest.json"]) expect(workflow).toMatch(new RegExp(`^ +dist/${list}$`, "m"));
+    expect(workflow).toContain(" manifest.json cli-manifest.json > files.sha256\n");
+  });
+
   it("garde de la place pour la longueur d'un texte une fois complété", () => {
     expect(projectConfig.limits.textMaxBytes + 4).toBeLessThanOrEqual(projectConfig.crypto.textPaddedBytes);
   });

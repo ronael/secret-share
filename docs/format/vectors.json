@@ -49,7 +49,14 @@
     "invitation": "yX8tpxgVqFrnn5rSzwlEQyj7SNIpsGBdSmDwXV8ovBsKEHLGPoI-HjNvWwcR5H4gajdl6kp1OKJPbxRbvdMBy7jZ-e5TAotZ-o3nVdJBIe4m48XkwilyBrII1uqe",
     "keyring": "8YLafvJy2w-i5GXZOyGnVpC55NCvb5NIGOTvBMf5dqygg0gMJd-95cUuvuMdz_kxCEI-uHhoyA8TDiuqj3ogLmlzQyak5hfHz7Tdq6mVYlZcq0hKJH1lEjSkI4JLMaGXNC4-nqRAlDFpg0HSmL_QwZCCI9R1M1lnBx2OMMo",
     "answer": "BJ1rVZ0UgdK3pH-lwgcHe9OlC1QhENucpRBqODcCSkNPgKQCaE-BSqPfzkqwqJy1lOgz4p8YdL4gSc9pnbP_orxez51Etbj5ziqkn9IcMglT3a8j5_UFmf5viPcoMxwBPvSwzssI39rfmvx8_r-QpvkNDnY-liSKeR-f73x1PmKRVYejeY_zU6OGgsVxl_nGvnCZ_hBR0ulvX9w",
-    "answeredLink": "v1.iT2PZKH1DiiWDQ4LCdE7mw.LxE0OofOCLeQ75K5uwVjpLw0QisHhocOg7RJUK04Kw0.hMX2"
+    "answeredLink": "v1.iT2PZKH1DiiWDQ4LCdE7mw.LxE0OofOCLeQ75K5uwVjpLw0QisHhocOg7RJUK04Kw0.hMX2",
+    "passkeyValue": "1oP11Qs9lSf6MQdbkvou60O2rArh-QICxlKJJtDSS8g",
+    "passkeySpareKey": "6c1QL_dfOm8-d95UQd-0-Vh1tCCiIZmYy7PV2sc60dtYOXi8z6mkMSG_E5VoRvzwbwSQtlBJWSpyMyEs",
+    "passphrase": " L'e\u0301te\u0301 dernier\u00a0",
+    "normalizedPassphrase": "L'été dernier",
+    "passphraseToken": "c7iJk0BNVN-Zu4WvrXwIaKb0ZxaNDTj3gL60zmz0EzU",
+    "passphraseHash": "Dz08A0opQYIvcYyoijY4dW9JArxwJnXqNJbKIBolvqA",
+    "passphraseSpareKey": "HIk_PAgkwOOKyuwu92PS2itPTt-ZM7Ue-pj3Zj4Ipj3-GUEs81kH_IPe13pfHSy77wkdPgtMyd_j0bnq"
   },
   "refusedLinks": [
     "v1.BZUg3IdIksYTuOoAnK0O5w.QRYF3vsGTMbymAxsQB9SQuetquusAaFpR_p624YSoOw.3My",
@@ -57,5 +64,101 @@
     "v1.BZUg3IdIksYTuOoAnK0O5w.QRYF3vsGTMbymAxsQB9SQuetquusAaFpR_p624YSoOA.3Myy",
     "v1.BZUg3IdIksYTuOoAnK0O5w.QRYF3vsGTMbymAxsQB9SQuetquusAaFpR_p624YSoOw",
     "v1.BZUg3IdIksYTuOoAnK0O5w.QRYF3vsGTMbymAxsQB9SQuetquusAaFpR_p624YSoOw.3Myy="
+  ],
+  "emptyText": {
+    "link": "v1.8SkuaxOsSdxet1aM4sSpCA.lKb0P4oIRWrB7TK3IU9-LnL8gACrOq42g0l1TumKfrw.xVnv",
+    "id": "8SkuaxOsSdxet1aM4sSpCA",
+    "master": "lKb0P4oIRWrB7TK3IU9-LnL8gACrOq42g0l1TumKfrw",
+    "openToken": "udmFG1uOgZ2_gBr3ZpW6HDOIU7f0EfrhHfnLfG2e0zg",
+    "openTokenHash": "24SHdZcrCD_3FEtQaWyb_kCvSI9ysvdqEZsrxwkn5ds",
+    "ciphertext": "empty-text.bin",
+    "plaintext": ""
+  },
+  "windowsText": {
+    "link": "v1.Nyqbqoi1Z0H_IfmcaxUuAQ.AhA-69tnEDGcIggaL2Gu3eBnHFXo-t6k0l6DEfOU20w.p.VLwu",
+    "id": "Nyqbqoi1Z0H_IfmcaxUuAQ",
+    "master": "AhA-69tnEDGcIggaL2Gu3eBnHFXo-t6k0l6DEfOU20w",
+    "passphrase": "\u3000\u0958लम नीली\ufeff",
+    "normalizedPassphrase": "क\u093cलम नीली",
+    "openToken": "NIgMGQY-PK1t0S-dqjPDxWB8e8oxfNP6kUhwpBy7x3s",
+    "openTokenHash": "DlasGwrTV4pLx1fxvIvsUsmOG1yeEt6ZX0h-nA6YhSo",
+    "ciphertext": "windows-text.bin",
+    "plaintext": "\ufeffIdentifiant : accueil\r\nMot de passe : tournesol-4721\r\n"
+  },
+  "emptyFile": {
+    "link": "v1.wDKZLAIZ4n7S-5-kKF0wWQ.ykxzm0C-gx4LVkeGZGc1gVm9sQfKOANB8RqwdrgZe6Q.drhx",
+    "id": "wDKZLAIZ4n7S-5-kKF0wWQ",
+    "master": "ykxzm0C-gx4LVkeGZGc1gVm9sQfKOANB8RqwdrgZe6Q",
+    "openToken": "_8h-E2aqHaZNxXAm_OrXFfqjb4U4-7CUGH9Jy1uPltk",
+    "openTokenHash": "9CE_c0XGu8aisyU50hZ2jqqODs5UDCNXIgbF5PLUVb0",
+    "ciphertext": "empty-file.bin",
+    "header": {
+      "name": "vide.txt",
+      "type": "",
+      "size": 0
+    },
+    "cleanName": "vide.txt",
+    "content": {
+      "line": "",
+      "repeated": 0
+    }
+  },
+  "fullRecordFile": {
+    "link": "v1.MqmYkq3YEXlEwXutcjYeHw.8BpCSO2te6ndDIyrNiHkblAi1QiAjdYJ796tVDOtYuA.0jus",
+    "id": "MqmYkq3YEXlEwXutcjYeHw",
+    "master": "8BpCSO2te6ndDIyrNiHkblAi1QiAjdYJ796tVDOtYuA",
+    "openToken": "TnEHyUCMG6NsUVsvskwDySCXY5foJ2ihfOduCLbvXbI",
+    "openTokenHash": "TVMdDKwi92wtEpETVjIRhLZqnNd3jO8vrKhixjXfV0A",
+    "ciphertext": "full-record-file.bin",
+    "header": {
+      "name": "un-bloc-pile.txt",
+      "type": "text/plain",
+      "size": 65472
+    },
+    "cleanName": "un-bloc-pile.txt",
+    "content": {
+      "line": "0123456789abcde\n",
+      "repeated": 4092
+    }
+  },
+  "names": [
+    { "received": "rapport\u202efdp.exe", "clean": "rapportfdp.exe" },
+    { "received": "notes\u0000\u001b[31m\u009b.txt", "clean": "notes[31m.txt" },
+    { "received": "a\u007f\u0085\u061c\u200b\u200e\u200f\u202a\u202b\u202c\u202d\u2060\u2066\u2067\u2068\u2069\ufeffb.txt", "clean": "ab.txt" },
+    { "received": "facture.exe. . ", "clean": "facture.exe" },
+    { "received": "maj.command\u00a0.\u3000", "clean": "maj.command" },
+    { "received": "facture.exe.\u200b", "clean": "facture.exe" },
+    { "received": "famille 👩\u200d👧.jpg", "clean": "famille 👩\u200d👧.jpg" },
+    { "received": "نامه\u200cها.pdf", "clean": "نامه\u200cها.pdf" }
+  ],
+  "refusedLinksWithGoodCheck": [
+    { "why": "unknown version", "link": "v2.BZUg3IdIksYTuOoAnK0O5w.QRYF3vsGTMbymAxsQB9SQuetquusAaFpR_p624YSoOw.zCg7" },
+    { "why": "unknown flag", "link": "v1.BZUg3IdIksYTuOoAnK0O5w.QRYF3vsGTMbymAxsQB9SQuetquusAaFpR_p624YSoOw.q.YFce" },
+    { "why": "passphrase flag on a link to follow a secret", "link": "s1.BZUg3IdIksYTuOoAnK0O5w.QRYF3vsGTMbymAxsQB9SQuetquusAaFpR_p624YSoOw.p.qvgN" },
+    { "why": "unused bits of the id that are not zero", "link": "v1.BZUg3IdIksYTuOoAnK0O5x.QRYF3vsGTMbymAxsQB9SQuetquusAaFpR_p624YSoOw.i4Qs" },
+    { "why": "unused bits of M that are not zero", "link": "v1.BZUg3IdIksYTuOoAnK0O5w.QRYF3vsGTMbymAxsQB9SQuetquusAaFpR_p624YSoOx.4jKc" },
+    { "why": "M of 31 bytes", "link": "v1.BZUg3IdIksYTuOoAnK0O5w.QRYF3vsGTMbymAxsQB9SQuetquusAaFpR_p624YSoA.v74l" },
+    { "why": "M followed by padding", "link": "v1.BZUg3IdIksYTuOoAnK0O5w.QRYF3vsGTMbymAxsQB9SQuetquusAaFpR_p624YSoOw=.bMtk" },
+    { "why": "M in the standard alphabet", "link": "v1.BZUg3IdIksYTuOoAnK0O5w.QRYF3vsGTMbymAxsQB9SQuetquusAaFpR/p624YSoOw.ga8h" }
+  ],
+  "refusedRecords": [
+    { "why": "the last record is missing", "records": [0] },
+    { "why": "two records are swapped", "records": [1, 0] },
+    { "why": "a record is there twice", "records": [0, 1, 1] },
+    { "why": "there is no record", "records": [] }
+  ],
+  "refusedTexts": [
+    { "why": "the length goes one byte past the frame", "length": 65533, "bytes": "" },
+    { "why": "the length is the largest there is", "length": 4294967295, "bytes": "" },
+    { "why": "the text is not UTF-8", "length": 2, "bytes": "wyg" }
+  ],
+  "refusedFiles": [
+    { "why": "the header goes past the first record", "headerLength": 65533, "header": "", "records": 2 },
+    { "why": "the header has no size", "headerLength": 23, "header": "{\"name\":\"a\",\"type\":\"b\"}", "records": 1 },
+    { "why": "size is a text", "headerLength": 34, "header": "{\"name\":\"a\",\"type\":\"b\",\"size\":\"1\"}", "records": 1 },
+    { "why": "size is negative", "headerLength": 33, "header": "{\"name\":\"a\",\"type\":\"b\",\"size\":-1}", "records": 1 },
+    { "why": "size is not a whole number", "headerLength": 34, "header": "{\"name\":\"a\",\"type\":\"b\",\"size\":1.5}", "records": 1 },
+    { "why": "the records hold less than size", "headerLength": 36, "header": "{\"name\":\"a\",\"type\":\"b\",\"size\":65536}", "records": 1 },
+    { "why": "there is one record too many", "headerLength": 32, "header": "{\"name\":\"a\",\"type\":\"b\",\"size\":1}", "records": 2 }
   ]
 }

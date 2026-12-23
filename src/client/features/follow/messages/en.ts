@@ -8,9 +8,10 @@ export function followEn(f: Format): FollowMessages {
   const { limits } = projectConfig;
   return {
     checking: "Checking…",
+    sent: { lead: "It is sent.", soft: "Nothing else to do." },
     waiting: {
       lead: "Not opened yet.",
-      soft: "The link still works.",
+      soft: "It is still waiting.",
       label(info) {
         if (info.kind === "text") return "Encrypted text";
         return info.approxBytes < 1_000_000 ? "Encrypted file" : `Encrypted file, about ${f.size(info.approxBytes)}`;

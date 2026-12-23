@@ -112,8 +112,18 @@ function securityTxtContent() {
   ].join("\n");
 }
 
-/** Le nom des fichiers que charge une page. */
-const loaded = (script, style) => ({ script: `/assets/${script}`, style: `/assets/${style}` });
+/**
+ * Ce qu'une balise dit d'un fichier : son adresse et, dès qu'il ne change plus, son empreinte. Le
+ * navigateur refuse alors tout autre contenu, même gardé en cache sous ce nom : vérifier la page
+ * suffit à vérifier le code qu'elle exécute.
+ */
+function reference(attribute, { name, integrity }) {
+  const address = `${attribute}="/assets/${name}"`;
+  return integrity === undefined ? address : `${address} integrity="${integrity}"`;
+}
+
+/** Les deux fichiers que charge une page. */
+const loaded = (script, style) => ({ script: reference("src", script), style: reference("href", style) });
 
 /**
  * Écrit chaque page publique du site, dans sa langue, avec un contenu qui se lit sans script :
@@ -143,9 +153,10 @@ async function writeDashboard(script, style, output = "index.html") {
  */
 async function fingerprint({ assets }, file) {
   const { name, ext } = parse(file);
-  const unique = `${name}-${(await sha256(join(assets, file))).slice(0, 16)}${ext}`;
+  const hash = await sha256(join(assets, file));
+  const unique = `${name}-${hash.slice(0, 16)}${ext}`;
   await rename(join(assets, file), join(assets, unique));
-  return unique;
+  return { name: unique, integrity: `sha256-${Buffer.from(hash, "hex").toString("base64")}` };
 }
 
 /** @returns {import("esbuild").BuildOptions} */
@@ -242,7 +253,7 @@ async function buildDashboard() {
 const rewritePages = {
   name: "pages",
   setup({ onEnd }) {
-    onEnd(({ outputFiles = [] }) => (outputFiles[0] === undefined ? undefined : writePages(outputFiles[0].contents, "app.js", "app.css")));
+    onEnd(({ outputFiles = [] }) => (outputFiles[0] === undefined ? undefined : writePages(outputFiles[0].contents, { name: "app.js" }, { name: "app.css" })));
   },
 };
 
@@ -250,8 +261,8 @@ const rewritePages = {
 async function keepBuilding(target) {
   const entries = [scriptOptions(target, target.script, "app")];
   if (target === dashboard) {
-    await writeDashboard("app.js", "app.css");
-    await writeDashboard("example.js", "app.css", EXAMPLE.page);
+    await writeDashboard({ name: "app.js" }, { name: "app.css" });
+    await writeDashboard({ name: "example.js" }, { name: "app.css" }, EXAMPLE.page);
     entries.push(scriptOptions(target, EXAMPLE.script, "example"));
   } else {
     entries.push({ ...plainOptions, plugins: [rewritePages] });

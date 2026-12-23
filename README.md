@@ -30,7 +30,15 @@ The link can be copied, shared, or shown as a QR code, to go from a computer to 
 
 The sender keeps a second link, for status. It says whether the secret is still waiting or has been opened, and can erase it as long as nobody has read it, after sending it to the wrong person for example. It does not contain the key: it can neither open nor read the secret.
 
-On the server side, everything runs on Cloudflare: a Worker, one Durable Object per secret, which counts attempts and erases the content at the right time, and R2 storage located in the European Union. [docs/security.md](docs/security.md) details what remains readable if part of the chain is compromised, the limits of the approach and what to check over time.
+On the server side, everything runs on Cloudflare: a Worker, one Durable Object per secret, which counts attempts and erases the content at the right time, and R2 storage located in the European Union. [docs/security.md](docs/security.md) details what remains readable if part of the chain is compromised, the limits of the approach and what to check over time. [docs/format.md](docs/format.md) describes the links, the encryption and the API: enough to write a program that opens or creates the same secrets, without reading the code.
+
+## Ask for a secret
+
+The page `/request` works the other way round: you ask for a password, instead of sending one. It gives two links. One is to be sent: it lets someone answer, only once, never read the answer. The other is to be kept: it alone opens the answer.
+
+Whoever answers writes a text or picks files, with no account and nothing to set. Their answer is an ordinary secret, erased once read, or after 7 days. The link of that secret is encrypted in turn, for the person who asked (HPKE, RFC 9180): the service cannot read the answer, and neither can someone who sees the link of the request go by.
+
+The service knows neither who is asking nor who answers. [docs/security.md](docs/security.md#asking-for-a-secret) says what that changes, and how to keep a link replaced on the way from handing the answer to someone else. The page exists only when creation is open to everyone, since answering means creating a secret.
 
 ## From a terminal
 
@@ -40,9 +48,10 @@ On the server side, everything runs on Cloudflare: a Worker, one Durable Object 
 readonce send                              # asks for the text, without showing it
 readonce send contract.pdf -e 1h -p        # sends a file, for one hour, with a passphrase
 readonce open 'https://<domain>/#v1…'      # shows the text, or saves the file here
+readonce request --wait -o key.txt         # asks someone for a secret, and writes their answer to that file
 ```
 
-The result goes to standard output on its own, an exit code tells what happened, and a secret given as an argument is refused, because it would stay in the history. [src/cli/README.md](src/cli/README.md) lists every command, and [docs/security.md](docs/security.md#from-a-terminal) says what differs from the page.
+The result goes to standard output on its own, an exit code tells what happened, and a secret given as an argument is refused, because it would stay in the history. [src/cli/README.md](src/cli/README.md) lists every command, including the one that [gives a key to an AI agent](src/cli/README.md#give-a-key-to-an-agent) without pasting it into the conversation, and [docs/security.md](docs/security.md#from-a-terminal) says what differs from the page.
 
 It is a single JavaScript file, with no dependency, for Node 22.18 or later. It is not on npm yet: after `pnpm build`, run `node dist/cli/readonce.mjs`.
 
@@ -78,10 +87,10 @@ gpg --import .github/deploy-key.asc && git verify-tag "$tag"
 git checkout "$tag" && pnpm install --frozen-lockfile && pnpm live-check https://<domain>
 ```
 
-For a single file, there is no need to build: GitHub signs the hash of every file the CI builds from `main`. Save a file from the site, then, with GitHub's command line and any account:
+For the code alone, there is no need to build: GitHub signs the hash of every file the CI builds from `main`, and the page gives those of its script and stylesheet. Save the page from the Network tab, then, with GitHub's command line and any account:
 
 ```bash
-gh attestation verify app-….js --repo ronael/secret-share --source-ref refs/heads/main
+gh attestation verify index.html --repo ronael/secret-share --source-ref refs/heads/main
 ```
 
 [docs/security.md](docs/security.md#check-your-own-visit) says what this proves, and what it does not.
@@ -90,17 +99,17 @@ gh attestation verify app-….js --repo ronael/secret-share --source-ref refs/he
 
 The encryption is in `src/crypto` (WebCrypto only, no dependency), the shared protocol in `src/shared`, the Worker and the Durable Objects in `src/worker`.
 
-The interface, in `src/client`, is written in React, with Motion for animation and Tailwind CSS for styling. The design system is in `src/client/design-system`; each screen (`landing`, `create`, `open`, `follow`) is a feature with its HTTP adapter, its use cases, its state and its components. Only `src/client/main.tsx` assembles them.
+The interface, in `src/client`, is written in React, with Motion for animation and Tailwind CSS for styling. The design system is in `src/client/design-system`; each screen (`landing`, `create`, `open`, `follow`, `ask`, `answer`) is a feature with its HTTP adapter, its use cases, its state and its components. Only `src/client/main.tsx` assembles them.
 
 The dashboard, in `src/dashboard`, is another page and another Worker, built separately into `dist/dashboard`. It follows the same rules and reuses the site's parts, never its screens. It talks to the service only through `src/worker/operations.ts`.
 
-The command line tool, in `src/cli`, reuses the site's encryption, protocol and use cases as they are: create, open, follow. It gives them adapters made for Node, a terminal, a disk and the network, which only `src/cli/main.ts` assembles. A command is one file in `src/cli/commands`. `scripts/build-cli.mjs` turns it into an npm package in `dist/cli`, and nothing else in the repository depends on it.
+The command line tool, in `src/cli`, reuses the site's encryption, protocol and use cases as they are: create, open, follow, request, answer. It gives them adapters made for Node, a terminal, a disk and the network, which only `src/cli/main.ts` assembles. A command is one file in `src/cli/commands`. `scripts/build-cli.mjs` turns it into an npm package in `dist/cli`, and nothing else in the repository depends on it.
 
 Each feature keeps its texts in `messages/en.ts` and `messages/fr.ts`, side by side. The French file is the reference: the types reject an English dictionary that lacks a text. `src/client/i18n` picks the language, writes sizes, dates and durations the local way, and remembers, on the device, the language chosen with the button.
 
 `test/node/architecture.test.ts` enforces these boundaries: a feature does not import another, only adapters talk to the network, no HTML is inserted from strings, randomness and encryption go through WebCrypto. The Content Security Policy forbids any script or style from elsewhere.
 
-The public pages, the home page and the legal notice, can also be read without JavaScript: a search engine, an assistant or a text browser finds the same texts there, at one address per language. The build writes them as HTML (`src/client/plain.tsx`), and the style sheet hides them as long as the script can start, because a secret's link opens at the same address as the home page. To add a page, write its address, title and summary in `projectConfig.pages`, its component in a feature, and the line that ties them together in `src/client/app/text-pages.tsx`: the build, the sitemap and `pnpm live-check` pick it up on their own.
+The public pages, the home page, the request page and the legal notice, can also be read without JavaScript: a search engine, an assistant or a text browser finds the same texts there, at one address per language. The build writes them as HTML (`src/client/plain.tsx`), and the style sheet hides them as long as the script can start, because a secret's link opens at the same address as the home page. To add a page, write its address, title and summary in `projectConfig.pages`, its component in a feature, and the line that ties them together in `src/client/app/text-pages.tsx`: the build, the sitemap and `pnpm live-check` pick it up on their own.
 
 Everything that defines the application (name, languages, durations, limits, encryption settings) lives in `src/project/config/index.ts`. A test checks that the domains there match those in `wrangler.jsonc` and `wrangler.dashboard.jsonc`.
 
@@ -111,7 +120,7 @@ Deployment starts from your own machine, and its script speaks your system's lan
 1. Create a Cloudflare account dedicated to the service, with an email address used only for it, a passkey and two-factor authentication. The free plan is enough to start: [docs/security.md](docs/security.md#open-to-everyone) says what it allows.
 2. Buy the domain in that account, or add its zone. In the zone's settings, turn off everything that rewrites pages or adds something to them: Email Address Obfuscation, Automatic HTTPS Rewrites, Rocket Loader, Web Analytics, Zaraz, Bot Fight Mode, Speed Brain, and Network Error Logging, which makes the visitors' browser send reports to Cloudflare. The integrity check would fail otherwise, and that is on purpose. Turn on Always Use HTTPS: Cloudflare serves the page without going through the Worker, and this option is what redirects it when it is requested in plain HTTP. Require at least TLS 1.2, turn on DNSSEC and, since the domain sends no email, publish a DMARC policy of `p=reject`: nobody will be able to write in its name. So that `www.<domain>` leads to the site, add a proxied `www` DNS record (an AAAA to `100::` is enough) and a 301 redirect rule to `https://<domain>` (template “Redirect from WWW to root”). Finally, turn on Certificate Transparency Monitoring: Cloudflare then warns you of every certificate issued for the domain, and a fake certificate would allow a perfect copy of the site.
 3. Choose who can create secrets, with `projectConfig.creation` in `src/project/config/index.ts`.
-   - `"public"`, the shipped setting: anyone, from the home page, at most 10 secrets per minute per IP address, and 3,000 secrets per day for the whole service, including 20 GB of files. The numbers are set in `limits.creationsPerMinute` (and `ratelimits` in `wrangler.jsonc`; a test checks that they agree) and in `limits.daily`. You then need an address for reporting an abusive link, in `contact.abuse`: Cloudflare Email Routing can forward `abuse@<domain>` to your inbox, and `pnpm neutralize` erases a reported link without opening it. The legal notice, at `/legal` and `/fr/mentions-legales`, says who publishes and hosts the site, what is forbidden and what is kept: the shipped text is that of a private individual who stays anonymous, hosted by Cloudflare. Adapt it to your case, in `projectConfig.legal` and `src/client/features/legal/messages`. First read what this commits you to, in [docs/security.md](docs/security.md#open-to-everyone).
+   - `"public"`, the shipped setting: anyone, from the home page, at most 10 secrets or secret requests per minute per IP address, and 3,000 per day for the whole service, including 20 GB of files. The numbers are set in `limits.creationsPerMinute` (and `ratelimits` in `wrangler.jsonc`; a test checks that they agree) and in `limits.daily`. You then need an address for reporting an abusive link, in `contact.abuse`: Cloudflare Email Routing can forward `abuse@<domain>` to your inbox, and `pnpm neutralize` erases a reported secret without opening it; a secret request is erased from the dashboard. The legal notice, at `/legal` and `/fr/mentions-legales`, says who publishes and hosts the site, what is forbidden and what is kept: the shipped text is that of a private individual who stays anonymous, hosted by Cloudflare. Adapt it to your case, in `projectConfig.legal` and `src/client/features/legal/messages`. First read what this commits you to, in [docs/security.md](docs/security.md#open-to-everyone).
    - `"private"`: only the people Cloudflare Access lets in, on `/new`; the home page then offers a demo that sends nothing. In Zero Trust, create the team, then a “Self-hosted” application on the paths `<domain>/new` and `<domain>/api/new`, with a rule that admits only the people allowed to create secrets. Note the “Application Audience (AUD) Tag”. The Worker checks the Access token itself: a configuration mistake blocks creation, it does not open it.
 4. Create an API token from the “Edit Cloudflare Workers” template, limited to the account and to the domain's zone, with an expiry date. Store it in the keychain (the command asks for the value without showing it):
 
@@ -156,9 +165,9 @@ Deployment starts from your own machine, and its script speaks your system's lan
    The first time, the script also asks for a `workers.dev` name, which is public: Cloudflare requires one from every account before any upload, even if the site never uses it. Wait for the end before opening the site: looked up too early, a brand-new address stays unreachable from your network for half an hour.
 
 9. The site answers only over HTTPS and asks browsers never to call it any other way. To make that true from the very first visit, submit the domain to <https://hstspreload.org>. Do it only if all its subdomains will stay on HTTPS: getting out takes months.
-10. On launch day, set `projectConfig.preview.indexed` to `true`: the pages stop asking search engines to ignore them, and the build gives them the list, in `sitemap.xml`. The title, description and image a messaging app shows when a link is pasted come from the same config; after changing that title or the site's colours, redraw the image with `pnpm preview-image`.
+10. On launch day, set `projectConfig.preview.indexed` to `true`: the pages stop asking search engines to ignore them, and the build gives them the list, in `sitemap.xml`. The title, the description and the image, one per language, that a messaging app shows when a link is pasted come from the same config; after changing that title or the site's colours, redraw the images with `pnpm preview-image`.
 
-If Cloudflare refuses the European jurisdiction for Durable Objects on your plan, set `DO_JURISDICTION` to `none` in `wrangler.jsonc` and adapt the configuration test. The R2 storage stays in the European Union; the Durable Objects, which hold only hashes and dates, are then no longer kept there.
+If Cloudflare refuses the European jurisdiction for Durable Objects on your plan, set `DO_JURISDICTION` to `none` in `wrangler.jsonc` and adapt the configuration test. The R2 storage stays in the European Union; the Durable Objects, which hold only hashes, dates and, for a secret request, its encrypted keys and answer, are then no longer kept there.
 
 ### The dashboard
 
@@ -189,6 +198,8 @@ pnpm build && npm publish ./dist/cli
 ```
 
 The `./` matters: without it, npm would look for a GitHub repository named `dist/cli`.
+
+The first time, also add `npm install -g readonce` to the tool's two READMEs. The command is not there yet: as long as the name is not yours, someone else could take it, and it would install their package.
 
 ## Contributing
 

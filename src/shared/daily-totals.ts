@@ -1,7 +1,10 @@
 /**
- * Les totaux d'une journée du service : combien de secrets, quel volume, comment ils se sont
- * terminés, et combien de demandes le service a manquées. Des nombres seulement : rien n'y dit quel
- * secret, ni qui l'a envoyé ou lu.
+ * Les totaux d'une journée du service : combien de secrets et de demandes de secret, quel volume,
+ * comment les secrets se sont terminés, et ce que des visiteurs n'ont pas pu faire par la faute du
+ * service. Des nombres seulement : rien n'y dit quel secret, ni qui l'a envoyé ou lu.
+ *
+ * Le tableau de bord et le service se mettent en ligne l'un après l'autre : ce qui a été ajouté
+ * depuis la première version est facultatif, absent d'une version qui ne le compte pas encore.
  */
 import type { GoneReason } from "./protocol";
 
@@ -13,25 +16,23 @@ export const ENDINGS = ["opened", "expired", "withdrawn", "attempts"] as const s
 export type Ending = (typeof ENDINGS)[number];
 
 /**
- * Ce que voulait une demande que le service a manquée : créer un secret, l'ouvrir, télécharger son
- * fichier, ou le reste (voir où en est un lien, l'effacer, afficher une page).
+ * Ce que voulait faire le visiteur quand le service a échoué : donner un secret ou en demander un,
+ * l'ouvrir, télécharger son fichier, ou le reste (voir où en est un lien, l'effacer, afficher une page).
  */
 export const FAILED_ACTIONS = ["create", "open", "download", "other"] as const;
 export type FailedAction = (typeof FAILED_ACTIONS)[number];
 export type Failures = Readonly<Record<FailedAction, number>>;
 
 export interface DayTotals {
-  /** Créations acceptées, y compris celles qui n'ont pas abouti. */
+  /** Secrets dont la création a été acceptée, y compris ceux dont l'envoi n'a pas abouti. */
   readonly creations: number;
+  /** Demandes de secret, qui ne sont pas des secrets : la réponse à chacune en est un, compté avec les autres. */
+  readonly requests?: number;
   /** Octets chiffrés de fichiers reçus ; les textes, petits, n'y comptent pas. */
   readonly bytes: number;
   /** Secrets terminés ce jour-là, quel que soit celui de leur création. */
   readonly endings: Readonly<Record<Ending, number>>;
-  /**
-   * Demandes de visiteurs qui ont échoué par la faute du service, jusqu'à `limits.countedFailures`.
-   * Absentes d'une version du service qui ne les compte pas : le tableau de bord et lui se mettent
-   * en ligne l'un après l'autre.
-   */
+  /** Ce que des visiteurs n'ont pas pu faire par la faute du service, jusqu'à `limits.countedFailures`. */
   readonly failures?: Failures;
 }
 
@@ -45,7 +46,12 @@ export interface CountedDay {
 export const NO_ENDINGS: DayTotals["endings"] = { opened: 0, expired: 0, withdrawn: 0, attempts: 0 };
 export const NO_FAILURES: Failures = { create: 0, open: 0, download: 0, other: 0 };
 
-/** Toutes les demandes manquées, quoi qu'elles aient voulu. */
-export function failedRequests(failures: Failures): number {
+/** Ce que mesure le plafond du jour (`limits.daily.creations`) : une demande de secret y prend la même place qu'un secret. */
+export function secretsAndRequests({ creations, requests = 0 }: Pick<DayTotals, "creations" | "requests">): number {
+  return creations + requests;
+}
+
+/** Tout ce qui a échoué, quoi que le visiteur ait voulu faire. */
+export function failedActions(failures: Failures): number {
   return FAILED_ACTIONS.reduce((total, action) => total + failures[action], 0);
 }

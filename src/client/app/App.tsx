@@ -1,6 +1,13 @@
-import { useMemo, useRef } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { pageTitle } from "../../project/config/index";
+import type { Store } from "../core/store";
 import { useDocumentTitle } from "../core/use-document-title";
+import { useStore } from "../core/use-store";
+import { InTurn } from "../design-system/InTurn";
+import { AnswerPage } from "../features/answer/components/AnswerPage";
+import type { AnswerStore } from "../features/answer/store";
+import { AskPage } from "../features/ask/components/AskPage";
+import type { AskStore } from "../features/ask/store";
 import { CreatePage } from "../features/create/components/CreatePage";
 import { CreatePanel, type CreatePanelHandle } from "../features/create/components/CreatePanel";
 import type { CreateStore } from "../features/create/store";
@@ -19,30 +26,27 @@ import { TEXT_PAGES, type TextPageName } from "./text-pages";
 export type Route =
   | { name: "home"; origin: string; trial: DemoStore; start: { kind: "tool"; store: CreateStore } | { kind: "demo"; demo: DemoStore } }
   | { name: "create"; store: CreateStore }
-  | { name: "open"; store: OpenStore }
-  | { name: "follow"; store: FollowStore; link: string }
-  | { name: "text"; page: TextPageName };
+  | { name: "text"; page: TextPageName }
+  | LinkRoute;
+
+/** Les écrans d'un lien. Certains passent la main à un autre, sans que la page se recharge. */
+type LinkRoute =
+  /** `asked`, `alone` : voir OpenPage. */
+  | { name: "open"; store: OpenStore; asked: boolean; alone: boolean }
+  | { name: "follow"; store: FollowStore; link: string; sent: boolean }
+  /** Une fois la réponse arrivée, « open » prend la suite. */
+  | { name: "ask"; store: AskStore }
+  /** Une fois la réponse partie, « follow » prend la suite ; « ask », si c'est sa propre demande. `secret` : ce qu'on y dépose. */
+  | { name: "answer"; store: AnswerStore; secret: CreateStore; onSent: () => void };
 
 /** Choisit l'écran ; chaque écran reçoit le store que le point d'entrée a préparé pour lui. */
-export function App({ route }: { route: Route }) {
+export function App({ routes }: { routes: Store<Route> }) {
+  const route = useStore(routes);
   switch (route.name) {
     case "create":
       return (
         <Shell>
           <CreatePage store={route.store} />
-        </Shell>
-      );
-    case "open":
-      // Le pied de page dit au destinataire où signaler un lien abusif.
-      return (
-        <Shell footer={<Footer />}>
-          <OpenPage store={route.store} />
-        </Shell>
-      );
-    case "follow":
-      return (
-        <Shell footer={<Footer />}>
-          <FollowPage store={route.store} link={route.link} />
         </Shell>
       );
     case "text":
@@ -53,7 +57,47 @@ export function App({ route }: { route: Route }) {
       ) : (
         <DemoHome demo={route.start.demo} trial={route.trial} origin={route.origin} />
       );
+    default:
+      return <LinkPage route={route} />;
   }
+}
+
+/** Le cadre reste en place quand un écran prend la suite d'un autre. Son pied dit où signaler un lien abusif. */
+function LinkPage({ route }: { route: LinkRoute }) {
+  const [first] = useState(route);
+  return (
+    <Shell page={route.name === "ask" ? "request" : undefined} footer={<Footer />}>
+      <InTurn id={route.name} className="flex flex-1 flex-col">
+        <LinkScreen route={route} follows={route !== first} />
+      </InTurn>
+    </Shell>
+  );
+}
+
+function LinkScreen({ route, follows }: { route: LinkRoute; follows: boolean }) {
+  switch (route.name) {
+    case "open":
+      return <OpenPage store={route.store} asked={route.asked} alone={route.alone} follows={follows} />;
+    case "follow":
+      return <FollowPage store={route.store} link={route.link} sent={route.sent} />;
+    case "ask":
+      return <AskPage store={route.store} follows={follows} />;
+    case "answer":
+      return <AnswerScreen route={route} />;
+  }
+}
+
+function AnswerScreen({ route }: { route: Extract<LinkRoute, { name: "answer" }> }) {
+  const [sealed, setSealed] = useState(false);
+  const onSealed = useCallback(() => setSealed(true), []);
+  return (
+    <AnswerPage
+      store={route.store}
+      composer={<CreatePanel store={route.secret} variant="answer" onSealed={onSealed} />}
+      sealed={sealed}
+      onSent={route.onSent}
+    />
+  );
 }
 
 /** Les mentions légales, et toute page qui se lit : son titre est celui que les moteurs affichent. */

@@ -152,12 +152,13 @@ export function watch<Info, Other extends Named>(
     check,
 
     async refresh() {
-      const idle = (phase: WatchPhase<Info, Other>) => isWaiting(phase) && phase.asking === null && phase.confirmingSince === null;
-      if (server === null || !idle(shown.get())) return;
-      const turn = lastTurn;
+      const before = shown.get();
+      const idle = isWaiting(before) && before.asking === null && before.confirmingSince === null;
+      if (server === null || !idle) return;
       // Sans réponse, rien à dire : l'heure affichée est celle de la dernière.
       const reply = await server.check().catch(() => null);
-      if (reply !== null && turn === lastTurn && idle(shown.get())) shown.set(answered(reply));
+      // La page a changé entre-temps : ce qu'elle montre est plus récent que cette réponse.
+      if (reply !== null && shown.get() === before) shown.set(answered(reply));
     },
 
     async comeBack() {

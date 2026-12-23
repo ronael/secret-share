@@ -1,11 +1,21 @@
 import type { ReactNode } from "react";
+import { Disclosure } from "../../../design-system/Disclosure";
 import { Heading } from "../../../design-system/Heading";
 import { Icon } from "../../../design-system/Icon";
 import { useMessages } from "../../../i18n/context";
 import { answerMessages } from "../messages";
+import type { AnswerState, AnswerStore } from "../store";
+import { isClaimable, OwnRequest } from "./OwnRequest";
 
-/** Répondre : d'abord se demander qui demande, puis écrire. */
-export function Writing({ composer, announce }: { composer: ReactNode; announce: boolean }) {
+export interface WritingProps {
+  store: AnswerStore;
+  state: AnswerState;
+  composer: ReactNode;
+  announce: boolean;
+}
+
+/** Répondre : d'abord se demander qui demande, puis écrire. Tout en bas, de quoi revenir pour qui a fait la demande. */
+export function Writing({ store, state, composer, announce }: WritingProps) {
   const t = useMessages(answerMessages);
   return (
     <section aria-labelledby="reponse-titre">
@@ -18,6 +28,15 @@ export function Writing({ composer, announce }: { composer: ReactNode; announce:
         </div>
       </div>
       <div className="mt-6 sm:mt-8">{composer}</div>
+      {isClaimable(state) ? (
+        <div className="pt-8 sm:pt-10">
+          <Disclosure question={t.own.waiting.question}>
+            <div className="pt-3 pb-1">
+              <OwnRequest store={store} state={state} body={t.own.waiting.body} />
+            </div>
+          </Disclosure>
+        </div>
+      ) : null}
     </section>
   );
 }

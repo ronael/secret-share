@@ -10,11 +10,12 @@
  * ce que fait le script de mise en ligne quand le site ne passe pas son contrôle.
  *
  * Une seule réponse est acceptée, la première. Ensuite, ou une fois la demande annulée ou
- * expirée, son lien ne sert plus à rien.
+ * expirée, son lien ne sert plus à rien, sauf à qui l'a faite : une passkey ou une phrase de
+ * passe peuvent lui rendre sa clé (src/crypto/spare-key.ts).
  */
 import { projectConfig } from "../project/config/index";
 import { fromBase64Url } from "../shared/base64url";
-import type { RequestGoneReason } from "../shared/protocol";
+import type { RequestGoneReason, SpareKey, SpareKeys } from "../shared/protocol";
 import { sameBytes, sha256 } from "./digest";
 import { tombstoneDeadline } from "./tombstone";
 
@@ -26,7 +27,13 @@ export interface NewRequestInput {
   readonly keyring: string;
 }
 
-type LiveRequest = NewRequestInput & { readonly deadline: number } & (
+/** Les doubles de la clé du lien privé, déposés après coup par qui a fait la demande. */
+interface SpareKeyRecords {
+  readonly passkey?: string;
+  readonly passphrase?: { readonly spareKey: string; readonly tokenHash: string; readonly attemptsLeft: number };
+}
+
+type LiveRequest = NewRequestInput & SpareKeyRecords & { readonly deadline: number } & (
     | { readonly state: "waiting" }
     | { readonly state: "answered"; readonly answer: string }
   );
@@ -35,16 +42,31 @@ type RequestRecord = LiveRequest | { readonly state: "gone"; readonly reason: Re
 /** Plus de demande ; la raison est null quand il n'y en a pas trace. */
 type RequestGone = { status: "gone"; reason: RequestGoneReason | null };
 type Refused = { status: "bad-token" } | RequestGone;
-export type RequestStatusResult = { status: "waiting"; expiresAt: number; invitation: string } | { status: "answered" } | RequestGone;
+export type RequestStatusResult = (SpareKeys & ({ status: "waiting"; expiresAt: number; invitation: string } | { status: "answered" })) | RequestGone;
 export type AnswerResult = { status: "answered" } | { status: "conflict" } | Refused;
-export type CollectResult = ({ expiresAt: number; keyring: string } & ({ status: "waiting" } | { status: "answered"; answer: string })) | Refused;
+export type CollectResult =
+  | (SpareKeys & { expiresAt: number; keyring: string } & ({ status: "waiting" } | { status: "answered"; answer: string }))
+  | Refused;
 export type CancelResult = { status: "answered" } | Refused;
+export type SpareKeyResult = { status: "kept" } | Refused;
+export type UnlockResult = { status: "unlocked"; spareKey: string } | { status: "bad-token"; attemptsLeft: number } | RequestGone;
+
+/** L'empreinte d'un jeton : le serveur n'a gardé qu'elle. */
+const printOf = (token: string) => sha256(fromBase64Url(token));
+
+/** Jetons de phrase faux avant que le double de la clé ne s'efface : autant que pour ouvrir un secret. */
+const ATTEMPTS = projectConfig.limits.openAttempts;
 
 /** Clé du seul enregistrement d'une demande. */
 export const REQUEST_KEY = "request";
 
 /** Une demande attend ce temps-là ; puis sa réponse, aussi longtemps que le secret déposé. */
 const LIFE_MS = projectConfig.limits.requestSeconds * 1000;
+
+/** Par quoi on peut revenir. Le double de la phrase ne sort que contre son jeton : ici, on dit seulement qu'il existe. */
+function spareKeysOf({ passkey, passphrase }: SpareKeyRecords): SpareKeys {
+  return { ...(passkey === undefined ? {} : { passkey }), ...(passphrase === undefined ? {} : { passphrase: true }) };
+}
 
 export class RequestDesk {
   constructor(private readonly storage: DurableObjectStorage) {}
@@ -61,7 +83,8 @@ export class RequestDesk {
   status(): RequestStatusResult {
     const found = this.current();
     if ("status" in found) return found;
-    return found.state === "answered" ? { status: "answered" } : { status: "waiting", expiresAt: found.deadline, invitation: found.invitation };
+    const ways = spareKeysOf(found);
+    return found.state === "answered" ? { status: "answered", ...ways } : { status: "waiting", expiresAt: found.deadline, invitation: found.invitation, ...ways };
   }
 
   /**
@@ -69,7 +92,7 @@ export class RequestDesk {
    * s'était perdue en route. Un jeton faux ne coûte rien à personne.
    */
   async answer(token: string, answer: string): Promise<AnswerResult> {
-    const found = this.allowed(await sha256(fromBase64Url(token)), "answerHash");
+    const found = this.allowed(await printOf(token), "answerHash");
     if ("status" in found) return found;
     if (found.state === "answered") return { status: found.answer === answer ? "answered" : "conflict" };
     await this.save({ ...found, state: "answered", answer, deadline: Date.now() + LIFE_MS });
@@ -78,18 +101,46 @@ export class RequestDesk {
 
   /** Ce que voit qui a demandé : de quoi refaire le lien à envoyer, et la réponse quand elle est là. */
   async collect(token: string): Promise<CollectResult> {
-    const found = this.allowed(await sha256(fromBase64Url(token)), "ownerHash");
+    const found = this.allowed(await printOf(token), "ownerHash");
     if ("status" in found) return found;
-    const common = { expiresAt: found.deadline, keyring: found.keyring };
+    const common = { expiresAt: found.deadline, keyring: found.keyring, ...spareKeysOf(found) };
     return found.state === "answered" ? { status: "answered", ...common, answer: found.answer } : { status: "waiting", ...common };
   }
 
   /** Annule une demande qui attend. S'il y a déjà une réponse, elle reste : la page la montre. */
   async cancel(token: string): Promise<CancelResult> {
-    const found = this.allowed(await sha256(fromBase64Url(token)), "ownerHash");
+    const found = this.allowed(await printOf(token), "ownerHash");
     if ("status" in found) return found;
     if (found.state === "answered") return { status: "answered" };
     return this.end("cancelled");
+  }
+
+  /** Garde un double de la clé du lien privé. Un second pour la même sorte remplace le premier, essais compris. */
+  async keepSpareKey(token: string, spare: SpareKey): Promise<SpareKeyResult> {
+    const found = this.allowed(await printOf(token), "ownerHash");
+    if ("status" in found) return found;
+    const { spareKey } = spare;
+    await this.save({
+      ...found,
+      ...(spare.kind === "passkey" ? { passkey: spareKey } : { passphrase: { spareKey, tokenHash: spare.tokenHash, attemptsLeft: ATTEMPTS } }),
+    });
+    return { status: "kept" };
+  }
+
+  /**
+   * Rend le double de la clé contre le jeton de la phrase de passe. Le dernier jeton faux l'efface :
+   * cette phrase n'ouvre plus rien, mais la demande reste, avec son lien privé et sa passkey.
+   */
+  async unlock(token: string): Promise<UnlockResult> {
+    const presented = await printOf(token);
+    const found = this.current();
+    if ("status" in found) return found;
+    const { passphrase, ...rest } = found;
+    if (passphrase === undefined) return { status: "bad-token", attemptsLeft: 0 };
+    if (sameBytes(presented, fromBase64Url(passphrase.tokenHash))) return { status: "unlocked", spareKey: passphrase.spareKey };
+    const attemptsLeft = passphrase.attemptsLeft - 1;
+    await this.save(attemptsLeft > 0 ? { ...rest, passphrase: { ...passphrase, attemptsLeft } } : rest);
+    return { status: "bad-token", attemptsLeft };
   }
 
   /** Un lien signalé : la demande s'efface, réponse comprise. Null s'il n'y en a jamais eu ici. */
@@ -121,7 +172,8 @@ export class RequestDesk {
 
   /**
    * La demande si le jeton de cette empreinte y donne droit, sinon la réponse à faire. Rien
-   * d'asynchrone ici : un autre appel ne peut pas s'intercaler entre cette lecture et ce qu'elle décide.
+   * d'asynchrone, de cette lecture à l'écriture qui suit : deux réponses arrivées ensemble
+   * trouveraient sinon toutes deux la demande libre, et la seconde remplacerait la première.
    */
   private allowed(presented: Uint8Array<ArrayBuffer>, hash: "ownerHash" | "answerHash"): LiveRequest | Refused {
     const found = this.current();

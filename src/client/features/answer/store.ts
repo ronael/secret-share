@@ -1,6 +1,10 @@
+import type { Bytes } from "../../../crypto";
+import type { SpareKeys } from "../../../shared/protocol";
+import { PasskeyError, type PasskeyRefusal } from "../../core/passkey";
 import { createStore, type Store } from "../../core/store";
 import { CHECKING, watch, type WatchPhase, type WatchProblem, watchProblem, type WatchReply } from "../../core/watch";
 import type { Answering, ClosedReason, Deposit, RequestState } from "./usecases/answer-request";
+import type { Recovered, Recovering, Ways } from "./usecases/recover-request";
 
 /** On ne peut pas, ou plus, répondre. */
 export type AnswerEnd =
@@ -11,18 +15,41 @@ export type AnswerEnd =
   /** Le lien a été abîmé en route : la page le voit sans rien demander au serveur. */
   | { name: "damaged" };
 
-/** Le secret est déposé, mais la personne qui l'attend n'en a pas encore le lien. */
+/** Le secret est déposé, mais rien ne dit que la personne qui l'attend en ait le lien. */
 export interface Undelivered {
   name: "undelivered";
   problem: WatchProblem;
   trying: boolean;
 }
 
+/** C'est sa propre demande : la page qui l'attend prend la suite. `ownerKey` : la clé de son lien privé. */
+export interface Recognized {
+  name: "recognized";
+  ownerKey: Bytes;
+}
+
+type OwnPhase = { name: "delivering" } | { name: "delivered" } | Undelivered | Recognized | AnswerEnd;
+
 /** « waiting » : la demande attend, et on écrit sa réponse. */
-export type AnswerPhase = WatchPhase<{ expiresAt: number }, { name: "delivering" } | { name: "delivered" } | Undelivered | AnswerEnd>;
+export type AnswerPhase = WatchPhase<{ expiresAt: number }, OwnPhase>;
+
+export type ClaimProblem =
+  | { name: WatchProblem | PasskeyRefusal | "other-passkey" }
+  /** À zéro, la phrase n'ouvre plus rien. */
+  | { name: "wrong-passphrase"; attemptsLeft: number };
+
+/** On dit que cette demande est la sienne. `problem` : pourquoi le dernier essai n'a pas abouti. */
+export interface Claim {
+  way: keyof Ways;
+  busy: boolean;
+  problem: ClaimProblem | null;
+}
 
 export interface AnswerState {
   phase: AnswerPhase;
+  /** De quoi reconnaître la personne qui a fait la demande, si elle en a laissé le moyen. */
+  ways: Ways;
+  claim: Claim | null;
 }
 
 export interface AnswerStore extends Store<AnswerState> {
@@ -32,8 +59,14 @@ export interface AnswerStore extends Store<AnswerState> {
   comeBack(): Promise<void>;
   /** Le secret est déposé : sa réponse part vers la personne qui l'attend. */
   deliver(deposit: Deposit): Promise<void>;
-  /** Un nouvel essai, quand la connexion a lâché. */
+  /** Un nouvel essai, quand l'envoi n'a pas été confirmé. */
   retry(): Promise<void>;
+  /** C'est sa demande : sa passkey le prouve. */
+  claimWithPasskey(): Promise<void>;
+  /** C'est sa demande : sa phrase de passe le prouve. */
+  claimWithPassphrase(passphrase: string): Promise<void>;
+  /** La phrase change : ce qui n'allait pas ne vaut plus. */
+  forgetProblem(): void;
 }
 
 /** Une coupure d'un instant se répare d'elle-même : la page ne la signale qu'au bout de ces essais. */
@@ -51,15 +84,60 @@ function reply(found: RequestState): WatchReply<{ expiresAt: number }, AnswerEnd
   }
 }
 
-/** `answering` null : le lien est abîmé, il n'y a personne à qui répondre. */
-export function createAnswerStore(answering: Answering | null): AnswerStore {
-  const store = createStore<AnswerState>({ phase: answering === null ? { name: "damaged" } : CHECKING });
-  const show = (phase: AnswerPhase) => store.set({ phase });
-  const request = watch<{ expiresAt: number }, { name: "delivering" } | { name: "delivered" } | Undelivered | AnswerEnd>(
+/** Ce qu'on peut faire du lien reçu : y répondre, ou, s'il est de soi, retrouver sa demande. */
+export interface RequestActions {
+  answering: Answering;
+  recovering: Recovering;
+}
+
+/** `actions` null : le lien est abîmé, il n'y a personne à qui répondre. */
+export function createAnswerStore(actions: RequestActions | null): AnswerStore {
+  const answering = actions?.answering ?? null;
+  const store = createStore<AnswerState>({
+    phase: actions === null ? { name: "damaged" } : CHECKING,
+    ways: { passkey: false, passphrase: false },
+    claim: null,
+  });
+  const show = (phase: AnswerPhase) => store.set((state) => ({ ...state, phase }));
+  let spares: SpareKeys = {};
+  const request = watch<{ expiresAt: number }, OwnPhase>(
     { get: () => store.get().phase, set: show },
-    answering === null ? null : { check: async () => reply(await answering.check()) },
+    actions === null ? null : { check: () => ask(actions) },
   );
   let deposited: Deposit | null = null;
+
+  async function ask(on: RequestActions): Promise<WatchReply<{ expiresAt: number }, AnswerEnd>> {
+    const found = await on.answering.check();
+    if (found.state !== "unsafe") {
+      spares = found.spares;
+      store.set((state) => ({ ...state, ways: on.recovering.waysFor(found.spares) }));
+    }
+    return reply(found);
+  }
+
+  async function claim(way: keyof Ways, prove: (recovering: Recovering) => Promise<Recovered>): Promise<void> {
+    if (actions === null || store.get().claim?.busy === true) return;
+    const say = (problem: ClaimProblem) => store.set((state) => ({ ...state, claim: { way, busy: false, problem } }));
+    store.set((state) => ({ ...state, claim: { way, busy: true, problem: null } }));
+    try {
+      const found = await prove(actions.recovering);
+      switch (found.state) {
+        case "found":
+          return show({ name: "recognized", ownerKey: found.ownerKey });
+        case "gone":
+          store.set((state) => ({ ...state, claim: null }));
+          return show({ name: "closed", reason: found.reason, lost: false });
+        case "wrong-passphrase":
+          // Au dernier essai, le serveur a effacé ce que cette phrase ouvrait : la page n'en demande plus.
+          if (found.attemptsLeft === 0) store.set((state) => ({ ...state, ways: { ...state.ways, passphrase: false } }));
+          return say({ name: found.state, attemptsLeft: found.attemptsLeft });
+        default:
+          return say({ name: found.state });
+      }
+    } catch (error) {
+      say({ name: error instanceof PasskeyError ? error.refusal : watchProblem(error) });
+    }
+  }
 
   async function send(attemptsLeft: number): Promise<AnswerPhase> {
     if (answering === null || deposited === null) return store.get().phase;
@@ -95,5 +173,9 @@ export function createAnswerStore(answering: Answering | null): AnswerStore {
       show({ ...phase, trying: true });
       show(await send(DELIVERY_ATTEMPTS));
     },
+
+    claimWithPasskey: () => claim("passkey", (recovering) => recovering.withPasskey(spares)),
+    claimWithPassphrase: (passphrase) => claim("passphrase", (recovering) => recovering.withPassphrase(passphrase)),
+    forgetProblem: () => store.set((state) => (state.claim === null || state.claim.busy ? state : { ...state, claim: null })),
   };
 }

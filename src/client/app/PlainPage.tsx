@@ -1,5 +1,7 @@
+import type { ReactNode } from "react";
 import { type PageName, projectConfig } from "../../project/config/index";
 import { cn } from "../design-system/cn";
+import { PlainRequest } from "../features/ask/components/PlainRequest";
 import { Footer } from "../features/landing/components/Footer";
 import { PlainHome } from "../features/landing/components/PlainHome";
 import { useLocale } from "../i18n/context";
@@ -17,7 +19,6 @@ import { TEXT_PAGES } from "./text-pages";
  */
 export function PlainPage({ page }: { page: PageName }) {
   const readers = useReaders();
-  const Content = page === "home" ? null : TEXT_PAGES[page];
   return (
     <div className="before-script">
       {/* app.css cherche cet élément pour savoir que JavaScript manque : il n'existe que dans ce cas. */}
@@ -26,12 +27,20 @@ export function PlainPage({ page }: { page: PageName }) {
       </noscript>
       <div className="plain">
         <Shell page={page} footer={<Footer />}>
-          {Content === null ? <PlainHome notice={<NeedsScript readers={readers} />} /> : <Content />}
+          <Content page={page} notice={<NeedsScript readers={readers} />} />
         </Shell>
       </div>
       <Late readers={readers} />
     </div>
   );
+}
+
+/** `notice` : là où il faudrait un bouton ou un formulaire, pourquoi il manque. Une page de texte n'en a pas besoin. */
+function Content({ page, notice }: { page: PageName; notice: ReactNode }) {
+  if (page === "home") return <PlainHome notice={notice} />;
+  if (page === "request") return <PlainRequest notice={notice} />;
+  const TextPage = TEXT_PAGES[page];
+  return <TextPage />;
 }
 
 /** Les langues de qui peut lire la page : la sienne, puis les autres si l'adresse s'ouvre dans celle du navigateur. */

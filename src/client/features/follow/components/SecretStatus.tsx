@@ -12,25 +12,37 @@ import { SealBadge } from "../../../design-system/SealBadge";
 import { Slab } from "../../../design-system/Slab";
 import { StepHeading } from "../../../design-system/StepHeading";
 import { useFormat, useMessages } from "../../../i18n/context";
-import { followMessages } from "../messages";
+import { type FollowMessages, followMessages } from "../messages";
 import type { FollowEnd, FollowStore, Waiting } from "../store";
+
+/** `fresh` : le secret vient de partir, en réponse à une demande. */
+export function waitingHeading(fresh: boolean, t: FollowMessages): { step: string; lead: string; soft: string } {
+  return fresh ? { step: "sent", ...t.sent } : { step: "waiting", lead: t.waiting.lead, soft: t.waiting.soft };
+}
+
+function headingFor(phase: Waiting | FollowEnd, fresh: boolean, t: FollowMessages): { step: string; lead: string; soft: string } {
+  if (phase.name === "waiting") return waitingHeading(fresh, t);
+  const { lead, soft } = t.end(phase);
+  return { step: phase.name === "gone" ? phase.reason : phase.name, lead, soft };
+}
 
 export interface SecretStatusProps {
   store: FollowStore;
   phase: Waiting | FollowEnd;
   link: string;
+  fresh: boolean;
+  onCheck: () => Promise<boolean>;
   /** Prendre le focus : un lecteur d'écran annonce alors le nouvel état. */
   announce: boolean;
 }
 
 /** Où en est le secret : le même pli que voit le destinataire, fermé tant que personne ne l'a ouvert, puis vide. */
-export function SecretStatus({ store, phase, link, announce }: SecretStatusProps) {
+export function SecretStatus({ store, phase, link, fresh, onCheck, announce }: SecretStatusProps) {
   const t = useMessages(followMessages);
   const waiting = phase.name === "waiting";
-  const { lead, soft } = waiting ? t.waiting : t.end(phase);
   return (
     <section aria-labelledby="suivi-titre">
-      <StepHeading step={phase.name === "gone" ? phase.reason : phase.name} id="suivi-titre" lead={lead} soft={soft} focusOnMount={announce} />
+      <StepHeading {...headingFor(phase, fresh, t)} id="suivi-titre" focusOnMount={announce} />
 
       <Slab className="mt-8 sm:mt-10">
         <AutoHeight>
@@ -41,7 +53,7 @@ export function SecretStatus({ store, phase, link, announce }: SecretStatusProps
       <AutoHeight>
         <Crossfade id={waiting ? "suivi" : "fin"}>
           {waiting ? (
-            <Following store={store} phase={phase} link={link} />
+            <Following store={store} phase={phase} link={link} onCheck={onCheck} />
           ) : (
             // La marge du bas laisse voir le contour du bouton pendant que la hauteur s'ajuste.
             <div className="mt-6 pb-1">
@@ -75,7 +87,7 @@ function Sealed({ info }: { info: SecretInfo }) {
 }
 
 /** De quand date ce qui est affiché, puis ce qu'on peut faire du secret tant que personne ne l'a ouvert. */
-function Following({ store, phase, link }: { store: FollowStore; phase: Waiting; link: string }) {
+function Following({ store, phase, link, onCheck }: { store: FollowStore; phase: Waiting; link: string; onCheck: () => Promise<boolean> }) {
   const t = useMessages(followMessages);
   const when = useFormat().deadline(phase.checkedAt);
   const { failure } = phase;
@@ -88,7 +100,7 @@ function Following({ store, phase, link }: { store: FollowStore; phase: Waiting;
         texts={{ again: t.waiting.again, still: t.waiting.still, checking: t.checking }}
         checking={phase.asking === "check"}
         disabled={phase.asking === "erase"}
-        onCheck={() => store.check()}
+        onCheck={onCheck}
         className="mt-5 sm:mt-6 sm:min-h-16"
       />
       <div className="mt-8 divide-y divide-border border-y border-border sm:mt-10">

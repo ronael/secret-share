@@ -1,10 +1,20 @@
 /** Ce dont les commandes ont besoin autour d'elles : un serveur, un terminal et des fichiers. */
+import type { AnswerDesk } from "../client/features/answer/ports";
+import type { RequestKeeper } from "../client/features/ask/ports";
 import type { SecretUploader } from "../client/features/create/ports";
 import type { SecretFollower } from "../client/features/follow/ports";
 import type { SecretFetcher } from "../client/features/open/ports";
 
-/** Le serveur d'une instance : ce que lui demandent les trois écrans du site, d'un seul tenant. */
+/** Les secrets : les envoyer, les ouvrir, les suivre, comme trois écrans du site. */
 export type SecretServer = SecretUploader & SecretFetcher & SecretFollower;
+/** Les demandes de secret : en créer une, y répondre, comme les deux autres. */
+export type RequestServer = RequestKeeper & AnswerDesk;
+
+/** Le serveur d'une instance du service. */
+export interface Instance {
+  readonly secrets: SecretServer;
+  readonly requests: RequestServer;
+}
 
 export interface Terminal {
   /** Le résultat s'affiche à l'écran, au lieu de partir dans un tube ou dans un fichier. */

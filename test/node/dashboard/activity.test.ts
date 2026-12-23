@@ -135,6 +135,14 @@ describe("périodes", () => {
     expect(periodOf(after(30, failing({})), 7).failures).toBeNull();
   });
 
+  it("comptent les demandes de secret à part des secrets créés, et zéro quand le service ne les distinguait pas", () => {
+    const period = periodOf(after(30, made(10, { requests: 4 }), made(12), made(9, { requests: 3 })), 7);
+    expect(period.days.map(({ requests }) => requests)).toEqual([0, 0, 0, 0, 4, 0, 3]);
+    expect(period.requests).toBe(7);
+    expect(period.measures.creations.sum).toBe(4 * 10 + 10 + 12 + 9);
+    expect(periodOf(after(30, made(9)), 7).requests).toBe(0);
+  });
+
   it("disent « rien de compté » plutôt que zéro avant le premier jour", () => {
     const period = periodOf(readDays(kept()), 7);
     expect(period.measures.creations.sum).toBeNull();
@@ -158,6 +166,13 @@ describe("alertes d'usage", () => {
     expect(problems(after(0, near))).toMatchObject([{ name: "budget", kind: "near", budget: "creations", when: "today" }]);
     expect(problems(after(0, made(daily.creations)))).toMatchObject([{ kind: "reached", budget: "creations", used: daily.creations }]);
     expect(problems(after(0, made(daily.creations), made(1)))).toMatchObject([{ kind: "reached", when: "yesterday" }]);
+  });
+
+  it("comptent les demandes de secret sous le plafond du jour, mais pas dans une journée ordinaire", () => {
+    const requests = Math.ceil(daily.creations * alerts.budgetShare) - 10;
+    expect(problems(after(30, made(10, { requests })))).toEqual([{ name: "budget", state: "problem", kind: "near", budget: "creations", used: requests + 10, when: "today" }]);
+    expect(problems(after(0, made(1, { requests: daily.creations - 1 })))).toMatchObject([{ kind: "reached", used: daily.creations }]);
+    expect(activityChecks(after(30, made(10, { requests: 2 })))).toContainEqual({ name: "budget", state: "fine", share: 12 / daily.creations });
   });
 
   it("tiennent le volume pour atteint dès que le plus gros fichier n'y entre plus", () => {

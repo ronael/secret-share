@@ -7,7 +7,7 @@ import { CipherText } from "../../../design-system/CipherText";
 import { cn } from "../../../design-system/cn";
 import { Heading } from "../../../design-system/Heading";
 import { Icon, type IconName } from "../../../design-system/Icon";
-import { useMessages } from "../../../i18n/context";
+import { useLocale, useMessages } from "../../../i18n/context";
 import { landingMessages } from "../messages";
 import { Reveal } from "./Reveal";
 import { useAlternation } from "./use-alternation";
@@ -17,6 +17,7 @@ export const REQUEST_LINKS = { sent: "link", kept: "key" } as const satisfies Re
 
 /** Demander un secret au lieu de l'envoyer : le même chiffrement, dans l'autre sens. */
 export function AskSection() {
+  const locale = useLocale();
   const { ask } = useMessages(landingMessages);
   return (
     <section aria-labelledby="demander-titre" className="gutter mx-auto w-full max-w-[76rem] pt-6 pb-24 lg:pt-8 lg:pb-32">
@@ -24,7 +25,7 @@ export function AskSection() {
         <Reveal className="lg:order-last">
           <Heading id="demander-titre" level={2} size="heading" lead={ask.lead} soft={ask.soft} />
           <p className="mt-6 max-w-[30rem] text-lead text-muted-foreground">{ask.body}</p>
-          <ButtonLink href={projectConfig.paths.request} {...IN_PLACE} variant="secondary" size="lg" iconEnd="arrow-right" className="mt-8">
+          <ButtonLink href={projectConfig.pages.request[locale].path} {...IN_PLACE} variant="secondary" size="lg" iconEnd="arrow-right" className="mt-8">
             {ask.action}
           </ButtonLink>
         </Reveal>

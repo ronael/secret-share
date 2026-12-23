@@ -3,57 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../src/client/core/http";
 import { CONFIRM_AFTER_MS, FRESH_MS } from "../../src/client/core/watch";
 import { type AnswerStore, createAnswerStore, DELIVERY_ATTEMPTS, DELIVERY_PAUSE_MS } from "../../src/client/features/answer/store";
-import { createAnswering } from "../../src/client/features/answer/usecases/answer-request";
-import { type AskStore, createAskStore } from "../../src/client/features/ask/store";
-import { createAsking, type OpenRequest } from "../../src/client/features/ask/usecases/ask-secret";
-import { createSecret } from "../../src/client/features/create/usecases/create-secret";
-import { createUnsealer } from "../../src/client/features/open/usecases/open-secret";
+import type { AskStore } from "../../src/client/features/ask/store";
 import { newRequest, parseLinkFragment, parseOwnerFragment, parseRequestFragment } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
-import { MemoryRequestServer } from "./support/memory-requests";
-import { MemorySecretServer } from "./support/memory-server";
+import { asked, hashOf, parsed, requestOn, service } from "./support/request-pages";
 
-const ORIGIN = "https://pli.exemple";
 const { requestSeconds } = projectConfig.limits;
-
-function parsed<T>(link: T | null): T {
-  if (link === null) throw new Error("lien illisible");
-  return link;
-}
-const hashOf = (link: string) => new URL(link).hash;
-
-/** Le serveur, et de quoi ouvrir les deux pages : celle qui demande, celles qui répondent. */
-function service() {
-  const secrets = new MemorySecretServer();
-  const requests = new MemoryRequestServer(secrets);
-  const answerPage = async (link: string) => {
-    const store = createAnswerStore(createAnswering(requests, parsed(parseRequestFragment(hashOf(link)))));
-    await store.check();
-    return store;
-  };
-  const askPage = async (privateLink: string) => {
-    const store = createAskStore(createAsking(requests, ORIGIN, parsed(parseOwnerFragment(hashOf(privateLink)))), "return");
-    await store.check();
-    return store;
-  };
-  const deposit = (text: string) => createSecret(secrets, { kind: "text", text }, { origin: ORIGIN, archiveName: String, ttlSeconds: requestSeconds, passphrase: null });
-  const read = async (fragment: string) => createUnsealer(secrets, parsed(parseLinkFragment(fragment)))(null);
-  return { secrets, requests, answerPage, askPage, deposit, read };
-}
-
-function requestOn(store: AskStore): OpenRequest {
-  const { phase } = store.get();
-  if (phase.name !== "waiting") throw new Error(`demande « ${phase.name} »`);
-  return phase.info;
-}
-
-/** Une demande qu'on vient de créer. */
-async function asked() {
-  const desk = service();
-  const store = createAskStore(createAsking(desk.requests, ORIGIN, null), "start");
-  await store.create();
-  return { ...desk, store, ...requestOn(store) };
-}
 
 /** Les deux clics de qui veut vraiment annuler. */
 async function cancelForGood(store: AskStore): Promise<void> {
@@ -147,8 +102,8 @@ describe("demander un secret", () => {
   });
 
   it("dit pourquoi la demande n'a pas pu être créée, et laisse recommencer", async () => {
-    const { requests } = service();
-    const store = createAskStore(createAsking(requests, ORIGIN, null), "start");
+    const { requests, newPage } = service();
+    const store = newPage();
     requests.offline = true;
     await store.create();
     expect(store.get().phase).toEqual({ name: "start", creating: false, problem: "network" });
@@ -187,9 +142,9 @@ describe("demander un secret", () => {
   });
 
   it("ne demande rien au serveur quand le lien privé est abîmé, ou parti dans l'adresse", async () => {
-    const { requests } = service();
+    const { requests, newPage } = service();
     for (const arrival of ["damaged", "exposed"] as const) {
-      const store = createAskStore(createAsking(requests, ORIGIN, null), arrival);
+      const store = newPage(arrival);
       await store.check();
       await store.comeBack();
       await store.refresh();
@@ -245,6 +200,18 @@ describe("répondre à une demande", () => {
     expect(answer.get().phase).toEqual({ name: "delivered" });
     await store.check();
     expect(store.get().phase.name).toBe("answered");
+  });
+
+  it("n'envoie qu'une réponse quand deux envois se croisent : le second effacerait sinon le secret du premier", async () => {
+    const { store, link, answerPage, deposit, read } = await asked();
+    const answer = await answerPage(link);
+    const secret = await deposit("envoyé une fois");
+    await Promise.all([answer.deliver(secret), answer.deliver(secret)]);
+    expect(answer.get().phase).toEqual({ name: "delivered" });
+    await store.check();
+    const { phase } = store.get();
+    if (phase.name !== "answered") throw new Error(`demande « ${phase.name} »`);
+    expect(await read(phase.secret)).toMatchObject({ text: "envoyé une fois" });
   });
 
   it("abandonne après quelques essais, puis aboutit quand la personne réessaie", async () => {

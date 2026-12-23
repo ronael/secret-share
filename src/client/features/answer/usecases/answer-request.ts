@@ -3,15 +3,16 @@
  * côté ; la réponse n'en est que le lien, chiffré pour la personne qui l'a demandé.
  */
 import { acceptInvitation, answerToken, type Bytes, CryptoError, parseFollowFragment, parseLinkFragment, type RequestLink, sealAnswer } from "../../../../crypto";
-import type { RequestGoneReason } from "../../../../shared/protocol";
+import type { RequestGoneReason, SpareKeys } from "../../../../shared/protocol";
 import type { AnswerDesk } from "../ports";
 
 /** Pourquoi on ne peut plus répondre. « answered » : quelqu'un l'a déjà fait. « unknown » : aucune trace de la demande. */
 export type ClosedReason = "answered" | RequestGoneReason | "unknown";
 
+/** `spares` : ce que la personne qui demande a laissé pour retrouver sa demande par ce même lien. */
 export type RequestState =
-  | { state: "waiting"; expiresAt: number }
-  | { state: "closed"; reason: ClosedReason }
+  | { state: "waiting"; expiresAt: number; spares: SpareKeys }
+  | { state: "closed"; reason: ClosedReason; spares: SpareKeys }
   /** La clé que donne le serveur n'est pas celle du lien : quelqu'un d'autre lirait la réponse. */
   | { state: "unsafe" };
 
@@ -31,13 +32,15 @@ export interface Answering {
 export function createAnswering(desk: AnswerDesk, request: RequestLink): Answering {
   let recipient: Bytes | null = null;
   // Un nouvel essai renvoie les mêmes octets : le serveur reconnaît la réponse qu'il a peut-être déjà.
-  let sealed: { link: string; answer: string } | null = null;
+  // La promesse se garde dès le premier : deux envois qui se croisent, sinon, en feraient deux
+  // réponses, et le second, refusé, effacerait le secret que le premier vient de livrer.
+  let sealed: { link: string; answer: Promise<string> } | null = null;
 
-  async function sealedFor(link: string): Promise<string> {
+  function sealedFor(link: string): Promise<string> {
     if (sealed?.link === link) return sealed.answer;
     const secret = parseLinkFragment(new URL(link).hash);
     if (secret === null || recipient === null) throw new RangeError("Rien à envoyer, ou personne à qui l'envoyer");
-    sealed = { link, answer: await sealAnswer(request, recipient, secret) };
+    sealed = { link, answer: sealAnswer(request, recipient, secret) };
     return sealed.answer;
   }
 
@@ -50,15 +53,15 @@ export function createAnswering(desk: AnswerDesk, request: RequestLink): Answeri
   return {
     async check() {
       const found = await desk.status(request.id);
-      if (found.state === "answered") return { state: "closed", reason: "answered" };
-      if (found.state === "gone") return { state: "closed", reason: found.reason ?? "unknown" };
+      if (found.state === "gone") return { state: "closed", reason: found.reason ?? "unknown", spares: {} };
+      if (found.state === "answered") return { state: "closed", reason: "answered", spares: found };
       try {
         recipient = await acceptInvitation(request.key, found.invitation);
       } catch (error) {
         if (error instanceof CryptoError) return { state: "unsafe" };
         throw error;
       }
-      return { state: "waiting", expiresAt: found.expiresAt };
+      return { state: "waiting", expiresAt: found.expiresAt, spares: found };
     },
 
     async deliver({ link, followLink }) {

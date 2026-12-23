@@ -1,4 +1,4 @@
-import { AnimatePresence, m, useReducedMotion } from "motion/react";
+import { useReducedMotion } from "motion/react";
 import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { pageTitle } from "../../../../project/config/index";
@@ -9,7 +9,7 @@ import { cn } from "../../../design-system/cn";
 import { Crossfade } from "../../../design-system/Crossfade";
 import { followGrowth } from "../../../design-system/follow-growth";
 import { Heading } from "../../../design-system/Heading";
-import { EASE_EXIT, EASE_OUT, UNFILTERED } from "../../../design-system/motion";
+import { InTurn } from "../../../design-system/InTurn";
 import { useLocale, useMessages } from "../../../i18n/context";
 import type { IncomingFiles } from "../incoming-files";
 import { createMessages } from "../messages";
@@ -18,12 +18,6 @@ import { Composer, type ComposerHandle } from "./Composer";
 import { DropOverlay } from "./DropOverlay";
 import { ResultView } from "./ResultView";
 import { usePastedFiles } from "./use-pasted-files";
-
-const FADE = {
-  initial: { opacity: 0, filter: "blur(4px)" },
-  animate: { opacity: 1, filter: "blur(0px)", transition: { duration: 0.3, ease: EASE_OUT }, transitionEnd: UNFILTERED },
-  exit: { opacity: 0, filter: "blur(4px)", transition: { duration: 0.2, ease: EASE_EXIT } },
-};
 
 /**
  * La carte est le champ du secret : c'est elle qui montre qu'on y écrit, ou qu'il
@@ -39,15 +33,23 @@ export interface CreatePanelHandle {
   focus(): void;
 }
 
+/**
+ * « page » : l'écran de création, avec son titre. « embedded » : à côté du titre de la page d'accueil.
+ * « answer » : pour répondre à une demande, sur un écran qui a le sien ; il n'y a rien à régler, et
+ * le lien ne s'affiche pas, puisqu'une seule personne l'attend.
+ */
+export type CreateVariant = "page" | "embedded" | "answer";
+
 export interface CreatePanelProps {
   store: CreateStore;
-  /** « page » : l'écran de création, avec son titre. « embedded » : à côté du titre de la page d'accueil. */
-  variant: "page" | "embedded";
+  variant: CreateVariant;
+  /** Le secret est déposé, et on l'a vu se chiffrer. */
+  onSealed?: () => void;
   ref?: Ref<CreatePanelHandle>;
 }
 
 /** Rédiger, régler, chiffrer, puis recevoir le lien : tout le geste de la création, dans une seule carte. */
-export function CreatePanel({ store, variant, ref }: CreatePanelProps) {
+export function CreatePanel({ store, variant, onSealed, ref }: CreatePanelProps) {
   const state = useStore(store);
   const reduce = useReducedMotion() ?? false;
   // Le texte se chiffre sous les yeux pendant l'envoi ; le lien attend la fin de ce geste.
@@ -59,10 +61,6 @@ export function CreatePanel({ store, variant, ref }: CreatePanelProps) {
   useEffect(() => {
     firstView.current = false;
   }, []);
-
-  useEffect(() => {
-    if (state.phase.name === "editing") setSealing(null);
-  }, [state.phase]);
 
   useImperativeHandle(
     ref,
@@ -109,23 +107,35 @@ export function CreatePanel({ store, variant, ref }: CreatePanelProps) {
 
   const { titles, composer: writing, result } = useMessages(createMessages);
   const homeTitle = pageTitle("home", useLocale());
-  const embedded = variant === "embedded";
-  useDocumentTitle(phase.name === "done" ? titles.ready : embedded ? homeTitle : titles.create);
-  const ready = phase.name === "done" && (sealing === null || sealing.finished) ? phase.result : null;
+  const tabTitles = {
+    page: titles.create,
+    embedded: homeTitle,
+    answer: undefined,
+  } satisfies Record<CreateVariant, string | undefined>;
+  useDocumentTitle(variant !== "answer" && phase.name === "done" ? titles.ready : tabTitles[variant]);
+  const sealed = phase.name === "done" && (sealing === null || sealing.finished) ? phase.result : null;
+  const isSealed = sealed !== null;
+  useEffect(() => {
+    if (isSealed) onSealed?.();
+  }, [isSealed, onSealed]);
+  const ready = variant === "answer" ? null : sealed;
+  // Plus rien ne se chiffre sous les yeux : le texte n'a pas à rester en mémoire.
+  const settled = editing || ready !== null;
+  useEffect(() => {
+    if (settled) setSealing(null);
+  }, [settled]);
   const sealingText = sealing !== null && phase.name !== "editing" ? sealing.text : null;
   const view = ready === null ? "creation" : "resultat";
 
   return (
     <div ref={root}>
       <DropOverlay enabled={editing} chosen={state.files.length} onFiles={takeFromAnywhere} />
-      {embedded ? null : (
-        <AnimatePresence mode="wait" initial={false}>
-          <m.div key={view} variants={FADE} initial="initial" animate="animate" exit="exit" className="mb-8 sm:mb-10">
-            <Heading {...(ready === null ? { lead: writing.lead, soft: writing.soft } : { lead: result.lead, soft: result.soft })} focusOnMount={ready !== null} />
-          </m.div>
-        </AnimatePresence>
-      )}
-      <div ref={card} className={cn(CARD, "scroll-my-6", embedded ? "bg-card/90 backdrop-blur-xl backdrop-saturate-150" : "bg-card")}>
+      {variant === "page" ? (
+        <InTurn id={view} className="mb-8 sm:mb-10">
+          <Heading {...(ready === null ? { lead: writing.lead, soft: writing.soft } : { lead: result.lead, soft: result.soft })} focusOnMount={ready !== null} />
+        </InTurn>
+      ) : null}
+      <div ref={card} className={cn(CARD, "scroll-my-6", variant === "embedded" ? "bg-card/90 backdrop-blur-xl backdrop-saturate-150" : "bg-card")}>
         <AutoHeight step={view}>
           <Crossfade id={view}>
             {ready === null ? (
@@ -141,7 +151,7 @@ export function CreatePanel({ store, variant, ref }: CreatePanelProps) {
                 focusOnMount={!firstView.current}
               />
             ) : (
-              <ResultView result={ready} onStartOver={() => store.startOver()} titled={embedded} />
+              <ResultView result={ready} onStartOver={() => store.startOver()} titled={variant === "embedded"} />
             )}
           </Crossfade>
         </AutoHeight>

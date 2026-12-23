@@ -43,13 +43,18 @@ export function normalizePassphrase(passphrase: string): string {
   return passphrase.normalize("NFC").trim();
 }
 
+/** Le nombre de caractères qui comptent, tels qu'on les voit. */
+export function passphraseLength(passphrase: string): number {
+  return [...normalizePassphrase(passphrase)].length;
+}
+
 /**
- * Étire la phrase de passe. Le sel dépend de M : un même mot de passe donne des
- * valeurs différentes d'un secret à l'autre, et le serveur, qui ignore M, ne
- * peut rien précalculer.
+ * Étire la phrase de passe. Le sel, tiré de la clé d'un lien, est différent d'un lien à
+ * l'autre : une même phrase n'y donne jamais la même valeur, et le serveur, qui ignore
+ * cette clé, ne peut rien précalculer.
  */
-async function stretchPassphrase(master: Bytes, passphrase: string): Promise<Bytes> {
-  const salt = await hkdfBytes(master, labelled("passphrase-salt"), 16);
+export async function stretchPassphrase(passphrase: string, salt: Bytes): Promise<Bytes> {
+  if (normalizePassphrase(passphrase) === "") throw new RangeError("Une phrase de passe vide n'est pas une phrase de passe");
   const key = await crypto.subtle.importKey("raw", utf8(normalizePassphrase(passphrase)), "PBKDF2", false, [
     "deriveBits",
   ]);
@@ -63,10 +68,8 @@ async function stretchPassphrase(master: Bytes, passphrase: string): Promise<Byt
 
 export async function deriveSecretKeys(master: Bytes, passphrase?: string): Promise<SecretKeys> {
   if (master.length !== MASTER_BYTES) throw new RangeError("Le secret maître doit faire 32 octets");
-  if (passphrase !== undefined && normalizePassphrase(passphrase) === "") {
-    throw new RangeError("Une phrase de passe vide n'est pas une phrase de passe");
-  }
-  const ikm = passphrase === undefined ? master : concatBytes(master, await stretchPassphrase(master, passphrase));
+  const salt = () => hkdfBytes(master, labelled("passphrase-salt"), 16);
+  const ikm = passphrase === undefined ? master : concatBytes(master, await stretchPassphrase(passphrase, await salt()));
   return {
     ...(await tokenOf(await hkdfBytes(ikm, labelled("open-token"), 32))),
     textKey: await hkdfAesKey(ikm, labelled("text-key")),

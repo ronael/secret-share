@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isShortPassphrase } from "../../src/client/features/create/problems";
+import { isShortPassphrase } from "../../src/client/core/passphrase";
 import { projectConfig } from "../../src/project/config";
 
 describe("conseil sur la phrase de passe", () => {

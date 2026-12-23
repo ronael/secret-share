@@ -1,10 +1,12 @@
-// Dessine l'image d'aperçu du lien (public/og.png, 1200 × 630) : ce qu'affiche une
-// messagerie ou un réseau quand on y colle l'adresse du site ou celle d'un secret.
+// Dessine l'image d'aperçu du lien dans chaque langue (public/og.png, public/og-fr.png,
+// 1200 × 630) : ce qu'affiche une messagerie ou un réseau quand on y colle l'adresse du
+// site, ou celle d'un secret, qui montre toujours l'anglais.
 // Le titre vient de projectConfig.preview, les couleurs de app.css et la police du
 // paquet du site : relancez « pnpm preview-image » après avoir changé l'un d'eux.
 // Le Chrome de la machine fait le rendu : rien n'est téléchargé.
 import { readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { projectConfig } from "../src/project/config/index.ts";
@@ -42,9 +44,9 @@ function escapeHtml(text) {
   return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
-async function page() {
+async function page(locale) {
   const colors = await lightTokens();
-  const [lead, soft] = projectConfig.preview.headline[projectConfig.fallbackLocale];
+  const [lead, soft] = projectConfig.preview.headline[locale];
   const sans = await fontUrl("@fontsource-variable/geist/files/geist-latin-wght-normal.woff2");
   const mono = await fontUrl("@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2");
   // La marque, tracée comme src/client/design-system/Mark.tsx.
@@ -55,7 +57,7 @@ async function page() {
     <path fill="${colors.onSeal}" d="M11.635 12.577A1.418 1.418 0 0 1 13.905 13.712V19.25A1.418 1.418 0 0 1 11.068 19.25V17.255A.675 .675 0 0 0 10.282 16.589A1.27 1.27 0 0 1 9.311 14.321Z"/>
   </svg>`;
   return `<!doctype html>
-<html lang="${projectConfig.fallbackLocale}">
+<html lang="${locale}">
 <head>
 <meta charset="utf-8" />
 <style>
@@ -117,26 +119,30 @@ function drawField(ink) {
   }
 }
 
+async function draw(browser, locale) {
+  const tab = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT }, deviceScaleFactor: 1 });
+  await tab.setContent(await page(locale), { waitUntil: "load" });
+  await tab.evaluate(() => document.fonts.load('500 12px "Geist Mono"'));
+  await tab.evaluate(() => document.fonts.ready);
+  const colors = await lightTokens();
+  await tab.evaluate(drawField, colors.ink);
+  // Le titre ne doit jamais toucher les bords : sinon, raccourcissez-le.
+  const widest = await tab.evaluate(() => Math.max(...[...document.querySelectorAll("h1 span, .brand")].map((element) => element.scrollWidth)));
+  if (widest > WIDTH - 160) throw new Error(say(`Le titre est trop large (${widest} px) : raccourcissez-le.`, `The headline is too wide (${widest} px): shorten it.`));
+  const image = await tab.screenshot({ type: "png" });
+  const target = `public${projectConfig.preview.image[locale]}`;
+  await writeFile(join(root, target), image);
+  console.log(say(`Image écrite : ${target} (${Math.round(image.length / 1000)} ko)`, `Image written: ${target} (${Math.round(image.length / 1000)} kB)`));
+}
+
 async function render() {
   const browser = await chromium.launch({ channel: "chrome" }).catch((error) => {
-    throw new Error(say("Google Chrome n'a pas pu démarrer : installez-le pour dessiner l'image.", "Google Chrome could not start: install it to draw the image."), {
+    throw new Error(say("Google Chrome n'a pas pu démarrer : installez-le pour dessiner les images.", "Google Chrome could not start: install it to draw the images."), {
       cause: error,
     });
   });
   try {
-    const tab = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT }, deviceScaleFactor: 1 });
-    await tab.setContent(await page(), { waitUntil: "load" });
-    await tab.evaluate(() => document.fonts.load('500 12px "Geist Mono"'));
-    await tab.evaluate(() => document.fonts.ready);
-    const colors = await lightTokens();
-    await tab.evaluate(drawField, colors.ink);
-    // Le titre ne doit jamais toucher les bords : sinon, raccourcissez-le.
-    const widest = await tab.evaluate(() => Math.max(...[...document.querySelectorAll("h1 span, .brand")].map((element) => element.scrollWidth)));
-    if (widest > WIDTH - 160) throw new Error(say(`Le titre est trop large (${widest} px) : raccourcissez-le.`, `The headline is too wide (${widest} px): shorten it.`));
-    const image = await tab.screenshot({ type: "png" });
-    const target = `${root}public${projectConfig.preview.image}`;
-    await writeFile(target, image);
-    console.log(say(`Image écrite : public${projectConfig.preview.image} (${Math.round(image.length / 1000)} ko)`, `Image written: public${projectConfig.preview.image} (${Math.round(image.length / 1000)} kB)`));
+    for (const locale of projectConfig.locales) await draw(browser, locale);
   } finally {
     await browser.close();
   }

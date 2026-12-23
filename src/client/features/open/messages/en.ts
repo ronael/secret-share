@@ -11,6 +11,7 @@ export function openEn(f: Format): OpenMessages {
     titles: { sealed: "A secret awaits you", opened: "Secret opened" },
     headings: {
       sealed: { lead: "A secret awaits you.", soft: "It's erased once read." },
+      answer: { lead: "The answer is here.", soft: "Readable only once." },
       text: "Here is the secret.",
       downloading: { lead: "Decrypting the file.", soft: "Here, on this device." },
       failed: { lead: "Connection lost.", soft: "You can try again." },
@@ -64,6 +65,20 @@ export function openEn(f: Format): OpenMessages {
         {
           term: "Check the address",
           text: "It starts with {address}. To read a secret, you never need to sign in or give any personal details.",
+        },
+      ],
+    },
+    answerHelp: {
+      question: "Who answered?",
+      intro: "The service does not know. Anyone who had the link you sent could answer, only once.",
+      points: [
+        {
+          term: "If in doubt, call",
+          text: "Ask the person whether the answer came from them. For bank details, always do, on a phone number you already had.",
+        },
+        {
+          term: "If it was not them",
+          text: "Someone else saw your link. They could not read anything, but do not trust what they wrote: create a new request, and send it another way.",
         },
       ],
     },

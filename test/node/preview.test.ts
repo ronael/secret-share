@@ -3,40 +3,40 @@
  * ce test lit la dernière construction, comme served-headers.test.ts.
  */
 import { describe, expect, it } from "vitest";
-import { projectConfig } from "../../src/project/config";
+import { pageFile } from "../../scripts/pages.mjs";
+import { projectConfig, publicPages } from "../../src/project/config";
 import { apiPaths } from "../../src/shared/protocol";
 import { built } from "./support/built";
 
-/** Les balises meta de la page, par nom ou propriété. */
-function metas(): Map<string, string> {
-  const page = built("client/index.html").toString("utf8");
+/** Les balises meta d'une page, par nom ou propriété. */
+function metas(path: string = projectConfig.paths.open): Map<string, string> {
+  const page = built(`client${pageFile(path)}`).toString("utf8");
   return new Map([...page.matchAll(/<meta (?:name|property)="([^"]+)" content="([^"]*)" \/>/g)].map(([, key = "", value = ""]) => [key, value]));
 }
 
 describe("aperçu du lien", () => {
-  const { name, domain, fallbackLocale, pages, preview } = projectConfig;
-  // Un lien de secret s'ouvre à l'adresse de l'accueil : son aperçu est donc celui-ci.
-  const { description } = pages.home[fallbackLocale];
+  const { name, domain, preview } = projectConfig;
 
-  it("présente le service dans une seule langue, avec son image", () => {
-    const found = metas();
+  // Un lien de secret s'ouvre à la racine : son aperçu est celui de l'accueil à cette adresse.
+  it.each(publicPages())("présente $path dans une seule langue, avec son image", ({ path, locale, description }) => {
+    const found = metas(path);
     expect(found.get("description")).toBe(description);
     expect(Object.fromEntries([...found].filter(([key]) => key.startsWith("og:") || key.startsWith("twitter:")))).toEqual({
       "og:type": "website",
       "og:site_name": name.display,
       "og:title": name.display,
       "og:description": description,
-      "og:url": `https://${domain}/`,
-      "og:image": `https://${domain}${preview.image}`,
+      "og:url": `https://${domain}${path}`,
+      "og:image": `https://${domain}${preview.image[locale]}`,
       "og:image:width": "1200",
       "og:image:height": "630",
-      "og:image:alt": `${name.display}. ${preview.headline[fallbackLocale].join(" ")}`,
+      "og:image:alt": `${name.display}. ${preview.headline[locale].join(" ")}`,
       "twitter:card": "summary_large_image",
     });
   });
 
-  it("sert une image de 1200 × 630, assez légère pour les messageries", () => {
-    const image = built(`client${preview.image}`);
+  it.each(Object.values(preview.image))("sert %s en 1200 × 630, assez légère pour les messageries", (path) => {
+    const image = built(`client${path}`);
     expect(image.subarray(1, 4).toString("latin1")).toBe("PNG");
     // En-tête IHDR : largeur puis hauteur, sur quatre octets chacune.
     expect([image.readUInt32BE(16), image.readUInt32BE(20)]).toEqual([1200, 630]);

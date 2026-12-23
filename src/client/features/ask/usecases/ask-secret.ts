@@ -1,10 +1,11 @@
 /**
- * Demander un secret : créer la demande, en rendre le lien à envoyer et le lien à garder, puis
+ * Demander un secret : créer la demande, en rendre le lien à envoyer et de quoi la retrouver, puis
  * attendre la réponse, qui n'est que le lien d'un secret ordinaire, à ouvrir comme les autres.
  */
 import {
   buildOwnerLink,
   buildRequestLink,
+  type Bytes,
   CryptoError,
   linkFragment,
   newRequest,
@@ -13,16 +14,20 @@ import {
   ownerToken,
   type RequestLink,
 } from "../../../../crypto";
-import type { RequestGoneReason } from "../../../../shared/protocol";
+import type { RequestGoneReason, SpareKeys } from "../../../../shared/protocol";
 import type { RequestKeeper } from "../ports";
 
 /** Une demande à laquelle personne n'a encore répondu. */
 export interface OpenRequest {
   /** À envoyer : il permet de répondre, une seule fois, et de rien lire. */
   link: string;
-  /** À garder pour soi : lui seul ouvre la réponse. */
+  /** À garder pour soi : il ouvre la réponse. */
   privateLink: string;
   expiresAt: number;
+  /** Les moyens de la retrouver par le lien envoyé, sans avoir gardé l'autre (prepare-return.ts). */
+  spares: { passkey: boolean; passphrase: boolean };
+  /** Ce que portent ces deux liens. */
+  keys: { id: string; request: Bytes; owner: Bytes };
 }
 
 export type AskReply =
@@ -50,6 +55,17 @@ export function createAsking(keeper: RequestKeeper, origin: string, arrived: Req
     return { ...owned, token: (await ownerToken(owned.key)).token };
   }
 
+  function waiting(keys: OpenRequest["keys"], expiresAt: number, { passkey, passphrase }: SpareKeys): OpenRequest {
+    const { id, request, owner } = keys;
+    return {
+      link: buildRequestLink(origin, { id, key: request }),
+      privateLink: buildOwnerLink(origin, { id, key: owner }),
+      expiresAt,
+      spares: { passkey: passkey !== undefined, passphrase: passphrase === true },
+      keys,
+    };
+  }
+
   async function check(): Promise<AskReply> {
     const { id, key, token } = await ours();
     const found = await keeper.collect(id, token);
@@ -57,8 +73,7 @@ export function createAsking(keeper: RequestKeeper, origin: string, arrived: Req
     try {
       const keyring = await openKeyring(key, found.keyring);
       if (found.state === "answered") return { state: "answered", secret: linkFragment(await openAnswer(id, keyring, found.answer)) };
-      const link = buildRequestLink(origin, { id, key: keyring.requestKey });
-      return { state: "waiting", request: { link, privateLink: buildOwnerLink(origin, { id, key }), expiresAt: found.expiresAt } };
+      return { state: "waiting", request: waiting({ id, request: keyring.requestKey, owner: key }, found.expiresAt, found) };
     } catch (error) {
       if (error instanceof CryptoError) return { state: "unreadable" };
       throw error;
@@ -70,7 +85,7 @@ export function createAsking(keeper: RequestKeeper, origin: string, arrived: Req
       const { sealed, requestKey, ownerKey } = await newRequest();
       const { id, expiresAt } = await keeper.create(sealed);
       owned = { id, key: ownerKey };
-      return { link: buildRequestLink(origin, { id, key: requestKey }), privateLink: buildOwnerLink(origin, owned), expiresAt };
+      return waiting({ id, request: requestKey, owner: ownerKey }, expiresAt, {});
     },
 
     check,

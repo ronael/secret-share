@@ -129,11 +129,17 @@ async function readWithoutScript(browser, origin) {
   }
 }
 
-/** Le script n'arrive pas : la page finit par le dire. Si c'est une extension qui le bloque, la page se lit. */
-async function readWithScriptBlocked(browser, origin) {
+/**
+ * Le script arrive modifié : le navigateur le refuse, d'après l'empreinte que donne la page, et elle
+ * finit par dire qu'il manque. Si c'est une extension qui le bloque, la page se lit.
+ */
+async function readWithScriptRefused(browser, origin) {
   const { path } = projectConfig.pages.home.fr;
   const page = await visitor(browser);
-  await page.route("**/assets/app-*.js", (route) => route.abort());
+  await page.route("**/assets/app-*.js", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: `${await response.text()}\n` });
+  });
   await page.goto(origin + path);
   if (await lateNotice(page).isVisible()) throw new Error(say("la page dit trop tôt qu'elle tarde", "the page says too early that it is slow"));
   // Sans attendre ces quelques secondes.
@@ -201,7 +207,7 @@ async function publicPagesProblem(origin) {
   try {
     return (
       (await stage(say("pages sans JavaScript", "pages without JavaScript"), () => readWithoutScript(browser, origin))) ??
-      (await stage(say("script bloqué", "blocked script"), () => readWithScriptBlocked(browser, origin))) ??
+      (await stage(say("script refusé", "refused script"), () => readWithScriptRefused(browser, origin))) ??
       (await stage(say("arrivée sur la page", "arriving on the page"), async () => {
         await hideUntilScript(browser, origin, projectConfig.paths.open, /./);
         const page = await hideUntilScript(browser, origin, DAMAGED.link, DAMAGED.title);
@@ -288,6 +294,17 @@ async function dashboardProblem(site) {
   }
 }
 
+/** Dans la page : retire un fichier de la liste, puis dit si sa ligne se voit encore une fois le cadre refermé, par-dessus les réglages. */
+async function staysOverSettings(cross) {
+  const row = cross.closest("li");
+  row.scrollIntoView({ block: "center" });
+  const { left, top, width, height } = row.getBoundingClientRect();
+  cross.click();
+  // La première image mesure la nouvelle hauteur, la seconde la montre.
+  for (let frame = 0; frame < 2; frame++) await new Promise(requestAnimationFrame);
+  return document.elementsFromPoint(left + width / 2, top + height / 2).includes(row);
+}
+
 /** Des fichiers choisis en deux fois, l'un d'eux retiré : les trois qui restent partent par un seul lien, et arrivent dans une archive. */
 async function severalFilesProblem(origin) {
   const { recordBytes, partRecords } = projectConfig.crypto;
@@ -299,12 +316,17 @@ async function severalFilesProblem(origin) {
   try {
     return await stage(say("plusieurs fichiers", "several files"), async () => {
       const sender = await visitor(browser);
+      // En mouvement réduit, sur un téléphone, le cadre se referme d'un coup quand il ne reste qu'un fichier.
+      await sender.setViewportSize(PHONE);
+      await sender.emulateMedia({ reducedMotion: "reduce" });
       await sender.goto(new URL("/", origin).href);
       await sender.getByRole("group", { name: FILES.modes }).getByText(FILES.mode, { exact: true }).click();
       const input = sender.getByLabel(FILES.input);
-      await input.setInputFiles([sent[0], file("notes.txt", 10), sent[1]]);
-      await sender.getByRole("button", { name: FILES.remove, exact: true }).click();
-      await input.setInputFiles(sent[2]);
+      await input.setInputFiles([sent[0], file("notes.txt", 10)]);
+      if (await sender.getByRole("button", { name: FILES.remove, exact: true }).evaluate(staysOverSettings)) {
+        throw new Error(say("le fichier retiré se voit encore, par-dessus les réglages", "the removed file still shows, over the settings"));
+      }
+      await input.setInputFiles([sent[1], sent[2]]);
       await sender.getByTitle(FILES.archive, { exact: true }).waitFor();
       await sender.getByRole("button", { name: FILES.create, exact: true }).click();
       const link = ((await sender.getByText(/#v\d+\./).textContent()) ?? "").trim();

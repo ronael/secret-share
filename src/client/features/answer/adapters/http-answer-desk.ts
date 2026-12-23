@@ -1,8 +1,17 @@
-import { type AnswerRequest, type AnswerResponse, apiPaths, type RequestStatusResponse, secretHeader, type WithdrawRequest } from "../../../../shared/protocol";
+import {
+  type AnswerRequest,
+  type AnswerResponse,
+  apiPaths,
+  type OwnerRequest,
+  type RequestStatusResponse,
+  secretHeader,
+  type UnlockResponse,
+  type WithdrawRequest,
+} from "../../../../shared/protocol";
 import { ApiError, postJson, sendForJson } from "../../../core/http";
-import type { AnswerDesk } from "../ports";
+import type { AnswerDesk, SpareKeeper } from "../ports";
 
-export class HttpAnswerDesk implements AnswerDesk {
+export class HttpAnswerDesk implements AnswerDesk, SpareKeeper {
   status(id: string): Promise<RequestStatusResponse> {
     return sendForJson(apiPaths.requestStatus, { method: "GET", headers: secretHeader(id) });
   }
@@ -18,5 +27,14 @@ export class HttpAnswerDesk implements AnswerDesk {
 
   withdraw(id: string, followToken: string): Promise<unknown> {
     return postJson(apiPaths.withdraw, { followToken } satisfies WithdrawRequest, { headers: secretHeader(id) });
+  }
+
+  async unlock(id: string, token: string): Promise<UnlockResponse | { state: "wrong"; attemptsLeft: number }> {
+    try {
+      return await postJson<UnlockResponse>(apiPaths.requestUnlock, { token } satisfies OwnerRequest, { headers: secretHeader(id) });
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "bad-token") return { state: "wrong", attemptsLeft: error.attemptsLeft ?? 0 };
+      throw error;
+    }
   }
 }

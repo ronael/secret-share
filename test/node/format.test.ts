@@ -4,12 +4,13 @@
  * toutes lettres. Une fois le site ouvert, un de ces tests qui casse veut dire que les
  * liens déjà envoyés ne s'ouvrent plus.
  */
-import { createDecipheriv, createHash, hkdfSync, pbkdf2Sync } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, hkdfSync, pbkdf2Sync } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   acceptInvitation,
   answerToken,
+  cleanFileName,
   decryptText,
   deriveSecretKeys,
   encryptText,
@@ -19,16 +20,33 @@ import {
   normalizePassphrase,
   openAnswer,
   openKeyring,
+  openWithPasskey,
+  openWithPassphrase,
   ownerToken,
   parseFollowFragment,
   parseLinkFragment,
   parseOwnerFragment,
   parseRequestFragment,
+  passphraseLock,
+  type SecretKeys,
 } from "../../src/crypto";
+import { checkCode } from "../../src/crypto/link";
 import { projectConfig } from "../../src/project/config";
 import { fromBase64Url, toBase64Url } from "../../src/shared/base64url";
-import { ANSWER_BYTES, ENCRYPTED_RECORD_BYTES, INVITATION_BYTES, KEYRING_BYTES, PART_BYTES, TEXT_CIPHERTEXT_BYTES } from "../../src/shared/layout";
-import { apiPaths } from "../../src/shared/protocol";
+import {
+  ANSWER_BYTES,
+  ENCRYPTED_RECORD_BYTES,
+  FILE_CIPHERTEXT_MAX_BYTES,
+  FILE_HEADER_MAX_BYTES,
+  INVITATION_BYTES,
+  KEYRING_BYTES,
+  PART_BYTES,
+  SPARE_KEY_BYTES,
+  TEXT_CIPHERTEXT_BYTES,
+} from "../../src/shared/layout";
+import { apiPaths, type ErrorCode, GONE_REASONS, REQUEST_GONE_REASONS } from "../../src/shared/protocol";
+import { receiveWindowSeconds } from "../../src/shared/receive-window";
+import { errorResponse } from "../../src/worker/http";
 import vectors from "../../docs/format/vectors.json" with { type: "json" };
 
 const MASTER = Buffer.from(Array.from({ length: 32 }, (_, index) => index));
@@ -43,6 +61,43 @@ function decrypt(key: Uint8Array, nonce: Uint8Array, label: string, sealed: Uint
   decipher.setAAD(Buffer.from(label));
   decipher.setAuthTag(sealed.subarray(-16));
   return Buffer.concat([decipher.update(sealed.subarray(0, -16)), decipher.final()]);
+}
+
+function encrypt(key: Uint8Array, nonce: Uint8Array, label: string, plain: Uint8Array): Buffer {
+  const cipher = createCipheriv("aes-256-gcm", key, nonce);
+  cipher.setAAD(Buffer.from(label));
+  return Buffer.concat([cipher.update(plain), cipher.final(), cipher.getAuthTag()]);
+}
+
+/** Un clair de `records` blocs qui commence par `u32(length) ‖ start`, sans vérifier que l'un va avec l'autre. */
+function framed(length: number, start: Uint8Array | string, records = 1): Buffer {
+  const frame = Buffer.alloc(records * 65_536);
+  frame.writeUInt32BE(length);
+  frame.set(Buffer.from(start), 4);
+  return frame;
+}
+
+/** Chiffre avec `MASTER` un clair que le site n'aurait pas écrit. */
+function sealText(frame: Uint8Array): Buffer {
+  const iv = Buffer.alloc(12, 7);
+  return Buffer.concat([iv, encrypt(derive(MASTER, "text-key", 32), iv, "secret-share/v1/text", frame)]);
+}
+
+function sealFile(stream: Uint8Array): Buffer {
+  const key = derive(MASTER, "file-key", 32);
+  const count = stream.length / 65_536;
+  return Buffer.concat(
+    Array.from({ length: count }, (_, index) => {
+      const nonce = Buffer.from([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, index, index === count - 1 ? 1 : 0]);
+      return encrypt(key, nonce, "secret-share/v1/file", stream.subarray(index * 65_536, (index + 1) * 65_536));
+    }),
+  );
+}
+
+async function openFile(keys: SecretKeys, sealed: Uint8Array) {
+  const decryptor = new FileDecryptor(keys);
+  await decryptor.push(sealed);
+  return decryptor.finish();
 }
 
 describe("format v1", () => {
@@ -79,31 +134,57 @@ describe("format v1", () => {
     expect(plain.subarray(start, start + 100_000).equals(content)).toBe(true);
     expect(plain.subarray(start + 100_000).every((byte) => byte === 0)).toBe(true);
   });
+
+  it("ignore ce qui suit le contenu, et un membre inconnu de l'en-tête", async () => {
+    const keys = await deriveSecretKeys(new Uint8Array(MASTER));
+    expect(await decryptText(keys, sealText(framed(4, "4721 et la suite")))).toBe("4721");
+    const json = '{"name":"a.txt","type":"","size":4,"later":{"size":9}}';
+    const { header, blob } = await openFile(keys, sealFile(framed(json.length, `${json}4721 et la suite`)));
+    expect(header).toEqual({ name: "a.txt", type: "", size: 4 });
+    expect(await blob.text()).toBe("4721");
+  });
 });
 
 const published = (file: string) => new Uint8Array(readFileSync(new URL(`../../docs/${file}`, import.meta.url)));
 
+interface Example {
+  link: string;
+  id: string;
+  master: string;
+  passphrase?: string;
+  normalizedPassphrase?: string;
+  openToken: string;
+  openTokenHash: string;
+}
+
+/** Les clés d'un exemple, après avoir vérifié tout ce qui y mène. */
+async function keysOf({ link, id, master, passphrase, normalizedPassphrase, openToken, openTokenHash }: Example): Promise<SecretKeys> {
+  expect(parseLinkFragment(link)).toEqual({ id, master: fromBase64Url(master), hasPassphrase: passphrase !== undefined });
+  expect(passphrase === undefined ? undefined : normalizePassphrase(passphrase)).toBe(normalizedPassphrase);
+  const keys = await deriveSecretKeys(fromBase64Url(master), passphrase);
+  expect(keys).toMatchObject({ token: openToken, tokenHash: openTokenHash });
+  return keys;
+}
+
 /** Les exemples publiés ne se refabriquent pas : s'ils ne s'ouvrent plus, les liens déjà envoyés non plus. */
 describe("exemples publiés avec la documentation du format", () => {
-  it("ouvrent un texte, avec sa phrase de passe", async () => {
-    const { text } = vectors;
-    const link = parseLinkFragment(text.link);
-    expect(link).toEqual({ id: text.id, master: fromBase64Url(text.master), hasPassphrase: true });
-    expect(normalizePassphrase(text.passphrase)).toBe(text.normalizedPassphrase);
-    const keys = await deriveSecretKeys(fromBase64Url(text.master), text.passphrase);
-    expect(keys).toMatchObject({ token: text.openToken, tokenHash: text.openTokenHash });
-    expect(await decryptText(keys, published(`format/${text.ciphertext}`))).toBe(text.plaintext);
+  it.each([vectors.text, vectors.emptyText, vectors.windowsText])("ouvrent un texte : $ciphertext", async (text) => {
+    expect(await decryptText(await keysOf(text), published(`format/${text.ciphertext}`))).toBe(text.plaintext);
   });
 
-  it("ouvrent un fichier, dont le nom déguisait l'extension", async () => {
-    const { file } = vectors;
-    const keys = await deriveSecretKeys(parseLinkFragment(file.link)?.master ?? new Uint8Array(0));
-    expect(keys).toMatchObject({ token: file.openToken, tokenHash: file.openTokenHash });
-    const decryptor = new FileDecryptor(keys);
-    await decryptor.push(published(`format/${file.ciphertext}`));
-    const { header, blob } = await decryptor.finish();
+  it.each([vectors.file, vectors.emptyFile, vectors.fullRecordFile])("ouvrent un fichier : $ciphertext", async (file) => {
+    const keys = await keysOf(file);
+    const sealed = published(`format/${file.ciphertext}`);
+    const { header, blob } = await openFile(keys, sealed);
     expect(header).toEqual({ ...file.header, name: file.cleanName });
     expect(await blob.text()).toBe(file.content.line.repeat(file.content.repeated));
+    // Rien n'y est tiré au hasard : avec la même clé, le site refait les mêmes octets.
+    const again = await new FileEncryptor(keys, blob, file.header).encryptPart(1);
+    expect(Buffer.from(again).equals(sealed)).toBe(true);
+  });
+
+  it("disent ce qui reste d'un nom de fichier", () => {
+    for (const { received, clean } of vectors.names) expect(cleanFileName(received), JSON.stringify(received)).toBe(clean);
   });
 
   it("lisent un lien de suivi, une demande et sa réponse", async () => {
@@ -120,17 +201,70 @@ describe("exemples publiés avec la documentation du format", () => {
     expect(linkFragment(answered)).toBe(request.answeredLink);
   });
 
+  it("rendent la clé du lien privé avec une passkey, ou avec une phrase de passe", async () => {
+    const { requestKey, ownerKey, passkeyValue, passkeySpareKey, passphrase, ...expected } = vectors.request;
+    const key = fromBase64Url(requestKey);
+    expect(toBase64Url(await openWithPasskey(key, fromBase64Url(passkeyValue), passkeySpareKey))).toBe(ownerKey);
+    expect(normalizePassphrase(passphrase)).toBe(expected.normalizedPassphrase);
+    const lock = await passphraseLock(key, passphrase);
+    expect(lock).toMatchObject({ token: expected.passphraseToken, tokenHash: expected.passphraseHash });
+    expect(toBase64Url(await openWithPassphrase(lock, expected.passphraseSpareKey))).toBe(ownerKey);
+  });
+
   it("refusent les liens abîmés ou d'une autre version", () => {
     expect(vectors.refusedLinks.length).toBeGreaterThan(3);
     for (const link of vectors.refusedLinks) expect(parseLinkFragment(link), link).toBeNull();
   });
+
+  it("refusent un lien mal écrit, même quand son contrôle est juste", () => {
+    for (const { why, link } of vectors.refusedLinksWithGoodCheck) {
+      const end = link.lastIndexOf(".");
+      expect(checkCode(link.slice(0, end)), why).toBe(link.slice(end + 1));
+      for (const read of [parseLinkFragment, parseFollowFragment, parseRequestFragment, parseOwnerFragment]) expect(read(link), why).toBeNull();
+    }
+  });
+
+  it("refusent un fichier dont un bloc manque, se répète ou change de place", async () => {
+    const { file } = vectors;
+    const keys = await keysOf(file);
+    const sealed = published(`format/${file.ciphertext}`);
+    for (const { why, records } of vectors.refusedRecords) {
+      const moved = Buffer.concat(records.map((index) => sealed.subarray(index * 65_552, (index + 1) * 65_552)));
+      await expect(openFile(keys, moved), why).rejects.toMatchObject({ code: "corrupt" });
+    }
+  });
+
+  it("refusent un clair mal formé, même bien chiffré", async () => {
+    const keys = await deriveSecretKeys(new Uint8Array(MASTER));
+    for (const { why, length, bytes } of vectors.refusedTexts) {
+      await expect(decryptText(keys, sealText(framed(length, fromBase64Url(bytes)))), why).rejects.toMatchObject({ code: "corrupt" });
+    }
+    for (const { why, headerLength, header, records } of vectors.refusedFiles) {
+      await expect(openFile(keys, sealFile(framed(headerLength, header, records))), why).rejects.toMatchObject({ code: "corrupt" });
+    }
+  });
 });
+
+/** Tous les codes d'erreur : le typage refuse d'en oublier un. */
+const ERROR_CODES = Object.keys({
+  gone: true,
+  "bad-token": true,
+  "invalid-request": true,
+  unauthorized: true,
+  forbidden: true,
+  conflict: true,
+  "too-large": true,
+  "rate-limited": true,
+  "daily-limit": true,
+  "not-found": true,
+  unavailable: true,
+} satisfies Record<ErrorCode, true>) as ErrorCode[];
 
 describe("documentation du format", () => {
   it.each([
-    ["format.md", "en-US"],
-    ["format.fr.md", "fr-FR"],
-  ])("dit les mêmes chemins et les mêmes nombres que le code (%s)", (page, locale) => {
+    ["format.md", "en-US", "days"],
+    ["format.fr.md", "fr-FR", "jours"],
+  ])("dit les mêmes chemins, les mêmes nombres et les mêmes erreurs que le code (%s)", (page, locale, days) => {
     // Une page écrit ses milliers avec une espace ordinaire.
     const text = new TextDecoder().decode(published(page)).replaceAll("\u00a0", " ");
     for (const path of Object.values(apiPaths)) expect(text).toContain(typeof path === "string" ? `${path}\`` : `${path(1).slice(0, -1)}<n>\``);
@@ -148,9 +282,22 @@ describe("documentation du format", () => {
       INVITATION_BYTES,
       KEYRING_BYTES,
       ANSWER_BYTES,
+      SPARE_KEY_BYTES,
+      FILE_HEADER_MAX_BYTES,
+      FILE_CIPHERTEXT_MAX_BYTES,
+      limits.jsonBodyMaxBytes,
+      limits.receiveBitsPerSecond,
     ]) {
       expect(text).toContain(written(value));
     }
     for (const seconds of ttl.optionsSeconds) expect(text).toContain(String(seconds));
+    for (const seconds of [limits.uploadWindowSeconds, receiveWindowSeconds(0), receiveWindowSeconds(FILE_CIPHERTEXT_MAX_BYTES)]) {
+      expect(text).toContain(`${seconds / 60} minutes`);
+    }
+    for (const seconds of [limits.requestSeconds, limits.tombstoneSeconds]) expect(text).toContain(`${seconds / 86_400} ${days}`);
+    expect(text).toContain(`(partCount + 1) × ${limits.sendsPerPart}`);
+    expect(text).toContain(`${Array.from({ length: limits.openAttempts - 1 }, (_, index) => limits.openAttempts - 1 - index).join(", ")},`);
+    for (const code of ERROR_CODES) expect(text).toContain(`\n| \`${code}\` | ${errorResponse(code).status} |`);
+    for (const reason of [...GONE_REASONS, ...REQUEST_GONE_REASONS]) expect(text).toContain(`\`${reason}\``);
   });
 });

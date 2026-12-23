@@ -6,11 +6,12 @@ import { describe, expect, it } from "vitest";
 import { appMessages } from "../../src/client/app/messages";
 import { plainMessages } from "../../src/client/app/plain-messages";
 import type { CreationProblem } from "../../src/client/core/creation-problem";
+import type { PasskeyRefusal } from "../../src/client/core/passkey";
 import type { WatchProblem } from "../../src/client/core/watch";
 import { answerMessages } from "../../src/client/features/answer/messages";
-import type { AnswerEnd } from "../../src/client/features/answer/store";
+import type { AnswerEnd, ClaimProblem } from "../../src/client/features/answer/store";
 import { askMessages } from "../../src/client/features/ask/messages";
-import type { AskEnd } from "../../src/client/features/ask/store";
+import type { AskEnd, SpareProblem } from "../../src/client/features/ask/store";
 import { createMessages } from "../../src/client/features/create/messages";
 import type { CreateMode, CreateProblem } from "../../src/client/features/create/store";
 import { followMessages } from "../../src/client/features/follow/messages";
@@ -113,6 +114,12 @@ const CREATE_PROBLEMS: Record<CreateProblem, true> = {
 };
 const SEALED_PROBLEMS: Record<SealedProblem, true> = { "passphrase-required": true, "bad-passphrase": true, network: true, blocked: true, quota: true };
 const WATCH_PROBLEMS: Record<WatchProblem, true> = { network: true, blocked: true, quota: true, refused: true };
+const PASSKEY_REFUSALS: Record<PasskeyRefusal, true> = { cancelled: true, unsupported: true };
+const SPARE_PROBLEMS: Record<SpareProblem, true> = { "too-short": true, ...PASSKEY_REFUSALS, ...WATCH_PROBLEMS };
+const CLAIM_PROBLEMS: ClaimProblem[] = [
+  ...Object.keys({ "other-passkey": true, ...PASSKEY_REFUSALS, ...WATCH_PROBLEMS }).map((name) => ({ name }) as ClaimProblem),
+  ...[0, 1, 4].map((attemptsLeft) => ({ name: "wrong-passphrase" as const, attemptsLeft })),
+];
 const GONE = [...GONE_REASONS, "unknown" as const].map((reason) => ({ name: "gone" as const, reason }));
 const END_PHASES: EndPhase[] = [
   { name: "corrupt" },
@@ -181,10 +188,14 @@ function everyText(locale: Locale): Texts {
       ask.lastChecked("x"),
       ...Object.keys(CREATION_PROBLEMS).map((problem) => ask.creationProblem(problem as CreationProblem)),
       ...Object.keys(WATCH_PROBLEMS).map((problem) => ask.problem(problem as WatchProblem)),
+      ...Object.keys(SPARE_PROBLEMS).map((problem) => ask.ways.problem(problem as SpareProblem)),
+      ask.ways.passkey.name("x"),
+      ask.ways.passphrase.name("x"),
       ...ASK_ENDS.flatMap((phase) => Object.values(ask.end(phase))),
     ],
     answered: [
       ...Object.keys(WATCH_PROBLEMS).flatMap((problem) => [answer.problem(problem as WatchProblem), answer.undelivered.problem(problem as WatchProblem)]),
+      ...CLAIM_PROBLEMS.map((problem) => answer.own.problem(problem)),
       ...ANSWER_ENDS.flatMap((phase) => Object.values(answer.end(phase))),
     ],
     received: [open.file.riskyInside("exe")],

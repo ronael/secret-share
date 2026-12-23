@@ -25,7 +25,7 @@ import {
 } from "../../src/crypto";
 import { hpkeOpen, hpkeSeal, importPrivateKey, newKeyPair } from "../../src/crypto/hpke";
 import { fromBase64Url, toBase64Url } from "../../src/shared/base64url";
-import { ANSWER_BYTES, INVITATION_BYTES, KEYRING_BYTES } from "../../src/shared/layout";
+import { ANSWER_BYTES, INVITATION_BYTES, KEYRING_BYTES, PUBLIC_KEY_BYTES } from "../../src/shared/layout";
 import { newSecretId } from "../../src/shared/protocol";
 
 const ORIGIN = "https://pli.exemple";
@@ -43,6 +43,16 @@ function tampered(encoded: string): string {
   const middle = changed.length >> 1;
   changed[middle] = (changed[middle] ?? 0) ^ 1;
   return toBase64Url(changed);
+}
+
+/** Une invitation que le lien sait déchiffrer, mais pour une clé qui n'est peut-être pas la bonne. */
+async function invitationFor(requestKey: Uint8Array<ArrayBuffer>, publicKey: Uint8Array<ArrayBuffer>): Promise<string> {
+  const key = Buffer.from(hkdfSync("sha256", requestKey, new Uint8Array(0), "secret-share/request/v1/invitation-key", 32));
+  const imported = await crypto.subtle.importKey("raw", key, "AES-GCM", false, ["encrypt"]);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const additionalData = bytes("secret-share/request/v1/invitation");
+  const sealed = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData }, imported, publicKey);
+  return toBase64Url(new Uint8Array([...iv, ...new Uint8Array(sealed)]));
 }
 
 async function answered(request: NewRequest, id: string, secret: SecretLink): Promise<string> {
@@ -91,6 +101,40 @@ describe("HPKE, en mode PSK", () => {
     ];
     await Promise.all(attempts.map((attempt) => expect(attempt).rejects.toThrow(CryptoError)));
   });
+
+  it("tire une clé neuve à chaque message : rien ne se répète entre deux envois du même texte", async () => {
+    const { publicKey } = await newKeyPair();
+    const context = { info: bytes("essai"), psk: newMasterSecret(), pskId: bytes("clé 1") };
+    const send = () => hpkeSeal(publicKey, context, bytes("bonjour"));
+    const [first, second] = [await send(), await send()];
+    // Tout le reste est pareil : une clé éphémère qui resservirait ferait resservir la clé AES et son nonce.
+    expect(toBase64Url(first.slice(0, PUBLIC_KEY_BYTES))).not.toBe(toBase64Url(second.slice(0, PUBLIC_KEY_BYTES)));
+    expect(toBase64Url(first.slice(PUBLIC_KEY_BYTES))).not.toBe(toBase64Url(second.slice(PUBLIC_KEY_BYTES)));
+  });
+
+  it("refuse une clé éphémère hors de la courbe, nulle, écrite autrement, ou l'opposée de la vraie", async () => {
+    const pair = await newKeyPair();
+    const privateKey = await importPrivateKey(pair);
+    const context = { info: bytes("essai"), psk: newMasterSecret(), pskId: bytes("clé 1") };
+    const sealed = await hpkeSeal(pair.publicKey, context, bytes("bonjour"));
+    const [x, y] = [sealed.slice(1, 33), sealed.slice(33, 65)];
+    const odd = (y[31] ?? 0) % 2;
+    // -E a la même abscisse que E, donc le même secret Diffie-Hellman : seul le contexte du KEM les distingue.
+    const prime = 0xffffffff00000001000000000000000000000000ffffffffffffffffffffffffn;
+    const opposite = hex((prime - BigInt(`0x${Buffer.from(y).toString("hex")}`)).toString(16).padStart(64, "0"));
+    const points = {
+      "au hasard": [4, ...crypto.getRandomValues(new Uint8Array(64))],
+      nulle: [4, ...new Uint8Array(64)],
+      infinie: [...new Uint8Array(65)],
+      compressée: [2 + odd, ...x, ...new Uint8Array(32)],
+      hybride: [6 + odd, ...x, ...y],
+      opposée: [4, ...x, ...opposite],
+    };
+    for (const [name, point] of Object.entries(points)) {
+      const forged = new Uint8Array([...point, ...sealed.slice(65)]);
+      await expect(hpkeOpen(privateKey, pair.publicKey, context, forged), name).rejects.toThrow(CryptoError);
+    }
+  });
 });
 
 describe("demande de secret", () => {
@@ -127,13 +171,15 @@ describe("demande de secret", () => {
     const request = await newRequest();
     // Un serveur qui aurait vu passer le lien rechiffre sa propre clé dans l'invitation.
     const { publicKey } = await newKeyPair();
-    const key = Buffer.from(hkdfSync("sha256", request.requestKey, new Uint8Array(0), "secret-share/request/v1/invitation-key", 32));
-    const imported = await crypto.subtle.importKey("raw", key, "AES-GCM", false, ["encrypt"]);
-    const iv = crypto.getRandomValues(new Uint8Array(12));
-    const additionalData = bytes("secret-share/request/v1/invitation");
-    const forged = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData }, imported, publicKey);
-    const invitation = toBase64Url(new Uint8Array([...iv, ...new Uint8Array(forged)]));
+    const invitation = await invitationFor(request.requestKey, publicKey);
     await expect(acceptInvitation(request.requestKey, invitation)).rejects.toThrow("Cette clé n'est pas celle de la demande");
+  });
+
+  it("refuse une demande dont la clé n'en est pas une, avant qu'on y écrive un secret que personne ne lirait", async () => {
+    // Fabriquée sans la page : 65 octets quelconques, et un lien qui en porte bien l'empreinte.
+    const publicKey = new Uint8Array([4, ...crypto.getRandomValues(new Uint8Array(64))]);
+    const requestKey = new Uint8Array(createHash("sha256").update("secret-share/request/v1/link-key").update(publicKey).digest());
+    await expect(acceptInvitation(requestKey, await invitationFor(requestKey, publicKey))).rejects.toThrow("Cette clé n'en est pas une");
   });
 
   it("refuse une invitation, un trousseau ou une réponse abîmés, tronqués ou mal écrits", async () => {

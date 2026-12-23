@@ -21,12 +21,17 @@ const TOOL = fileURLToPath(new URL(`../dist/cli/${cliConfig.command}.mjs`, impor
 
 /** Ce que voit un visiteur anglophone. */
 const SCREEN = {
+  textLabel: "Secret to send",
   modes: "What you are sending",
   file: "File",
   fileLabel: "File to send",
   passphrase: "Passphrase",
   choosePassphrase: "Choose one",
   create: "Create the link",
+  answer: "Send the secret",
+  sent: /^It is sent\./,
+  noAnswer: /^No answer yet\./,
+  answered: /^The answer is here\./,
   open: "Open the secret",
   save: "Save the file",
   opened: /^Already opened\./,
@@ -36,7 +41,7 @@ const SCREEN = {
 };
 
 /** Ce que rend l'outil à un script (src/cli/exit.ts) : un code publié ne change plus. */
-const EXIT = { done: 0, opened: 3, erased: 5, damaged: 6, passphrase: 7, file: 10 };
+const EXIT = { done: 0, used: 3, erased: 5, damaged: 6, passphrase: 7, file: 10, unanswered: 11 };
 
 /** Le plus gros fichier que prend le service, et le temps que le navigateur a pour l'envoyer ou le recevoir. */
 const FILE_BYTES = projectConfig.limits.fileMaxBytes;
@@ -50,26 +55,43 @@ function check(right, problem) {
   if (!right) throw new Error(problem);
 }
 
-/** Lance l'outil comme le ferait un script anglophone ; rend son code de sortie et ce qu'il a écrit. */
-function tool(args, { input = "", env = {}, cwd } = {}) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [TOOL, ...args], { cwd, env: { LANG: "en_US.UTF-8", ...env } });
-    const written = { stdout: "", stderr: "" };
-    for (const name of ["stdout", "stderr"]) child[name].setEncoding("utf8").on("data", (text) => (written[name] += text));
+/** Lance l'outil comme le ferait un script anglophone. `written` : ce qu'il a écrit jusqu'ici ; `ended` : sa fin. */
+function start(args, { input = "", env = {}, cwd } = {}) {
+  const child = spawn(process.execPath, [TOOL, ...args], { cwd, env: { LANG: "en_US.UTF-8", ...env } });
+  const written = { stdout: "", stderr: "" };
+  for (const name of ["stdout", "stderr"]) child[name].setEncoding("utf8").on("data", (text) => (written[name] += text));
+  const ended = new Promise((resolve, reject) => {
     child.on("error", reject);
-    child.on("close", (exit) => resolve({ exit, ...written }));
-    child.stdin.on("error", () => {}).end(input);
+    child.on("close", (exit, signal) => resolve({ exit, signal, ...written }));
+  });
+  child.stdin.on("error", () => {}).end(input);
+  return { child, written, ended };
+}
+
+/** Attend la fin d'une commande, quand on sait par quel code elle doit finir. */
+async function endsWith(exit, name, { ended }) {
+  const end = await ended;
+  check(end.exit === exit, `${name} : code ${end.exit ?? end.signal}, ${exit} attendu. ${end.stderr.trim()}`);
+  return end;
+}
+const toolEnds = (exit, args, options) => endsWith(exit, args[0], start(args, options));
+
+/** Le premier lien de cette sorte (la lettre qui suit son « # ») dans ce texte, une fois la ligne finie. */
+const linkIn = (text, letter) => new RegExp(String.raw`https?://\S+/#${letter}\d+\.\S+(?=\s)`).exec(text)?.[0] ?? "";
+const statusLink = (stderr) => linkIn(stderr, "s");
+
+/** Le lien à envoyer d'une demande, que montre une commande qui attend encore la réponse. */
+function requestLinkOf({ child, written, ended }) {
+  return new Promise((resolve, reject) => {
+    const look = () => {
+      const link = linkIn(written.stderr, "d");
+      if (link !== "") resolve(link);
+    };
+    child.stderr.on("data", look);
+    look();
+    ended.then(({ exit, stderr }) => reject(new Error(`request : code ${exit}, sans montrer de lien. ${stderr.trim()}`)), reject);
   });
 }
-
-/** La même chose, quand on sait comment elle doit finir. */
-async function toolEnds(exit, args, options) {
-  const ended = await tool(args, options);
-  check(ended.exit === exit, `${args[0]} : code ${ended.exit}, ${exit} attendu. ${ended.stderr.trim()}`);
-  return ended;
-}
-
-const statusLink = (stderr) => stderr.split(/\s/).find((word) => /\/#s\d+\./.test(word)) ?? "";
 
 async function stateOf(link) {
   return (await toolEnds(EXIT.done, ["status", link])).stdout.trim();
@@ -148,7 +170,7 @@ async function textToSite({ browser, origin }) {
   const follow = statusLink(stderr);
   check((await stateOf(follow)) === "waiting", "status : « waiting » attendu");
   await (await openOnSite(browser, link)).getByText(text, { exact: true }).waitFor();
-  const late = await toolEnds(EXIT.opened, ["open", link]);
+  const late = await toolEnds(EXIT.used, ["open", link]);
   check(late.stdout === "", "la seconde ouverture écrit sur la sortie standard");
   check((await stateOf(follow)) === "opened", "status : « opened » attendu");
 }
@@ -201,7 +223,7 @@ async function fileFromSite({ browser, origin, relay, folder, file, expected }) 
   check((await fingerprint(join(here, "gros fichier (1).bin"))) === expected, "le fichier reçu n'est pas celui envoyé");
   check((await readFile(taken, "utf8")) === "avant", "le fichier qui était là a changé");
   check((await readdir(here)).length === 2, "il reste un fichier de trop");
-  await toolEnds(EXIT.opened, ["open", link]);
+  await toolEnds(EXIT.used, ["open", link]);
 }
 
 /** Un secret effacé depuis l'outil ne s'ouvre plus, ni dans le site ni dans l'outil. */
@@ -212,6 +234,44 @@ async function erased({ browser, origin }) {
   const late = await visitor(browser);
   await late.goto(stdout.trim());
   await late.getByRole("heading", { name: SCREEN.withdrawn }).waitFor();
+}
+
+/** Un script demande une clé et l'attend ; quelqu'un répond dans le site : elle arrive dans le fichier, et ne s'affiche nulle part. */
+async function requested({ browser, origin, folder }) {
+  const key = `sk_test_${randomUUID()}`;
+  const path = join(folder, "clé.txt");
+  const asking = start(["request", "--wait", "-o", path, "--site", origin]);
+  const link = await requestLinkOf(asking);
+  check((await stateOf(link)) === "waiting", "status : « waiting » attendu");
+  const page = await visitor(browser);
+  await page.goto(link);
+  await page.getByLabel(SCREEN.textLabel, { exact: true }).fill(key);
+  await page.getByRole("button", { name: SCREEN.answer, exact: true }).click();
+  await page.getByRole("heading", { name: SCREEN.sent }).waitFor();
+  const { stdout, stderr } = await endsWith(EXIT.done, "request", asking);
+  check(stdout === `${path}\n`, `chemin rendu : ${stdout}`);
+  check(!stderr.includes(key), "la clé s'affiche sur la sortie d'erreur");
+  check((await readFile(path, "utf8")) === key, "la clé reçue n'est pas celle envoyée");
+  await toolEnds(EXIT.used, ["answer", link], { input: "trop tard" });
+  check((await stateOf(link)) === "answered", "status : « answered » attendu");
+}
+
+/** L'attente s'arrête avant la réponse : le lien privé que donne alors l'outil la reprend dans le site, où s'ouvre ce que l'outil répond. */
+async function resumed({ browser, origin }) {
+  const text = randomUUID();
+  const asking = start(["request", "--wait", "--site", origin]);
+  const link = await requestLinkOf(asking);
+  asking.child.kill("SIGTERM");
+  const privateLink = linkIn((await asking.ended).stderr, "r");
+  await toolEnds(EXIT.unanswered, ["open", privateLink]);
+  const page = await visitor(browser);
+  await page.goto(privateLink);
+  await page.getByRole("heading", { name: SCREEN.noAnswer }).waitFor();
+  await toolEnds(EXIT.done, ["answer", link], { input: text });
+  await page.getByRole("heading", { name: SCREEN.answered }).waitFor();
+  await page.getByRole("button", { name: SCREEN.open, exact: true }).click();
+  await page.getByText(text, { exact: true }).waitFor();
+  await toolEnds(EXIT.used, ["open", privateLink]);
 }
 
 const service = await startWorker("wrangler.jsonc", { ...LOCAL, DEV_SKIP_ACCESS: "1" });
@@ -231,6 +291,8 @@ try {
     await stage(say("fichier, de l'outil au site", "file, from the tool to the site"), () => fileToSite(around)),
     await stage(say("fichier, du site à l'outil", "file, from the site to the tool"), () => fileFromSite(around)),
     await stage(say("secret effacé par l'outil", "secret erased by the tool"), () => erased(around)),
+    await stage(say("secret demandé par l'outil, donné dans le site", "secret requested by the tool, given on the site"), () => requested(around)),
+    await stage(say("attente reprise dans le site, réponse de l'outil", "wait resumed on the site, answer from the tool"), () => resumed(around)),
   ].filter((problem) => problem !== null);
 } finally {
   await browser.close();
@@ -245,7 +307,7 @@ if (problems.length > 0) {
 }
 console.log(
   say(
-    "Outil en ligne de commande : textes et fichiers passent entre lui et le site, dans les deux sens, même quand la connexion lâche.",
-    "Command line tool: texts and files go between it and the site, both ways, even when the connection drops.",
+    "Outil en ligne de commande : textes, fichiers et demandes passent entre lui et le site, dans les deux sens, même quand la connexion lâche.",
+    "Command line tool: texts, files and requests go between it and the site, both ways, even when the connection drops.",
   ),
 );

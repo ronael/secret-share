@@ -2,11 +2,7 @@
 
 *[English version](https://github.com/ronael/secret-share/blob/main/src/cli/README.md)*
 
-Envoyer un mot de passe, un texte ou un fichier depuis un terminal, par un lien qui ne s'ouvre qu'une fois. Votre ordinateur chiffre tout avant l'envoi. La clé reste dans le lien, et le serveur ne la reçoit jamais. C'est l'outil en ligne de commande de [readoncesecret.com](https://readoncesecret.com) : un lien créé ici s'ouvre dans n'importe quel navigateur, et inversement.
-
-```sh
-npm install -g readonce
-```
+Envoyer ou demander un mot de passe, un texte ou un fichier depuis un terminal, par un lien qui ne sert qu'une fois. Votre ordinateur chiffre tout avant l'envoi. La clé reste dans le lien, et le serveur ne la reçoit jamais. C'est l'outil en ligne de commande de [readoncesecret.com](https://readoncesecret.com) : un lien créé ici s'ouvre dans n'importe quel navigateur, et inversement.
 
 Il lui faut Node 22.18 ou plus récent, et rien d'autre : un seul fichier JavaScript, sans dépendance.
 
@@ -15,6 +11,7 @@ Il lui faut Node 22.18 ou plus récent, et rien d'autre : un seul fichier JavaS
 ```sh
 readonce send                              # demande le texte, sans l'afficher
 readonce send contrat.pdf -e 1h -p         # envoie un fichier, pour une heure, avec une phrase de passe
+readonce send photos/*.jpg                 # en envoie plusieurs, réunis dans une archive .zip
 vault read -field=key db | readonce send   # envoie ce qu'une commande affiche
 ```
 
@@ -31,6 +28,33 @@ readonce open 'https://readoncesecret.com/#v1…' -o .env    # l'écrit dans ce 
 
 Avant d'ouvrir quoi que ce soit, l'outil vérifie que le secret attend toujours et qu'il y a la place de l'écrire. Il ne remplace aucun fichier sans votre accord, ou sans `--force`. Un fichier reçu garde le nom que lui a donné son expéditeur, sans rien de ce qui pourrait le faire sortir du dossier. Le serveur n'efface sa copie qu'une fois le fichier sur votre disque. Si la connexion lâche en route, l'outil attend et reprend.
 
+## Demander un secret
+
+```sh
+readonce request                      # donne un lien à envoyer, et un lien privé à garder
+readonce open '<lien privé>'          # ouvre la réponse, une fois qu'elle est là
+readonce request --wait -o cle.txt    # attend la réponse, et l'écrit dans ce fichier
+readonce answer '<lien reçu>'         # répond à une demande, comme « send »
+```
+
+Quelqu'un a le mot de passe qu'il vous faut ? Envoyez-lui le lien que donne `readonce request`. Cette personne l'ouvre dans son navigateur, ou avec `readonce answer`, et y met un texte ou des fichiers, que vous seul pourrez lire. Le lien ne sert qu'une fois, et expire au bout de 7 jours. Le lien privé, sur la sortie d'erreur, ouvre la réponse. Avec lui, `readonce status` dit si elle est là, et `readonce erase` annule la demande tant que personne n'a répondu.
+
+Le service ne sait pas qui a répondu : toute personne qui avait le lien a pu le faire. Pour un numéro de compte, par exemple, vérifiez auprès de la personne.
+
+Avec `--wait`, la commande reste ouverte jusqu'à la réponse, puis l'ouvre comme `readonce open`. La sortie standard est alors pour la réponse, et le lien à envoyer s'affiche tout de suite sur la sortie d'erreur. Ctrl+C arrête l'attente, pas la demande : l'outil donne à ce moment-là le lien privé, et `readonce open --wait` reprend. Pour ajouter la réponse à un fichier `.env` sans l'afficher :
+
+```sh
+cle=$(readonce request --wait) && printf 'API_KEY=%s\n' "$cle" >> .env
+```
+
+## Donner une clé à un agent
+
+Un agent d'IA qui travaille dans votre terminal a parfois besoin d'une clé d'API ou d'un mot de passe. Collée dans la conversation, la clé y reste, et part avec elle chez l'entreprise qui fait tourner l'agent. Demandez-lui plutôt de lancer `readonce request --wait -o cle.txt`, et de vous transmettre le lien qui s'affiche. Vous l'ouvrez dans votre navigateur et y collez la clé : elle arrive chiffrée et s'écrit dans `cle.txt`, que seul votre compte peut lire, sans s'afficher dans le terminal. Dans un dépôt git, choisissez un fichier que git ignore.
+
+Cela garde la clé hors de la conversation, pas hors de portée de l'agent. Il a les mêmes droits que vous sur cet ordinateur, et peut lire ce fichier. Sans `-o`, la clé sort sur la sortie standard, donc dans la conversation. Donnez-lui une clé limitée à ce qu'il doit faire, et retirez-la quand il a fini.
+
+Certains agents ne peuvent pas laisser une commande ouverte. Ils peuvent lancer `readonce request`, vous donner le premier lien, puis essayer de temps en temps `readonce open -o cle.txt '<lien privé>'`, qui finit par le code 11 tant que vous n'avez pas répondu. Le lien privé est alors dans la conversation, mais il ne sert plus une fois la réponse ouverte.
+
 ## Dans un script
 
 `READONCE_PASSPHRASE` donne la phrase de passe au lieu de la taper. `READONCE_SITE` donne l'adresse d'une autre instance, si vous hébergez la vôtre ; `--site` fait de même pour une seule commande. Le code de sortie dit ce qui s'est passé :
@@ -40,17 +64,18 @@ Avant d'ouvrir quoi que ce soit, l'outil vérifie que le secret attend toujours 
 | 0 | c'est fait |
 | 1 | l'outil lui-même est tombé en panne |
 | 2 | la commande est mal écrite, ou il lui manque quelque chose |
-| 3 | quelqu'un a déjà ouvert ce secret |
-| 4 | le secret a expiré |
-| 5 | le secret a été effacé sans être lu, par son expéditeur ou après cinq phrases de passe fausses |
+| 3 | le lien a déjà servi : quelqu'un a ouvert le secret, ou répondu à la demande |
+| 4 | le secret ou la demande a expiré |
+| 5 | le secret a été effacé sans être lu, par son expéditeur ou après cinq phrases de passe fausses, ou la demande a été annulée |
 | 6 | le lien ou son contenu est abîmé, ou le lien ne mène à rien |
 | 7 | la phrase de passe est fausse, ou absente |
 | 8 | le serveur ne répond pas |
 | 9 | le service a refusé : trop gros, ou trop de secrets à la fois |
 | 10 | un fichier n'a pas pu être lu ou écrit |
+| 11 | personne n'a encore répondu à la demande |
 | 130 | interrompu par Ctrl+C |
 
-`readonce status` finit toujours par 0 quand le serveur a répondu, et affiche un mot : `waiting` (il attend), `opened` (ouvert), `expired` (expiré), `attempts` (effacé après trop d'essais), `withdrawn` (repris) ou `unknown` (inconnu).
+`readonce status` finit toujours par 0 quand le serveur a répondu, et affiche un mot : `waiting` (il attend), `opened` (ouvert), `expired` (expiré), `attempts` (effacé après trop d'essais), `withdrawn` (repris) ou `unknown` (inconnu). Pour une demande, c'est `waiting`, `answered` (on y a répondu), `cancelled` (annulée), `expired` ou `unknown`.
 
 ## Confiance
 

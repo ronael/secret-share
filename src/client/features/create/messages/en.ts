@@ -58,6 +58,7 @@ export function createEn(f: Format): CreateMessages {
       waiting: "Connection lost. Sending resumes once it is back.",
       encrypting: "Encrypting…",
       submit: "Create the link",
+      submitAnswer: "Send the secret",
     },
     problem(problem, { mode, bytes, fileName }) {
       switch (problem) {

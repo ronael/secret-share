@@ -1,13 +1,14 @@
 import { m } from "motion/react";
 import { type ReactNode, useMemo, useRef } from "react";
 import { projectConfig } from "../../../../project/config/index";
-import { NEW_TAB } from "../../../core/links";
+import { IN_PLACE, NEW_TAB } from "../../../core/links";
 import { Button, ButtonLink } from "../../../design-system/Button";
 import { cn } from "../../../design-system/cn";
 import { Heading } from "../../../design-system/Heading";
 import { Icon, type IconName } from "../../../design-system/Icon";
 import { EASE_OUT, UNFILTERED } from "../../../design-system/motion";
-import { useMessages } from "../../../i18n/context";
+import { TEXT_LINK } from "../../../design-system/text-link";
+import { useLocale, useMessages } from "../../../i18n/context";
 import { landingMessages } from "../messages";
 import { demoPulse, type Pulse } from "../pulse";
 import type { DemoStore } from "../store";
@@ -68,6 +69,7 @@ export function Hero({ start, onLearnMore }: { start: HeroStart; onLearnMore: ()
 /** Création ouverte : le titre, puis le formulaire tout de suite, sans détour. */
 function ToolHero({ start, onLearnMore }: { start: Extract<HeroStart, { kind: "tool" }>; onLearnMore: () => void }) {
   const toolRef = useRef<HTMLDivElement>(null);
+  const locale = useLocale();
   const { hero } = useMessages(landingMessages);
   return (
     <section className="relative isolate">
@@ -78,9 +80,17 @@ function ToolHero({ start, onLearnMore }: { start: Extract<HeroStart, { kind: "t
         <m.div {...rise(0.05)} className={cn(TITLE_FIT, "lg:col-start-1 lg:row-start-1 lg:pt-10")}>
           <Title />
         </m.div>
-        <m.div {...rise(0.18)} ref={toolRef} className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
-          {start.tool}
-        </m.div>
+        <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <m.div {...rise(0.18)} ref={toolRef}>
+            {start.tool}
+          </m.div>
+          <m.p {...rise(0.26)} className="mt-5 text-center text-[0.9375rem] text-muted-foreground">
+            {hero.receive.question}{" "}
+            <a href={projectConfig.pages.request[locale].path} {...IN_PLACE} className={cn(TEXT_LINK, "touch-target relative rounded-sm")}>
+              {hero.receive.action}
+            </a>
+          </m.p>
+        </div>
         <m.div {...rise(0.26)} className="lg:col-start-1 lg:row-start-2">
           <p className="max-w-[31rem] text-lead text-muted-foreground">{hero.intro}</p>
           <Facts className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground lg:mt-10" />

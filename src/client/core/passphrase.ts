@@ -1,4 +1,7 @@
-import { randomIndexes } from "../../../shared/random-indexes";
+/** Choisir une phrase de passe : en tirer une au hasard, ou juger celle qu'on tape. */
+import { passphraseLength } from "../../crypto";
+import { projectConfig } from "../../project/config/index";
+import { randomIndexes } from "../../shared/random-indexes";
 
 /** Sans 0, o, 1, l ni i, et sans majuscule : rien qui se confonde, à lire comme à dicter. */
 export const SUGGESTION_ALPHABET = "23456789abcdefghjkmnpqrstuvwxyz";
@@ -15,4 +18,10 @@ export function suggestPassphrase(): string {
   const groups: string[] = [];
   for (let start = 0; start < chars.length; start += GROUP_LENGTH) groups.push(chars.slice(start, start + GROUP_LENGTH).join(""));
   return groups.join("-");
+}
+
+/** Une phrase de passe saisie, mais assez courte pour se deviner : à chaque page de dire si c'est un conseil ou un refus. */
+export function isShortPassphrase(passphrase: string): boolean {
+  const length = passphraseLength(passphrase);
+  return length > 0 && length < projectConfig.crypto.passphraseAdvisedLength;
 }

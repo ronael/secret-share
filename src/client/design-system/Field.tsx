@@ -50,11 +50,10 @@ export function Field({ label, hideLabel = false, hint, error = null, tone = "pa
 }
 
 /**
- * Attributs d'un champ de secret : ni correcteur, ni suggestions, ni traduction (le
- * navigateur peut faire les trois en ligne), pas d'extension de relecture, pas de mémorisation.
+ * Attributs d'un mot de passe à soi : ni correcteur, ni suggestions, ni traduction (le
+ * navigateur peut faire les trois en ligne), pas d'extension de relecture.
  */
-export const SECRET_FIELD = {
-  autoComplete: "off",
+export const REMEMBERED_FIELD = {
   autoCapitalize: "off",
   autoCorrect: "off",
   spellCheck: false,
@@ -64,6 +63,12 @@ export const SECRET_FIELD = {
   "data-gramm_editor": "false",
   "data-enable-grammarly": "false",
   "data-lt-active": "false",
+} as const;
+
+/** Attributs d'un champ de secret : les mêmes, et pas de mémorisation non plus. */
+export const SECRET_FIELD = {
+  ...REMEMBERED_FIELD,
+  autoComplete: "off",
   "data-1p-ignore": "true",
   "data-lpignore": "true",
 } as const;

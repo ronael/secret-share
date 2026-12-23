@@ -12,6 +12,7 @@ export const OPTIONS = {
   site: { type: "string" },
   output: { type: "string", short: "o" },
   force: { type: "boolean", short: "f" },
+  wait: { type: "boolean", short: "w" },
   help: { type: "boolean", short: "h" },
   version: { type: "boolean", short: "V" },
 } as const;
@@ -21,8 +22,8 @@ export type Options = { [Name in OptionName]?: (typeof OPTIONS)[Name]["type"] ex
 
 export interface CommandLine {
   command: string | null;
-  /** Ce que prend la commande : un fichier, un lien. */
-  argument: string | null;
+  /** Ce que prend la commande, dans l'ordre : des fichiers, un lien. */
+  args: readonly string[];
   options: Options;
 }
 
@@ -49,18 +50,14 @@ function readOption({ name, rawName, value, inlineValue }: OptionToken, texts: M
   return { [name]: value };
 }
 
-export function parseCommandLine(args: readonly string[], texts: Messages): CommandLine {
-  const { tokens } = parseArgs({ args: [...args], options: OPTIONS, strict: false, allowPositionals: true, tokens: true });
+export function parseCommandLine(typed: readonly string[], texts: Messages): CommandLine {
+  const { tokens } = parseArgs({ args: [...typed], options: OPTIONS, strict: false, allowPositionals: true, tokens: true });
   const given = tokens.filter((token) => token.kind === "option");
   const asked = given.find(({ name }) => name === "help" || name === "version");
   // L'aide répond toujours, même à une commande mal écrite.
-  if (asked !== undefined) return { command: null, argument: null, options: { [asked.name]: true } };
+  if (asked !== undefined) return { command: null, args: [], options: { [asked.name]: true } };
 
   const options: Options = Object.assign({}, ...given.map((token) => readOption(token, texts)));
-  const [command = null, argument = null, ...others] = tokens.filter((token) => token.kind === "positional").map(({ value }) => value);
-  if (others.length > 0) {
-    // « -p motdepasse fichier » : l'erreur la plus naturelle, et la plus gênante.
-    throw options.passphrase ? new Failure(EXIT.usage, texts.passphrase.inArgument) : mistyped(texts.tooMany, texts);
-  }
-  return { command, argument, options };
+  const [command = null, ...args] = tokens.filter((token) => token.kind === "positional").map(({ value }) => value);
+  return { command, args, options };
 }
