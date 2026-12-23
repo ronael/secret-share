@@ -77,6 +77,18 @@ describe("demande de secret", () => {
     expect((await collect(request)).json()).toMatchObject({ answer: accepted[0] });
   });
 
+  it("ne laisse rien s'intercaler entre lire une demande et y répondre, même entre deux appels du même objet", async () => {
+    const [disputed, cancelled] = [await createRequest(), await createRequest()];
+    const answering = async (request: StoredRequest) => [(await answerToken(request.requestKey)).token, random(ANSWER_BYTES)] as const;
+    const [first, second, only] = [await answering(disputed), await answering(disputed), await answering(cancelled)];
+    const both = await runInDurableObject(stubFor(disputed.id), (desk) => Promise.all([desk.answerRequest(...first), desk.answerRequest(...second)]));
+    expect(both).toEqual([{ status: "answered" }, { status: "conflict" }]);
+
+    const { token } = await ownerToken(cancelled.ownerKey);
+    const tooLate = await runInDurableObject(stubFor(cancelled.id), (desk) => Promise.all([desk.answerRequest(...only), desk.cancelRequest(token)]));
+    expect(tooLate).toEqual([{ status: "answered" }, { status: "answered" }]);
+  });
+
   it("ne laisse pas le lien envoyé lire la réponse ni annuler, ni un inconnu répondre", async () => {
     const request = await createRequest();
     const { token: answering } = await answerToken(request.requestKey);

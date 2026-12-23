@@ -69,7 +69,7 @@ export class RequestDesk {
    * s'était perdue en route. Un jeton faux ne coûte rien à personne.
    */
   async answer(token: string, answer: string): Promise<AnswerResult> {
-    const found = await this.allowed(token, "answerHash");
+    const found = this.allowed(await sha256(fromBase64Url(token)), "answerHash");
     if ("status" in found) return found;
     if (found.state === "answered") return { status: found.answer === answer ? "answered" : "conflict" };
     await this.save({ ...found, state: "answered", answer, deadline: Date.now() + LIFE_MS });
@@ -78,7 +78,7 @@ export class RequestDesk {
 
   /** Ce que voit qui a demandé : de quoi refaire le lien à envoyer, et la réponse quand elle est là. */
   async collect(token: string): Promise<CollectResult> {
-    const found = await this.allowed(token, "ownerHash");
+    const found = this.allowed(await sha256(fromBase64Url(token)), "ownerHash");
     if ("status" in found) return found;
     const common = { expiresAt: found.deadline, keyring: found.keyring };
     return found.state === "answered" ? { status: "answered", ...common, answer: found.answer } : { status: "waiting", ...common };
@@ -86,7 +86,7 @@ export class RequestDesk {
 
   /** Annule une demande qui attend. S'il y a déjà une réponse, elle reste : la page la montre. */
   async cancel(token: string): Promise<CancelResult> {
-    const found = await this.allowed(token, "ownerHash");
+    const found = this.allowed(await sha256(fromBase64Url(token)), "ownerHash");
     if ("status" in found) return found;
     if (found.state === "answered") return { status: "answered" };
     return this.end("cancelled");
@@ -119,9 +119,11 @@ export class RequestDesk {
     return Date.now() < record.deadline ? record : { status: "gone", reason: "expired" };
   }
 
-  /** La demande si ce jeton y donne droit, sinon la réponse à faire. Rien d'asynchrone après la lecture. */
-  private async allowed(token: string, hash: "ownerHash" | "answerHash"): Promise<LiveRequest | Refused> {
-    const presented = await sha256(fromBase64Url(token));
+  /**
+   * La demande si le jeton de cette empreinte y donne droit, sinon la réponse à faire. Rien
+   * d'asynchrone ici : un autre appel ne peut pas s'intercaler entre cette lecture et ce qu'elle décide.
+   */
+  private allowed(presented: Uint8Array<ArrayBuffer>, hash: "ownerHash" | "answerHash"): LiveRequest | Refused {
     const found = this.current();
     if ("status" in found || sameBytes(presented, fromBase64Url(found[hash]))) return found;
     return { status: "bad-token" };
