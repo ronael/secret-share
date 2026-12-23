@@ -113,6 +113,10 @@ A secret given as an argument would stay in the terminal's history, and any prog
 
 The tool writes nothing else to the disk, not even what it would take to resume an interrupted opening. If it stops between opening and saving, the secret is lost, and it says so. So before opening, it checks that the place will do; it waits for the network for as long as the server keeps the content; and it confirms receipt, which has the server erase its copy, only once the file is on the disk.
 
+`readonce request --wait` keeps the private link of the request to itself, and only shows it if the wait stops before the answer: until then, the screen and the logs only show the link to send, which cannot read anything. `readonce answer` checks, like the page, that the key the server presents is the one the link names, and recalls that the service does not know who is asking.
+
+With `--output`, the answer goes to a file without passing through the screen. A key can thus be given to an AI agent working in the terminal without pasting it into the conversation, which the company that runs the agent receives. This does not hide the key from the agent: it has your account's rights and can read that file, and what it reads enters the conversation. Only a key limited to what the agent has to do, and revoked afterwards, bounds what it could do with it.
+
 The Worker refuses a write that comes from another site's page, which it recognizes by the `Origin` header every browser sets. The tool puts the address of the instance it talks to there. It bypasses nothing: this check protects someone browsing from a page that would act in their name, and a terminal opens no page. The limit per IP address and the daily cap apply to it as to everyone.
 
 ## Open to everyone
