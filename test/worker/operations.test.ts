@@ -5,9 +5,12 @@
 import { createExecutionContext, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
+import { answerToken } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
+import { toBase64Url } from "../../src/shared/base64url";
 import { type DayTotals, type Ending, NO_ENDINGS, NO_FAILURES } from "../../src/shared/daily-totals";
 import { lastUtcDays, utcDay } from "../../src/shared/day";
+import { ANSWER_BYTES } from "../../src/shared/layout";
 import { newSecretId, type StatusResponse } from "../../src/shared/protocol";
 import { dailyBudget } from "../../src/worker/objects";
 import { DAYS_PER_READ, Operations } from "../../src/worker/operations";
@@ -15,11 +18,13 @@ import {
   breakStorage,
   call,
   confirmReceived,
+  createRequest,
   createTextSecret,
   expireNow,
   footprint,
   NOTHING,
   openSecret,
+  postJson,
   randomToken,
   readOnce,
   stubFor,
@@ -135,6 +140,18 @@ describe("point d'entrée du tableau de bord", () => {
     // Une seconde demande le dit déjà effacé.
     expect(await operations().neutralize(secret.id)).toEqual({ erased: false, reason: "attempts" });
     await expectEndings(before, { attempts: 1 });
+  });
+
+  it("n'efface pas la réponse avec la demande signalée : c'est un secret à part, que seul son lien de suivi reprend", async () => {
+    const [request, secret] = [await createRequest(), await createTextSecret("ma réponse")];
+    const { token } = await answerToken(request.requestKey);
+    const answer = toBase64Url(crypto.getRandomValues(new Uint8Array(ANSWER_BYTES)));
+    expect((await postJson("/api/request/answer", { token, answer }, { id: request.id })).json()).toEqual({ state: "answered" });
+    expect(await operations().neutralize(request.id)).toEqual({ erased: true, reason: "cancelled" });
+    // Le tableau de bord le dit à la personne qui l'a effacée : voir ses messages.
+    expect(await status(secret.id)).toMatchObject({ state: "sealed" });
+    expect((await withdraw(secret.id, secret.followToken)).response.status).toBe(200);
+    expect((await openSecret(secret.id, secret.token)).json()).toEqual({ error: "gone", reason: "withdrawn" });
   });
 
   it("ne touche pas à un secret déjà ouvert : la page qui le reçoit n'y perd rien", async () => {

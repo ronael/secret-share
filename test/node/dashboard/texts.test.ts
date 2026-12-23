@@ -158,6 +158,18 @@ describe("textes du tableau de bord", () => {
     expect([label("en", "today"), label("en", "yesterday")]).toEqual(["The service returned errors today", "The service returned errors yesterday"]);
   });
 
+  it("disent qu'une réponse déjà envoyée s'ouvre encore, demande effacée ou non, et quoi faire", () => {
+    for (const [locale, still, advice] of [["fr", "encore s'ouvrir", /lien de suivi.*changer/], ["en", "still be opened", /status link.*change/]] as const) {
+      const { warning, outcome } = build(reportMessages, locale);
+      expect(warning.request).toContain(still);
+      for (const erased of [true, false]) {
+        const { body } = outcome("request", { erased, reason: "cancelled" });
+        expect(body).toContain(still);
+        expect(body).toMatch(advice);
+      }
+    }
+  });
+
   it("résument les erreurs d'une période en une phrase, sans nommer un jour qui ne se distingue pas", () => {
     vi.useFakeTimers({ now: Date.UTC(2026, 11, 23, 12) });
     const said = (locale: Locale, total: number, failed: number, day = "2026-12-12") => build(activityMessages, locale).usage.failures.period(total, { day, failed }, 30).replaceAll(NBSP, " ");

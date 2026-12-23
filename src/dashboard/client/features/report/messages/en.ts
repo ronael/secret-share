@@ -1,6 +1,7 @@
 import type { ReportMessages } from "./fr";
 
 export function reportEn(): ReportMessages {
+  const answered = "their secret can still be opened: tell them to erase it with their status link, and to change what it contained.";
   return {
     title: "A reported link",
     body: "Paste the link someone reports. The page keeps only its id, never the key, and everything is erased without being opened.",
@@ -11,15 +12,15 @@ export function reportEn(): ReportMessages {
     found: { secret: "Secret recognized", request: "Secret request recognized" },
     warning: {
       secret: "Once erased, nobody will be able to open it.",
-      request: "Once erased, nobody will be able to answer it. An answer already sent will be lost.",
+      request: "Once erased, nobody will be able to answer it. A secret already sent as an answer can still be opened.",
     },
     erase: { secret: "Erase this secret", request: "Erase this request" },
     erasing: "Erasing…",
     other: "Another link",
     outcome(kind, { erased, reason }) {
       if (kind === "request" || reason === "cancelled") {
-        if (erased) return { lead: "Request erased.", body: "Its link can no longer be used to answer. You can reply to the person who reported it." };
-        if (reason === "cancelled") return { lead: "Nothing to do, the request is already cancelled.", body: "The person who made it cancelled it, or you had already erased it." };
+        if (erased) return { lead: "Request erased.", body: `Its link can no longer be used to answer, and you can tell the person who reported it. If they had already answered, ${answered}` };
+        if (reason === "cancelled") return { lead: "The request is already cancelled.", body: `The person who made it cancelled it, or you had already erased it. If the person reporting it had answered, ${answered}` };
         if (reason === "expired") return { lead: "Nothing to do, the request expired.", body: "The service had already erased it on time." };
         return { lead: "No request with this id.", body: "It never existed, or it has been gone for more than 30\u00a0days." };
       }
