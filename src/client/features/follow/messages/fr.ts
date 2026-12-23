@@ -51,7 +51,7 @@ export function followFr(f: Format) {
       copy: "Copier le lien de suivi",
       copied: "Copié",
       copiedAnnouncement: "Lien de suivi copié.",
-      copyRefused: "Votre navigateur a refusé la copie. Le lien de suivi est aussi dans la barre d'adresse.",
+      copyRefused: "Votre navigateur a refusé la copie. Le lien est sélectionné ci-dessous\u00a0: copiez-\u2060le à la main.",
     },
     withdraw: {
       title: "Envoyé à la mauvaise personne\u00a0?",

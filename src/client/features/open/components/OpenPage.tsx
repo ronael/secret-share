@@ -1,7 +1,8 @@
 import { AnimatePresence, m } from "motion/react";
-import { useEffect, useRef } from "react";
+import { useAnnounce } from "../../../core/use-announce";
 import { useDocumentTitle } from "../../../core/use-document-title";
 import { useStore } from "../../../core/use-store";
+import { Column } from "../../../design-system/Column";
 import { EASE_EXIT, EASE_OUT, UNFILTERED } from "../../../design-system/motion";
 import { useMessages } from "../../../i18n/context";
 import { openMessages } from "../messages";
@@ -19,19 +20,14 @@ export function OpenPage({ store }: { store: OpenStore }) {
   const state = useStore(store);
   const { phase } = state;
   const t = useMessages(openMessages);
-  // La première vue (après la vérification) ne prend pas le focus ; les suivantes, si.
-  const shown = useRef(false);
-  const firstView = !shown.current;
   const checking = phase.name === "checking";
-  useEffect(() => {
-    if (!checking) shown.current = true;
-  }, [checking]);
+  const firstView = !useAnnounce(!checking);
 
   const opened = phase.name === "text" || phase.name.startsWith("file-");
   const pageTitle = opened ? t.titles.opened : t.titles.sealed;
   useDocumentTitle(isEnd(phase) ? t.end(phase).lead.replace(/\.$/, "") : pageTitle);
   return (
-    <div className="gutter mx-auto w-full max-w-[42rem] pt-8 pb-24 sm:pt-[clamp(1.5rem,9svh,5rem)]">
+    <Column>
       <AnimatePresence initial={false}>
         {checking ? null : (
           <m.div key="pli" variants={PAGE} initial="initial" animate="animate" exit="exit">
@@ -39,6 +35,6 @@ export function OpenPage({ store }: { store: OpenStore }) {
           </m.div>
         )}
       </AnimatePresence>
-    </div>
+    </Column>
   );
 }

@@ -40,7 +40,7 @@ export function followEn(f: Format): FollowMessages {
       copy: "Copy the status link",
       copied: "Copied",
       copiedAnnouncement: "Status link copied.",
-      copyRefused: "Your browser refused to copy. The status link is also in the address bar.",
+      copyRefused: "Your browser refused to copy. The link is selected below: copy it by hand.",
     },
     withdraw: {
       title: "Sent to the wrong person?",

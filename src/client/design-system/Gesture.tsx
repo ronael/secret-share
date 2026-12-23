@@ -47,8 +47,16 @@ export interface KeepLinkTexts {
   copyRefused: string;
 }
 
+export interface KeepLinkGestureProps {
+  link: string;
+  texts: KeepLinkTexts;
+  /** Sans ce lien, on perdrait quelque chose : son bouton passe devant les autres. */
+  emphasis?: boolean;
+  onCopied?: () => void;
+}
+
 /** Garder de quoi revenir : un lien à soi, qui n'est affiché que si le navigateur refuse de le copier. */
-export function KeepLinkGesture({ link, texts, onCopied }: { link: string; texts: KeepLinkTexts; onCopied?: () => void }) {
+export function KeepLinkGesture({ link, texts, emphasis = false, onCopied }: KeepLinkGestureProps) {
   const [refused, setRefused] = useState(false);
   const linkRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -70,7 +78,7 @@ export function KeepLinkGesture({ link, texts, onCopied }: { link: string; texts
             setRefused(true);
             selectText(linkRef.current);
           }}
-          variant="secondary"
+          variant={emphasis ? "primary" : "secondary"}
           size="md"
         />
       </Gesture>

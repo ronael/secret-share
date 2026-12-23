@@ -4,9 +4,14 @@
  */
 import { describe, expect, it } from "vitest";
 import { appMessages } from "../../src/client/app/messages";
+import type { CreationProblem } from "../../src/client/core/creation-problem";
+import type { WatchProblem } from "../../src/client/core/watch";
+import { answerMessages } from "../../src/client/features/answer/messages";
+import type { AnswerEnd } from "../../src/client/features/answer/store";
+import { askMessages } from "../../src/client/features/ask/messages";
+import type { AskEnd } from "../../src/client/features/ask/store";
 import { createMessages } from "../../src/client/features/create/messages";
 import type { CreateMode, CreateProblem } from "../../src/client/features/create/store";
-import type { WatchProblem } from "../../src/client/core/watch";
 import { followMessages } from "../../src/client/features/follow/messages";
 import type { FollowEnd } from "../../src/client/features/follow/store";
 import { landingMessages } from "../../src/client/features/landing/messages";
@@ -17,7 +22,7 @@ import type { Dictionary } from "../../src/client/i18n/dictionary";
 import { createFormat } from "../../src/client/i18n/format";
 import { detectLocale, type Locale, regionalTag } from "../../src/client/i18n/locale";
 import { projectConfig } from "../../src/project/config";
-import { GONE_REASONS } from "../../src/shared/protocol";
+import { GONE_REASONS, REQUEST_GONE_REASONS } from "../../src/shared/protocol";
 import { stillFrench, strings, type Texts, untidy } from "./support/texts";
 
 const NBSP = "\u00a0";
@@ -73,11 +78,7 @@ describe("mises en forme", () => {
   });
 });
 
-const CREATE_PROBLEMS: Record<CreateProblem, true> = {
-  empty: true,
-  "text-too-long": true,
-  "file-too-large": true,
-  "passphrase-empty": true,
+const CREATION_PROBLEMS: Record<CreationProblem, true> = {
   "session-expired": true,
   blocked: true,
   "rate-limited": true,
@@ -85,6 +86,13 @@ const CREATE_PROBLEMS: Record<CreateProblem, true> = {
   quota: true,
   network: true,
   server: true,
+};
+const CREATE_PROBLEMS: Record<CreateProblem, true> = {
+  empty: true,
+  "text-too-long": true,
+  "file-too-large": true,
+  "passphrase-empty": true,
+  ...CREATION_PROBLEMS,
 };
 const SEALED_PROBLEMS: Record<SealedProblem, true> = { "passphrase-required": true, "bad-passphrase": true, network: true, blocked: true, quota: true };
 const WATCH_PROBLEMS: Record<WatchProblem, true> = { network: true, blocked: true, quota: true, refused: true };
@@ -95,6 +103,19 @@ const END_PHASES: EndPhase[] = [
   ...GONE,
 ];
 const FOLLOW_ENDS: FollowEnd[] = [{ name: "damaged" }, ...GONE];
+const ASK_ENDS: AskEnd[] = [
+  { name: "damaged" },
+  { name: "exposed" },
+  { name: "unreadable" },
+  ...[...REQUEST_GONE_REASONS, "unknown" as const].map((reason) => ({ name: "gone" as const, reason })),
+];
+const ANSWER_ENDS: AnswerEnd[] = [
+  { name: "damaged" },
+  { name: "unsafe" },
+  ...["answered" as const, ...REQUEST_GONE_REASONS, "unknown" as const].flatMap((reason) =>
+    [false, true].map((lost) => ({ name: "closed" as const, reason, lost })),
+  ),
+];
 
 function build<M>(dictionary: Dictionary<M>, locale: Locale): M {
   return dictionary[locale](createFormat(locale, regionalTag(locale, [])));
@@ -105,6 +126,8 @@ function everyText(locale: Locale): Texts {
   const create = build(createMessages, locale);
   const open = build(openMessages, locale);
   const follow = build(followMessages, locale);
+  const ask = build(askMessages, locale);
+  const answer = build(answerMessages, locale);
   const landing = build(landingMessages, locale);
   const modes: CreateMode[] = ["text", "file"];
   const calls = {
@@ -127,6 +150,17 @@ function everyText(locale: Locale): Texts {
       ...Object.keys(WATCH_PROBLEMS).map((problem) => follow.problem(problem as WatchProblem)),
       ...FOLLOW_ENDS.flatMap((phase) => Object.values(follow.end(phase))),
     ],
+    asked: [
+      ask.checked("x"),
+      ask.lastChecked("x"),
+      ...Object.keys(CREATION_PROBLEMS).map((problem) => ask.creationProblem(problem as CreationProblem)),
+      ...Object.keys(WATCH_PROBLEMS).map((problem) => ask.problem(problem as WatchProblem)),
+      ...ASK_ENDS.flatMap((phase) => Object.values(ask.end(phase))),
+    ],
+    answered: [
+      ...Object.keys(WATCH_PROBLEMS).flatMap((problem) => [answer.problem(problem as WatchProblem), answer.undelivered.problem(problem as WatchProblem)]),
+      ...ANSWER_ENDS.flatMap((phase) => Object.values(answer.end(phase))),
+    ],
     chunks: [landing.files.chunks(40)],
     unpadded: [landing.proof.unpadded("33 x")],
   };
@@ -135,6 +169,8 @@ function everyText(locale: Locale): Texts {
     ...strings(create, "create"),
     ...strings(open, "open"),
     ...strings(follow, "follow"),
+    ...strings(ask, "ask"),
+    ...strings(answer, "answer"),
     ...strings(landing, "landing"),
     ...strings(build(legalMessages, locale), "legal"),
     ...strings(calls, "calls"),

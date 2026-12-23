@@ -1,0 +1,116 @@
+/**
+ * Les demandes de secret du serveur en mémoire : comme celles du Worker sur ce qui compte pour
+ * le navigateur, soit une seule réponse, l'empreinte des jetons, et rien que du chiffré.
+ */
+import { ApiError } from "../../../src/client/core/http";
+import type { AnswerDesk } from "../../../src/client/features/answer/ports";
+import type { RequestKeeper } from "../../../src/client/features/ask/ports";
+import { projectConfig } from "../../../src/project/config";
+import { fromBase64Url, toBase64Url } from "../../../src/shared/base64url";
+import {
+  type AnswerRequest,
+  type AnswerResponse,
+  type CancelResponse,
+  type CollectResponse,
+  type CreatedResponse,
+  type NewRequestRequest,
+  newSecretId,
+  type RequestGoneReason,
+  type RequestStatusResponse,
+} from "../../../src/shared/protocol";
+import type { MemorySecretServer } from "./memory-server";
+
+interface StoredRequest extends NewRequestRequest {
+  answer: string | null;
+  expiresAt: number;
+  gone: RequestGoneReason | null;
+}
+
+async function sha256(text: string): Promise<string> {
+  return toBase64Url(new Uint8Array(await crypto.subtle.digest("SHA-256", fromBase64Url(text))));
+}
+
+export class MemoryRequestServer implements RequestKeeper, AnswerDesk {
+  readonly requests = new Map<string, StoredRequest>();
+  /** Fait échouer les prochains appels comme une connexion coupée. */
+  offline = false;
+  /** Traite la prochaine demande de cette sorte, mais perd sa réponse en route. */
+  loseNext: "answer" | "cancel" | null = null;
+  /** Combien de fois on lui a demandé quelque chose. */
+  calls = 0;
+
+  /** `secrets` : là où sont déposés les secrets des réponses. */
+  constructor(private readonly secrets: MemorySecretServer) {}
+
+  private reached(): void {
+    this.calls += 1;
+    if (this.offline) throw new ApiError("network", 0);
+  }
+
+  private reply<T>(request: "answer" | "cancel", response: T): T {
+    if (this.loseNext !== request) return response;
+    this.loseNext = null;
+    throw new ApiError("network", 0);
+  }
+
+  /** La demande si elle est encore là, ou ce que le serveur en dit. */
+  private found(id: string): StoredRequest | { state: "gone"; reason?: RequestGoneReason } {
+    const request = this.requests.get(id);
+    if (request === undefined) return { state: "gone" };
+    return request.gone === null ? request : { state: "gone", reason: request.gone };
+  }
+
+  async create(request: NewRequestRequest): Promise<CreatedResponse> {
+    this.reached();
+    const id = newSecretId();
+    const expiresAt = Date.now() + projectConfig.limits.requestSeconds * 1000;
+    this.requests.set(id, { ...request, answer: null, expiresAt, gone: null });
+    return { id, expiresAt };
+  }
+
+  async status(id: string): Promise<RequestStatusResponse> {
+    this.reached();
+    const request = this.found(id);
+    if ("state" in request) return request;
+    return request.answer === null ? { state: "waiting", expiresAt: request.expiresAt, invitation: request.invitation } : { state: "answered" };
+  }
+
+  async answer(id: string, { token, answer }: AnswerRequest): Promise<AnswerResponse | { state: "taken" }> {
+    this.reached();
+    const request = this.found(id);
+    if ("state" in request) return request;
+    if ((await sha256(token)) !== request.answerHash) throw new ApiError("bad-token", 403);
+    if (request.answer !== null && request.answer !== answer) return { state: "taken" };
+    request.answer = answer;
+    return this.reply("answer", { state: "answered" });
+  }
+
+  async collect(id: string, token: string): Promise<CollectResponse> {
+    this.reached();
+    const request = this.found(id);
+    if ("state" in request) return request;
+    if ((await sha256(token)) !== request.ownerHash) throw new ApiError("bad-token", 403);
+    const { answer, expiresAt, keyring } = request;
+    return answer === null ? { state: "waiting", expiresAt, keyring } : { state: "answered", expiresAt, keyring, answer };
+  }
+
+  async cancel(id: string, token: string): Promise<CancelResponse> {
+    this.reached();
+    const request = this.found(id);
+    if ("state" in request) return request;
+    if ((await sha256(token)) !== request.ownerHash) throw new ApiError("bad-token", 403);
+    if (request.answer !== null) return this.reply("cancel", { state: "answered" });
+    request.gone = "cancelled";
+    return this.reply("cancel", { state: "gone", reason: "cancelled" });
+  }
+
+  withdraw(id: string, followToken: string): Promise<unknown> {
+    return this.secrets.withdraw(id, followToken);
+  }
+
+  /** L'échéance est passée. */
+  expire(id: string): void {
+    const request = this.requests.get(id);
+    if (request !== undefined) request.gone = "expired";
+  }
+}

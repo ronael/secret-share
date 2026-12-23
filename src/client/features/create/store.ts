@@ -1,5 +1,6 @@
 import { CryptoError, normalizePassphrase, textByteLength } from "../../../crypto";
 import { projectConfig } from "../../../project/config/index";
+import { type CreationProblem, creationProblem } from "../../core/creation-problem";
 import { ApiError, isAbort } from "../../core/http";
 import { createStore, type Store } from "../../core/store";
 import { suggestPassphrase } from "./passphrase";
@@ -7,18 +8,7 @@ import type { CreatedSecret, CreateOptions, SecretContent } from "./usecases/cre
 
 export type CreateMode = "text" | "file";
 
-export type CreateProblem =
-  | "empty"
-  | "text-too-long"
-  | "file-too-large"
-  | "passphrase-empty"
-  | "session-expired"
-  | "blocked"
-  | "rate-limited"
-  | "quota"
-  | "daily-limit"
-  | "network"
-  | "server";
+export type CreateProblem = "empty" | "text-too-long" | "file-too-large" | "passphrase-empty" | CreationProblem;
 
 export type CreatePhase =
   | { name: "editing"; problem: CreateProblem | null }
@@ -72,19 +62,9 @@ function initialState(): CreateState {
 }
 
 function problemFor(error: unknown, mode: CreateMode): CreateProblem {
-  if (error instanceof CryptoError && error.code === "too-large") {
-    return mode === "text" ? "text-too-long" : "file-too-large";
-  }
-  if (error instanceof ApiError) {
-    if (error.code === "session-expired" || error.code === "unauthorized") return "session-expired";
-    if (error.code === "blocked") return "blocked";
-    if (error.code === "too-large") return mode === "text" ? "text-too-long" : "file-too-large";
-    if (error.code === "rate-limited") return "rate-limited";
-    if (error.code === "quota") return "quota";
-    if (error.code === "daily-limit") return "daily-limit";
-    if (error.code === "network") return "network";
-  }
-  return "server";
+  const tooLarge = (error instanceof CryptoError || error instanceof ApiError) && error.code === "too-large";
+  if (tooLarge) return mode === "text" ? "text-too-long" : "file-too-large";
+  return creationProblem(error);
 }
 
 /** Le problème signalé disparaît dès qu'on corrige ce qui le causait. */

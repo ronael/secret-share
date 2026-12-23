@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback } from "react";
+import { useAnnounce } from "../../../core/use-announce";
 import { useDocumentTitle } from "../../../core/use-document-title";
 import { useReturn } from "../../../core/use-return";
 import { useStore } from "../../../core/use-store";
+import { Column } from "../../../design-system/Column";
 import { Crossfade } from "../../../design-system/Crossfade";
 import { ServerChecking, ServerUnreachable } from "../../../design-system/ServerWait";
 import { useMessages } from "../../../i18n/context";
@@ -38,21 +40,14 @@ export function FollowPage({ store, link }: { store: FollowStore; link: string }
   const t = useMessages(followMessages);
   useReturn(useCallback(() => void store.comeBack(), [store]));
   useDocumentTitle(tabTitle(phase, t)?.replace(/\.$/, "") ?? null);
-
-  // La première réponse du serveur ne prend pas le focus ; les suivantes, si.
-  const answered = useRef(false);
-  const announce = answered.current;
-  const checking = phase.name === "checking";
-  useEffect(() => {
-    if (!checking) answered.current = true;
-  }, [checking]);
+  const announce = useAnnounce(phase.name !== "checking");
 
   return (
-    <div className="gutter mx-auto w-full max-w-[42rem] pt-8 pb-24 sm:pt-[clamp(1.5rem,9svh,5rem)]">
+    <Column>
       <Crossfade id={phase.name === "checking" && phase.slow ? "longue-attente" : SCREENS[phase.name]}>
         <Screen store={store} phase={phase} link={link} announce={announce} />
       </Crossfade>
-    </div>
+    </Column>
   );
 }
 
