@@ -2,7 +2,7 @@
 
 *[English version](https://github.com/ronael/secret-share/blob/main/src/cli/README.md)*
 
-Envoyer un mot de passe, un texte ou un fichier depuis un terminal, par un lien qui ne s'ouvre qu'une fois. Votre ordinateur chiffre tout avant l'envoi. La clé reste dans le lien, et le serveur ne la reçoit jamais. C'est l'outil en ligne de commande de [readoncesecret.com](https://readoncesecret.com) : un lien créé ici s'ouvre dans n'importe quel navigateur, et inversement.
+Envoyer ou demander un mot de passe, un texte ou un fichier depuis un terminal, par un lien qui ne sert qu'une fois. Votre ordinateur chiffre tout avant l'envoi. La clé reste dans le lien, et le serveur ne la reçoit jamais. C'est l'outil en ligne de commande de [readoncesecret.com](https://readoncesecret.com) : un lien créé ici s'ouvre dans n'importe quel navigateur, et inversement.
 
 Il lui faut Node 22.18 ou plus récent, et rien d'autre : un seul fichier JavaScript, sans dépendance.
 
@@ -49,7 +49,7 @@ cle=$(readonce request --wait) && printf 'API_KEY=%s\n' "$cle" >> .env
 
 ## Donner une clé à un agent
 
-Un agent d'IA qui travaille dans votre terminal a parfois besoin d'une clé d'API ou d'un mot de passe. Collée dans la conversation, la clé y reste, et part avec elle chez l'entreprise qui fait tourner l'agent. Demandez-lui plutôt de lancer `readonce request --wait -o cle.txt`, et de vous transmettre le lien qui s'affiche. Vous l'ouvrez dans votre navigateur et y collez la clé : elle arrive chiffrée et s'écrit dans `cle.txt`, que seul votre compte peut lire, sans s'afficher dans le terminal.
+Un agent d'IA qui travaille dans votre terminal a parfois besoin d'une clé d'API ou d'un mot de passe. Collée dans la conversation, la clé y reste, et part avec elle chez l'entreprise qui fait tourner l'agent. Demandez-lui plutôt de lancer `readonce request --wait -o cle.txt`, et de vous transmettre le lien qui s'affiche. Vous l'ouvrez dans votre navigateur et y collez la clé : elle arrive chiffrée et s'écrit dans `cle.txt`, que seul votre compte peut lire, sans s'afficher dans le terminal. Dans un dépôt git, choisissez un fichier que git ignore.
 
 Cela garde la clé hors de la conversation, pas hors de portée de l'agent. Il a les mêmes droits que vous sur cet ordinateur, et peut lire ce fichier. Sans `-o`, la clé sort sur la sortie standard, donc dans la conversation. Donnez-lui une clé limitée à ce qu'il doit faire, et retirez-la quand il a fini.
 

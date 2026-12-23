@@ -16,8 +16,8 @@ export function terminalFr(f: Format) {
   return {
     help: [
       `${name.display} dans le terminal\u00a0: un mot de passe, un texte ou des fichiers,`,
-      "envoyés par un lien qui ne s'ouvre qu'une fois. Tout est chiffré et déchiffré",
-      "sur cet ordinateur.",
+      "envoyés ou demandés par un lien qui ne sert qu'une fois. Tout est chiffré et",
+      "déchiffré sur cet ordinateur.",
       "",
       "Envoyer",
       row(`${command} send`, "demande le texte, sans l'afficher"),

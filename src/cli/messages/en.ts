@@ -10,9 +10,9 @@ export function terminalEn(f: Format): TerminalMessages {
   const durations = [...TTL_SECONDS.keys()];
   return {
     help: [
-      `${name.display} in the terminal: a password, a text or files, sent through a`,
-      "link that opens only once. Everything is encrypted and decrypted on this",
-      "computer.",
+      `${name.display} in the terminal: a password, a text or files, sent or`,
+      "requested through a link that works only once. Everything is encrypted and",
+      "decrypted on this computer.",
       "",
       "Send",
       row(`${command} send`, "asks for the text, without showing it"),

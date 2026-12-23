@@ -2,7 +2,7 @@
 
 *[Version française](https://github.com/ronael/secret-share/blob/main/src/cli/README.fr.md)*
 
-Send a password, a text or a file from a terminal, through a link that opens only once. Your computer encrypts everything before sending it. The key stays in the link, and the server never receives it. This is the command line tool of [readoncesecret.com](https://readoncesecret.com): a link created here opens in any browser, and the other way round.
+Send or request a password, a text or a file from a terminal, through a link that works only once. Your computer encrypts everything before sending it. The key stays in the link, and the server never receives it. This is the command line tool of [readoncesecret.com](https://readoncesecret.com): a link created here opens in any browser, and the other way round.
 
 It needs Node 22.18 or later, and nothing else: one JavaScript file, no dependency.
 
@@ -49,7 +49,7 @@ key=$(readonce request --wait) && printf 'API_KEY=%s\n' "$key" >> .env
 
 ## Give a key to an agent
 
-An AI agent working in your terminal sometimes needs an API key or a password. Pasted into the conversation, the key stays there, and goes with it to the company that runs the agent. Have it run `readonce request --wait -o key.txt` instead, and pass on to you the link that appears. You open it in your browser and paste the key there: it arrives encrypted and is written to `key.txt`, which only your account can read, without being shown in the terminal.
+An AI agent working in your terminal sometimes needs an API key or a password. Pasted into the conversation, the key stays there, and goes with it to the company that runs the agent. Have it run `readonce request --wait -o key.txt` instead, and pass on to you the link that appears. You open it in your browser and paste the key there: it arrives encrypted and is written to `key.txt`, which only your account can read, without being shown in the terminal. In a git repository, pick a file that git ignores.
 
 This keeps the key out of the conversation, not out of the agent's reach. The agent has the same rights as you on this computer, and can read that file. Without `-o`, the key goes to standard output, and so into the conversation. Give it a key limited to what it has to do, and revoke it when it is done.
 
