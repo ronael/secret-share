@@ -17,7 +17,7 @@
     "dev": "node scripts/dev.mjs",
     "dev:dashboard": "node scripts/dev.mjs --dashboard",
     "live-check": "node scripts/build.mjs && node scripts/live-check.mjs",
-    "e2e": "node scripts/build.mjs && node scripts/e2e.mjs",
+    "e2e": "node scripts/build.mjs && node scripts/e2e.mjs && node scripts/e2e-cli.mjs",
     "neutralize": "node scripts/neutralize.mjs",
     "passkey": "node scripts/passkey.mjs",
     "preview-image": "node scripts/preview-image.mjs",
