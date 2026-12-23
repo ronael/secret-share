@@ -16,6 +16,19 @@ The page keeps nothing about a secret on the device, except while opening it: th
 
 The service depends on no server you administer: the Worker, the Durable Objects and the storage are at Cloudflare, in an account dedicated to the service. If one of your servers is compromised, or someone else has access to it, the service is not affected.
 
+## Asking for a secret
+
+The other way round: instead of sending a secret, you ask for one. The page gives two links. The first is to be sent: it lets someone answer, only once, never read the answer, even with a copy of everything the server keeps. The second is to be kept: it alone opens the answer, and if it is lost, nobody can read it, not even the service.
+
+Whoever answers drops an ordinary secret, with all the protections described above. Their browser then encrypts the link of that secret for the key of whoever asked (HPKE, RFC 9180), and the server stores it without being able to read it. The link that was sent carries the fingerprint of that key: if the server showed another one, the page would stop before letting anyone write anything. The details are in [format.md](format.md#a-request-for-a-secret).
+
+The service cannot tell who is on the other side, either way:
+
+- Whoever answers does not know who is asking. A scammer can create a request and pretend to be a bank. The page says so before letting anyone write, and shows no text chosen by whoever asks, neither a name nor a message, which would make it look official. A reported request is cancelled from the dashboard, with its link, without reading anything.
+- Whoever asks does not know who answered. Anyone who had the link could, and only the first answer counts. Someone who intercepts the link will read nothing, but can drop a fake secret. The person who was expected is then told that someone already answered, and advised to say so. Check by another means anything that would be serious to believe wrongly, such as an account number.
+
+A request waits 7 days (`limits.requestSeconds`). Once answered, it keeps its answer 7 more days, and the secret that was dropped lives 7 days too. The page that waits asks the server less and less often, and never while it is not on screen. The server knows that a request exists, and whether it was answered. Nothing it keeps says which secret answers it, but the two arrive a few seconds apart.
+
 ## Depending on what is compromised
 
 | Compromised | What the attacker gets | What stays protected |
@@ -25,8 +38,10 @@ The service depends on no server you administer: the Worker, the Durable Objects
 | The Cloudflare account or the deployment token | The ability to serve modified code that would steal the secrets created or opened afterwards | Secrets already read or expired. The daily check sees a mistake or a crude change, not a careful attacker, who can keep the right version for it |
 | A library shipped to the browser (React, Motion) | A tampered update would see secrets in clear text, when they are created and when they are opened | Nothing, if it gets through. Hence the exact versions, the seven days of waiting before installing a new version, and the review of every update, which Dependabot proposes once a month |
 | The GitHub account | The ability to push code | Production: nothing is deployed without your machine, your GPG key and your “yes” after review. The deployment script does come from the same repository, though: review what you pull before running any command |
-| The dashboard's passkey, or a browser where it is open | Each day's totals, and the means to erase a secret whose id they already know, which the link alone allows too | All contents: the dashboard has no access to the storage, and does not know which secrets exist |
+| The dashboard's passkey, or a browser where it is open | Each day's totals, and the means to erase a secret or a request whose link they already have | All contents: the dashboard has no access to the storage, and does not know which secrets exist |
 | The channel the link goes through (chat, email) | The link, hence the content if they open it first | Nothing, except with a passphrase sent through another channel; the recipient will see that the secret was already opened and will know the link leaked. As long as nobody has opened it, the sender can erase it with the status link |
+| The channel the link of a request goes through | The means to answer with a fake secret, before the person who was expected | The real answer: this link never allows reading it. The person who was expected will see that someone already answered |
+| The private link of a request | The answer, if they open it first | Nothing. As long as nobody has answered, whoever asked can cancel |
 | The sender's or the recipient's device | What that device sees | Nothing: no encryption protects against an infected device |
 
 ## The limits
@@ -63,7 +78,7 @@ The page empties itself when you move to another address, and “Back” shows n
 
 A weak passphrase can be guessed offline by someone who has both the link and the stored ciphertext. The 5 attempts limit only guesses made online.
 
-The encryption uses no public-key cryptography: AES-256 and SHA-256 remain secure against known quantum computers. The HTTPS connection to Cloudflare uses hybrid post-quantum key exchange when the browser offers it.
+A secret uses no public-key cryptography: AES-256 and SHA-256 remain secure against known quantum computers. Only the answer to a request does (P-256), and the key in the link that was sent is always mixed in: to read it, a quantum computer able to break P-256 would also need that link, and a copy of the server. The HTTPS connection to Cloudflare uses hybrid post-quantum key exchange when the browser offers it.
 
 ## Check your own visit
 

@@ -16,6 +16,19 @@ La page ne garde rien d'un secret sur l'appareil, sinon le temps de l'ouvrir : 
 
 Le service ne dépend d'aucun serveur que vous administrez : le Worker, les Durable Objects et le stockage sont chez Cloudflare, dans un compte réservé au service. Si l'un de vos serveurs est compromis, ou si quelqu'un d'autre y a accès, le service n'en est pas affecté.
 
+## Demander un secret
+
+L'autre sens : au lieu d'envoyer un secret, on en demande un. La page donne deux liens. Le premier s'envoie : il permet de répondre, une seule fois, jamais de lire la réponse, même à quelqu'un qui aurait aussi une copie de tout ce que garde le serveur. Le second se garde : lui seul ouvre la réponse, et s'il est perdu, personne ne peut la lire, pas même le service.
+
+La personne qui répond dépose un secret ordinaire, avec toutes les protections décrites plus haut. Son navigateur chiffre ensuite le lien de ce secret pour la clé de la personne qui demande (HPKE, RFC 9180), et le serveur le range sans pouvoir le lire. Le lien envoyé porte l'empreinte de cette clé : si le serveur en présentait une autre, la page s'arrêterait avant d'avoir laissé écrire quoi que ce soit. Le détail est dans [format.fr.md](format.fr.md#une-demande-de-secret).
+
+Le service ne peut pas dire qui est de l'autre côté, ni dans un sens ni dans l'autre :
+
+- La personne qui répond ne sait pas qui demande. Un escroc peut créer une demande et se faire passer pour une banque. La page le dit avant de laisser écrire, et n'affiche aucun texte choisi par la personne qui demande, ni nom ni message, qui lui donnerait l'air officiel. Une demande signalée s'annule depuis le tableau de bord, avec son lien, sans rien lire.
+- La personne qui demande ne sait pas qui a répondu. Toute personne qui a eu le lien a pu le faire, et seule la première réponse compte. Quelqu'un qui intercepte le lien ne lira rien, mais peut déposer un faux secret. La personne attendue lit alors que quelqu'un a déjà répondu, avec le conseil de prévenir. Vérifiez par un autre moyen ce qui serait grave à croire à tort, comme un numéro de compte.
+
+Une demande attend 7 jours (`limits.requestSeconds`). Une fois répondue, elle garde sa réponse 7 jours de plus, et le secret déposé vit 7 jours lui aussi. La page qui attend redemande au serveur de moins en moins souvent, et jamais quand elle n'est pas à l'écran. Le serveur sait qu'une demande existe, et si on y a répondu. Rien de ce qu'il garde ne dit quel secret y répond, mais les deux arrivent à quelques secondes d'écart.
+
 ## Selon ce qui est compromis
 
 | Compromis | Ce que l'attaquant obtient | Ce qui reste protégé |
@@ -25,8 +38,10 @@ Le service ne dépend d'aucun serveur que vous administrez : le Worker, les Dur
 | Le compte Cloudflare ou le jeton de déploiement | La possibilité de servir un code modifié qui volerait les secrets créés ou ouverts ensuite | Les secrets déjà lus ou expirés. Le contrôle quotidien voit une erreur ou une modification grossière, pas un attaquant prudent, qui peut lui réserver la bonne version |
 | Une bibliothèque livrée au navigateur (React, Motion) | Une mise à jour piégée verrait les secrets en clair, à la création comme à l'ouverture | Rien, si elle passe. D'où les versions exactes, les sept jours d'attente avant d'installer une nouvelle version, et la relecture de chaque mise à jour, que propose Dependabot une fois par mois |
 | Le compte GitHub | La possibilité de pousser du code | La production : rien n'est déployé sans votre poste, votre clé GPG et votre « oui » après relecture. Le script de mise en ligne vient toutefois du même dépôt : relisez ce que vous récupérez avant de lancer la moindre commande |
-| La passkey du tableau de bord, ou un navigateur où il est ouvert | Les totaux de chaque jour, et de quoi effacer un secret dont il connaît déjà l'identifiant, ce que permet aussi le lien seul | Tous les contenus : le tableau de bord n'a aucun accès au stockage, et ne sait pas quels secrets existent |
+| La passkey du tableau de bord, ou un navigateur où il est ouvert | Les totaux de chaque jour, et de quoi effacer un secret ou une demande dont il a déjà le lien | Tous les contenus : le tableau de bord n'a aucun accès au stockage, et ne sait pas quels secrets existent |
 | Le canal où passe le lien (messagerie, courriel) | Le lien, donc le contenu s'il l'ouvre en premier | Rien, sauf avec une phrase de passe transmise par un autre canal ; le destinataire verra « déjà ouvert » et saura que le lien a fuité. Tant que personne ne l'a ouvert, l'expéditeur peut l'effacer par son lien de suivi |
+| Le canal où passe le lien d'une demande | De quoi répondre avec un faux secret, avant la personne attendue | La vraie réponse : ce lien ne permet jamais de la lire. La personne attendue verra que quelqu'un a déjà répondu |
+| Le lien privé d'une demande | La réponse, s'il l'ouvre en premier | Rien. Tant que personne n'a répondu, la personne qui demande peut annuler |
 | L'appareil de l'expéditeur ou du destinataire | Ce que cet appareil voit | Rien : aucun chiffrement ne protège d'un appareil infecté |
 
 ## Les limites
@@ -63,7 +78,7 @@ La page se vide quand on passe à une autre adresse, et « Retour » ne remont
 
 Une phrase de passe faible se devine hors ligne par quelqu'un qui aurait à la fois le lien et le chiffré stocké. Les 5 essais ne limitent que les essais en ligne.
 
-Le chiffrement n'utilise aucune cryptographie à clé publique : AES-256 et SHA-256 restent sûrs face aux ordinateurs quantiques connus. La connexion HTTPS vers Cloudflare utilise l'échange de clés hybride post-quantique quand le navigateur le propose.
+Un secret n'utilise aucune cryptographie à clé publique : AES-256 et SHA-256 restent sûrs face aux ordinateurs quantiques connus. Seule la réponse à une demande en utilise une (P-256), et la clé du lien envoyé s'y mêle toujours : pour la lire, un ordinateur quantique capable de casser P-256 devrait avoir aussi ce lien, et une copie du serveur. La connexion HTTPS vers Cloudflare utilise l'échange de clés hybride post-quantique quand le navigateur le propose.
 
 ## Vérifier sa visite
 
