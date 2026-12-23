@@ -19,7 +19,10 @@ export function activityFr(format: BoardFormat) {
   const reset = () => format.time(nextUtcDay(Date.now()));
   // Le pluriel commence à deux : « 1 % utilisé », « 2 % utilisés ».
   const spent = (share: number) => `${format.percent(share)} ${Math.round(share * 100) > 1 ? "utilisés" : "utilisé"}`;
-  /** Ce que voulaient les demandes échouées : « 8 créations, 3 ouvertures et 1 téléchargement ». */
+  /**
+   * Ce que voulaient faire les visiteurs : « 8 créations, 3 ouvertures et 1 téléchargement ». Le reste
+   * est une « action » : sur ce tableau, une « demande » est celle d'un secret.
+   */
   function wanted({ create, open, download, other }: Failures): string {
     const named = [
       create > 0 ? many(create, "création", "créations") : null,
@@ -27,7 +30,8 @@ export function activityFr(format: BoardFormat) {
       download > 0 ? many(download, "téléchargement", "téléchargements") : null,
     ].filter((part) => part !== null);
     if (other === 0) return format.list(named);
-    return format.list([...named, named.length === 0 ? many(other, "demande", "demandes") : many(other, "autre demande", "autres demandes")]);
+    if (named.length > 0) return format.list([...named, many(other, "autre action", "autres actions")]);
+    return `${many(other, "action", "actions")} (voir où en est un lien, l'effacer ou afficher une page)`;
   }
 
   function failure(asked: FailureCheck): Words {

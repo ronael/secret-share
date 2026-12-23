@@ -24,7 +24,8 @@ export function activityEn(format: BoardFormat): ActivityMessages {
       download > 0 ? many(download, "download", "downloads") : null,
     ].filter((part) => part !== null);
     if (other === 0) return format.list(named);
-    return format.list([...named, named.length === 0 ? many(other, "request", "requests") : many(other, "other request", "other requests")]);
+    if (named.length > 0) return format.list([...named, many(other, "other action", "other actions")]);
+    return `${many(other, "action", "actions")} (checking on a link, erasing it or showing a page)`;
   }
 
   function failure(asked: FailureCheck): Words {

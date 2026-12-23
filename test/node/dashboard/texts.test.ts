@@ -134,7 +134,7 @@ describe("textes du tableau de bord", () => {
     }
   });
 
-  it("disent ce que voulaient les demandes échouées, combien il y en a, et depuis quand", () => {
+  it("disent ce que voulaient faire les visiteurs, combien n'y sont pas arrivés, et depuis quand", () => {
     vi.useFakeTimers({ now: Date.UTC(2026, 11, 23, 12) });
     const explain = (locale: Locale, failures: Partial<Failures>, when: "today" | "yesterday" = "today") =>
       build(activityMessages, locale).check({ name: "failures", state: "problem", failures: { ...NO_FAILURES, ...failures }, when }).explain?.split(". ")[0]?.replaceAll(NBSP, " ");
@@ -144,9 +144,10 @@ describe("textes du tableau de bord", () => {
     expect(explain("en", { create: 8, open: 3, download: 1 })).toBe(`8 creations, 3 openings and 1 download have failed since ${midnight}`);
     expect(explain("fr", { open: 1 })).toBe(`1 ouverture a échoué depuis ${midnight}`);
     expect(explain("en", { open: 1 })).toBe(`1 opening has failed since ${midnight}`);
-    expect(explain("fr", { create: 6, other: 1 }, "yesterday")).toBe("6 créations et 1 autre demande ont échoué hier");
-    expect(explain("fr", { other: 7 }, "yesterday")).toBe("7 demandes ont échoué hier");
-    expect(explain("en", { other: 7 }, "yesterday")).toBe("7 requests failed yesterday");
+    expect(explain("fr", { create: 6, other: 1 }, "yesterday")).toBe("6 créations et 1 autre action ont échoué hier");
+    expect(explain("en", { create: 6, other: 2 }, "yesterday")).toBe("6 creations and 2 other actions failed yesterday");
+    expect(explain("fr", { other: 7 }, "yesterday")).toBe("7 actions (voir où en est un lien, l'effacer ou afficher une page) ont échoué hier");
+    expect(explain("en", { other: 1 }, "yesterday")).toBe("1 action (checking on a link, erasing it or showing a page) failed yesterday");
     // Au-delà, le service ne compte plus.
     expect(explain("fr", { create: 990, open: 10 }, "yesterday")).toBe("Au moins 990 créations et 10 ouvertures ont échoué hier");
   });
