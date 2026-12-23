@@ -42,7 +42,7 @@ export function RecipientSection() {
 
 /** Le même lien, ouvert à deux endroits. La première personne lit ; l'autre arrive trop tard, et le sait. */
 function OneReadTrial() {
-  const { received } = useMessages(landingMessages);
+  const { trial } = useMessages(landingMessages).received;
   const [reader, setReader] = useState<Visitor | null>(null);
   const [late, setLate] = useState(false);
   const sight = (visitor: Visitor): Sight => {
@@ -54,13 +54,13 @@ function OneReadTrial() {
     else setLate(true);
   };
   const moment = late ? "both" : "one";
-  const story = reader === null ? received.start : received.stories[reader][moment];
+  const story = reader === null ? trial.start : trial.stories[reader][moment];
 
   return (
     <TrialWindow className="bg-card shadow-card">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5 md:grid-cols-2">
         {VISITORS.map((visitor) => (
-          <Visit key={visitor} name={received.visitors[visitor]} sight={sight(visitor)} onOpen={() => open(visitor)} />
+          <Visit key={visitor} name={trial.visitors[visitor]} sight={sight(visitor)} onOpen={() => open(visitor)} />
         ))}
       </div>
       <div className="flex min-h-16 flex-wrap items-center justify-between gap-x-6 gap-y-1 px-3.5 pt-3 pb-2.5">
@@ -85,7 +85,7 @@ function OneReadTrial() {
               setLate(false);
             }}
           >
-            {received.restart}
+            {trial.restart}
           </Button>
         </div>
       </div>
@@ -96,6 +96,7 @@ function OneReadTrial() {
 /** La page de l'une des deux personnes, telle que le site la montre. */
 function Visit({ name, sight, onOpen }: { name: string; sight: Sight; onOpen: () => void }) {
   const { demo, received } = useMessages(landingMessages);
+  const { trial } = received;
   const nameId = useId();
   // Gardé après « Recommencer » : le libellé ne change pas pendant qu'il s'efface.
   const [outcome, setOutcome] = useState<Exclude<Sight, "sealed">>("read");
@@ -109,10 +110,10 @@ function Visit({ name, sight, onOpen }: { name: string; sight: Sight; onOpen: ()
       <Slab variant="inset">
         <Crossfade id={sight}>
           {sight === "late" ? (
-            <EndPanel body={received.late} />
+            <EndPanel body={trial.late} />
           ) : (
             <Panel>
-              <PanelHeader icon={sight === "read" ? "unlock" : "lock"} label={sight === "read" ? received.decrypted : received.sealed} />
+              <PanelHeader icon={sight === "read" ? "unlock" : "lock"} label={sight === "read" ? trial.decrypted : trial.sealed} />
               <PanelBody noise={sight === "read" ? null : "calm"}>
                 <div className="relative grid place-items-center px-5 pt-2 pb-8 text-center">
                   {sight === "read" ? (
@@ -143,13 +144,13 @@ function Visit({ name, sight, onOpen }: { name: string; sight: Sight; onOpen: ()
           main={
             <>
               <Icon name="unlock" className="size-5" />
-              {received.open}
+              {trial.open}
             </>
           }
           alt={
             <>
               <Icon name={SIGHT_ICONS[outcome]} className="size-5" />
-              {received.outcomes[outcome]}
+              {trial.outcomes[outcome]}
             </>
           }
         />

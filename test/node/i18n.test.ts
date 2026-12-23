@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { appMessages } from "../../src/client/app/messages";
+import { plainMessages } from "../../src/client/app/plain-messages";
 import type { CreationProblem } from "../../src/client/core/creation-problem";
 import type { WatchProblem } from "../../src/client/core/watch";
 import { answerMessages } from "../../src/client/features/answer/messages";
@@ -20,8 +21,8 @@ import { type EndPhase, openMessages } from "../../src/client/features/open/mess
 import type { SealedProblem } from "../../src/client/features/open/store";
 import type { Dictionary } from "../../src/client/i18n/dictionary";
 import { createFormat } from "../../src/client/i18n/format";
-import { detectLocale, type Locale, regionalTag } from "../../src/client/i18n/locale";
-import { projectConfig } from "../../src/project/config";
+import { arrivalLocale, detectLocale, type Locale, regionalTag } from "../../src/client/i18n/locale";
+import { projectConfig, publicPages } from "../../src/project/config";
 import { GONE_REASONS, REQUEST_GONE_REASONS } from "../../src/shared/protocol";
 import { stillFrench, strings, type Texts, untidy } from "./support/texts";
 
@@ -36,6 +37,18 @@ describe("choix de la langue", () => {
   it("se rabat sur la langue de secours", () => {
     expect(detectLocale(["de-DE", "it"])).toBe(projectConfig.fallbackLocale);
     expect(detectLocale([])).toBe(projectConfig.fallbackLocale);
+  });
+
+  it("garde la langue d'une adresse qui en a une, et suit ailleurs le dernier choix, puis le navigateur", () => {
+    for (const page of publicPages()) {
+      const own = page.locale === projectConfig.fallbackLocale ? null : page.locale;
+      expect(arrivalLocale(page, "en", ["en-US"]), page.path).toBe(own ?? "en");
+      expect(arrivalLocale(page, "fr", ["en-US"]), page.path).toBe(own ?? "fr");
+      expect(arrivalLocale(page, null, ["fr-FR"]), page.path).toBe(own ?? "fr");
+      expect(arrivalLocale(page, null, ["de-DE"]), page.path).toBe(own ?? projectConfig.fallbackLocale);
+    }
+    // Une adresse inconnue, ou /new.
+    expect(arrivalLocale(null, null, ["fr-FR"])).toBe("fr");
   });
 
   it("garde la variante régionale du navigateur pour les dates", () => {
@@ -173,6 +186,10 @@ function everyText(locale: Locale): Texts {
     ...strings(answer, "answer"),
     ...strings(landing, "landing"),
     ...strings(build(legalMessages, locale), "legal"),
+    ...strings(plainMessages[locale], "plain"),
+    ...publicPages()
+      .filter((page) => page.locale === locale)
+      .flatMap(({ name, title, description }) => strings({ title, description }, `pages.${name}`)),
     ...strings(calls, "calls"),
   ];
 }
@@ -187,10 +204,10 @@ describe("dictionnaires", () => {
   });
 
   it.each(projectConfig.locales)("montrent sur l'accueil les mots de la vraie page d'ouverture (%s)", (locale) => {
-    const { received } = build(landingMessages, locale);
+    const { trial } = build(landingMessages, locale).received;
     const open = build(openMessages, locale);
     const late = open.end({ name: "gone", reason: "opened" });
-    expect(received).toMatchObject({
+    expect(trial).toMatchObject({
       sealed: open.sealed.label({ kind: "text", expiresAt: 0 }),
       decrypted: open.decrypted,
       late: `${late.lead} ${late.soft}`,

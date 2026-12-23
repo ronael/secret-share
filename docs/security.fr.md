@@ -103,7 +103,7 @@ Pour un seul fichier, la construction n'est pas nécessaire. GitHub signe l'empr
 gh attestation verify app-….js --repo ronael/secret-share --source-ref refs/heads/main
 ```
 
-La commande confirme que la CI de ce dépôt a construit ce fichier à partir de `main`. Elle ne dit pas que le code est sûr, ni que c'est la dernière version : un ancien script garde sa signature, même si une faille y a été corrigée depuis. Vérifiez aussi la page (`index.html`), puisque c'est elle qui désigne le script. Les en-têtes de sécurité, eux, ne sont pas signés : seule la comparaison complète les couvre.
+La commande confirme que la CI de ce dépôt a construit ce fichier à partir de `main`. Elle ne dit pas que le code est sûr, ni que c'est la dernière version : un ancien script garde sa signature, même si une faille y a été corrigée depuis. Vérifiez aussi la page (`index.html` pour l'accueil, `fr.html` pour `/fr`), puisque c'est elle qui désigne le script. Les en-têtes de sécurité, eux, ne sont pas signés : seule la comparaison complète les couvre.
 
 ## Création ouverte à tous
 

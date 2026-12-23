@@ -4,7 +4,7 @@
  * du jour), ouverture, téléchargement et suivi. Le Worker ne voit passer que des
  * données chiffrées ; les clés restent dans le navigateur.
  */
-import { projectConfig } from "../project/config/index";
+import { projectConfig, publicPages } from "../project/config/index";
 import type { FailedAction } from "../shared/daily-totals";
 import {
   FILE_CIPHERTEXT_MAX_BYTES,
@@ -121,9 +121,12 @@ function isTtl(value: unknown): value is number {
   return (projectConfig.ttl.optionsSeconds as readonly number[]).includes(value as number);
 }
 
-/** La page unique de l'application, jamais gardée en cache. */
-async function serveApp(url: URL, env: Env, status = 200): Promise<Response> {
-  const page = await env.ASSETS.fetch(new URL("/", url));
+/** Les adresses des pages publiques, qui ont chacune leur fichier. */
+const PAGE_PATHS: ReadonlySet<string> = new Set(publicPages().map(({ path }) => path));
+
+/** Une page du site, jamais gardée en cache : celle de `path`, l'accueil par défaut. Le script y choisit l'écran d'après l'adresse. */
+async function serveApp(url: URL, env: Env, status = 200, path: string = projectConfig.paths.open): Promise<Response> {
+  const page = await env.ASSETS.fetch(new URL(path, url));
   return withHeaders(new Response(page.body, { status, headers: page.headers }), { "Cache-Control": PAGE_CACHE_CONTROL });
 }
 
@@ -309,15 +312,14 @@ async function route(request: Request, url: URL, env: WorkerEnv, options: Worker
   }
 
   if (method !== "GET" && method !== "HEAD") throw new HttpError("not-found");
-  // Les mentions légales n'ont pas de fichier à elles : la page les montre d'après l'adresse.
-  if (pathname === projectConfig.paths.open || pathname === projectConfig.paths.legal) return serveApp(url, env);
+  if (PAGE_PATHS.has(pathname)) return serveApp(url, env, 200, pathname);
   if (pathname === projectConfig.paths.create) {
     // Création ouverte : elle se fait sur la page d'accueil.
     if (options.creation === "public") return Response.redirect(new URL(projectConfig.paths.open, url).toString(), 302);
     if (!(await isCreator(request, url, env))) throw new HttpError("unauthorized");
     return serveApp(url, env);
   }
-  // En ligne, Cloudflare sert la page et les fichiers sans appeler le Worker (wrangler.jsonc,
+  // En ligne, Cloudflare sert les pages et les fichiers sans appeler le Worker (wrangler.jsonc,
   // `run_worker_first`), avec les en-têtes de dist/client/_headers : n'arrivent ici que les
   // adresses inconnues. Le même traitement vaut pour les tests et pour tout autre hébergement.
   const asset = await env.ASSETS.fetch(request);

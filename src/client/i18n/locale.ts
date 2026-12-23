@@ -27,6 +27,16 @@ export function detectLocale(preferred: readonly string[]): Locale {
 }
 
 /**
+ * La langue de la page à l'arrivée. Une adresse dans une autre langue que `fallbackLocale` (« /fr »)
+ * garde la sienne, quoi qu'on ait choisi avant : qui l'envoie sait ce que l'autre lira. Ailleurs, le
+ * dernier choix fait avec le bouton, sinon la langue du navigateur.
+ */
+export function arrivalLocale(page: { locale: Locale } | null, saved: Locale | null, preferred: readonly string[]): Locale {
+  if (page !== null && page.locale !== projectConfig.fallbackLocale) return page.locale;
+  return saved ?? detectLocale(preferred);
+}
+
+/**
  * La variante du navigateur pour cette langue (en-US, fr-CA…), pour écrire les
  * dates et les heures comme il en a l'habitude ; sinon la variante par défaut.
  */

@@ -35,7 +35,7 @@ export function ProofSection({ trial }: { trial: DemoStore }) {
   );
 }
 
-function Evidence({ sourceUrl }: { sourceUrl: string }) {
+export function Evidence({ sourceUrl }: { sourceUrl: string }) {
   const { once, daily } = useMessages(landingMessages).proof;
   const { singleReadTest, dailyCheck } = projectConfig.evidence;
   // Le test tel qu'il était au commit en ligne : c'est cette version-là qu'on vérifie.

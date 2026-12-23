@@ -103,7 +103,7 @@ For a single file, there is no need to build. GitHub signs the hash of every fil
 gh attestation verify app-….js --repo ronael/secret-share --source-ref refs/heads/main
 ```
 
-The command confirms that this repository's CI built that file from `main`. It does not say that the code is safe, nor that it is the latest version: an old script keeps its signature, even if a flaw has been fixed since. Check the page too (`index.html`), since it is what names the script. The security headers are not signed: only the full comparison covers them.
+The command confirms that this repository's CI built that file from `main`. It does not say that the code is safe, nor that it is the latest version: an old script keeps its signature, even if a flaw has been fixed since. Check the page too (`index.html` for the home page, `fr.html` for `/fr`), since it is what names the script. The security headers are not signed: only the full comparison covers them.
 
 ## Open to everyone
 

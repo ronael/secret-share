@@ -9,7 +9,6 @@ const { limits, ttl } = projectConfig;
  */
 export function legalFr() {
   return {
-    title: "Mentions légales",
     lead: "Mentions légales.",
     soft: "Et les règles du service.",
     publisher: {

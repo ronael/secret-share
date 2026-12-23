@@ -7,7 +7,6 @@ const { limits, ttl } = projectConfig;
 /** The legal notice in English, translated from the French version. */
 export function legalEn(): LegalMessages {
   return {
-    title: "Legal notice",
     lead: "Legal notice.",
     soft: "And the rules of the service.",
     publisher: {

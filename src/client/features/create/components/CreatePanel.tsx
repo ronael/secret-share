@@ -1,5 +1,6 @@
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { pageTitle } from "../../../../project/config/index";
 import { useDocumentTitle } from "../../../core/use-document-title";
 import { useStore } from "../../../core/use-store";
 import { AutoHeight } from "../../../design-system/AutoHeight";
@@ -7,7 +8,7 @@ import { cn } from "../../../design-system/cn";
 import { Crossfade } from "../../../design-system/Crossfade";
 import { Heading } from "../../../design-system/Heading";
 import { EASE_EXIT, EASE_OUT, UNFILTERED } from "../../../design-system/motion";
-import { useMessages } from "../../../i18n/context";
+import { useLocale, useMessages } from "../../../i18n/context";
 import { createMessages } from "../messages";
 import type { CreateStore } from "../store";
 import { Composer, type ComposerHandle } from "./Composer";
@@ -83,8 +84,9 @@ export function CreatePanel({ store, variant, ref }: CreatePanelProps) {
 
   const { phase } = state;
   const { titles, composer: writing, result } = useMessages(createMessages);
+  const homeTitle = pageTitle("home", useLocale());
   const embedded = variant === "embedded";
-  useDocumentTitle(phase.name === "done" ? titles.ready : embedded ? null : titles.create);
+  useDocumentTitle(phase.name === "done" ? titles.ready : embedded ? homeTitle : titles.create);
   const ready = phase.name === "done" && (sealing === null || sealing.finished) ? phase.result : null;
   const sealingText = sealing !== null && phase.name !== "editing" ? sealing.text : null;
   const view = ready === null ? "creation" : "resultat";

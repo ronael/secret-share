@@ -2,6 +2,7 @@ import { type FocusEvent, useEffect, useState } from "react";
 import { projectConfig } from "../../project/config/index";
 import { IN_PLACE } from "../core/links";
 import { Mark } from "../design-system/Mark";
+import { useLocale } from "../i18n/context";
 
 /** Le clin d'œil d'accueil attend que le haut de page soit posé. */
 const GREETING_DELAY_MS = 1400;
@@ -9,10 +10,12 @@ const GREETING_DELAY_MS = 1400;
 let greeted = false;
 
 /**
- * La marque et le nom, qui ramènent à l'accueil. L'œil fait un clin d'œil quand on le pointe,
- * qu'on le touche ou qu'on l'atteint au clavier ; avec `greet`, il en fait un de lui-même à l'arrivée.
+ * La marque et le nom, qui ramènent à l'accueil, dans la langue de la page. L'œil fait un clin d'œil
+ * quand on le pointe, qu'on le touche ou qu'on l'atteint au clavier ; avec `greet`, il en fait un de
+ * lui-même à l'arrivée.
  */
 export function BrandLink({ greet }: { greet: boolean }) {
+  const locale = useLocale();
   const [winks, setWinks] = useState(0);
   const wink = () => setWinks((count) => count + 1);
   const winkOnKeyboardFocus = (event: FocusEvent<HTMLAnchorElement>) => {
@@ -40,7 +43,7 @@ export function BrandLink({ greet }: { greet: boolean }) {
 
   return (
     <a
-      href={projectConfig.paths.open}
+      href={projectConfig.pages.home[locale].path}
       {...IN_PLACE}
       onPointerEnter={wink}
       onFocus={winkOnKeyboardFocus}

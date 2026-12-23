@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { projectConfig } from "../../../../project/config/index";
 import { NEW_TAB } from "../../../core/links";
-import { useDocumentTitle } from "../../../core/use-document-title";
 import { Heading } from "../../../design-system/Heading";
 import { Template } from "../../../design-system/Template";
 import { TEXT_LINK } from "../../../design-system/text-link";
@@ -39,7 +38,6 @@ export function LegalPage() {
   const t = useMessages(legalMessages);
   const { contact, legal } = projectConfig;
   const { host } = legal;
-  useDocumentTitle(t.title);
   const email =
     contact.abuse === null ? null : (
       <a href={`mailto:${contact.abuse}`} className={`${TEXT_LINK} whitespace-nowrap`}>

@@ -3,16 +3,17 @@ import { COMMIT } from "../../../core/commit";
 import { IN_PLACE, NEW_TAB } from "../../../core/links";
 import { Mark } from "../../../design-system/Mark";
 import { Template } from "../../../design-system/Template";
-import { useMessages } from "../../../i18n/context";
+import { useLocale, useMessages } from "../../../i18n/context";
 import { landingMessages } from "../messages";
 
 const LINK = "touch-target relative rounded-sm transition-colors duration-150 hover:text-foreground";
 /** Un lien pris dans une phrase : souligné, sinon rien ne le distingue des mots voisins. */
 const LINK_IN_TEXT = `${LINK} underline decoration-border-strong underline-offset-[0.2em]`;
 
-/** `onCreate` : la création est sur cette page ; le lien y ramène au lieu d'ouvrir /new. */
+/** `onCreate` : la création est sur cette page ; le lien y ramène au lieu d'en ouvrir une autre. */
 export function Footer({ onCreate }: { onCreate?: () => void }) {
-  const { sourceUrl, creation, paths, name, contact } = projectConfig;
+  const { sourceUrl, creation, paths, pages, name, contact } = projectConfig;
+  const locale = useLocale();
   const t = useMessages(landingMessages).footer;
   return (
     <footer className="gutter mx-auto w-full max-w-[76rem]">
@@ -41,11 +42,11 @@ export function Footer({ onCreate }: { onCreate?: () => void }) {
               {t.abuse}
             </a>
           )}
-          <a href={paths.legal} {...IN_PLACE} className={LINK}>
+          <a href={pages.legal[locale].path} {...IN_PLACE} className={LINK}>
             {t.legal}
           </a>
           {onCreate === undefined ? (
-            <a href={paths.create} {...IN_PLACE} className={LINK}>
+            <a href={creation === "private" ? paths.create : pages.home[locale].path} {...IN_PLACE} className={LINK}>
               {creation === "private" ? t.createPrivate : t.create}
             </a>
           ) : (

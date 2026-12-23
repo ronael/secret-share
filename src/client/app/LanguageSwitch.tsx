@@ -1,5 +1,6 @@
-import { projectConfig } from "../../project/config/index";
-import { Button } from "../design-system/Button";
+import { type PageName, projectConfig } from "../../project/config/index";
+import { onThisPage } from "../core/links";
+import { Button, ButtonLink } from "../design-system/Button";
 import { useLocale, useMessages, useSetLocale } from "../i18n/context";
 import { LOCALE_NAMES } from "../i18n/locale";
 import { appMessages } from "./messages";
@@ -10,21 +11,35 @@ import { appMessages } from "./messages";
  * écrit dans cette langue, comme on la cherche. Sur un très petit écran, son code
  * (« EN ») laisse au nom du service la place de tenir sur une ligne ; un lecteur
  * d'écran, lui, lit toujours le nom entier.
+ *
+ * Une page publique (`page`) a une adresse par langue : le bouton en est alors le lien, qu'on
+ * peut ouvrir à part, et qui marche aussi sans JavaScript.
  */
-export function LanguageSwitch() {
+export function LanguageSwitch({ page }: { page?: PageName | undefined }) {
   const locale = useLocale();
   const setLocale = useSetLocale();
   const t = useMessages(appMessages);
-  const { locales } = projectConfig;
+  const { locales, pages } = projectConfig;
   const next = locales[(locales.indexOf(locale) + 1) % locales.length] ?? locale;
-  return (
-    <Button variant="ghost" size="sm" icon="language" onClick={() => setLocale(next)} title={t.switchLanguage}>
+  const translate = () => setLocale(next);
+  const look = { variant: "ghost", size: "sm", icon: "language", title: t.switchLanguage } as const;
+  const name = (
+    <>
       <span lang={next} className="max-[23rem]:sr-only">
         {LOCALE_NAMES[next]}
       </span>
       <span aria-hidden="true" className="min-[23rem]:hidden">
         {next.toUpperCase()}
       </span>
+    </>
+  );
+  return page === undefined ? (
+    <Button {...look} onClick={translate}>
+      {name}
     </Button>
+  ) : (
+    <ButtonLink href={pages[page][next].path} hrefLang={next} {...onThisPage(translate)} {...look}>
+      {name}
+    </ButtonLink>
   );
 }

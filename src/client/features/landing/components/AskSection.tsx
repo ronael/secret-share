@@ -13,7 +13,7 @@ import { Reveal } from "./Reveal";
 import { useAlternation } from "./use-alternation";
 
 /** Les deux liens d'une demande : celui qu'on envoie, et celui qu'on garde. */
-const LINKS = { sent: "link", kept: "key" } as const satisfies Record<string, IconName>;
+export const REQUEST_LINKS = { sent: "link", kept: "key" } as const satisfies Record<string, IconName>;
 
 /** Demander un secret au lieu de l'envoyer : le même chiffrement, dans l'autre sens. */
 export function AskSection() {
@@ -44,7 +44,7 @@ function Relay() {
   const { ask } = useMessages(landingMessages);
   return (
     <div ref={ref} className="grid gap-1.5 rounded-window bg-card p-1.5 shadow-card">
-      {(Object.keys(LINKS) as (keyof typeof LINKS)[]).map((link) => {
+      {(Object.keys(REQUEST_LINKS) as (keyof typeof REQUEST_LINKS)[]).map((link) => {
         const { place, name, right } = ask.links[link];
         const readable = (link === "kept") === arrived;
         return (
@@ -52,7 +52,7 @@ function Relay() {
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[0.8125rem] text-muted-foreground">
               <p>{place}</p>
               <p className="flex items-center gap-1.5">
-                <Icon name={LINKS[link]} className="size-4" />
+                <Icon name={REQUEST_LINKS[link]} className="size-4" />
                 {name}
               </p>
             </div>

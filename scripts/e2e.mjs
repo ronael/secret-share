@@ -1,10 +1,11 @@
 // Le contrôle du site en ligne, joué à chaque commit sur un Worker local : Chrome compare
 // chaque fichier à la construction, puis crée un texte et un fichier, les ouvre, et vérifie
 // qu'un second navigateur les trouve déjà ouverts. Un autre secret est effacé avant d'être lu,
-// puis une visite enregistrée en HAR passe le contrôle hors ligne (`pnpm live-check --har`). Le
-// tableau de bord privé, relié à ce Worker, doit enfin s'ouvrir avec sa passkey, que Chrome
-// simule, et avoir compté ces trois secrets. Lancé par la CI (.github/workflows/ci.yml) ; en
-// local, `pnpm e2e` demande Google Chrome.
+// les pages publiques se lisent sans JavaScript et ne montrent rien avant leur script, puis une
+// visite enregistrée en HAR passe le contrôle hors ligne (`pnpm live-check --har`). Le tableau
+// de bord privé, relié à ce Worker, doit enfin s'ouvrir avec sa passkey, que Chrome simule, et
+// avoir compté ces trois secrets. Lancé par la CI (.github/workflows/ci.yml) ; en local,
+// `pnpm e2e` demande Google Chrome.
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -12,6 +13,7 @@ import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { unstable_startWorker } from "wrangler";
 import { GITHUB_API } from "../src/dashboard/protocol.ts";
+import { pageTitle, projectConfig, publicPages } from "../src/project/config/index.ts";
 import { say } from "./language.mjs";
 import { checkHar, checkLiveSite, sendSecret, stage, visitor } from "./live-check.mjs";
 import { newPasskeyLink, SETTING } from "./passkey.mjs";
@@ -23,6 +25,11 @@ const SCREEN = {
   erased: /^The link no longer works\./,
   withdrawn: /^This secret was withdrawn\./,
 };
+
+/** Ce que dit l'accueil sans JavaScript, le bouton qui change sa langue, et ce que répond le script à un lien abîmé. */
+const NEEDS_SCRIPT = { fr: "Cette page a besoin de JavaScript.", en: "This page needs JavaScript." };
+const LANGUAGE_BUTTON = { fr: "Français", en: "English" };
+const DAMAGED = { link: "/#v1.abime", title: /^This link is damaged\./ };
 
 /** L'entrée du tableau de bord : la passkey se crée avec un lien, qui ne sert qu'une fois, puis elle seule l'ouvre. */
 const DOOR = { create: "Create my passkey", enter: "Open with my passkey", leave: "Sign out", left: /^Session closed\./, linkOver: /^This link has already been used/ };
@@ -87,7 +94,114 @@ async function withdrawalProblem(origin) {
   }
 }
 
-/** Une visite de l'accueil, enregistrée comme l'onglet Réseau l'exporte : le contrôle hors ligne doit la trouver conforme. */
+/** Ce que montre une page dont le script n'arrive pas, au bout de quelques secondes. */
+const lateNotice = (page) => page.locator(".late strong").first();
+
+/** La page se lit, dans sa langue, et ne dit pas qu'elle tarde. */
+async function reads(page, locale) {
+  await page.locator(`html[lang=${locale}]`).getByRole("heading", { level: 1 }).waitFor();
+  if (await lateNotice(page).isVisible()) throw new Error(say(`${page.url()} dit qu'elle tarde`, `${page.url()} says it is slow`));
+}
+
+/** Sans JavaScript : chaque page publique se lit tout de suite, et l'accueil dit pourquoi on ne peut rien y créer. */
+async function readWithoutScript(browser, origin) {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  context.setDefaultTimeout(5000);
+  const page = await context.newPage();
+  for (const { name, locale, path } of publicPages()) {
+    await page.goto(origin + path);
+    await reads(page, locale);
+    if (name === "home") await page.getByRole("heading", { name: NEEDS_SCRIPT[locale] }).waitFor();
+  }
+}
+
+/** Le script n'arrive pas : la page finit par le dire. Si c'est une extension qui le bloque, la page se lit. */
+async function readWithScriptBlocked(browser, origin) {
+  const { path } = projectConfig.pages.home.fr;
+  const page = await visitor(browser);
+  await page.route("**/assets/app-*.js", (route) => route.abort());
+  await page.goto(origin + path);
+  if (await lateNotice(page).isVisible()) throw new Error(say("la page dit trop tôt qu'elle tarde", "the page says too early that it is slow"));
+  // Sans attendre ces quelques secondes.
+  await page.evaluate(() => document.getAnimations().forEach((animation) => animation.finish()));
+  await lateNotice(page).waitFor();
+  // Comme ces extensions le font : elles mettent à la place de <noscript> ce qu'il contient.
+  await page.locator(".before-script > noscript").evaluate((element) => {
+    const content = document.createElement("span");
+    content.className = "no-script";
+    element.replaceWith(content);
+  });
+  await reads(page, "fr");
+}
+
+/** Dans la page : l'heure, deux images plus tard. Elles attendent la feuille de style, donc le navigateur a peint tout ce qui se voyait. */
+function afterTwoFrames() {
+  return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+}
+
+/**
+ * Avec JavaScript, rien de ce contenu ne se voit, même un instant : un lien de secret s'ouvre à
+ * l'adresse de l'accueil. Le script est retenu, et le premier texte peint doit venir après lui.
+ */
+async function hideUntilScript(browser, origin, address, answer) {
+  const page = await visitor(browser);
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  await page.route("**/assets/app-*.js", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto(origin + address, { waitUntil: "commit" });
+  await page.locator("#app h1").waitFor({ state: "attached" });
+  const releasedAt = await page.evaluate(afterTwoFrames);
+  release();
+  await page.getByRole("heading", { level: 1, name: answer }).waitFor();
+  const painted = await page.waitForFunction(() => performance.getEntriesByName("first-contentful-paint")[0]?.startTime);
+  if ((await painted.jsonValue()) < releasedAt) throw new Error(say(`${address} se montre avant son script`, `${address} shows before its script`));
+  return page;
+}
+
+/** L'adresse en français le reste pour un navigateur anglais ; le bouton change la langue, l'adresse et le titre, et le choix tient au rechargement. */
+async function switchLanguage(browser, origin) {
+  const { fr, en } = projectConfig.pages.home;
+  const page = await visitor(browser);
+  const settled = async (locale, path) => {
+    await page.waitForURL(origin + path);
+    await page.waitForFunction(({ lang, title }) => document.documentElement.lang === lang && document.title === title, { lang: locale, title: pageTitle("home", locale) });
+    const reference = await page.locator('link[rel="canonical"]').getAttribute("href");
+    if (!reference.endsWith(path)) throw new Error(say(`adresse de référence : ${reference}`, `reference address: ${reference}`));
+  };
+  await page.goto(origin + fr.path);
+  await settled("fr", fr.path);
+  await page.getByRole("link", { name: LANGUAGE_BUTTON.en }).click();
+  await settled("en", en.path);
+  await page.reload();
+  await settled("en", en.path);
+  await page.getByRole("link", { name: LANGUAGE_BUTTON.fr }).click();
+  await settled("fr", fr.path);
+}
+
+/** Les pages publiques, avec et sans leur script. */
+async function publicPagesProblem(origin) {
+  const browser = await chromium.launch({ channel: "chrome" });
+  try {
+    return (
+      (await stage(say("pages sans JavaScript", "pages without JavaScript"), () => readWithoutScript(browser, origin))) ??
+      (await stage(say("script bloqué", "blocked script"), () => readWithScriptBlocked(browser, origin))) ??
+      (await stage(say("arrivée sur la page", "arriving on the page"), async () => {
+        await hideUntilScript(browser, origin, projectConfig.paths.open, /./);
+        const page = await hideUntilScript(browser, origin, DAMAGED.link, DAMAGED.title);
+        // Un téléphone partage l'adresse de référence : celle de l'accueil n'a rien à faire sur un secret.
+        if ((await page.locator('link[rel="canonical"]').count()) > 0) throw new Error(say("un lien de secret garde l'adresse de l'accueil", "a secret link keeps the home address"));
+      })) ??
+      (await stage(say("langue de la page", "page language"), () => switchLanguage(browser, origin)))
+    );
+  } finally {
+    await browser.close();
+  }
+}
+
+/** Une visite de chaque page publique, enregistrée comme l'onglet Réseau l'exporte : le contrôle hors ligne doit la trouver conforme. */
 async function recordedVisitProblems(origin) {
   const folder = await mkdtemp(join(tmpdir(), "visite-"));
   const har = join(folder, "visite.har");
@@ -95,7 +209,7 @@ async function recordedVisitProblems(origin) {
   try {
     const context = await browser.newContext({ recordHar: { path: har, content: "embed" } });
     const page = await context.newPage();
-    await page.goto(new URL("/", origin).href, { waitUntil: "networkidle" });
+    for (const { path } of publicPages()) await page.goto(origin + path, { waitUntil: "networkidle" });
     await context.close();
     const manifest = JSON.parse(await readFile(new URL("../dist/manifest.json", import.meta.url), "utf8"));
     const { problems, checked } = await checkHar(await readFile(har, "utf8"), manifest, origin);
@@ -193,8 +307,8 @@ const service = await startWorker("wrangler.jsonc", { ...LOCAL, DEV_SKIP_ACCESS:
 let problems;
 try {
   const { origin } = await service.url;
-  const erasing = await withdrawalProblem(origin);
-  problems = [...(await checkLiveSite(origin)), ...(erasing === null ? [] : [erasing]), ...(await recordedVisitProblems(origin))];
+  const journeys = [await withdrawalProblem(origin), await publicPagesProblem(origin)].filter((problem) => problem !== null);
+  problems = [...(await checkLiveSite(origin)), ...journeys, ...(await recordedVisitProblems(origin))];
   // Si le parcours a échoué, ses comptes ne veulent plus rien dire.
   const board = problems.length === 0 ? await dashboardProblem(origin) : null;
   if (board !== null) problems.push(board);
@@ -208,7 +322,7 @@ if (problems.length > 0) {
 }
 console.log(
   say(
-    "Parcours réussi : fichiers conformes, un texte et un fichier ouverts une fois, puis refusés, un autre secret effacé avant d'être lu, visite enregistrée conforme, et tableau de bord juste, ouvert par sa seule passkey.",
-    "Run passed: files match, a text and a file opened once, then were refused, another secret was erased before being read, the recorded visit matches, and the dashboard, opened by its passkey alone, counted right.",
+    "Parcours réussi : fichiers conformes, un texte et un fichier ouverts une fois, puis refusés, un autre secret effacé avant d'être lu, pages lisibles sans JavaScript et muettes avant leur script, visite enregistrée conforme, et tableau de bord juste, ouvert par sa seule passkey.",
+    "Run passed: files match, a text and a file opened once, then were refused, another secret was erased before being read, pages read without JavaScript and stay blank until their script, the recorded visit matches, and the dashboard, opened by its passkey alone, counted right.",
   ),
 );

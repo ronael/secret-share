@@ -156,8 +156,8 @@ describe("frontières", () => {
     expect(links.length).toBeGreaterThan(5);
     for (const { tag, path } of links) {
       if (tag.includes("mailto:")) continue; // Ouvre la messagerie : la page reste.
-      // Une adresse d'ici vient toujours de `projectConfig.paths` ; toute autre mène à un autre site.
-      expect(tag, path).toContain(/\bpaths\./.test(tag) ? "{...IN_PLACE}" : "{...NEW_TAB}");
+      // Une adresse d'ici vient toujours de `projectConfig` (`paths` ou `pages`) ; toute autre mène à un autre site.
+      expect(tag, path).toMatch(/\b(?:paths|pages)[.[]/.test(tag) ? /\{\.\.\.(?:IN_PLACE\}|onThisPage\()/ : /\{\.\.\.NEW_TAB\}/);
     }
   });
 

@@ -11,7 +11,7 @@ import { landingMessages } from "../messages";
 import { Reveal } from "./Reveal";
 
 /** Ce que le chiffrement ne peut pas faire, dans cet ordre ; les textes viennent des messages. */
-const LIMIT_ICONS = { device: "laptop", link: "link", code: "shield", traces: "server" } as const satisfies Record<string, IconName>;
+export const LIMIT_ICONS = { device: "laptop", link: "link", code: "shield", traces: "server" } as const satisfies Record<string, IconName>;
 
 /** Ce que garde le serveur, montré tel quel, puis ce que le chiffrement ne peut pas faire. */
 export function ServerSection() {

@@ -9,6 +9,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildProblem, checkHar, compareToBuild, plainHttpProblem } from "../../scripts/live-check.mjs";
+import { projectConfig } from "../../src/project/config";
 import { HTTPS_ONLY_HEADERS, PAGE_CACHE_CONTROL, SECURITY_HEADERS } from "../../src/shared/security-headers";
 
 const HEADERS: Record<string, string> = { ...SECURITY_HEADERS, "Cache-Control": PAGE_CACHE_CONTROL };
@@ -16,6 +17,10 @@ const PAGE = "<!doctype html><title>Accueil</title>";
 const SCRIPT = "console.log(1);";
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 const MANIFEST = { "/assets/app.js": sha256(SCRIPT), "/index.html": sha256(PAGE) };
+/** Une autre page publique, qui a son fichier et son adresse : « /fr », servie par « /fr.html ». */
+const OTHER = "<!doctype html><title>Accueil, dans une autre langue</title>";
+const OTHER_PATH = projectConfig.pages.home.fr.path;
+const TWO_PAGES = { ...MANIFEST, [`${OTHER_PATH}.html`]: sha256(OTHER) };
 
 let server: Server | null = null;
 
@@ -56,6 +61,20 @@ describe("contrôle du site en ligne", () => {
     expect(changed[0]).toContain("/assets/app.js");
     server?.close();
     expect(await checkSite(await serve({ "/": PAGE }))).toHaveLength(1);
+  });
+
+  it("demande chaque page à son adresse, et la veut elle aussi conforme et jamais gardée", async () => {
+    const site: Record<string, string> = { "/": PAGE, [OTHER_PATH]: OTHER, "/assets/app.js": SCRIPT };
+    expect(await checkSite(await serve(site), TWO_PAGES)).toEqual([]);
+    server?.close();
+    expect(await checkSite(await serve({ ...site, [OTHER_PATH]: PAGE }), TWO_PAGES)).toEqual([expect.stringContaining(OTHER_PATH)]);
+    server?.close();
+    const kept = async (path: string) => ({
+      status: 200,
+      headers: new Headers({ ...HEADERS, ...(path === OTHER_PATH ? { "Cache-Control": "max-age=14400" } : {}) }),
+      bytes: async () => new TextEncoder().encode(site[path]),
+    });
+    expect(await compareToBuild(kept, TWO_PAGES, false)).toEqual([expect.stringMatching(new RegExp(`^${OTHER_PATH}.*Cache-Control`))]);
   });
 
   it("signale un en-tête absent, ou seulement élargi, une seule fois", async () => {
@@ -154,11 +173,14 @@ describe("contrôle d'une visite, sur son export HAR", () => {
     expect(await checkHar(har(VISIT), WITH_ICON, ORIGIN)).toEqual({ problems: [], checked: 2 });
   });
 
-  it("reconnaît la page à ses autres adresses, et compare chacune", async () => {
-    const { [`${ORIGIN}/`]: home, ...rest } = VISIT;
-    expect(await checkHar(har({ [`${ORIGIN}/legal`]: home ?? {}, ...rest }), MANIFEST, ORIGIN)).toEqual({ problems: [], checked: 2 });
-    const { problems } = await checkHar(har({ ...VISIT, [`${ORIGIN}/legal`]: { text: `${PAGE}<script src="//ailleurs.example"></script>` } }), MANIFEST, ORIGIN);
-    expect(problems).toEqual([expect.stringContaining("/legal")]);
+  it("compare chaque page reçue à son propre fichier, et la création réservée à celui de l'accueil", async () => {
+    const { [`${ORIGIN}/`]: home = {}, ...rest } = VISIT;
+    const pages = { [`${ORIGIN}${OTHER_PATH}`]: { text: OTHER }, [`${ORIGIN}${projectConfig.paths.create}`]: home };
+    expect(await checkHar(har({ ...pages, ...rest }), TWO_PAGES, ORIGIN)).toEqual({ problems: [], checked: 3 });
+    for (const text of [PAGE, `${OTHER}<script src="//ailleurs.example"></script>`]) {
+      const { problems } = await checkHar(har({ ...VISIT, [`${ORIGIN}${OTHER_PATH}`]: { text } }), TWO_PAGES, ORIGIN);
+      expect(problems, text).toEqual([expect.stringContaining(OTHER_PATH)]);
+    }
   });
 
   it("ne compte pas une réponse en erreur, que le navigateur n'exécute pas", async () => {
