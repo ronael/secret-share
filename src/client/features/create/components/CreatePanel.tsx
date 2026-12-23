@@ -1,18 +1,22 @@
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useDocumentTitle } from "../../../core/use-document-title";
 import { useStore } from "../../../core/use-store";
 import { AutoHeight } from "../../../design-system/AutoHeight";
 import { cn } from "../../../design-system/cn";
 import { Crossfade } from "../../../design-system/Crossfade";
+import { followGrowth } from "../../../design-system/follow-growth";
 import { Heading } from "../../../design-system/Heading";
 import { EASE_EXIT, EASE_OUT, UNFILTERED } from "../../../design-system/motion";
 import { useMessages } from "../../../i18n/context";
+import type { IncomingFiles } from "../incoming-files";
 import { createMessages } from "../messages";
 import type { CreateStore } from "../store";
 import { Composer, type ComposerHandle } from "./Composer";
 import { DropOverlay } from "./DropOverlay";
 import { ResultView } from "./ResultView";
+import { usePastedFiles } from "./use-pasted-files";
 
 const FADE = {
   initial: { opacity: 0, filter: "blur(4px)" },
@@ -49,6 +53,7 @@ export function CreatePanel({ store, variant, ref }: CreatePanelProps) {
   const [sealing, setSealing] = useState<{ text: string; finished: boolean } | null>(null);
   const firstView = useRef(true);
   const root = useRef<HTMLDivElement>(null);
+  const card = useRef<HTMLDivElement>(null);
   const composer = useRef<ComposerHandle>(null);
   useEffect(() => {
     firstView.current = false;
@@ -81,7 +86,26 @@ export function CreatePanel({ store, variant, ref }: CreatePanelProps) {
     void store.submit();
   };
 
+  const take = ({ files, folder }: IncomingFiles) => {
+    const writing = document.activeElement instanceof HTMLTextAreaElement && root.current?.contains(document.activeElement) === true;
+    flushSync(() => {
+      store.setMode("file");
+      if (files.length > 0) store.addFiles(files);
+      if (folder) store.refuseFolder();
+    });
+    // Collés dans le champ du texte, ils le remplacent : le focus les suit.
+    if (writing) composer.current?.focus();
+    if (card.current !== null) followGrowth(card.current);
+  };
+  // Lâchés ou collés, ils peuvent arriver loin de la carte : elle vient à l'écran.
+  const takeFromAnywhere = (incoming: IncomingFiles) => {
+    take(incoming);
+    card.current?.scrollIntoView({ block: "nearest" });
+  };
   const { phase } = state;
+  const editing = phase.name === "editing";
+  usePastedFiles(root, editing, takeFromAnywhere);
+
   const { titles, composer: writing, result } = useMessages(createMessages);
   const embedded = variant === "embedded";
   useDocumentTitle(phase.name === "done" ? titles.ready : embedded ? null : titles.create);
@@ -90,15 +114,8 @@ export function CreatePanel({ store, variant, ref }: CreatePanelProps) {
   const view = ready === null ? "creation" : "resultat";
 
   return (
-    <div ref={root} className={embedded ? "scroll-my-6" : undefined}>
-      <DropOverlay
-        enabled={phase.name === "editing"}
-        onFile={(file) => {
-          store.setMode("file");
-          store.setFile(file);
-          if (embedded) root.current?.scrollIntoView({ block: "nearest" });
-        }}
-      />
+    <div ref={root}>
+      <DropOverlay enabled={editing} chosen={state.files.length} onFiles={takeFromAnywhere} />
       {embedded ? null : (
         <AnimatePresence mode="wait" initial={false}>
           <m.div key={view} variants={FADE} initial="initial" animate="animate" exit="exit" className="mb-8 sm:mb-10">
@@ -106,7 +123,7 @@ export function CreatePanel({ store, variant, ref }: CreatePanelProps) {
           </m.div>
         </AnimatePresence>
       )}
-      <div className={cn(CARD, embedded ? "bg-card/90 backdrop-blur-xl backdrop-saturate-150" : "bg-card")}>
+      <div ref={card} className={cn(CARD, "scroll-my-6", embedded ? "bg-card/90 backdrop-blur-xl backdrop-saturate-150" : "bg-card")}>
         <AutoHeight step={view}>
           <Crossfade id={view}>
             {ready === null ? (
@@ -117,6 +134,7 @@ export function CreatePanel({ store, variant, ref }: CreatePanelProps) {
                 state={state}
                 sealingText={sealingText}
                 onSealed={() => setSealing((current) => (current === null ? null : { ...current, finished: true }))}
+                onFiles={(files) => take({ files, folder: false })}
                 onSubmit={submit}
                 focusOnMount={!firstView.current}
               />

@@ -2,7 +2,7 @@
 
 English · [Français](README.fr.md)
 
-Send a password, a piece of text or a file through a link that opens only once. The content is encrypted in the sender's browser, and the key travels in the link, after the `#`: browsers never send that part to the server. The server keeps only ciphertext, erases it as soon as it has been read, or when it expires, and cannot decrypt anything: stolen, its storage yields only noise.
+Send a password, a piece of text or files through a link that opens only once. The content is encrypted in the sender's browser, and the key travels in the link, after the `#`: browsers never send that part to the server. The server keeps only ciphertext, erases it as soon as it has been read, or when it expires, and cannot decrypt anything: stolen, its storage yields only noise.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.webp">
@@ -18,7 +18,7 @@ The site speaks English and French: it opens in the browser's language, and a bu
 
 ## How the secret is protected
 
-The browser draws a random 32-byte key and encrypts the content with AES-256-GCM. Every text is padded to 64 KiB, so a four-digit code and a full page have the same encrypted size; a file is encrypted in 64 KiB records, name and size included. The server therefore learns nothing about the length of a text, and the size of a file only to within 64 KiB. From the same key, the browser derives an opening token (HKDF-SHA-256). The server keeps only its hash and receives the token itself only at opening: enough to refuse it, never enough to decrypt.
+The browser draws a random 32-byte key and encrypts the content with AES-256-GCM. Every text is padded to 64 KiB, so a four-digit code and a full page have the same encrypted size; a file, or the ZIP archive that gathers several, is encrypted in 64 KiB records, name and size included. The server therefore learns nothing about the length of a text, and the size of a file only to within 64 KiB. From the same key, the browser derives an opening token (HKDF-SHA-256). The server keeps only its hash and receives the token itself only at opening: enough to refuse it, never enough to decrypt.
 
 A secret's address is drawn at random by the server. Nobody chooses it, not even the person who creates the secret: a link that has been used can never be used again to deliver something else.
 

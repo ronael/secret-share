@@ -3,6 +3,14 @@ import type { Format } from "../../../i18n/format";
 import type { CreateMode, CreateProblem } from "../store";
 import { nextUtcDay } from "../../../../shared/day";
 
+/** De quoi dire un problème : ce qu'on envoyait, et pour des fichiers, leur poids et celui qui est en cause. */
+export interface ProblemContext {
+  mode: CreateMode;
+  /** Taille de ce qui partirait, archive comprise. */
+  bytes: number;
+  fileName: string;
+}
+
 /** Les textes de la création, en français : la référence des autres langues. */
 export function createFr(f: Format) {
   const { limits } = projectConfig;
@@ -21,13 +29,24 @@ export function createFr(f: Format) {
       textPlaceholder: "Mot de passe, clé d'accès, message… Collez-\u2060le ici.",
       file: {
         label: "Fichier à transmettre",
-        title: "Déposez un fichier ici",
-        hint: `ou cliquez pour le choisir · ${f.size(limits.fileMaxBytes)} au plus`,
+        title: "Déposez vos fichiers ici",
+        hint: `ou cliquez pour les choisir · jusqu'à ${f.size(limits.fileMaxBytes)} en tout`,
         /** Sous le doigt, on ne dépose rien. */
-        touchTitle: "Choisissez un fichier",
-        touchHint: `${f.size(limits.fileMaxBytes)} au plus`,
-        change: "Changer",
+        touchTitle: "Choisissez vos fichiers",
+        touchHint: `Jusqu'à ${f.size(limits.fileMaxBytes)} en tout`,
+        add: "Ajouter",
         remove: "Retirer le fichier",
+        /** Plusieurs fichiers partent ensemble : c'est sous ce nom que le destinataire les recevra. */
+        archiveName: (count: number) => `${count} fichiers.zip`,
+        list: "Fichiers choisis",
+        removeNamed: (name: string) => `Retirer ${name}`,
+        /** Dit aux lecteurs d'écran à chaque ajout et à chaque retrait. */
+        added: (count: number, name: string) => (count > 1 ? `${count} fichiers ajoutés.` : `${name} ajouté.`),
+        removed: (name: string) => `${name} retiré.`,
+        total(count: number, size: string): string {
+          if (count === 0) return "Aucun fichier choisi.";
+          return count === 1 ? `Un fichier, ${size}.` : `${count} fichiers, ${size} en tout.`;
+        },
       },
       /** Un texte trop long pour partir tel quel : le bouton qui en fait un fichier, et le nom de ce fichier. */
       asFile: "L'envoyer comme fichier",
@@ -55,7 +74,7 @@ export function createFr(f: Format) {
       submit: "Créer le lien",
     },
     /** Ce qu'on dit à la personne quand la création bloque, avec ce qu'elle peut faire. */
-    problem(problem: CreateProblem, mode: CreateMode): string {
+    problem(problem: CreateProblem, { mode, bytes, fileName }: ProblemContext): string {
       switch (problem) {
         case "empty":
           return mode === "text" ? "Écrivez d'abord le secret à transmettre." : "Choisissez d'abord un fichier.";
@@ -63,6 +82,14 @@ export function createFr(f: Format) {
           return `Ce texte dépasse ${f.size(limits.textMaxBytes)}, la taille maximale.`;
         case "file-too-large":
           return `Ce fichier dépasse ${f.size(limits.fileMaxBytes)}, la taille maximale.`;
+        case "files-too-large":
+          return `Ces fichiers font ${f.size(bytes)} en tout. Le maximum est ${f.size(limits.fileMaxBytes)}\u00a0: retirez-\u2060en ${f.size(bytes - limits.fileMaxBytes)}.`;
+        case "too-many-files":
+          return `Un lien contient ${limits.archiveMaxFiles} fichiers au plus. Au-delà, réunissez-les vous-même dans une archive .zip.`;
+        case "folder":
+          return "Un dossier ne part pas tel quel. Déposez les fichiers qu'il contient, ou une archive .zip du dossier.";
+        case "file-changed":
+          return `«\u00a0${fileName}\u00a0» a changé, ou n'est plus à sa place. Retirez-\u2060le, puis choisissez-\u2060le de nouveau.`;
         case "passphrase-empty":
           return "Choisissez une phrase de passe, ou désactivez-la.";
         case "session-expired":
@@ -86,8 +113,13 @@ export function createFr(f: Format) {
       }
     },
     drop: {
-      title: "Lâchez le fichier ici.",
-      body: "Il sera chiffré sur cet appareil, son nom aussi.",
+      title: "Lâchez vos fichiers ici.",
+      body: "Ils seront chiffrés sur cet appareil, leur nom aussi.",
+      /** Des fichiers sont déjà choisis : on ajoute, on ne remplace pas. */
+      more: {
+        title: "Lâchez pour ajouter.",
+        body: (count: number) => (count > 1 ? `Les ${count} fichiers déjà choisis restent.` : "Le fichier déjà choisi reste."),
+      },
     },
     result: {
       lead: "Le lien est prêt.",

@@ -128,8 +128,8 @@ export function landingFr(f: Format) {
     },
     files: {
       lead: "Des fichiers aussi.",
-      soft: `Jusqu'à ${f.size(projectConfig.limits.fileMaxBytes)} chacun.`,
-      body: "Le fichier est découpé et chiffré morceau par morceau avant l'envoi. Son nom, son type et sa taille exacte voyagent chiffrés avec lui.",
+      soft: `Jusqu'à ${f.size(projectConfig.limits.fileMaxBytes)} en tout.`,
+      body: "Un ou plusieurs par lien, découpés et chiffrés morceau par morceau avant l'envoi. Leurs noms, types et tailles exactes voyagent chiffrés avec eux.",
       sampleName: "contrat-signé.pdf",
       sampleSize: f.size(2_600_000),
       rounded: "taille arrondie à 64\u00a0Ko près",

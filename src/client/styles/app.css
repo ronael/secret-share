@@ -269,8 +269,7 @@
   }
 
   button,
-  [role="button"],
-  label:has(input[type="file"]) {
+  [role="button"] {
     cursor: pointer;
   }
 

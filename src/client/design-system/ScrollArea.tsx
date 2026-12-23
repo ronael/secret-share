@@ -5,7 +5,7 @@ import { fadeClass, useScrollEdges } from "./use-scroll-edges";
 export interface ScrollAreaProps {
   /** Nom du bloc, lu quand il défile : on peut alors y entrer au clavier. */
   label: string;
-  className?: string;
+  className?: string | undefined;
   children: ReactNode;
 }
 
