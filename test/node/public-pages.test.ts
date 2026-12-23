@@ -8,13 +8,15 @@ import { commitOf } from "../../scripts/commit.mjs";
 import { pageFile } from "../../scripts/pages.mjs";
 import { plainMessages } from "../../src/client/app/plain-messages";
 import { askMessages } from "../../src/client/features/ask/messages";
+import { compareMessages } from "../../src/client/features/compare/messages";
 import { landingMessages } from "../../src/client/features/landing/messages";
 import { legalMessages } from "../../src/client/features/legal/messages";
 import { createFormat } from "../../src/client/i18n/format";
 import { type Locale, regionalTag } from "../../src/client/i18n/locale";
-import { pageTitle, projectConfig, publicPages } from "../../src/project/config";
+import { ELSEWHERE as OTHER_SERVICES, QUESTIONS, type QuestionId, SERVICES } from "../../src/project/comparison";
+import { isPublished, pageTitle, projectConfig, publicPages } from "../../src/project/config";
 import { built, builtFiles } from "./support/built";
-import { strings } from "./support/texts";
+import { strings, type Texts } from "./support/texts";
 
 const { domain, name: service, pages, locales, fallbackLocale, preview, creation } = projectConfig;
 const address = (path: string) => `https://${domain}${path}`;
@@ -68,12 +70,13 @@ describe.each(publicPages())("page $path, sans script", ({ name, locale, path, d
 
 /** Ce que l'accueil ne dit qu'avec son script : les essais, les scènes animées, et ce qui accompagne le formulaire. */
 const NEEDS_SCRIPT = ["demo", "scene", "closing", "hero.learnMore", "hero.receive", "proof.label", "proof.placeholder", "proof.examples", "proof.code", "proof.message", "proof.page", "received.trial", "ask.sample", "files.rounded"];
-/** Ce qui dépend de qui peut créer un secret, ou d'un commit connu ; et une phrase à trous, dont le texte entier n'est nulle part. */
+/** Ce qui dépend de qui peut créer un secret, ou d'un commit connu. */
 const ELSEWHERE = [
   ...(creation === "private" ? ["ask", "footer.create", "footer.request"] : ["footer.createPrivate", "openSource.private"]),
-  ...(commitOf(fileURLToPath(new URL("../..", import.meta.url))) === null ? ["footer.checked"] : []),
-  "footer.version",
+  ...(commitOf(fileURLToPath(new URL("../..", import.meta.url))) === null ? ["footer.checked", "footer.version"] : []),
 ];
+/** Un lien ou une date posés au milieu d'une phrase la coupent en morceaux. */
+const pieces = (texts: Texts): Texts => texts.flatMap(([path, text]) => text.split(/\{\w+\}/).map((part) => [path, part] as const));
 const skipped = (path: string) => [...NEEDS_SCRIPT, ...ELSEWHERE].some((part) => new RegExp(`^${part.replace(".", "\\.")}(?:[.[]|$)`).test(path));
 
 describe("texte des pages sans script", () => {
@@ -82,15 +85,14 @@ describe("texte des pages sans script", () => {
     const landing = landingMessages[locale](formatFor(locale));
     const texts = [...Object.entries(landing).flatMap(([part, value]) => strings(value, part)), ["files.chunks", landing.files.chunks(40)] as const];
     expect(texts.length).toBeGreaterThan(60);
-    expect(texts.filter(([path, text]) => !skipped(path) && !html.includes(text))).toEqual([]);
+    expect(pieces(texts).filter(([path, text]) => !skipped(path) && !html.includes(text))).toEqual([]);
   });
 
-  it.each(locales)("dit toutes les mentions légales (%s)", (locale) => {
-    const html = read(pages.legal[locale].path);
-    // Une adresse posée au milieu d'une phrase la coupe en deux.
-    const texts = strings(legalMessages[locale](formatFor(locale)), "legal").flatMap(([path, text]) => text.split(/\{\w+\}/).map((part) => [path, part] as const));
-    expect(texts.length).toBeGreaterThan(20);
-    expect(texts.filter(([, text]) => !html.includes(text))).toEqual([]);
+  it.each(publicPages().filter(({ name }) => name === "legal" || name === "compare"))("dit tout le texte de la page ($path)", ({ name, locale, path }) => {
+    const dictionary = name === "legal" ? legalMessages : compareMessages;
+    const texts = pieces(strings(dictionary[locale](formatFor(locale)), name));
+    expect(texts.length).toBeGreaterThan(10);
+    expect(texts.filter(([, text]) => !read(path).includes(text))).toEqual([]);
   });
 
   it.each(publicPages().filter(({ name }) => name === "request"))("dit comment se passe une demande ($path)", ({ locale, path }) => {
@@ -111,6 +113,39 @@ describe("texte des pages sans script", () => {
     const notice = (path: string) => [...read(path).matchAll(/<noscript>[\s\S]*?<\/noscript>/g)].join("");
     const speaks = (path: string) => locales.filter((locale) => new RegExp(`<div lang="${locale}"[^>]*><h2`).test(notice(path)));
     expect(speaks(here)).toEqual(own === fallbackLocale ? [...locales] : [own]);
+  });
+});
+
+/** Un tableau de la page, ligne par ligne : ce que dit chaque case, et l'adresse où elle mène. */
+function table(path: string): { text: string; source: string | undefined }[][] {
+  const html = read(path);
+  const rows = html.slice(html.indexOf("<table"), html.indexOf("</table>")).matchAll(/<tr\b[\s\S]*?<\/tr>/g);
+  return [...rows].map(([row]) =>
+    [...row.matchAll(/<(td|th)\b[\s\S]*?<\/\1>/g)].map(([cell]) => ({
+      text: cell.replace(/<[^>]*>/g, " ").replace(/ +/g, " ").trim(),
+      source: /<a href="([^"]+)" target="_blank"/.exec(cell)?.[1],
+    })),
+  );
+}
+
+describe.runIf(isPublished("compare"))("comparaison avec les autres services, sans script", () => {
+  const questions = Object.keys(QUESTIONS) as QuestionId[];
+
+  it.each(locales)("donne toutes les réponses, chacune sous son service et avec sa source (%s)", (locale) => {
+    const { corner, kind } = compareMessages[locale](formatFor(locale)).table;
+    expect(table(pages.compare[locale].path)).toEqual([
+      [corner, ...SERVICES.map(({ name }) => name)].map((text) => ({ text, source: undefined })),
+      [{ text: kind, source: undefined }, ...SERVICES.map(({ name, url, kind: own }) => ({ text: `${name} ${own[locale]}`, source: url }))],
+      ...questions.map((id) => [
+        { text: QUESTIONS[id][locale], source: undefined },
+        ...SERVICES.map(({ name, answers }) => ({ text: `${name} ${answers[id][locale]}`, source: answers[id].source })),
+      ]),
+    ]);
+  });
+
+  it.each(locales)("cite sous le tableau les services qu'il ne détaille pas, avec leurs sources (%s)", (locale) => {
+    const sources = [...read(pages.compare[locale].path).matchAll(/<a href="([^"]+)" target="_blank"[^>]*>([^<]+)<\/a>/g)].map(([, url, text]) => [text, url]);
+    expect(sources).toEqual(expect.arrayContaining(OTHER_SERVICES.flatMap(({ name, url, facts }) => [[name, url], ...facts.map((fact) => [fact[locale], fact.source])])));
   });
 });
 

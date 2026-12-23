@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import type { PageName } from "../../project/config/index";
+import { ComparePage } from "../features/compare/components/ComparePage";
 import { LegalPage } from "../features/legal/components/LegalPage";
 
 /** Une page publique qui se lit, sans rien à y faire : toutes, sauf l'accueil et la demande d'un secret. */
@@ -12,5 +13,6 @@ export type TextPageName = Exclude<PageName, "home" | "request">;
  * construction à l'autre.
  */
 export const TEXT_PAGES: Record<TextPageName, ComponentType> = {
+  compare: ComparePage,
   legal: LegalPage,
 };
