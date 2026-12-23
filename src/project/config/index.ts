@@ -79,9 +79,9 @@ export const projectConfig = {
    * l'aperçu montre toujours la page d'accueil.
    */
   preview: {
-    /** Image de 1200 × 630, servie à la racine. « pnpm preview-image » la redessine. */
-    image: "/og.png",
-    /** Son titre, dans la langue de `fallbackLocale` : celui de l'accueil. */
+    /** Une image de 1200 × 630 par langue, servie à la racine. « pnpm preview-image » les redessine. */
+    image: { fr: "/og-fr.png", en: "/og.png" },
+    /** Son titre : celui de l'accueil. */
     headline: {
       fr: ["Un lien, une\u00a0lecture.", "Le serveur, lui, ne lit rien."],
       en: ["One link, one read.", "The server reads nothing."],
