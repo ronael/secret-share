@@ -20,7 +20,7 @@ export function LinkHelp() {
     <span className="font-mono text-[0.875em] whitespace-nowrap text-foreground">{`https://${projectConfig.domain}/`}</span>
   );
   return (
-    <div className="mt-8 sm:mt-10">
+    <div className="pt-8 sm:pt-10">
       <button
         type="button"
         aria-expanded={open}

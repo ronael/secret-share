@@ -40,23 +40,25 @@ export function ActionBar({
 }: ActionBarProps) {
   return (
     <div className={cn("flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between sm:gap-8", className)}>
-      <AutoHeight className={cn("min-w-0", noteClassName)}>
-        <Crossfade id={aside === null ? (error ?? note) : "commande"} className="items-center" faceClassName="grid content-center">
-          {aside !== null ? (
-            aside
-          ) : error !== null ? (
-            <p role="alert" className="flex items-start gap-2 text-sm text-danger-text">
-              <Icon name="alert" className="mt-px size-[1.125rem]" />
-              {error}
-            </p>
-          ) : (
-            <p className="flex items-start gap-2 text-sm text-muted-foreground">
-              {noteIcon === undefined ? null : <Icon name={noteIcon} className="mt-px size-[1.125rem]" />}
-              {note}
-            </p>
-          )}
-        </Crossfade>
-      </AutoHeight>
+      <div className={cn("min-w-0", noteClassName)}>
+        <AutoHeight>
+          <Crossfade id={aside === null ? (error ?? note) : "commande"} className="items-center" faceClassName="grid content-center">
+            {aside !== null ? (
+              aside
+            ) : error !== null ? (
+              <p role="alert" className="flex items-start gap-2 text-sm text-danger-text">
+                <Icon name="alert" className="mt-px size-[1.125rem]" />
+                {error}
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-sm text-muted-foreground">
+                {noteIcon === undefined ? null : <Icon name={noteIcon} className="mt-px size-[1.125rem]" />}
+                {note}
+              </p>
+            )}
+          </Crossfade>
+        </AutoHeight>
+      </div>
       <Crossfade id={actionId} className="shrink-0">
         {children}
       </Crossfade>

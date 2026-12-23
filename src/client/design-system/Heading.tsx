@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef } from "react";
+import { bringIntoView } from "./bring-into-view";
 import { cn } from "./cn";
 
 export interface HeadingProps {
@@ -30,11 +31,7 @@ export function Heading({ lead, soft, level = 1, size = "title", focusOnMount = 
     const element = ref.current;
     if (!focusAtMount.current || element === null) return;
     element.focus({ preventScroll: true });
-    const { top } = element.getBoundingClientRect();
-    if (top < 0 || top > window.innerHeight * 0.6) {
-      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      element.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
-    }
+    return bringIntoView(element);
   }, []);
   const Tag = level === 1 ? "h1" : "h2";
   const part = "block text-balance";

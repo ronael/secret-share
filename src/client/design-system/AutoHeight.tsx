@@ -8,7 +8,6 @@ const STEP_MS = 1000;
 
 export interface AutoHeightProps {
   children: ReactNode;
-  className?: string | undefined;
   /**
    * Le contenu anime déjà ses propres hauteurs, ou change à la frappe : ne suivre que son
    * remplacement entier, signalé par un changement de `step`. Le reste du temps, la hauteur
@@ -24,33 +23,45 @@ export interface AutoHeightProps {
  * temps de passer de l'ancienne à la nouvelle. Le débordement n'est coupé que pendant ce
  * temps, et seulement en hauteur, pour ne pas rogner les anneaux de focus ni les ombres ;
  * `clip` ne fait pas du bloc une zone qui défile quand un champ y prend le focus.
+ *
+ * Une hauteur minimale garde la place de l'ancien contenu jusqu'au début du mouvement. Sans
+ * elle, la page raccourcit le temps d'une mise en page, et le navigateur la remonte d'un
+ * coup, de plusieurs centaines de pixels, si l'on était en bas.
  */
-export function AutoHeight({ children, className, step }: AutoHeightProps) {
+export function AutoHeight({ children, step }: AutoHeightProps) {
   const box = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const following = useRef(step === undefined);
+  const known = useRef<number | null>(null);
 
   useLayoutEffect(() => {
     const outer = box.current;
     const inner = content.current;
     if (outer === null || inner === null) return;
-    let known: number | null = null;
+    known.current = null;
     let move: Animation | null = null;
     // Prévenu avant que l'écran ne soit peint : l'ancienne hauteur est remise sans qu'un saut se voie.
     const observer = new ResizeObserver(() => {
       const next = inner.getBoundingClientRect().height;
-      const previous = known;
-      known = next;
-      if (previous === null || previous === next || !following.current) return;
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      const previous = known.current;
+      known.current = next;
+      if (previous === next) return;
+      const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const kept = following.current && !still ? `${next}px` : "";
+      if (previous === null || kept === "") {
+        outer.style.minHeight = kept;
+        return;
+      }
       const from = move === null ? previous : Number.parseFloat(getComputedStyle(outer).height);
       move?.cancel();
       const started = outer.animate([{ height: `${from}px` }, { height: `${next}px` }], MOVE);
       move = started;
       outer.style.overflowY = "clip";
+      outer.style.minHeight = "";
       started.onfinish = () => {
         move = null;
         outer.style.overflowY = "";
+        outer.style.minHeight = following.current ? kept : "";
       };
     });
     observer.observe(inner);
@@ -58,22 +69,26 @@ export function AutoHeight({ children, className, step }: AutoHeightProps) {
       observer.disconnect();
       move?.cancel();
       outer.style.overflowY = "";
+      outer.style.minHeight = "";
     };
   }, []);
 
   const shownStep = useRef(step);
   useLayoutEffect(() => {
-    if (step === undefined || step === shownStep.current) return;
+    const outer = box.current;
+    if (outer === null || step === undefined || step === shownStep.current) return;
     shownStep.current = step;
     following.current = true;
+    outer.style.minHeight = `${known.current ?? 0}px`;
     const release = setTimeout(() => {
       following.current = false;
+      outer.style.minHeight = "";
     }, STEP_MS);
     return () => clearTimeout(release);
   }, [step]);
 
   return (
-    <div ref={box} className={className}>
+    <div ref={box}>
       <div ref={content}>{children}</div>
     </div>
   );
