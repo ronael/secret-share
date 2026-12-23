@@ -1,6 +1,6 @@
 import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { numbered, safeFileName } from "../../../src/cli/file-names";
+import { numbered, plainFileName, safeFileName } from "../../../src/cli/file-names";
 
 describe("nom d'un fichier reçu", () => {
   it.each([
@@ -39,6 +39,11 @@ describe("nom d'un fichier reçu", () => {
     expect(new TextEncoder().encode(numbered(long, 100)).length).toBeLessThanOrEqual(255);
     expect(long).toMatch(/^é+\.tar\.gz$/);
     expect(new TextEncoder().encode(safeFileName(`a.${"b".repeat(400)}`)).length).toBeLessThanOrEqual(255);
+  });
+
+  it("se remplace par un nom que tout disque accepte, qui garde une extension ordinaire", () => {
+    expect(plainFileName("plage \u0378.jpg")).toBe("secret.jpg");
+    for (const name of ["photo", "a.\u0378", `a.${"b".repeat(400)}`]) expect(plainFileName(name)).toBe("secret");
   });
 
   it("se numérote quand la place est prise", () => {

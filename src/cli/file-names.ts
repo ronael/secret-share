@@ -44,6 +44,11 @@ export function safeFileName(received: string): string {
   return shortened(name === "" ? FALLBACK : name);
 }
 
+/** Un nom que tout disque accepte, à la place de celui qu'un disque refuse. Une extension ordinaire reste. */
+export function plainFileName(refused: string): string {
+  return FALLBACK + (/\.[a-z\d]{1,10}$/i.exec(refused)?.[0] ?? "");
+}
+
 /** Le même, quand la place est prise : « rapport (1).pdf ». */
 export function numbered(name: string, count: number): string {
   if (count === 0) return name;

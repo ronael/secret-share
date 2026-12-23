@@ -8,7 +8,7 @@ import { projectConfig } from "../../project/config/index";
 import type { SecretInfo } from "../../shared/secret-state";
 import type { Options } from "../arguments";
 import { EXIT, type ExitCode, Failure } from "../exit";
-import { numbered, safeFileName } from "../file-names";
+import { numbered, plainFileName, safeFileName } from "../file-names";
 import type { SecretServer } from "../ports";
 import { explain, goneFailure, sentence } from "../problems";
 import { systemCode } from "../system-code";
@@ -21,6 +21,9 @@ type Place =
   | { to: "file"; path: string; replace: boolean; room: string | null }
   | { to: "folder"; path: string; room: string };
 type Destination = Place | { to: "output" };
+
+/** Ce que répond un disque à un nom dont il ne veut pas : un caractère qu'il ne connaît pas encore, trop de lettres. */
+const NAME_REFUSED: ReadonlySet<string> = new Set(["EILSEQ", "EINVAL", "ENAMETOOLONG"]);
 
 /** Un secret ouvert, et où le mettre. */
 export interface Opened {
@@ -128,9 +131,15 @@ async function saveBeside(folder: string, name: string, content: Blob, { files }
 }
 
 async function saveAt(place: Place, name: string, content: Blob, tools: Tools): Promise<string> {
-  if (place.to === "folder") return saveBeside(place.path, name, content, tools);
-  // La place a pu être prise depuis qu'on l'a regardée : on se met à côté.
-  return (await tools.files.save(place.path, content, place.replace)) ? place.path : saveBeside(dirname(place.path), name, content, tools);
+  const folder = place.to === "folder" ? place.path : dirname(place.path);
+  try {
+    // La place a pu être prise depuis qu'on l'a regardée : on se met à côté.
+    if (place.to === "file" && (await tools.files.save(place.path, content, place.replace))) return place.path;
+    return await saveBeside(folder, name, content, tools);
+  } catch (error) {
+    if (place.room === null || !NAME_REFUSED.has(systemCode(error) ?? "")) throw error;
+    return saveBeside(folder, plainFileName(name), content, tools);
+  }
 }
 
 /** Enregistre un secret qui n'existe plus qu'ici : si la place manque, on en demande une autre. */
@@ -188,7 +197,7 @@ async function deliver({ secret, destination }: Opened, tools: Tools): Promise<b
   // Pas avant : tant que le fichier n'est pas sur le disque, la copie du serveur peut encore servir.
   const erased = await secret.received();
   await announceFile(path, header.size, tools);
-  if (destination.to === "folder" && name !== header.name) terminal.say(texts.open.renamed(header.name));
+  if (destination.to === "folder" && basename(path) !== header.name) terminal.say(texts.open.renamed(header.name));
   if (isRiskyFile(header.name)) terminal.say(texts.site.open.file.risky);
   else if (riskyInside !== null) terminal.say(texts.site.open.file.riskyInside(riskyInside));
   return erased;

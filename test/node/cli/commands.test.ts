@@ -388,6 +388,23 @@ describe("ouvrir un fichier", () => {
     expect(server.secrets.get(id)?.ciphertext).toHaveLength(0);
   });
 
+  it("le garde sous un nom ordinaire quand le disque refuse celui d'origine, au lieu de le perdre", async () => {
+    const files = new NodeFiles();
+    const save = files.save.bind(files);
+    // Le disque d'un Mac refuse les caractères qu'il ne connaît pas encore, comme un émoji trop récent.
+    files.save = async (path, ...rest) => {
+      if (path.includes("\u0378")) throw Object.assign(new Error("nom refusé"), { code: "EILSEQ" });
+      return save(path, ...rest);
+    };
+    const { exit, terminal, said } = await type(["open", (await sendFile("reçu", "plage \u0378.jpg")).link, "-o", folder], { files });
+    expect(exit).toBe(EXIT.done);
+    expect(terminal.output).toBe(`${join(folder, "secret.jpg")}\n`);
+    expect(said).toBe(texts.open.renamed("plage \u0378.jpg"));
+
+    const long = join(folder, "x".repeat(300));
+    expect((await type(["open", (await send("a")).link, "-o", long])).terminal.output).toBe(`${join(folder, "secret")}\n`);
+  });
+
   it("ne laisse pas un fichier à moitié écrit", async () => {
     const cut = new Blob();
     cut.stream = () =>
