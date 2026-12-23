@@ -8,7 +8,7 @@ import { useMessages } from "../../../i18n/context";
 import { answerMessages } from "../messages";
 import type { AnswerStore, Undelivered } from "../store";
 
-/** Le secret est chiffré et déposé, mais la connexion a lâché avant que la personne n'en reçoive le lien. */
+/** Le secret est chiffré et déposé, mais le serveur n'a pas confirmé avoir reçu la réponse. */
 export function UndeliveredAnswer({ store, phase }: { store: AnswerStore; phase: Undelivered }) {
   const t = useMessages(answerMessages).undelivered;
   return (

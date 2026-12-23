@@ -15,7 +15,7 @@ export type AnswerEnd =
   /** Le lien a été abîmé en route : la page le voit sans rien demander au serveur. */
   | { name: "damaged" };
 
-/** Le secret est déposé, mais la personne qui l'attend n'en a pas encore le lien. */
+/** Le secret est déposé, mais rien ne dit que la personne qui l'attend en ait le lien. */
 export interface Undelivered {
   name: "undelivered";
   problem: WatchProblem;
@@ -59,7 +59,7 @@ export interface AnswerStore extends Store<AnswerState> {
   comeBack(): Promise<void>;
   /** Le secret est déposé : sa réponse part vers la personne qui l'attend. */
   deliver(deposit: Deposit): Promise<void>;
-  /** Un nouvel essai, quand la connexion a lâché. */
+  /** Un nouvel essai, quand l'envoi n'a pas été confirmé. */
   retry(): Promise<void>;
   /** C'est sa demande : sa passkey le prouve. */
   claimWithPasskey(): Promise<void>;

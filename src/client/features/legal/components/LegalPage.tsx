@@ -90,6 +90,7 @@ export function LegalPage() {
             <Template text={t.report.write} slots={{ email }} />
           </p>
           <p>{t.report.how}</p>
+          <p>{t.report.answered}</p>
           <p>{t.report.authorities}</p>
         </Section>
       )}
