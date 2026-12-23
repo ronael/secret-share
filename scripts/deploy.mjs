@@ -295,9 +295,12 @@ async function confirm() {
 function signTag(head) {
   const stamp = new Date().toISOString().slice(0, 16).replaceAll("-", "").replace(":", "").replace("T", "-");
   const tag = `deploy-${stamp}`;
+  // git garde pour lui l'entrée de gpg, qui ne sait alors plus dans quel terminal demander la phrase de passe.
+  const terminal = spawnSync("tty", { encoding: "utf8", stdio: ["inherit", "pipe", "ignore"] });
   const signed = spawnSync("git", ["tag", "--sign", "--local-user", deployConfig.signingKeyFingerprint, "--message", say(`Déploiement de ${head}`, `Deployment of ${head}`), tag], {
     cwd: root,
     stdio: "inherit",
+    env: terminal.status === 0 ? { GPG_TTY: terminal.stdout.trim(), ...process.env } : process.env,
   });
   if (signed.status !== 0) throw new Refusal(say("l'étiquette n'a pas été signée", "the tag was not signed"));
   if (!isSigned(tag)) {
