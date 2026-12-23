@@ -11,7 +11,9 @@ import {
   cleanFileName,
   deriveSecretKeys,
   encryptText,
+  type FileContent,
   FileEncryptor,
+  type FileHeader,
   newFollowToken,
   newMasterSecret,
   normalizePassphrase,
@@ -19,8 +21,11 @@ import {
 import { toBase64Url } from "../../../../shared/base64url";
 import type { CreatedResponse } from "../../../../shared/protocol";
 import type { SecretUploader } from "../ports";
+import { contentOf } from "../read-file";
+import { zip } from "../zip";
 
-export type SecretContent = { kind: "text"; text: string } | { kind: "file"; file: File };
+/** Un fichier part tel quel ; plusieurs, dans une seule archive ZIP. */
+export type SecretContent = { kind: "text"; text: string } | { kind: "files"; files: readonly File[] };
 
 export interface CreateOptions {
   ttlSeconds: number;
@@ -28,6 +33,8 @@ export interface CreateOptions {
   passphrase: string | null;
   /** Origine du site, pour composer le lien. */
   origin: string;
+  /** Le nom de l'archive qui réunit tant de fichiers, dans la langue de la page. */
+  archiveName: (count: number) => string;
   onProgress?: ((fraction: number) => void) | undefined;
   /** La connexion a lâché pendant l'envoi d'un fichier, qui attend son retour (vrai), ou repart (faux). */
   onWaiting?: ((waiting: boolean) => void) | undefined;
@@ -41,8 +48,19 @@ export interface CreatedSecret {
   followLink: string;
   expiresAt: number;
   hasPassphrase: boolean;
-  /** Le fichier envoyé, rappelé à côté du lien ; null pour un texte. */
+  /** Le fichier ou l'archive envoyée, rappelée à côté du lien ; null pour un texte. */
   file: { name: string; size: number } | null;
+}
+
+/** Ce que le destinataire recevra : le fichier choisi, ou l'archive qui les réunit. */
+async function packed(files: readonly File[], options: CreateOptions): Promise<{ header: FileHeader; content: FileContent }> {
+  const [file] = files;
+  if (file === undefined) throw new RangeError("Aucun fichier à envoyer");
+  if (files.length === 1) {
+    return { header: { name: clampFileName(cleanFileName(file.name)), type: file.type, size: file.size }, content: contentOf(file) };
+  }
+  const archive = await zip(files, options.signal);
+  return { header: { name: options.archiveName(files.length), type: "application/zip", size: archive.size }, content: archive };
 }
 
 export async function createSecret(
@@ -65,9 +83,9 @@ export async function createSecret(
     signal?.throwIfAborted();
     created = await uploader.createText({ ...announced, ciphertext: toBase64Url(ciphertext) }, signal);
   } else {
-    const { file } = content;
-    sentFile = { name: clampFileName(cleanFileName(file.name)), size: file.size };
-    const encryptor = new FileEncryptor(keys, file, { name: sentFile.name, type: file.type, size: file.size });
+    const { header, content: plain } = await packed(content.files, options);
+    sentFile = { name: header.name, size: header.size };
+    const encryptor = new FileEncryptor(keys, plain, header);
     const { id } = await uploader.startFile({ ...announced, size: encryptor.ciphertextBytes, partCount: encryptor.partCount }, signal);
     // L'avancement suit les octets partis, pas seulement les morceaux finis : un
     // fichier d'un seul morceau avance aussi. Il ne recule pas quand un morceau repart.

@@ -2,7 +2,7 @@
 
 [English](README.md) · Français
 
-Pour transmettre un mot de passe, un texte ou un fichier par un lien qui ne s'ouvre qu'une fois. Le contenu est chiffré dans le navigateur de l'expéditeur, et la clé voyage dans le lien, après le `#` : les navigateurs n'envoient jamais cette partie au serveur. Le serveur ne garde que du chiffré, l'efface dès qu'il a été lu, ou à l'expiration, et ne peut rien déchiffrer : volé, son stockage ne livre que du bruit.
+Pour transmettre un mot de passe, un texte ou des fichiers par un lien qui ne s'ouvre qu'une fois. Le contenu est chiffré dans le navigateur de l'expéditeur, et la clé voyage dans le lien, après le `#` : les navigateurs n'envoient jamais cette partie au serveur. Le serveur ne garde que du chiffré, l'efface dès qu'il a été lu, ou à l'expiration, et ne peut rien déchiffrer : volé, son stockage ne livre que du bruit.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/accueil-sombre.webp">
@@ -18,7 +18,7 @@ Le site parle français et anglais : il s'ouvre dans la langue du navigateur, e
 
 ## Comment le secret est protégé
 
-Le navigateur tire une clé de 32 octets au hasard et chiffre le contenu en AES-256-GCM. Tout texte est complété jusqu'à 64 Kio, si bien qu'un code de quatre chiffres et une page entière ont la même taille chiffrée ; un fichier est chiffré par blocs de 64 Kio, nom et taille compris. Le serveur ne voit donc rien de la longueur d'un texte, et la taille d'un fichier à 64 Kio près. De la même clé, le navigateur dérive un jeton d'ouverture (HKDF-SHA-256). Le serveur n'en garde que l'empreinte et ne reçoit le jeton qu'à l'ouverture : de quoi la refuser, jamais de quoi déchiffrer.
+Le navigateur tire une clé de 32 octets au hasard et chiffre le contenu en AES-256-GCM. Tout texte est complété jusqu'à 64 Kio, si bien qu'un code de quatre chiffres et une page entière ont la même taille chiffrée ; un fichier, ou l'archive ZIP qui en réunit plusieurs, est chiffré par blocs de 64 Kio, nom et taille compris. Le serveur ne voit donc rien de la longueur d'un texte, et la taille d'un fichier à 64 Kio près. De la même clé, le navigateur dérive un jeton d'ouverture (HKDF-SHA-256). Le serveur n'en garde que l'empreinte et ne reçoit le jeton qu'à l'ouverture : de quoi la refuser, jamais de quoi déchiffrer.
 
 L'adresse d'un secret est tirée au hasard par le serveur. Personne ne la choisit, pas même la personne qui crée le secret : un lien qui a servi ne pourra jamais resservir à livrer autre chose.
 

@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../src/client/core/http";
 import type { SendEvents } from "../../src/client/features/create/ports";
-import { createCreateStore } from "../../src/client/features/create/store";
+import { problemPlace } from "../../src/client/features/create/problems";
+import { createCreateStore, filesUsage } from "../../src/client/features/create/store";
 import { createSecret } from "../../src/client/features/create/usecases/create-secret";
 import { createOpenStore } from "../../src/client/features/open/store";
 import { createUnsealer, peekSecret, type UnsealedSecret } from "../../src/client/features/open/usecases/open-secret";
@@ -12,8 +13,10 @@ import { newReaderToken } from "../../src/shared/protocol";
 import type { SecretState } from "../../src/shared/secret-state";
 import { PART_BYTES } from "../../src/shared/layout";
 import { MemorySecretServer } from "./support/memory-server";
+import { readZip } from "./support/zip-reader";
 
-const ORIGIN = "https://pli.exemple";
+/** Ce que la page ajoute d'elle-même à chaque envoi. */
+const PAGE = { origin: "https://pli.exemple", archiveName: (count: number) => `${count} fichiers.zip` };
 
 function linkOf(url: string): SecretLink {
   const link = parseLinkFragment(new URL(url).hash);
@@ -22,7 +25,7 @@ function linkOf(url: string): SecretLink {
 }
 
 async function create(server: MemorySecretServer, text: string, passphrase: string | null = null) {
-  return createSecret(server, { kind: "text", text }, { origin: ORIGIN, ttlSeconds: 3600, passphrase });
+  return createSecret(server, { kind: "text", text }, { ...PAGE, ttlSeconds: 3600, passphrase });
 }
 
 /** Une page de plus ouvre ce lien. */
@@ -48,7 +51,7 @@ describe("créer puis ouvrir (cas d'usage)", () => {
   it("transmet un texte une seule fois, la clé restant dans le lien", async () => {
     const server = new MemorySecretServer();
     const created = await create(server, "identifiant : marie / mot de passe : 8hT!q2");
-    expect(created.link.startsWith(`${ORIGIN}/#v1.`)).toBe(true);
+    expect(created.link.startsWith(`${PAGE.origin}/#v1.`)).toBe(true);
     expect(created.hasPassphrase).toBe(false);
 
     // Le serveur a donné l'identifiant ; il n'a reçu ni le texte, ni la clé.
@@ -91,8 +94,8 @@ describe("créer puis ouvrir (cas d'usage)", () => {
     const progress: number[] = [];
     const created = await createSecret(
       server,
-      { kind: "file", file },
-      { origin: ORIGIN, ttlSeconds: 3600, passphrase: null, onProgress: (fraction) => progress.push(fraction) },
+      { kind: "files", files: [file] },
+      { ...PAGE, ttlSeconds: 3600, passphrase: null, onProgress: (fraction) => progress.push(fraction) },
     );
     expect(progress.at(-1)).toBe(1);
     expect(progress.length).toBeGreaterThanOrEqual(2);
@@ -108,6 +111,35 @@ describe("créer puis ouvrir (cas d'usage)", () => {
     await expect(openLink(server, created.link)).rejects.toMatchObject({ code: "gone", reason: "opened" });
     expect(await opened.received()).toBe(true);
     await expect(opened.download(() => undefined)).rejects.toMatchObject({ code: "gone" });
+  });
+
+  it("réunit plusieurs fichiers dans une archive, reçue à l'identique", async () => {
+    const server = new MemorySecretServer();
+    const files = [sampleFile(PART_BYTES + 4321, "bail signé.pdf"), sampleFile(0, "vide.txt"), sampleFile(700, "bail signé.pdf")];
+    const created = await createSecret(server, { kind: "files", files }, { ...PAGE, ttlSeconds: 3600, passphrase: null });
+    const opened = await openLink(server, created.link);
+    if (opened.kind !== "file") throw new Error("fichier attendu");
+    const { header, blob } = await opened.download(() => undefined);
+    expect(header).toEqual({ name: "3 fichiers.zip", type: "application/zip", size: blob.size });
+    expect(created.file).toEqual({ name: "3 fichiers.zip", size: blob.size });
+    const received = readZip(new Uint8Array(await blob.arrayBuffer()));
+    expect(received.map(({ name }) => name)).toEqual(["bail signé.pdf", "vide.txt", "bail signé (2).pdf"]);
+    const sent = await Promise.all(files.map(async (file) => Buffer.from(await file.arrayBuffer())));
+    expect(received.every(({ content }, index) => sent[index]?.equals(content))).toBe(true);
+  });
+
+  it("cesse de lire les fichiers dès qu'on annule, sans attendre la fin de l'archive", async () => {
+    const canceller = new AbortController();
+    let reads = 0;
+    const read = async (start: number, end: number) => {
+      reads += 1;
+      canceller.abort();
+      return new ArrayBuffer(end - start);
+    };
+    const big = Object.defineProperty(sampleFile(5_000_000), "slice", { value: (start: number, end: number) => ({ arrayBuffer: () => read(start, end) }) });
+    const options = { ...PAGE, ttlSeconds: 3600, passphrase: null, signal: canceller.signal };
+    await expect(createSecret(new MemorySecretServer(), { kind: "files", files: [big, sampleFile(10)] }, options)).rejects.toMatchObject({ name: "AbortError" });
+    expect(reads).toBe(1);
   });
 
   it("reprend une ouverture avec le jeton de lecture d'avant le rechargement", async () => {
@@ -127,7 +159,7 @@ describe("créer puis ouvrir (cas d'usage)", () => {
 
 describe("écran de création (store)", () => {
   function storeWith(server: MemorySecretServer) {
-    return createCreateStore((content, options) => createSecret(server, content, { ...options, origin: ORIGIN }));
+    return createCreateStore((content, options) => createSecret(server, content, { ...options, ...PAGE }));
   }
 
   it("signale un contenu vide ou trop long sans rien envoyer", async () => {
@@ -163,7 +195,7 @@ describe("écran de création (store)", () => {
     }
     store = storeWith(new FlakyServer());
     store.setMode("file");
-    store.setFile(sampleFile(1000));
+    store.addFiles([sampleFile(1000)]);
     await store.submit();
     expect(seen).toEqual([
       { progress: 0, waiting: true },
@@ -237,10 +269,100 @@ describe("écran de création (store)", () => {
     const store = storeWith(new MemorySecretServer());
     store.setMode("file");
     const heavy = { name: "lourd.bin", type: "", size: projectConfig.limits.fileMaxBytes + 1 } as File;
-    store.setFile(heavy);
+    store.addFiles([heavy]);
     expect(store.get().phase).toEqual({ name: "editing", problem: "file-too-large" });
-    store.setFile(null);
+    store.removeFile(heavy);
     expect(store.get().phase).toEqual({ name: "editing", problem: null });
+  });
+
+  /** Un fichier dont seule la taille compte. */
+  const weighing = (size: number, name = "a.bin") => ({ name, type: "", size }) as File;
+
+  it("ajoute les fichiers à ceux qui sont là, et n'en retire qu'un à la fois", () => {
+    const store = storeWith(new MemorySecretServer());
+    const [first, second, third] = [sampleFile(10, "a.pdf"), sampleFile(10, "a.pdf"), sampleFile(10, "b.pdf")];
+    store.addFiles([first]);
+    store.addFiles([second, third]);
+    expect(store.get().files).toEqual([first, second, third]);
+    // Deux fichiers du même nom : c'est bien celui-ci qui s'en va, pas l'autre.
+    store.removeFile(second);
+    expect(store.get().files).toHaveLength(2);
+    expect(store.get().files[0]).toBe(first);
+    expect(store.get().files[1]).toBe(third);
+  });
+
+  it("signale des fichiers trop lourds ensemble dès qu'ils le sont, archive comprise", async () => {
+    const server = new MemorySecretServer();
+    const store = storeWith(server);
+    const half = weighing(projectConfig.limits.fileMaxBytes / 2);
+    const other = weighing(projectConfig.limits.fileMaxBytes / 2, "b.bin");
+    store.setMode("file");
+    store.addFiles([half]);
+    expect(store.get().phase).toEqual({ name: "editing", problem: null });
+    // Juste 100 Mo à eux deux : ce sont les quelques octets de l'archive qui ne passent pas.
+    store.addFiles([other]);
+    expect(filesUsage(store.get().files).bytes).toBeGreaterThan(projectConfig.limits.fileMaxBytes);
+    expect(store.get().phase).toEqual({ name: "editing", problem: "files-too-large" });
+    await store.submit();
+    expect(store.get().phase).toEqual({ name: "editing", problem: "files-too-large" });
+    expect(server.secrets.size).toBe(0);
+    // Tant que le reste est trop lourd, on le dit encore.
+    const light = weighing(10, "c.txt");
+    store.addFiles([light]);
+    store.removeFile(light);
+    expect(store.get().phase).toEqual({ name: "editing", problem: "files-too-large" });
+    store.removeFile(other);
+    expect(store.get().phase).toEqual({ name: "editing", problem: null });
+  });
+
+  it("montre sous les fichiers ce qui s'y corrige, et près du bouton ce qui tient au service", () => {
+    for (const problem of ["files-too-large", "too-many-files", "folder", "file-changed"] as const) expect(problemPlace(problem), problem).toBe("content");
+    expect(problemPlace("network")).toBe("general");
+  });
+
+  it("oublie les fichiers une fois partis", async () => {
+    const store = storeWith(new MemorySecretServer());
+    store.setMode("file");
+    store.addFiles([sampleFile(10, "a.pdf"), sampleFile(10, "b.pdf")]);
+    await store.submit();
+    expect(store.get()).toMatchObject({ files: [], phase: { name: "done", result: { file: { name: "2 fichiers.zip" } } } });
+  });
+
+  it("refuse les fichiers de trop, sans toucher aux premiers", () => {
+    const store = storeWith(new MemorySecretServer());
+    const most = Array.from({ length: projectConfig.limits.archiveMaxFiles }, () => weighing(1));
+    store.addFiles(most);
+    expect(store.get().phase).toEqual({ name: "editing", problem: null });
+    store.addFiles([weighing(1)]);
+    expect(store.get()).toMatchObject({ phase: { name: "editing", problem: "too-many-files" } });
+    expect(store.get().files).toHaveLength(most.length);
+  });
+
+  it("dit qu'un dossier ne part pas, en gardant les fichiers choisis", () => {
+    const store = storeWith(new MemorySecretServer());
+    store.addFiles([sampleFile(10)]);
+    store.refuseFolder();
+    expect(store.get()).toMatchObject({ phase: { name: "editing", problem: "folder" } });
+    expect(store.get().files).toHaveLength(1);
+    store.addFiles([sampleFile(10)]);
+    expect(store.get().phase).toEqual({ name: "editing", problem: null });
+  });
+
+  it("nomme le fichier qui a bougé depuis qu'on l'a choisi, seul ou avec d'autres", async () => {
+    const moved = Object.defineProperty(sampleFile(10, "déplacé.pdf"), "slice", {
+      value: () => ({ arrayBuffer: () => Promise.reject(new DOMException("introuvable", "NotFoundError")) }),
+    });
+    for (const files of [[moved], [sampleFile(10), moved]]) {
+      const store = storeWith(new MemorySecretServer());
+      store.setMode("file");
+      store.addFiles(files);
+      await store.submit();
+      expect(store.get().phase).toEqual({ name: "editing", problem: "file-changed", fileName: "déplacé.pdf" });
+      // Rien n'est perdu : il suffit de le retirer.
+      expect(store.get().files).toEqual(files);
+      store.removeFile(moved);
+      expect(store.get().phase).toEqual({ name: "editing", problem: null });
+    }
   });
 
   it("ne rend pas de lien si le serveur donne un identifiant mal formé", async () => {
@@ -256,6 +378,8 @@ describe("écran de création (store)", () => {
     const server = new MemorySecretServer();
     const store = storeWith(server);
     const text = "é".repeat(projectConfig.limits.textMaxBytes);
+    // Choisi plus tôt, ce fichier ne se voit plus : il ne doit pas partir avec le texte.
+    store.addFiles([sampleFile(10)]);
     store.setText(text);
     await store.submit();
     expect(store.get().phase).toEqual({ name: "editing", problem: "text-too-long" });
@@ -286,7 +410,7 @@ describe("écran de création (store)", () => {
     const server = new MemorySecretServer();
     const store = storeWith(server);
     store.setMode("file");
-    store.setFile(sampleFile(3 * PART_BYTES));
+    store.addFiles([sampleFile(3 * PART_BYTES)]);
     const running = store.submit();
     store.cancel();
     await running;
@@ -387,12 +511,38 @@ describe("écran d'ouverture (store)", () => {
     expect(stored.state).toBe("opened");
   });
 
+  it("dit qu'une archive reçue contient un programme", async () => {
+    const server = new MemorySecretServer();
+    const send = async (...names: string[]) => {
+      const files = names.map((name) => sampleFile(100, name));
+      const { link } = await createSecret(server, { kind: "files", files }, { ...PAGE, ttlSeconds: 3600, passphrase: null });
+      const store = openStoreFor(server, link);
+      await store.open();
+      return store.get().phase;
+    };
+    expect(await send("facture.pdf", "facture.exe")).toMatchObject({ name: "file-ready", file: { riskyInside: "exe" } });
+    expect(await send("facture.pdf", "photo.jpg")).toMatchObject({ name: "file-ready", file: { riskyInside: null } });
+  });
+
+  it("livre quand même une archive dont la liste ne se lit pas : la prévenance ne doit rien faire perdre", async () => {
+    const server = new MemorySecretServer();
+    const files = [sampleFile(100, "facture.pdf"), sampleFile(100, "photo.jpg")];
+    const { link } = await createSecret(server, { kind: "files", files }, { ...PAGE, ttlSeconds: 3600, passphrase: null });
+    const store = openStoreFor(server, link);
+    const unreadable = vi.spyOn(Blob.prototype, "slice").mockImplementation(() => {
+      throw new DOMException("illisible", "NotReadableError");
+    });
+    await store.open();
+    unreadable.mockRestore();
+    expect(store.get().phase).toMatchObject({ name: "file-ready", file: { riskyInside: null } });
+  });
+
   it("reprend un téléchargement coupé", async () => {
     const server = new MemorySecretServer();
     const { link } = await createSecret(
       server,
-      { kind: "file", file: sampleFile(500_000, "photo.jpg") },
-      { origin: ORIGIN, ttlSeconds: 3600, passphrase: null },
+      { kind: "files", files: [sampleFile(500_000, "photo.jpg")] },
+      { ...PAGE, ttlSeconds: 3600, passphrase: null },
     );
     server.failNextDownload = true;
     const store = openStoreFor(server, link);
@@ -425,8 +575,8 @@ describe("écran d'ouverture (store)", () => {
     const server = new MemorySecretServer();
     const { link } = await createSecret(
       server,
-      { kind: "file", file: sampleFile(200_000, "bail.pdf") },
-      { origin: ORIGIN, ttlSeconds: 3600, passphrase: null },
+      { kind: "files", files: [sampleFile(200_000, "bail.pdf")] },
+      { ...PAGE, ttlSeconds: 3600, passphrase: null },
     );
     const store = openStoreFor(server, link);
     server.loseNextAnswer = "open";
@@ -442,8 +592,8 @@ describe("écran d'ouverture (store)", () => {
     const server = new MemorySecretServer();
     const { link } = await createSecret(
       server,
-      { kind: "file", file: sampleFile(150_000, "devis.pdf") },
-      { origin: ORIGIN, ttlSeconds: 3600, passphrase: null },
+      { kind: "files", files: [sampleFile(150_000, "devis.pdf")] },
+      { ...PAGE, ttlSeconds: 3600, passphrase: null },
     );
     const { id } = linkOf(link);
     const store = openStoreFor(server, link);
@@ -554,8 +704,8 @@ describe("écran d'ouverture (store)", () => {
     const server = new MemorySecretServer();
     const { link } = await createSecret(
       server,
-      { kind: "file", file: sampleFile(1_500_000, "plan.pdf") },
-      { origin: ORIGIN, ttlSeconds: 3600, passphrase: null },
+      { kind: "files", files: [sampleFile(1_500_000, "plan.pdf")] },
+      { ...PAGE, ttlSeconds: 3600, passphrase: null },
     );
     const store = checkedStoreFor(server, link);
     await store.check();

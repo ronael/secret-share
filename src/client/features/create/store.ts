@@ -4,14 +4,28 @@ import { type CreationProblem, creationProblem } from "../../core/creation-probl
 import { ApiError, isAbort } from "../../core/http";
 import { createStore, type Store } from "../../core/store";
 import { suggestPassphrase } from "./passphrase";
+import { FileChangedError } from "./read-file";
 import type { CreatedSecret, CreateOptions, SecretContent } from "./usecases/create-secret";
+import { zipSize } from "./zip";
 
 export type CreateMode = "text" | "file";
 
-export type CreateProblem = "empty" | "text-too-long" | "file-too-large" | "passphrase-empty" | CreationProblem;
+export type CreateProblem =
+  | "empty"
+  | "text-too-long"
+  | "file-too-large"
+  /** Aucun ne dépasse forcément la limite, mais tous ensemble, si. */
+  | "files-too-large"
+  | "too-many-files"
+  | "folder"
+  /** Modifié, déplacé ou effacé depuis qu'on l'a choisi. */
+  | "file-changed"
+  | "passphrase-empty"
+  | CreationProblem;
 
 export type CreatePhase =
-  | { name: "editing"; problem: CreateProblem | null }
+  /** `fileName` : le fichier en cause, avec « file-changed ». */
+  | { name: "editing"; problem: CreateProblem | null; fileName?: string }
   /** `progress` null : durée inconnue (texte, ou fichier en un seul morceau). */
   /** `waiting` : la connexion a lâché, et l'envoi attend son retour. */
   | { name: "working"; progress: number | null; waiting: boolean }
@@ -20,7 +34,8 @@ export type CreatePhase =
 export interface CreateState {
   mode: CreateMode;
   text: string;
-  file: File | null;
+  /** Dans l'ordre où on les a choisis. Un seul part tel quel, plusieurs dans une archive. */
+  files: readonly File[];
   ttlSeconds: number;
   /** Une phrase de passe est demandée en plus du lien. */
   passphraseOn: boolean;
@@ -33,7 +48,11 @@ export interface CreateState {
 export interface CreateStore extends Store<CreateState> {
   setMode(mode: CreateMode): void;
   setText(text: string): void;
-  setFile(file: File | null): void;
+  /** Choisis, déposés ou collés, des fichiers s'ajoutent toujours à ceux qui sont là. */
+  addFiles(files: readonly File[]): void;
+  removeFile(file: File): void;
+  /** Un dossier déposé ne part pas : on le dit, plutôt que de l'oublier en silence. */
+  refuseFolder(): void;
   /** Un texte trop long pour partir tel quel devient un fichier, sans que la personne ait à en refaire un. */
   sendTextAsFile(name: string): void;
   setTtl(seconds: number): void;
@@ -46,13 +65,13 @@ export interface CreateStore extends Store<CreateState> {
   startOver(): void;
 }
 
-export type CreateSecretFn = (content: SecretContent, options: Omit<CreateOptions, "origin">) => Promise<CreatedSecret>;
+export type CreateSecretFn = (content: SecretContent, options: Omit<CreateOptions, "origin" | "archiveName">) => Promise<CreatedSecret>;
 
 function initialState(): CreateState {
   return {
     mode: "text",
     text: "",
-    file: null,
+    files: [],
     ttlSeconds: projectConfig.ttl.defaultSeconds,
     passphraseOn: false,
     passphrase: "",
@@ -62,9 +81,17 @@ function initialState(): CreateState {
 }
 
 function problemFor(error: unknown, mode: CreateMode): CreateProblem {
+  if (error instanceof FileChangedError) return "file-changed";
   const tooLarge = (error instanceof CryptoError || error instanceof ApiError) && error.code === "too-large";
   if (tooLarge) return mode === "text" ? "text-too-long" : "file-too-large";
   return creationProblem(error);
+}
+
+/** Des fichiers trop lourds sont signalés dès qu'on les choisit, pas au moment d'envoyer. */
+function tooHeavy(files: readonly File[]): CreateProblem | null {
+  const { bytes, limit } = filesUsage(files);
+  if (bytes <= limit) return null;
+  return files.length > 1 ? "files-too-large" : "file-too-large";
 }
 
 /** Le problème signalé disparaît dès qu'on corrige ce qui le causait. */
@@ -86,21 +113,30 @@ export function createCreateStore(createSecret: CreateSecretFn): CreateStore {
     setText(text) {
       if (editable()) store.set((state) => ({ ...state, text, phase: clearProblem(state) }));
     },
-    setFile(file) {
+    addFiles(added) {
       if (!editable()) return;
-      // Un fichier trop lourd est signalé dès qu'il est choisi, pas au moment d'envoyer.
-      const tooLarge = file !== null && file.size > projectConfig.limits.fileMaxBytes;
-      store.set((state) => ({
-        ...state,
-        file,
-        phase: tooLarge ? { name: "editing", problem: "file-too-large" } : clearProblem(state),
-      }));
+      store.set((state) => {
+        const files = [...state.files, ...added];
+        if (files.length > projectConfig.limits.archiveMaxFiles) return { ...state, phase: { name: "editing", problem: "too-many-files" } };
+        return { ...state, files, phase: { name: "editing", problem: tooHeavy(files) } };
+      });
+    },
+    removeFile(file) {
+      if (!editable()) return;
+      store.set((state) => {
+        const files = state.files.filter((other) => other !== file);
+        return { ...state, files, phase: { name: "editing", problem: tooHeavy(files) } };
+      });
+    },
+    refuseFolder() {
+      if (editable()) store.set((state) => ({ ...state, phase: { name: "editing", problem: "folder" } }));
     },
     sendTextAsFile(name) {
       if (!editable()) return;
-      // Le texte reste dans son champ jusqu'à l'envoi : retirer le fichier ne le perd pas.
+      // Le texte reste dans son champ jusqu'à l'envoi : retirer le fichier ne le perd pas. Lui seul
+      // part : des fichiers choisis plus tôt, qu'on ne voyait plus, ne doivent pas suivre.
       const file = new File([store.get().text], name, { type: "text/plain" });
-      store.set((state) => ({ ...state, mode: "file", file, phase: { name: "editing", problem: null } }));
+      store.set((state) => ({ ...state, mode: "file", files: [file], phase: { name: "editing", problem: null } }));
     },
     setTtl(ttlSeconds) {
       if (editable() && (projectConfig.ttl.optionsSeconds as readonly number[]).includes(ttlSeconds)) {
@@ -150,11 +186,9 @@ export function createCreateStore(createSecret: CreateSecretFn): CreateStore {
         }
         content = { kind: "text", text: state.text };
       } else {
-        if (state.file === null) return store.set({ ...state, phase: { name: "editing", problem: "empty" } });
-        if (state.file.size > projectConfig.limits.fileMaxBytes) {
-          return store.set({ ...state, phase: { name: "editing", problem: "file-too-large" } });
-        }
-        content = { kind: "file", file: state.file };
+        const problem = state.files.length === 0 ? "empty" : tooHeavy(state.files);
+        if (problem !== null) return store.set({ ...state, phase: { name: "editing", problem } });
+        content = { kind: "files", files: state.files };
       }
       if (state.passphraseOn && normalizePassphrase(state.passphrase) === "") {
         return store.set({ ...state, phase: { name: "editing", problem: "passphrase-empty" } });
@@ -179,10 +213,11 @@ export function createCreateStore(createSecret: CreateSecretFn): CreateStore {
           },
         });
         // Le contenu et la phrase de passe ne restent pas en mémoire une fois le lien créé.
-        store.set((current) => ({ ...current, text: "", file: null, passphrase: "", passphraseSuggested: false, phase: { name: "done", result } }));
+        store.set((current) => ({ ...current, text: "", files: [], passphrase: "", passphraseSuggested: false, phase: { name: "done", result } }));
       } catch (error) {
         const problem = isAbort(error) ? null : problemFor(error, state.mode);
-        store.set((current) => ({ ...current, phase: { name: "editing", problem } }));
+        const culprit = error instanceof FileChangedError ? { fileName: error.fileName } : {};
+        store.set((current) => ({ ...current, phase: { name: "editing", problem, ...culprit } }));
       } finally {
         controller = null;
       }
@@ -201,4 +236,10 @@ export function createCreateStore(createSecret: CreateSecretFn): CreateStore {
 /** Taille du texte une fois encodé, comparée à la limite. */
 export function textUsage(text: string): { bytes: number; limit: number } {
   return { bytes: textByteLength(text), limit: projectConfig.limits.textMaxBytes };
+}
+
+/** Taille de ce qui partira, comparée à la limite : le fichier, ou l'archive qui les réunit. */
+export function filesUsage(files: readonly File[]): { bytes: number; limit: number } {
+  const [file] = files;
+  return { bytes: files.length > 1 ? zipSize(files) : (file?.size ?? 0), limit: projectConfig.limits.fileMaxBytes };
 }

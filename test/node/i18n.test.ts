@@ -104,6 +104,10 @@ const CREATE_PROBLEMS: Record<CreateProblem, true> = {
   empty: true,
   "text-too-long": true,
   "file-too-large": true,
+  "files-too-large": true,
+  "too-many-files": true,
+  folder: true,
+  "file-changed": true,
   "passphrase-empty": true,
   ...CREATION_PROBLEMS,
 };
@@ -143,8 +147,17 @@ function everyText(locale: Locale): Texts {
   const answer = build(answerMessages, locale);
   const landing = build(landingMessages, locale);
   const modes: CreateMode[] = ["text", "file"];
+  const context = { bytes: 112_400_000, fileName: "a.pdf" };
+  const { file } = create.composer;
   const calls = {
-    problems: Object.keys(CREATE_PROBLEMS).flatMap((problem) => modes.map((mode) => create.problem(problem as CreateProblem, mode))),
+    problems: Object.keys(CREATE_PROBLEMS).flatMap((problem) => modes.map((mode) => create.problem(problem as CreateProblem, { ...context, mode }))),
+    files: [
+      file.archiveName(3),
+      file.removeNamed("a.pdf"),
+      file.removed("a.pdf"),
+      ...[1, 3].flatMap((count) => [file.added(count, "a.pdf"), create.drop.more.body(count)]),
+      ...[0, 1, 3].map((count) => file.total(count, "1 KB")),
+    ],
     counter: [create.composer.over("1 KB"), create.composer.usage("1 KB", "64 KB")],
     sealed: [
       open.sealed.label({ kind: "text", expiresAt: 0 }),
@@ -174,6 +187,7 @@ function everyText(locale: Locale): Texts {
       ...Object.keys(WATCH_PROBLEMS).flatMap((problem) => [answer.problem(problem as WatchProblem), answer.undelivered.problem(problem as WatchProblem)]),
       ...ANSWER_ENDS.flatMap((phase) => Object.values(answer.end(phase))),
     ],
+    received: [open.file.riskyInside("exe")],
     chunks: [landing.files.chunks(40)],
     unpadded: [landing.proof.unpadded("33 x")],
   };
@@ -213,6 +227,12 @@ describe("dictionnaires", () => {
       late: `${late.lead} ${late.soft}`,
       open: open.sealed.open,
     });
+  });
+
+  it("disent ce que pèsent des fichiers trop lourds, et ce qu'il faut en retirer", () => {
+    const problem = (locale: Locale) => build(createMessages, locale).problem("files-too-large", { mode: "file", bytes: 112_400_000, fileName: "" });
+    expect(problem("fr")).toMatch(/112,4\sMo en tout.* 12,4\sMo/);
+    expect(problem("en")).toMatch(/112\.4\sMB.* 12\.4\sMB/);
   });
 
   it("disent bien les essais qui restent", () => {

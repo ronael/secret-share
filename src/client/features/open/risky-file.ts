@@ -31,10 +31,16 @@ const RISKY_EXTENSIONS: ReadonlySet<string> = new Set(
     .split(/\s+/),
 );
 
-export function isRiskyFile(name: string): boolean {
+/** L'extension qui rend un fichier risqué, « exe » par exemple ; null s'il ne l'est pas. */
+export function riskyExtension(name: string): string | null {
   // Un espace ou un caractère invisible dans l'extension ne la rend pas plus sûre :
   // il peut disparaître à l'enregistrement.
   const visible = trimEndWhere(name.replace(/[\s\p{Default_Ignorable_Code_Point}]/gu, ""), (character) => character === ".");
   const dot = visible.lastIndexOf(".");
-  return dot >= 0 && RISKY_EXTENSIONS.has(visible.slice(dot + 1).toLowerCase());
+  const extension = dot < 0 ? "" : visible.slice(dot + 1).toLowerCase();
+  return RISKY_EXTENSIONS.has(extension) ? extension : null;
+}
+
+export function isRiskyFile(name: string): boolean {
+  return riskyExtension(name) !== null;
 }

@@ -66,6 +66,12 @@ describe("configuration", () => {
     for (const locale of projectConfig.locales) expect(pageTitle("home", locale)).toMatch(new RegExp(`^${projectConfig.name.display} `));
   });
 
+  it("tient l'archive de plusieurs fichiers dans ce que lisent tous les outils", () => {
+    // Au-delà, le format ZIP demande une extension (ZIP64) que l'archive n'écrit pas.
+    expect(projectConfig.limits.archiveMaxFiles).toBeLessThan(0xffff);
+    expect(projectConfig.limits.fileMaxBytes).toBeLessThan(0xffffffff);
+  });
+
   it("laisse un quart d'heure pour recevoir un secret, et davantage à un gros fichier", () => {
     const { receiveWindowSeconds: least } = projectConfig.limits;
     expect(receiveWindowSeconds(0)).toBe(least);

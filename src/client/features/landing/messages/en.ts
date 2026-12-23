@@ -146,8 +146,8 @@ export function landingEn(f: Format): LandingMessages {
     },
     files: {
       lead: "Files too.",
-      soft: `Up to ${f.size(projectConfig.limits.fileMaxBytes)} each.`,
-      body: "The file is split and encrypted piece by piece before it is sent. Its name, type and exact size travel encrypted with it.",
+      soft: `Up to ${f.size(projectConfig.limits.fileMaxBytes)} in total.`,
+      body: "One or more per link, split and encrypted piece by piece before they are sent. Their names, types and exact sizes travel encrypted with them.",
       sampleName: "signed-contract.pdf",
       sampleSize: f.size(2_600_000),
       rounded: "size rounded to the nearest 64\u00a0KB",

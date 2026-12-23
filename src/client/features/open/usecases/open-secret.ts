@@ -15,10 +15,16 @@ import { fromBase64Url } from "../../../../shared/base64url";
 import { newReaderToken } from "../../../../shared/protocol";
 import { type SecretState, secretState } from "../../../../shared/secret-state";
 import type { SecretFetcher } from "../ports";
+import { riskyExtensionInside } from "../risky-archive";
 
 /** Regarder sans ouvrir : seul l'identifiant part au serveur, ni jeton ni clé. */
 export async function peekSecret(fetcher: SecretFetcher, link: SecretLink): Promise<SecretState> {
   return secretState(await fetcher.status(link.id));
+}
+
+export interface ReceivedFile extends DecryptedFile {
+  /** Une archive ZIP contient un fichier de ce type, qui peut être dangereux ; null sinon. */
+  riskyInside: string | null;
 }
 
 export type DownloadProgress = (receivedBytes: number, header: FileHeader | null) => void;
@@ -31,7 +37,7 @@ export type UnsealedSecret =
       /** Taille chiffrée, en octets. */
       size: number;
       /** Télécharge et déchiffre ; peut être relancé tant que court `limits.receiveWindowSeconds`. */
-      download(onProgress: DownloadProgress): Promise<DecryptedFile>;
+      download(onProgress: DownloadProgress): Promise<ReceivedFile>;
       /**
        * Dit au serveur que le fichier est enregistré, pour qu'il l'efface ; vrai s'il l'a
        * confirmé à temps. Sans cela, il l'efface au bout de `limits.receiveWindowSeconds`.
@@ -92,7 +98,10 @@ export function createUnsealer(fetcher: SecretFetcher, link: SecretLink, options
           received += chunk.byteLength;
           onProgress(received, decryptor.pendingHeader);
         });
-        return decryptor.finish();
+        const file = await decryptor.finish();
+        // Une archive dont la liste ne se lit pas reste un fichier bien reçu.
+        const riskyInside = await riskyExtensionInside(file.header.name, file.blob).catch(() => null);
+        return { ...file, riskyInside };
       },
       // Pas avant l'enregistrement : un fichier déchiffré mais perdu en route se télécharge encore.
       received: confirmReceived,

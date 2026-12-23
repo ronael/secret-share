@@ -36,7 +36,7 @@ function service() {
     await store.check();
     return store;
   };
-  const deposit = (text: string) => createSecret(secrets, { kind: "text", text }, { origin: ORIGIN, ttlSeconds: requestSeconds, passphrase: null });
+  const deposit = (text: string) => createSecret(secrets, { kind: "text", text }, { origin: ORIGIN, archiveName: String, ttlSeconds: requestSeconds, passphrase: null });
   const read = async (fragment: string) => createUnsealer(secrets, parsed(parseLinkFragment(fragment)))(null);
   return { secrets, requests, answerPage, askPage, deposit, read };
 }

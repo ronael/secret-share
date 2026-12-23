@@ -11,6 +11,7 @@ import { isToken, newReaderToken } from "../shared/protocol";
 import { App, type Route } from "./app/App";
 import { createStore } from "./core/store";
 import { HttpSecretUploader } from "./features/create/adapters/http-uploader";
+import { createMessages } from "./features/create/messages";
 import { createCreateStore } from "./features/create/store";
 import { createSecret } from "./features/create/usecases/create-secret";
 import { HttpSecretFollower } from "./features/follow/adapters/http-follower";
@@ -104,18 +105,26 @@ locale.subscribe((next) => {
   }
 });
 
+const formatFor = (language: Locale) => createFormat(language, regionalTag(language, preferred));
+
 /** Le texte de départ de l'essai, dans chaque langue, celle de la page en premier. */
 function demoSamples(): string[] {
   const first = locale.get();
   const order = [first, ...projectConfig.locales.filter((other) => other !== first)];
-  return order.map((each) => landingMessages[each](createFormat(each, regionalTag(each, preferred))).demo.sample);
+  return order.map((each) => landingMessages[each](formatFor(each)).demo.sample);
+}
+
+/** Le destinataire reçoit l'archive sous un nom écrit dans la langue de qui l'envoie. */
+function archiveName(count: number): string {
+  const language = locale.get();
+  return createMessages[language](formatFor(language)).composer.file.archiveName(count);
 }
 
 function chooseRoute(): Route {
   const origin = window.location.origin;
   const creator = () => {
     const uploader = new HttpSecretUploader();
-    return createCreateStore((content, options) => createSecret(uploader, content, { ...options, origin }));
+    return createCreateStore((content, options) => createSecret(uploader, content, { ...options, origin, archiveName }));
   };
   // Création ouverte : le Worker renvoie /new vers l'accueil, où se trouve le formulaire.
   if (window.location.pathname === projectConfig.paths.create && projectConfig.creation === "private") {

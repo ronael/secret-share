@@ -21,7 +21,8 @@ function parsed<T>(link: T | null): T {
 /** Un secret envoyé : le serveur qui le garde, son lien, et son suivi. */
 async function sent(text = "le code du portail : 4721") {
   const server = new MemorySecretServer();
-  const created = await createSecret(server, { kind: "text", text }, { origin: "https://pli.exemple", ttlSeconds: TTL_SECONDS, passphrase: null });
+  const options = { origin: "https://pli.exemple", archiveName: String, ttlSeconds: TTL_SECONDS, passphrase: null };
+  const created = await createSecret(server, { kind: "text", text }, options);
   const link = parsed(parseLinkFragment(new URL(created.link).hash));
   const follow = parsed(parseFollowFragment(new URL(created.followLink).hash));
   return { server, created, link, follow, open: () => createUnsealer(server, link)(null) };

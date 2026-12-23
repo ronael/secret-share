@@ -3,9 +3,11 @@
 // qu'un second navigateur les trouve déjà ouverts. Un autre secret est effacé avant d'être lu,
 // les pages publiques se lisent sans JavaScript et ne montrent rien avant leur script, puis une
 // visite enregistrée en HAR passe le contrôle hors ligne (`pnpm live-check --har`). Le tableau
-// de bord privé, relié à ce Worker, doit enfin s'ouvrir avec sa passkey, que Chrome simule, et
-// avoir compté ces trois secrets. Lancé par la CI (.github/workflows/ci.yml) ; en local,
+// de bord privé, relié à ce Worker, doit ensuite s'ouvrir avec sa passkey, que Chrome simule, et
+// avoir compté ces trois secrets. Enfin, trois fichiers envoyés par un seul lien doivent arriver
+// tels quels, dans une archive. Lancé par la CI (.github/workflows/ci.yml) ; en local,
 // `pnpm e2e` demande Google Chrome.
+import { randomBytes } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -14,6 +16,7 @@ import { chromium } from "playwright-core";
 import { unstable_startWorker } from "wrangler";
 import { GITHUB_API } from "../src/dashboard/protocol.ts";
 import { pageTitle, projectConfig, publicPages } from "../src/project/config/index.ts";
+import { readZip } from "../test/node/support/zip-reader.ts";
 import { say } from "./language.mjs";
 import { checkHar, checkLiveSite, sendSecret, stage, visitor } from "./live-check.mjs";
 import { newPasskeyLink, SETTING } from "./passkey.mjs";
@@ -36,6 +39,18 @@ const DOOR = { create: "Create my passkey", enter: "Open with my passkey", leave
 
 /** Ce que dit alors le tableau : trois secrets créés, deux ouverts, un effacé, aucune erreur, et un site que GitHub n'a jamais vu en ligne. */
 const BOARD = { today: "Today", created: "3 of 3,000", opened: "2 opened", errors: /^No errors today/, verdict: /^Not online yet\./ };
+
+/** Ce que voit un visiteur anglophone quand il envoie des fichiers ensemble, puis quand le destinataire les reçoit. */
+const FILES = {
+  modes: "What you are sending",
+  mode: "File",
+  input: "File to send",
+  remove: "Remove notes.txt",
+  archive: "3 files.zip",
+  create: "Create the link",
+  open: "Open the secret",
+  save: "Save the file",
+};
 
 /**
  * La page ne prend pas pour un oui un clic trop proche du premier (CONFIRM_AFTER_MS,
@@ -303,6 +318,41 @@ async function dashboardProblem(site) {
   }
 }
 
+/** Des fichiers choisis en deux fois, l'un d'eux retiré : les trois qui restent partent par un seul lien, et arrivent dans une archive. */
+async function severalFilesProblem(origin) {
+  const { recordBytes, partRecords } = projectConfig.crypto;
+  const file = (name, bytes) => ({ name, mimeType: "application/octet-stream", buffer: randomBytes(bytes) });
+  // Deux du même nom, dont un trop gros pour partir d'un seul morceau, et un vide.
+  const sent = [file("été.bin", recordBytes * partRecords), file("été.bin", 1000), file("vide.txt", 0)];
+  const names = ["été.bin", "été (2).bin", "vide.txt"];
+  const browser = await chromium.launch({ channel: "chrome" });
+  try {
+    return await stage(say("plusieurs fichiers", "several files"), async () => {
+      const sender = await visitor(browser);
+      await sender.goto(new URL("/", origin).href);
+      await sender.getByRole("group", { name: FILES.modes }).getByText(FILES.mode, { exact: true }).click();
+      const input = sender.getByLabel(FILES.input);
+      await input.setInputFiles([sent[0], file("notes.txt", 10), sent[1]]);
+      await sender.getByRole("button", { name: FILES.remove, exact: true }).click();
+      await input.setInputFiles(sent[2]);
+      await sender.getByTitle(FILES.archive, { exact: true }).waitFor();
+      await sender.getByRole("button", { name: FILES.create, exact: true }).click();
+      const link = ((await sender.getByText(/#v\d+\./).textContent()) ?? "").trim();
+
+      const reader = await visitor(browser);
+      await reader.goto(link);
+      await reader.getByRole("button", { name: FILES.open, exact: true }).click();
+      const [download] = await Promise.all([reader.waitForEvent("download"), reader.getByRole("button", { name: FILES.save, exact: true }).click()]);
+      if (download.suggestedFilename() !== FILES.archive) throw new Error(say(`archive nommée ${download.suggestedFilename()}`, `archive named ${download.suggestedFilename()}`));
+      const received = readZip(await readFile(await download.path()));
+      const intact = received.length === sent.length && received.every(({ name, content }, index) => name === names[index] && content.equals(sent[index].buffer));
+      if (!intact) throw new Error(say("les fichiers reçus ne sont pas ceux envoyés", "the files received are not the files sent"));
+    });
+  } finally {
+    await browser.close();
+  }
+}
+
 const service = await startWorker("wrangler.jsonc", { ...LOCAL, DEV_SKIP_ACCESS: "1" });
 let problems;
 try {
@@ -312,6 +362,9 @@ try {
   // Si le parcours a échoué, ses comptes ne veulent plus rien dire.
   const board = problems.length === 0 ? await dashboardProblem(origin) : null;
   if (board !== null) problems.push(board);
+  // Après le tableau, qui n'attend pas ce secret-là dans ses comptes.
+  const files = await severalFilesProblem(origin);
+  if (files !== null) problems.push(files);
 } finally {
   await service.dispose();
   await rm(registry, { recursive: true, force: true });
@@ -322,7 +375,7 @@ if (problems.length > 0) {
 }
 console.log(
   say(
-    "Parcours réussi : fichiers conformes, un texte et un fichier ouverts une fois, puis refusés, un autre secret effacé avant d'être lu, pages lisibles sans JavaScript et muettes avant leur script, visite enregistrée conforme, et tableau de bord juste, ouvert par sa seule passkey.",
-    "Run passed: files match, a text and a file opened once, then were refused, another secret was erased before being read, pages read without JavaScript and stay blank until their script, the recorded visit matches, and the dashboard, opened by its passkey alone, counted right.",
+    "Parcours réussi : fichiers conformes, un texte et un fichier ouverts une fois, puis refusés, un autre secret effacé avant d'être lu, pages lisibles sans JavaScript et muettes avant leur script, visite enregistrée conforme, tableau de bord juste, ouvert par sa seule passkey, et trois fichiers arrivés tels quels dans une archive.",
+    "Run passed: files match, a text and a file opened once, then were refused, another secret was erased before being read, pages read without JavaScript and stay blank until their script, the recorded visit matches, the dashboard, opened by its passkey alone, counted right, and three files arrived intact in one archive.",
   ),
 );
