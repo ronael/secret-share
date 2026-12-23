@@ -65,7 +65,7 @@ Le serveur reçoit `SHA-256(openToken)` à la création, et `openToken` à l'ouv
 SEAL(textKey, "secret-share/v1/text", u32(longueur) ‖ texte ‖ zéros)
 ```
 
-Un lecteur doit refuser toute autre taille, une longueur qui sort du cadre, et de l'UTF-8 invalide.
+Un lecteur doit refuser toute autre taille, une longueur qui sort du cadre, et de l'UTF-8 invalide. Un U+FEFF au début fait partie du texte : il ne se retire pas.
 
 ### Fichier
 

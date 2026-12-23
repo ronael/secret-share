@@ -273,6 +273,8 @@ describe("secret fichier", () => {
     const id = await startFile(keys, ENCRYPTED_RECORD_BYTES);
     await putPart(id, 1, opaque(ENCRYPTED_RECORD_BYTES));
     await completeFile(id);
+    // Il attend toujours : rien à télécharger, mais ce n'est pas « expiré ».
+    expect((await download(id, randomToken())).json()).toEqual({ error: "gone" });
     const token = await openFile(id, keys);
     expect((await download(id, randomToken())).response.status).toBe(404);
     expect((await call("/api/download", { id })).response.status).toBe(404);
