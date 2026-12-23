@@ -22,7 +22,7 @@ describe("lien signalé", () => {
       buildLink(ORIGIN, { id, master: newMasterSecret(), hasPassphrase: true }),
       buildFollowLink(ORIGIN, { id, token }),
       link.slice(0, -30),
-      link.replace("#", "%23"),
+      link.replaceAll("#", "%23"),
     ]) {
       expect(findSecret(text), text).toBe(id);
     }
