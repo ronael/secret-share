@@ -8,7 +8,8 @@ import { ENCRYPTED_RECORD_BYTES } from "../../src/shared/layout";
 import { SECURITY_HEADERS } from "../../src/shared/security-headers";
 import { secondsToNextUtcDay } from "../../src/worker/http";
 import { type DailyUsage, USAGE_KEY } from "../../src/worker/daily-budget";
-import { createWorker, creationLimitKey, dailyBudget } from "../../src/worker/index";
+import { createWorker, creationLimitKey } from "../../src/worker/index";
+import { dailyBudget } from "../../src/worker/objects";
 import { call, JSON_HEADERS, postJson, randomToken, REMOTE } from "./support";
 
 const SOME_ID = "AAAAAAAAAAAAAAAAAAAAAA";

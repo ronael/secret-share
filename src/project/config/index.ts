@@ -166,6 +166,13 @@ export const projectConfig = {
      * pour le dire à un destinataire tardif. Ensuite, il n'en reste rien.
      */
     tombstoneSeconds: 30 * 24 * HOUR,
+    /**
+     * Jours pendant lesquels le service garde ses totaux (secrets créés, volume, façon dont ils
+     * se terminent), sans rien qui désigne un secret ou une personne : de quoi comparer les
+     * trente derniers jours aux trente d'avant, sur le tableau de bord. Les mentions légales
+     * l'annoncent.
+     */
+    totalsDays: 60,
     /** Corps d'une requête JSON. */
     jsonBodyMaxBytes: 256 * KIB,
   },

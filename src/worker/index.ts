@@ -26,51 +26,21 @@ import {
   type StatusResponse,
 } from "../shared/protocol";
 import { assetCacheControl, PAGE_CACHE_CONTROL } from "../shared/security-headers";
-import { AccessKeyCache, verifyAccessJwt } from "./access";
-import type { DailyBudget, DailyLimits } from "./daily-budget";
-import { errorResponse, HttpError, isSameOrigin, jsonResponse, readJson, secured, withHeaders } from "./http";
-import type { SecretBox } from "./secret-box";
+import { type AccessEnv, isAdmitted, isLocal, skipsAccess } from "./admission";
+import type { DailyLimits } from "./daily-budget";
+import { errorResponse, HttpError, inHttps, isSameOrigin, jsonResponse, readJson, secured, withHeaders } from "./http";
+import { box, dailyBudget } from "./objects";
 
 export { DailyBudget } from "./daily-budget";
+export { Operations } from "./operations";
 export { SecretBox } from "./secret-box";
 
-/** Variable locale seulement (.dev.vars), jamais dans wrangler.jsonc. */
-type WorkerEnv = Env & { DEV_SKIP_ACCESS?: string };
-
-const accessKeys = new AccessKeyCache();
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+type WorkerEnv = Env & AccessEnv;
 
 /** Script et feuille de style : l'empreinte de leur contenu est dans leur nom (scripts/build.mjs). */
 
 /** `apiPaths.filePart`, avec le numéro du morceau. */
 const PART_PATH = /^\/api\/new\/file\/parts\/([1-9]\d{0,4})$/;
-
-/**
- * Espace des Durable Objects. En production, ils restent dans l'Union européenne ;
- * le runtime local ne gère pas les juridictions, d'où « none » en développement et en test.
- * Toute autre valeur bloque le service plutôt que de changer de lieu sans le dire.
- */
-function inJurisdiction<T extends Rpc.DurableObjectBranded | undefined>(env: Env, namespace: DurableObjectNamespace<T>): DurableObjectNamespace<T> {
-  const jurisdiction: string = env.DO_JURISDICTION;
-  if (jurisdiction === "eu") return namespace.jurisdiction("eu");
-  if (jurisdiction === "none") return namespace;
-  throw new Error("DO_JURISDICTION doit valoir « eu » ou « none »");
-}
-
-export function secretBoxes(env: Env): DurableObjectNamespace<SecretBox> {
-  return inJurisdiction(env, env.SECRET_BOX);
-}
-
-function box(env: Env, id: string): DurableObjectStub<SecretBox> {
-  const namespace = secretBoxes(env);
-  return namespace.get(namespace.idFromName(id));
-}
-
-/** Le compteur du jour UTC : un Durable Object par date, qui repart de zéro le lendemain. */
-export function dailyBudget(env: Env): DurableObjectStub<DailyBudget> {
-  const namespace = inJurisdiction(env, env.DAILY_BUDGET);
-  return namespace.get(namespace.idFromName(new Date().toISOString().slice(0, 10)));
-}
 
 export interface WorkerOptions {
   /** Qui peut créer un secret : voir `projectConfig.creation`. */
@@ -82,19 +52,6 @@ export interface WorkerOptions {
 /** Compte la création dans le plafond du jour (`fileBytes` : 0 pour un texte), ou la refuse s'il est atteint. */
 async function withinDailyBudget(env: Env, fileBytes: number, limits: DailyLimits): Promise<void> {
   if (!(await dailyBudget(env).reserve(fileBytes, limits))) throw new HttpError("daily-limit");
-}
-
-/** Création réservée : jeton Access valide, sauf en développement local explicite. */
-async function isCreator(request: Request, url: URL, env: WorkerEnv): Promise<boolean> {
-  if (env.DEV_SKIP_ACCESS === "1" && LOCAL_HOSTS.has(url.hostname)) return true;
-  const token = request.headers.get("Cf-Access-Jwt-Assertion");
-  if (token === null) return false;
-  const identity = await verifyAccessJwt(
-    token,
-    { teamDomain: env.ACCESS_TEAM_DOMAIN, audience: env.ACCESS_AUD },
-    accessKeys,
-  );
-  return identity !== null;
 }
 
 /**
@@ -276,7 +233,7 @@ async function withdrawSecret(request: Request, env: Env, id: string): Promise<R
 async function create(request: Request, url: URL, env: WorkerEnv, options: WorkerOptions): Promise<Response> {
   const asked = `${request.method} ${url.pathname}`;
   if (options.creation === "private") {
-    if (!(await isCreator(request, url, env))) throw new HttpError("unauthorized");
+    if (!(await isAdmitted(request, url, env))) throw new HttpError("unauthorized");
   } else if (asked === `POST ${apiPaths.newText}` || asked === `POST ${apiPaths.newFile}`) {
     // Seul le début d'une création compte : les morceaux d'un fichier suivent sans limite.
     await withinCreationLimit(request, env);
@@ -322,7 +279,7 @@ async function route(request: Request, url: URL, env: WorkerEnv, options: Worker
   if (pathname === projectConfig.paths.create) {
     // Création ouverte : elle se fait sur la page d'accueil.
     if (options.creation === "public") return Response.redirect(new URL(projectConfig.paths.open, url).toString(), 302);
-    if (!(await isCreator(request, url, env))) throw new HttpError("unauthorized");
+    if (!(await isAdmitted(request, url, env))) throw new HttpError("unauthorized");
     return serveApp(url, env);
   }
   // En ligne, Cloudflare sert la page et les fichiers sans appeler le Worker (wrangler.jsonc,
@@ -336,32 +293,19 @@ async function route(request: Request, url: URL, env: WorkerEnv, options: Worker
   return withHeaders(asset, { "Cache-Control": found ? assetCacheControl(pathname) : "no-store" });
 }
 
-/**
- * En clair, la page et ses scripts pourraient être modifiés en route, et le
- * chiffrement avec : rien n'est servi ni accepté en HTTP, sauf en local. Pour les
- * fichiers servis sans le Worker, c'est l'option « Always Use HTTPS » de la zone.
- */
-function inHttps(url: URL): Response {
-  const target = new URL(url);
-  target.protocol = "https:";
-  target.port = "";
-  return Response.redirect(target.toString(), 301);
-}
-
 /** Le Worker, pour un mode de création donné ; les tests essaient les deux. */
 export function createWorker(options: WorkerOptions) {
   return {
     async fetch(request: Request, env: WorkerEnv): Promise<Response> {
       const url = new URL(request.url);
-      if (url.protocol === "http:" && !LOCAL_HOSTS.has(url.hostname)) return secured(inHttps(url), url);
+      if (url.protocol === "http:" && !isLocal(url)) return secured(inHttps(url), url);
       try {
         return secured(await route(request, url, env, options), url);
       } catch (error) {
         if (error instanceof HttpError) return secured(errorResponse(error.code, error.extra), url);
         // En production, seul le type d'erreur est journalisé : un message peut contenir un identifiant.
-        const local = env.DEV_SKIP_ACCESS === "1" && LOCAL_HOSTS.has(url.hostname);
         const kind = error instanceof Error ? error.name : "inconnue";
-        console.error("Erreur inattendue", local ? error : kind);
+        console.error("Erreur inattendue", skipsAccess(url, env) ? error : kind);
         return secured(errorResponse("unavailable"), url);
       }
     },

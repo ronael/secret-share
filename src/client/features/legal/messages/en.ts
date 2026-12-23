@@ -47,12 +47,16 @@ export function legalEn(): LegalMessages {
           text: "The server still knows why the link no longer opens (already read, expired, erased, too many attempts), to tell anyone who arrives late. Then nothing is left.",
         },
         {
+          term: "Daily totals",
+          text: `How many secrets are created, how they end (opened, expired, erased), and the volume of files. These are only numbers, kept for ${limits.totalsDays} days: none of them points to a secret or a person.`,
+        },
+        {
           term: "Your IP address",
           text: `Only when you create a secret, it keys the counter that limits everyone to ${limits.creationsPerMinute} secrets a minute. Cloudflare keeps that counter for a minute; the service never writes it down.`,
         },
         {
           term: "Nothing else",
-          text: "No account, no cookie, no analytics, no visit log. Your browser only remembers the language you chose.",
+          text: "No account, no cookie, no visitor analytics, no visit log. Your browser only remembers the language you chose.",
         },
       ],
       host: "Like any host, Cloudflare sees the addresses that connect, and handles them under {policy}.",
@@ -64,6 +68,6 @@ export function legalEn(): LegalMessages {
       title: "No warranty",
       body: "The service is free, needs no account, and is provided as is. It may refuse a secret once the daily limit is reached, and could stop one day.",
     },
-    updated: "Updated on 22 December 2026.",
+    updated: "Updated on 23 December 2026.",
   };
 }

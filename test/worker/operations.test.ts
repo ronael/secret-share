@@ -1,0 +1,154 @@
+/**
+ * Ce que le tableau de bord apprend du service : des totaux par jour, où chaque secret compte une
+ * fois, et rien qui dise lequel. Compter ne doit jamais gêner la personne qui ouvre un secret.
+ */
+import { createExecutionContext, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import { describe, expect, it, vi } from "vitest";
+import { projectConfig } from "../../src/project/config";
+import { type DayTotals, type Ending, NO_ENDINGS } from "../../src/shared/daily-totals";
+import { lastUtcDays, utcDay } from "../../src/shared/day";
+import { newSecretId, type StatusResponse } from "../../src/shared/protocol";
+import { dailyBudget } from "../../src/worker/objects";
+import { DAYS_PER_READ, Operations } from "../../src/worker/operations";
+import {
+  breakStorage,
+  call,
+  confirmReceived,
+  createTextSecret,
+  expireNow,
+  footprint,
+  NOTHING,
+  openSecret,
+  randomToken,
+  readOnce,
+  stubFor,
+  withdraw,
+} from "./support";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const operations = () => new Operations(createExecutionContext(), env);
+const status = async (id: string) => (await call("/api/status", { id, origin: null })).json() as StatusResponse;
+
+async function today(): Promise<DayTotals> {
+  return (await dailyBudget(env).totals()) ?? { creations: 0, bytes: 0, endings: NO_ENDINGS };
+}
+
+/** Attend que les fins comptées depuis `before` soient celles-là : le secret ne les attend pas, le test si. */
+async function expectEndings(before: DayTotals, added: Partial<Record<Ending, number>>): Promise<void> {
+  await vi.waitFor(async () => {
+    const { endings } = await today();
+    const since = Object.fromEntries(Object.entries(endings).map(([name, count]) => [name, count - before.endings[name as Ending]]));
+    expect(since).toEqual({ ...NO_ENDINGS, ...added });
+  });
+}
+
+describe("totaux du jour", () => {
+  it("compte une fois chaque secret terminé, selon la façon dont il l'a été", async () => {
+    const before = await today();
+    await readOnce(await createTextSecret("lu"));
+
+    const reclaimed = await createTextSecret("repris");
+    // Redemander ne recompte pas.
+    for (let time = 0; time < 2; time++) await withdraw(reclaimed.id, reclaimed.followToken);
+
+    const guessed = await createTextSecret("deviné");
+    for (let attempt = 0; attempt <= projectConfig.limits.openAttempts; attempt++) await openSecret(guessed.id, randomToken());
+
+    const forgotten = await createTextSecret("jamais lu");
+    await expireNow(forgotten.id);
+    await runDurableObjectAlarm(stubFor(forgotten.id));
+
+    await expectEndings(before, { opened: 1, withdrawn: 1, attempts: 1, expired: 1 });
+    expect((await today()).creations).toBe(before.creations + 4);
+  });
+
+  it("compte une seule fois un secret ouvert dont R2 tarde à effacer le contenu", async () => {
+    const before = await today();
+    const secret = await createTextSecret("effacé en plusieurs fois");
+    await breakStorage(secret.id, "delete");
+    const page = randomToken();
+    await openSecret(secret.id, secret.token, page);
+    await confirmReceived(secret.id, page);
+    await runDurableObjectAlarm(stubFor(secret.id));
+    await breakStorage(secret.id);
+    await runDurableObjectAlarm(stubFor(secret.id));
+    expect(await env.BLOBS.head(projectConfig.storage.textPrefix + secret.id)).toBeNull();
+    await expectEndings(before, { opened: 1 });
+  });
+
+  it("laisse un secret se lire et s'effacer quand le compteur ne répond pas", async () => {
+    const secret = await createTextSecret("sans compteur");
+    await runInDurableObject(stubFor(secret.id), (instance) => {
+      const broken = { idFromName: () => { throw new Error("compteur en panne"); } };
+      Object.assign(instance, { env: { ...env, DAILY_BUDGET: broken } });
+    });
+    const page = randomToken();
+    expect((await openSecret(secret.id, secret.token, page)).response.status).toBe(200);
+    expect((await confirmReceived(secret.id, page)).json()).toEqual({ erased: true });
+    expect(await status(secret.id)).toEqual({ state: "gone", reason: "opened" });
+  });
+
+  it("s'efface au bout du délai annoncé : pas avant, pour se lire encore le dernier jour, ni après", async () => {
+    const budget = env.DAILY_BUDGET.get(env.DAILY_BUDGET.idFromName("jour ancien"));
+    const [asked, kept] = [Date.now(), projectConfig.limits.totalsDays * DAY_MS];
+    await budget.countEnding("expired");
+    const { alarm } = await footprint(budget);
+    expect(alarm).toBeGreaterThanOrEqual(asked + kept);
+    expect(alarm).toBeLessThanOrEqual(Date.now() + kept);
+    expect(await budget.totals()).toEqual({ creations: 0, bytes: 0, endings: { ...NO_ENDINGS, expired: 1 } });
+    expect(await runDurableObjectAlarm(budget)).toBe(true);
+    expect(await footprint(budget)).toEqual(NOTHING);
+    expect(await budget.totals()).toBeNull();
+  });
+});
+
+describe("point d'entrée du tableau de bord", () => {
+  it("rend les jours du plus ancien au plus récent, et dit qu'un jour sans rien est inconnu", async () => {
+    await createTextSecret("compté");
+    const days = await operations().dailyTotals(3);
+    const now = Date.now();
+    expect(days.map(({ day }) => day)).toEqual([utcDay(now - 2 * DAY_MS), utcDay(now - DAY_MS), utcDay(now)]);
+    expect(days.slice(0, 2).map(({ totals }) => totals)).toEqual([null, null]);
+    expect(days[2]?.totals?.creations).toBeGreaterThan(0);
+    // Regarder un jour vide n'y écrit rien.
+    expect(await footprint(dailyBudget(env, utcDay(now - DAY_MS)))).toEqual(NOTHING);
+  });
+
+  it("lit les jours par paquets, sans remonter plus loin que ce que le service garde", async () => {
+    const read = async (count: number, before?: string) => (await operations().dailyTotals(count, before)).map(({ day }) => day);
+    const all = lastUtcDays(Date.now(), projectConfig.limits.totalsDays);
+    const recent = await read(10_000);
+    expect(recent).toEqual(all.slice(-DAYS_PER_READ));
+    expect(await read(2, recent[0])).toEqual(all.slice(-DAYS_PER_READ - 2, -DAYS_PER_READ));
+    expect(await read(5, all[3])).toEqual(all.slice(0, 3));
+    expect(await read(5, all[0])).toEqual([]);
+    for (const count of [0, -1, Number.NaN]) expect(await read(count)).toEqual(all.slice(-1));
+  });
+
+  it("efface un secret signalé sans l'ouvrir ; le destinataire lit qu'il a été détruit", async () => {
+    const before = await today();
+    const secret = await createTextSecret("signalé");
+    expect(await operations().neutralize(secret.id)).toEqual({ erased: true, reason: "attempts" });
+    expect(await env.BLOBS.head(projectConfig.storage.textPrefix + secret.id)).toBeNull();
+    expect((await openSecret(secret.id, secret.token)).json()).toEqual({ error: "gone", reason: "attempts" });
+    // Une seconde demande le dit déjà effacé.
+    expect(await operations().neutralize(secret.id)).toEqual({ erased: false, reason: "attempts" });
+    await expectEndings(before, { attempts: 1 });
+  });
+
+  it("ne touche pas à un secret déjà ouvert : la page qui le reçoit n'y perd rien", async () => {
+    const secret = await createTextSecret("en cours de lecture");
+    const page = randomToken();
+    await openSecret(secret.id, secret.token, page);
+    expect(await operations().neutralize(secret.id)).toEqual({ erased: false, reason: "opened" });
+    expect((await openSecret(secret.id, secret.token, page)).response.status).toBe(200);
+  });
+
+  it("n'écrit rien pour un identifiant inconnu, et refuse ce qui n'en est pas un", async () => {
+    const id = newSecretId();
+    expect(await operations().neutralize(id)).toEqual({ erased: false, reason: null });
+    expect(await footprint(stubFor(id))).toEqual(NOTHING);
+    await expect(operations().neutralize("pas un identifiant")).rejects.toThrow(TypeError);
+  });
+});

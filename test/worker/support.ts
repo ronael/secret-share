@@ -4,8 +4,9 @@ import { expect } from "vitest";
 import { deriveSecretKeys, encryptText, newFollowToken, newMasterSecret, type SecretKeys } from "../../src/crypto";
 import { toBase64Url } from "../../src/shared/base64url";
 import { type CreatedResponse, SECRET_ID_HEADER } from "../../src/shared/protocol";
-import worker, { secretBoxes, type SecretBox } from "../../src/worker/index";
-import { RECORD_KEY } from "../../src/worker/secret-box";
+import worker from "../../src/worker/index";
+import { box } from "../../src/worker/objects";
+import { RECORD_KEY, type SecretBox } from "../../src/worker/secret-box";
 
 type Handler = Pick<typeof worker, "fetch">;
 
@@ -56,8 +57,7 @@ export function postJson(path: string, payload: unknown, init: CallInit = {}): P
 }
 
 export function stubFor(id: string): DurableObjectStub<SecretBox> {
-  const namespace = secretBoxes(env);
-  return namespace.get(namespace.idFromName(id));
+  return box(env, id);
 }
 
 /** Un secret déposé : ses clés, l'identifiant que le serveur lui a donné, et de quoi le reprendre. */
@@ -137,6 +137,17 @@ export async function replaceStorage(id: string, storage: object): Promise<void>
     Object.assign(instance, { env: { ...env, BLOBS: storage } });
   });
 }
+
+/** Les tables et l'alarme d'un objet : ni l'une ni l'autre, s'il ne contient rien. */
+export function footprint(stub: DurableObjectStub<Rpc.DurableObjectBranded>) {
+  return runInDurableObject(stub, async (_instance, state) => ({
+    tables: state.storage.sql.exec<{ name: string }>("SELECT name FROM sqlite_master").toArray().map(({ name }) => name),
+    alarm: await state.storage.getAlarm(),
+  }));
+}
+
+/** L'empreinte d'un objet où rien n'est écrit : Cloudflare l'oublie. */
+export const NOTHING = { tables: [], alarm: null };
 
 export async function storedState(id: string): Promise<string | null> {
   return runInDurableObject(stubFor(id), (_instance, { storage }) => storage.kv.get<{ state: string }>(RECORD_KEY)?.state ?? null);

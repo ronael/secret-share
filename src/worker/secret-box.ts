@@ -23,9 +23,11 @@
 import { DurableObject } from "cloudflare:workers";
 import { projectConfig } from "../project/config/index";
 import { fromBase64Url, toBase64Url } from "../shared/base64url";
+import type { Ending } from "../shared/daily-totals";
 import { expectedPartBytes } from "../shared/layout";
 import type { GoneReason } from "../shared/protocol";
 import { receiveWindowSeconds } from "../shared/receive-window";
+import { dailyBudget } from "./objects";
 
 /** Objets R2 à effacer, et envoi multipart à abandonner s'il y en a un. */
 interface Cleanup {
@@ -155,7 +157,7 @@ function sameBytes(left: Uint8Array<ArrayBuffer>, right: Uint8Array<ArrayBuffer>
 }
 
 /** À l'échéance : expiré s'il attendait encore, ouvert s'il l'était déjà ; rien à dire d'un envoi inachevé. */
-function reasonAtDeadline(record: LiveRecord): GoneReason | null {
+function reasonAtDeadline(record: LiveRecord): Ending | null {
   if (record.state === "ready") return "expired";
   return record.state === "opened" ? "opened" : null;
 }
@@ -429,6 +431,19 @@ export class SecretBox extends DurableObject<Env> {
     return { status: "gone", reason: "withdrawn" };
   }
 
+  // --- Signalement -----------------------------------------------------------
+
+  /**
+   * Un lien signalé : le secret s'efface sans être ouvert, comme après trop d'essais, et c'est ce
+   * que lira le destinataire. S'il est déjà ouvert, il est trop tard. `erased` : effacé à l'instant.
+   */
+  async neutralize(): Promise<{ erased: boolean; reason: GoneReason | null }> {
+    const record = this.load();
+    if (record?.state !== "ready" || Date.now() >= record.deadline) return { erased: false, reason: this.gone(record).reason };
+    await this.destroy(this.cleanupFor(record), "attempts");
+    return { erased: true, reason: "attempts" };
+  }
+
   // --- Échéances ----------------------------------------------------------
 
   override async alarm(): Promise<void> {
@@ -478,12 +493,24 @@ export class SecretBox extends DurableObject<Env> {
 
   /**
    * Efface le secret : la pierre tombale, écrite d'abord, ferme l'accès, puis le contenu
-   * part. Vrai s'il est parti ; sinon l'alarme s'en chargera.
+   * part. Vrai s'il est parti ; sinon l'alarme s'en chargera. `reason` null : une création
+   * qui n'a pas abouti, que personne n'a reçue ni ne cherchera.
    */
-  private destroy(cleanup: Cleanup, reason: GoneReason | null = null, readerHash: string | null = null): Promise<boolean> {
+  private destroy(cleanup: Cleanup, reason: Ending | null = null, readerHash: string | null = null): Promise<boolean> {
     const tombstone: Tombstone = { state: "gone", cleanup, reason, readerHash, deadline: tombstoneDeadline(Date.now()) };
     this.save(tombstone);
+    // Une fois la pierre tombale écrite, plus rien ne rappelle cette fonction : chaque fin compte une fois.
+    if (reason !== null) this.ctx.waitUntil(this.countEnding(reason));
     return this.clearContent(tombstone, CLEANUP_FIRST_RETRY_MS);
+  }
+
+  /** Ajoute cette fin aux totaux du jour. Personne n'attend ce compteur, et sa panne ne change rien au secret. */
+  private async countEnding(ending: Ending): Promise<void> {
+    try {
+      await dailyBudget(this.env).countEnding(ending);
+    } catch {
+      // Le total du jour sera trop bas d'un : le secret, lui, est bien effacé.
+    }
   }
 
   /**

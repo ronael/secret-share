@@ -8,18 +8,23 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { projectConfig } from "../../src/project/config";
 import { newSecretId } from "../../src/shared/protocol";
-import { breakStorage, call, confirmReceived, createTextSecret, expireNow, openSecret, randomToken, readOnce, storedState, stubFor, withdraw } from "./support";
+import {
+  breakStorage,
+  call,
+  confirmReceived,
+  createTextSecret,
+  expireNow,
+  footprint,
+  NOTHING,
+  openSecret,
+  randomToken,
+  readOnce,
+  storedState,
+  stubFor,
+  withdraw,
+} from "./support";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const NOTHING = { tables: [], alarm: null };
-
-/** Les tables et l'alarme d'un objet : ni l'une ni l'autre, s'il ne contient rien. */
-function footprint(stub: DurableObjectStub<Rpc.DurableObjectBranded>) {
-  return runInDurableObject(stub, async (_instance, state) => ({
-    tables: state.storage.sql.exec<{ name: string }>("SELECT name FROM sqlite_master").toArray().map(({ name }) => name),
-    alarm: await state.storage.getAlarm(),
-  }));
-}
 
 describe("traces laissées dans le stockage", () => {
   it("n'écrit rien pour un lien inconnu, quoi qu'on lui demande", async () => {

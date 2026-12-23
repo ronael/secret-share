@@ -49,6 +49,10 @@ export function legalFr() {
           text: "Le serveur sait encore pourquoi le lien ne s'ouvre plus (déjà lu, expiré, effacé, trop d'essais), pour le dire à qui arrive tard. Ensuite, il n'en reste rien.",
         },
         {
+          term: "Des totaux par jour",
+          text: `Combien de secrets sont créés, comment ils se terminent (ouverts, expirés, effacés), et le volume des fichiers. Ce ne sont que des nombres, gardés ${limits.totalsDays}\u00a0jours\u00a0: aucun ne désigne un secret, ni une personne.`,
+        },
+        {
           term: "Votre adresse IP",
           text: `À la création seulement, elle sert de clé au compteur qui limite chacun à ${limits.creationsPerMinute}\u00a0secrets par minute. Cloudflare tient ce compteur une minute\u00a0; le service ne l'écrit nulle part.`,
         },
@@ -66,7 +70,7 @@ export function legalFr() {
       title: "Sans garantie",
       body: "Le service est gratuit, sans compte, et fourni tel quel. Il peut refuser un secret quand la limite du jour est atteinte, et pourrait s'arrêter un jour.",
     },
-    updated: "Mis à jour le 22\u00a0décembre 2026.",
+    updated: "Mis à jour le 23\u00a0décembre 2026.",
   };
 }
 

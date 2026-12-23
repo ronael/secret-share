@@ -11,15 +11,27 @@ export function withHeaders(response: Response, replaced: Record<string, string>
 }
 
 /**
- * Ajoute les en-têtes de sécurité à une réponse. Sans consigne de cache
- * explicite, rien n'est gardé en cache.
+ * Ajoute les en-têtes de sécurité à une réponse, ceux du site par défaut. Sans consigne de
+ * cache explicite, rien n'est gardé en cache.
  */
-export function secured(response: Response, url: URL): Response {
+export function secured(response: Response, url: URL, security: Readonly<Record<string, string>> = SECURITY_HEADERS): Response {
   return withHeaders(response, {
     ...(response.headers.has("Cache-Control") ? {} : { "Cache-Control": "no-store" }),
-    ...SECURITY_HEADERS,
+    ...security,
     ...(url.protocol === "https:" ? HTTPS_ONLY_HEADERS : {}),
   });
+}
+
+/**
+ * En clair, la page et ses scripts pourraient être modifiés en route, et le
+ * chiffrement avec : rien n'est servi ni accepté en HTTP, sauf en local. Pour les
+ * fichiers servis sans le Worker, c'est l'option « Always Use HTTPS » de la zone.
+ */
+export function inHttps(url: URL): Response {
+  const target = new URL(url);
+  target.protocol = "https:";
+  target.port = "";
+  return Response.redirect(target.toString(), 301);
 }
 
 const STATUS_BY_CODE: Record<ErrorCode, number> = {
