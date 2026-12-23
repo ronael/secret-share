@@ -24,5 +24,7 @@ export default defineConfig({
   test: {
     name: "worker",
     include: ["test/worker/**/*.test.ts"],
+    // Les cas que les tests tirent au hasard : voir test/shared/dice.ts.
+    provide: { seed: Number(process.env.SEED ?? 1), draws: Number(process.env.DRAWS ?? 150) },
   },
 });
