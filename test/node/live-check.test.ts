@@ -9,7 +9,9 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildProblem, checkHar, compareToBuild, plainHttpProblem } from "../../scripts/live-check.mjs";
+import { buildFollowLink, buildLink, buildOwnerLink, buildRequestLink, newMasterSecret } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
+import { newReaderToken, newSecretId } from "../../src/shared/protocol";
 import { HTTPS_ONLY_HEADERS, PAGE_CACHE_CONTROL, SECURITY_HEADERS } from "../../src/shared/security-headers";
 
 const HEADERS: Record<string, string> = { ...SECURITY_HEADERS, "Cache-Control": PAGE_CACHE_CONTROL };
@@ -218,10 +220,18 @@ describe("contrôle d'une visite, sur son export HAR", () => {
     expect(problems).toEqual([expect.stringContaining("/assets/app.js")]);
   });
 
-  it("refuse un export qui contient le lien d'un secret, et donc sa clé, ou son lien de suivi", async () => {
-    for (const fragment of ["v1.AAAAAAAAAAAAAAAAAAAAAA.clef", "s1.AAAAAAAAAAAAAAAAAAAAAA.jeton"]) {
-      const { problems } = await checkHar(har(VISIT, `${ORIGIN}/#${fragment}`), MANIFEST, ORIGIN);
-      expect(problems, fragment).toHaveLength(1);
+  it("refuse un export qui contient le lien d'un secret, de son suivi ou d'une demande : chacun porte une clé ou un jeton", async () => {
+    const id = newSecretId();
+    const key = newMasterSecret();
+    const links = [
+      buildLink(ORIGIN, { id, master: key, hasPassphrase: false }),
+      buildFollowLink(ORIGIN, { id, token: newReaderToken() }),
+      buildRequestLink(ORIGIN, { id, key }),
+      buildOwnerLink(ORIGIN, { id, key }),
+    ];
+    // Quand une application a remplacé le « # », la clé est même partie au serveur, dans l'adresse.
+    for (const link of [...links, ...links.map((each) => each.replace("#", "%23"))]) {
+      expect((await checkHar(har(VISIT, link), MANIFEST, ORIGIN)).problems, link).toHaveLength(1);
     }
   });
 

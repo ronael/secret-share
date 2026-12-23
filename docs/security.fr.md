@@ -93,7 +93,7 @@ Le contrôle quotidien se laisse reconnaître ; une visite ordinaire, non. Chac
 pnpm live-check --har chemin/vers/export.har https://<domaine>
 ```
 
-Rien n'est demandé au site : la commande lit l'export, et dit si chaque fichier reçu a l'empreinte de la construction et les en-têtes du code, et si la page a reçu un fichier qui n'en fait pas partie. Elle refuse un export qui contient le lien d'un secret, et donc sa clé, ou son lien de suivi. Ce contrôle ne vaut que pour la visite enregistrée, et ne protège pas la suivante ; mais comme personne ne sait quel visiteur enregistre, il rend risqué de servir une version piégée à qui que ce soit.
+Rien n'est demandé au site : la commande lit l'export, et dit si chaque fichier reçu a l'empreinte de la construction et les en-têtes du code, et si la page a reçu un fichier qui n'en fait pas partie. Elle refuse un export qui contient le lien d'un secret, de son suivi ou d'une demande : chacun porte une clé ou un jeton. Ce contrôle ne vaut que pour la visite enregistrée, et ne protège pas la suivante ; mais comme personne ne sait quel visiteur enregistre, il rend risqué de servir une version piégée à qui que ce soit.
 
 Le commit affiché en bas de page aide à retrouver le code en ligne, il ne prouve rien : une version piégée y écrirait ce qu'elle veut. Seule la comparaison des fichiers compte.
 

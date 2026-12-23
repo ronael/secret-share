@@ -93,7 +93,7 @@ The daily check can be recognized; an ordinary visit cannot. Anyone can therefor
 pnpm live-check --har path/to/export.har https://<domain>
 ```
 
-Nothing is requested from the site: the command reads the export, and says whether every file received carries the build's hash and the code's headers, and whether the page received a file that is not part of the build. It refuses an export that contains a secret's link, and so its key, or its status link. This check covers only the recorded visit, and does not protect the next one; but since nobody knows which visitor is recording, it makes serving a tampered version to anyone risky.
+Nothing is requested from the site: the command reads the export, and says whether every file received carries the build's hash and the code's headers, and whether the page received a file that is not part of the build. It refuses an export that contains the link of a secret, of its status or of a request: each carries a key or a token. This check covers only the recorded visit, and does not protect the next one; but since nobody knows which visitor is recording, it makes serving a tampered version to anyone risky.
 
 The commit shown in the footer helps find the live code, it proves nothing: a tampered version would write whatever it wants there. Only comparing the files counts.
 
