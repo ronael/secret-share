@@ -34,6 +34,11 @@ describe("nom d'un fichier reçu", () => {
     expect(safeFileName("console.txt")).toBe("console.txt");
   });
 
+  it("n'en laisse aucun que Windows prendrait pour un appareil : le secret y partirait sans retour", () => {
+    for (const name of ["nul", "NUL .txt", "COM1.txt", "COM¹.txt", "lpt² .log", "CONIN$", "conout$.txt"]) expect(safeFileName(name)).toBe(`_${name}`);
+    for (const name of ["COM10.txt", "NUL A.txt", "contrat.pdf"]) expect(safeFileName(name)).toBe(name);
+  });
+
   it("le raccourcit pour qu'un disque l'accepte, sans perdre l'extension", () => {
     const long = safeFileName(`${"é".repeat(255)}.tar.gz`);
     expect(new TextEncoder().encode(numbered(long, 100)).length).toBeLessThanOrEqual(255);

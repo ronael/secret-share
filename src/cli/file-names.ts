@@ -10,8 +10,8 @@ const FORBIDDEN = /[/\\:*?"<>|]/g;
  * « .envrc ») ; un tiret le ferait passer pour une option auprès d'une autre commande.
  */
 const MISLEADING_START = /^[\s.-]+/;
-/** Windows y voit un appareil et non un fichier, quelle que soit l'extension. */
-const DEVICE = /^(?:con|prn|aux|nul|com\d|lpt\d)(?=\.|$)/i;
+/** Windows y voit un appareil et non un fichier, quelle que soit l'extension, même séparée d'une espace. */
+const DEVICE = /^(?:con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[\d¹²³])(?= *(?:\.|$))/i;
 /** La plupart des disques s'arrêtent à 255 octets : il reste de quoi numéroter. */
 const MAX_BYTES = 240;
 /** Quand il ne reste rien du nom reçu. */
