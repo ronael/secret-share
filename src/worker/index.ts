@@ -72,7 +72,7 @@ export interface WorkerOptions {
   readonly daily: DailyLimits;
 }
 
-/** Compte la création dans le plafond du jour (`fileBytes` : 0 pour un texte), ou la refuse s'il est atteint. */
+/** Compte le secret dans le plafond du jour (`fileBytes` : 0 pour un texte), ou le refuse si ce plafond est atteint. */
 async function withinDailyBudget(env: Env, fileBytes: number, limits: DailyLimits): Promise<void> {
   if (!(await dailyBudget(env).reserve(fileBytes, limits))) throw new HttpError("daily-limit");
 }
@@ -248,10 +248,10 @@ async function withdrawSecret(request: Request, env: Env, id: string): Promise<R
   return result.status === "bad-token" ? errorResponse("bad-token") : goneState(result.reason);
 }
 
-/** Une demande de secret compte comme une création : elle occupe autant de place, et se répète aussi vite. */
+/** Une demande de secret tient sous les mêmes plafonds qu'un secret : elle occupe autant de place, et se répète aussi vite. */
 async function newRequest(request: Request, env: Env, daily: DailyLimits): Promise<Response> {
   const input = readNewRequest(await readJson(request));
-  await withinDailyBudget(env, 0, daily);
+  if (!(await dailyBudget(env).reserveRequest(daily))) throw new HttpError("daily-limit");
   return createRequest(env, input);
 }
 

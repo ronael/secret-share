@@ -1,7 +1,7 @@
 /**
- * Une journée du service : un Durable Object par jour UTC, qui compte les secrets créés, le
- * volume des fichiers reçus, la façon dont les secrets se terminent et les actions que le service
- * a manquées. Le lendemain, c'est un autre objet, parti de zéro.
+ * Une journée du service : un Durable Object par jour UTC, qui compte les secrets créés, les
+ * demandes de secret, le volume des fichiers reçus, la façon dont les secrets se terminent et les
+ * actions que le service a manquées. Le lendemain, c'est un autre objet, parti de zéro.
  *
  * Il tient le plafond du jour, et garde ses totaux pour le tableau de bord pendant
  * `limits.totalsDays`, puis s'efface. Il ne reçoit que des tailles, des fins et ce que voulait faire
@@ -12,17 +12,17 @@
  */
 import { DurableObject } from "cloudflare:workers";
 import { projectConfig } from "../project/config/index";
-import { type DayTotals, type Ending, type FailedAction, failedActions, type Failures, NO_ENDINGS, NO_FAILURES } from "../shared/daily-totals";
+import { type DayTotals, type Ending, type FailedAction, failedActions, type Failures, NO_ENDINGS, NO_FAILURES, secretsAndRequests } from "../shared/daily-totals";
 
 export interface DailyLimits {
-  /** Secrets créés par jour. */
+  /** Secrets et demandes de secret créés par jour. */
   readonly creations: number;
   /** Octets chiffrés de fichiers déposés par jour ; les textes, petits, n'y comptent pas. */
   readonly bytes: number;
 }
 
 /** Ce qui a été créé et déposé dans la journée. */
-export type DailyUsage = DailyLimits;
+export type DailyUsage = Required<Pick<DayTotals, "creations" | "requests" | "bytes">>;
 
 /** Clés des trois seuls enregistrements de l'objet : ce que mesure le plafond, les fins, et les actions manquées. */
 export const USAGE_KEY = "usage";
@@ -37,15 +37,23 @@ const KEEP_MS = projectConfig.limits.totalsDays * 24 * 60 * 60 * 1000;
 
 export class DailyBudget extends DurableObject<Env> {
   /**
-   * Compte une création, ou la refuse si elle ferait dépasser le plafond du jour. Un fichier
-   * doit tenir dans le volume qui reste (`announcedBytes`, 0 pour un texte), mais ses octets ne
+   * Compte un secret, ou le refuse s'il ferait dépasser le plafond du jour. Un fichier doit
+   * tenir dans le volume qui reste (`announcedBytes`, 0 pour un texte), mais ses octets ne
    * comptent qu'en arrivant (`receive`) : annoncer de gros fichiers sans les envoyer ne bloque
    * personne. Une création refusée ne compte pas.
    */
   async reserve(announcedBytes: number, limits: DailyLimits): Promise<boolean> {
     const used = this.usage();
-    if (used.creations + 1 > limits.creations || used.bytes + announcedBytes > limits.bytes) return false;
-    await this.save(USAGE_KEY, { creations: used.creations + 1, bytes: used.bytes } satisfies DailyUsage);
+    if (secretsAndRequests(used) + 1 > limits.creations || used.bytes + announcedBytes > limits.bytes) return false;
+    await this.save(USAGE_KEY, { ...used, creations: used.creations + 1 });
+    return true;
+  }
+
+  /** De même pour une demande de secret, sous le même plafond, mais comptée à part. */
+  async reserveRequest(limits: DailyLimits): Promise<boolean> {
+    const used = this.usage();
+    if (secretsAndRequests(used) + 1 > limits.creations) return false;
+    await this.save(USAGE_KEY, { ...used, requests: used.requests + 1 });
     return true;
   }
 
@@ -53,7 +61,7 @@ export class DailyBudget extends DurableObject<Env> {
   async receive(bytes: number, limits: DailyLimits): Promise<boolean> {
     const used = this.usage();
     if (used.bytes + bytes > limits.bytes) return false;
-    await this.save(USAGE_KEY, { creations: used.creations, bytes: used.bytes + bytes } satisfies DailyUsage);
+    await this.save(USAGE_KEY, { ...used, bytes: used.bytes + bytes });
     return true;
   }
 
@@ -76,8 +84,9 @@ export class DailyBudget extends DurableObject<Env> {
     return { ...this.usage(), endings: this.endings(), failures: this.failures() };
   }
 
+  /** Une journée commencée avant une mise en ligne peut ne pas connaître tous les nombres : ils y valent zéro. */
   private usage(): DailyUsage {
-    return this.ctx.storage.kv.get<DailyUsage>(USAGE_KEY) ?? { creations: 0, bytes: 0 };
+    return { creations: 0, requests: 0, bytes: 0, ...this.ctx.storage.kv.get<Partial<DailyUsage>>(USAGE_KEY) };
   }
 
   private endings(): DayTotals["endings"] {
