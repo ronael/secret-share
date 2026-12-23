@@ -6,9 +6,9 @@ import { Cases, Guide, GuideSection, Source, Steps } from "./Guide";
 
 /** « Où reste un mot de passe envoyé par mail ? » : ce que disent les services eux-mêmes, puis ce qu'on peut faire. */
 export function SentPasswordPage() {
-  const { lead, soft, intro, table, already, instead, useless } = useMessages(guidesMessages).sentPassword;
+  const { title, intro, table, already, instead, useless } = useMessages(guidesMessages).sentPassword;
   return (
-    <Guide lead={lead} soft={soft} intro={intro}>
+    <Guide title={title} intro={intro}>
       <ChannelTable {...table} />
       <GuideSection id="deja-envoye" title={already.title}>
         <p>{already.body}</p>

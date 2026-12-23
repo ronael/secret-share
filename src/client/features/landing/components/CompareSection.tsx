@@ -15,7 +15,7 @@ export function CompareSection() {
   return (
     <section aria-labelledby="comparer-titre" className="gutter mx-auto w-full max-w-[76rem] pt-14 pb-24 lg:pt-20 lg:pb-32">
       <Reveal>
-        <Heading id="comparer-titre" level={2} size="heading" lead={compare.lead} soft={compare.soft} className="max-w-[44rem]" />
+        <Heading id="comparer-titre" level={2} size="heading" lead={compare.title} className="max-w-[44rem]" />
         <p className="mt-6 max-w-[36rem] text-lead text-muted-foreground">{compare.body}</p>
       </Reveal>
       <Reveal delay={0.1} className="mt-10 lg:mt-14">

@@ -30,7 +30,7 @@ export function RecipientSection() {
   return (
     <section aria-labelledby="destinataire-titre" className="gutter mx-auto w-full max-w-[76rem] pt-8 pb-24 lg:pt-12 lg:pb-32">
       <Reveal>
-        <Heading id="destinataire-titre" level={2} size="heading" lead={received.lead} soft={received.soft} className="max-w-[44rem]" />
+        <Heading id="destinataire-titre" level={2} size="heading" lead={received.title} className="max-w-[44rem]" />
         <p className="mt-6 max-w-[36rem] text-lead text-muted-foreground">{received.body}</p>
       </Reveal>
       <Reveal delay={0.1} className="mt-10 lg:mt-14">

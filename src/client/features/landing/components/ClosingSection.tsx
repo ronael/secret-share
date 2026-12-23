@@ -38,7 +38,7 @@ export function ClosingSection({ onCreate }: { onCreate: () => void }) {
     <section aria-labelledby="fin-titre" className="relative isolate">
       <CipherField pulse={pulse} origin={action} className={FIELD_MASK} />
       <Reveal className="gutter mx-auto flex w-full max-w-[76rem] flex-col items-start gap-8 py-20 sm:flex-row sm:items-center sm:justify-between sm:gap-12 lg:py-28">
-        <Heading id="fin-titre" level={2} size="heading" lead={closing.lead} soft={closing.soft} />
+        <Heading id="fin-titre" level={2} size="heading" lead={closing.title} />
         <div ref={action} className="shrink-0 max-sm:w-full">
           <Button size="lg" iconEnd="arrow-up" onClick={onCreate} className="max-sm:w-full">
             {closing.create}
