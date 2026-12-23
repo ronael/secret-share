@@ -175,11 +175,17 @@ export const projectConfig = {
     tombstoneSeconds: 30 * 24 * HOUR,
     /**
      * Jours pendant lesquels le service garde ses totaux (secrets créés, volume, façon dont ils
-     * se terminent), sans rien qui désigne un secret ou une personne : de quoi comparer les
-     * trente derniers jours aux trente d'avant, sur le tableau de bord. Les mentions légales
-     * l'annoncent.
+     * se terminent, demandes échouées), sans rien qui désigne un secret ou une personne : de quoi
+     * comparer les trente derniers jours aux trente d'avant, sur le tableau de bord. Les mentions
+     * légales l'annoncent.
      */
     totalsDays: 60,
+    /**
+     * Demandes échouées que le service compte au plus en un jour. Chacune coûte une écriture : une
+     * panne qui dure n'épuise pas celles dont le reste a besoin, et à ce nombre, le tableau de bord
+     * en sait assez.
+     */
+    countedFailures: 1_000,
     /** Corps d'une requête JSON. */
     jsonBodyMaxBytes: 256 * KIB,
   },
@@ -236,6 +242,12 @@ export const dashboardConfig = {
     unusualCreations: 100,
     /** Secrets détruits en un jour après trop d'essais : quelqu'un essaie peut-être des phrases de passe. */
     attempts: 5,
+    /**
+     * Demandes échouées en un jour par la faute du service. En deçà, un point à surveiller, pas une
+     * alerte : une erreur isolée n'est pas une panne, et comme un navigateur essaie trois fois
+     * d'envoyer un morceau de fichier, une seule personne, au mauvais moment, en compte déjà trois.
+     */
+    failures: 5,
   },
 } as const;
 

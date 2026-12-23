@@ -140,7 +140,7 @@ Si Cloudflare refuse la juridiction européenne des Durable Objects sur votre of
 
 ### Le tableau de bord
 
-`https://dashboard.<domaine>` dit d'abord, en une phrase, si quelque chose demande votre attention : le site ne répond plus, le contrôle quotidien a échoué ou s'est arrêté, la limite du jour approche, l'usage sort de l'ordinaire. Il montre ensuite l'usage des trente derniers jours, en nombres seulement, et efface un lien signalé sans l'ouvrir. Sa page interroge GitHub sans compte, ce qui demande un dépôt public.
+`https://dashboard.<domaine>` dit d'abord, en une phrase, si quelque chose demande votre attention : le site ne répond plus, des visiteurs rencontrent des erreurs, le contrôle quotidien a échoué ou s'est arrêté, la limite du jour approche, l'usage sort de l'ordinaire. Il montre ensuite l'usage des trente derniers jours, en nombres seulement, et efface un lien signalé sans l'ouvrir. Sa page interroge GitHub sans compte, ce qui demande un dépôt public.
 
 Il s'ouvre avec une passkey, et rien d'autre : ni mot de passe, ni courriel, ni compte à créer. Vous la créez une fois, et votre gestionnaire de mots de passe ou votre appareil la garde.
 

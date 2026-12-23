@@ -4,7 +4,8 @@ import type { ActivityCheck } from "../features/activity/usecases/activity-check
 import type { HealthCheck } from "../features/health/usecases/health-checks";
 
 export type BoardCheck = ActivityCheck | HealthCheck;
-export type BoardProblem = Extract<BoardCheck, { state: "problem" }>;
+/** Ce qui demande qu'on regarde : un problème, ou un point à surveiller. */
+export type BoardProblem = Extract<BoardCheck, { state: "notice" | "problem" }>;
 
 export type Verdict =
   /** On attend encore des réponses, et rien d'inquiétant n'est arrivé. */
@@ -19,27 +20,33 @@ export type Verdict =
   | { readonly name: "partial" }
   | { readonly name: "fine" };
 
-/** Du plus pressant au moins pressant : ce qui prive les gens du service, puis ce qui pourrait les tromper. */
+/**
+ * Du plus pressant au moins pressant : ce qui prive les gens du service, puis ce qui pourrait les
+ * tromper. Un point à surveiller passe après tout ce qui est à régler.
+ */
 function urgency(check: BoardProblem): number {
+  if (check.state === "notice") return 11;
   switch (check.name) {
     case "site":
       return 0;
     case "integrity":
-      return check.kind === "failed" ? 1 : 6;
+      return check.kind === "failed" ? 1 : 7;
+    case "failures":
+      return check.when === "today" ? 2 : 8;
     case "budget":
-      if (check.when === "yesterday") return 7;
-      return check.kind === "reached" ? 2 : 5;
+      if (check.when === "yesterday") return 8;
+      return check.kind === "reached" ? 3 : 6;
     case "usage":
-      return check.kind === "attempts" ? 3 : 4;
+      return check.kind === "attempts" ? 4 : 5;
     case "tests":
-      return 8;
-    case "contact":
       return 9;
+    case "contact":
+      return 10;
   }
 }
 
-function isProblem(check: BoardCheck): check is BoardProblem {
-  return check.state === "problem";
+export function isProblem(check: BoardCheck): check is BoardProblem {
+  return check.state === "problem" || check.state === "notice";
 }
 
 /** Les problèmes d'abord, du plus pressant au moins pressant ; le reste garde son ordre. */

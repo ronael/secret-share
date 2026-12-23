@@ -97,7 +97,10 @@ export async function readJson(request: Request): Promise<unknown> {
   const chunks: Uint8Array[] = [];
   let total = 0;
   for (;;) {
-    const { done, value } = await reader.read();
+    // Le corps ne s'arrête en route que si le visiteur s'en va : sa demande est incomplète, le service n'y est pour rien.
+    const { done, value } = await reader.read().catch(() => {
+      throw new HttpError("invalid-request");
+    });
     if (done) break;
     total += value.byteLength;
     if (total > limit) {

@@ -20,11 +20,12 @@ const FACES: Record<CheckState, () => React.ReactNode> = {
   pending: () => <Spinner className="text-muted-foreground" />,
   fine: () => <DrawnCheck drawn className="size-[1.125rem]" />,
   problem: () => <Icon name="alert" className="size-[1.125rem] text-danger-text" />,
+  notice: () => <Icon name="alert" className="size-[1.125rem] text-seal-text" />,
   unknown: () => <Icon name="wifi-off" className="size-[1.125rem] text-muted-foreground" />,
   later: () => <Icon name="clock" className="size-[1.125rem] text-muted-foreground" />,
 };
 
-/** Ce qu'un problème veut dire, et où aller voir. */
+/** Ce qu'un point signalé veut dire, et où aller voir. */
 function Explanation({ line }: { line: CheckLine }) {
   return (
     <>
@@ -43,14 +44,14 @@ function Explanation({ line }: { line: CheckLine }) {
 
 function CheckRow({ line, said, unanswered }: { line: CheckLine; said: string; unanswered: string }) {
   const detail = line.state === "unknown" ? unanswered : line.detail;
-  const quiet = line.state !== "fine" && line.state !== "problem";
+  const flagged = line.state === "problem" || line.state === "notice";
   return (
     <li className="grid grid-cols-[1.125rem_minmax(0,1fr)] gap-x-3.5 border-t border-border py-3 first:border-t-0">
       <Crossfade id={line.state} className="pt-[0.1875rem]">
         {FACES[line.state]()}
       </Crossfade>
       <div className="flex flex-wrap items-baseline justify-between gap-x-6">
-        <p className={cn(quiet && "text-muted-foreground", line.state === "problem" && "font-medium")}>
+        <p className={cn(flagged && "font-medium", !flagged && line.state !== "fine" && "text-muted-foreground")}>
           {line.label}
           <span className="sr-only">, {said}</span>
         </p>
@@ -72,7 +73,7 @@ export function VerdictPanel({ store }: { store: BoardStore }) {
   const health = useMessages(healthMessages);
   const { verdict, checks } = useStore(store);
   const lines = checks.map((check) => checkLine(check, { activity: activity.check, health: health.check }));
-  // Le problème le plus pressant est le titre de la page : il ne se répète pas dans la liste.
+  // Le point le plus pressant est le titre de la page : il ne se répète pas dans la liste.
   const worst = verdict.name === "problem" ? lines[0] : undefined;
   const { lead, soft } = t.verdict(verdict, worst?.label ?? "");
   useDocumentTitle(lead.replace(/\.$/, ""));
@@ -82,7 +83,7 @@ export function VerdictPanel({ store }: { store: BoardStore }) {
         <StepHeading step={worst?.id ?? verdict.name} lead={lead} soft={soft} />
         {worst?.explain === undefined ? null : (
           <p className="mt-6 grid max-w-[34rem] grid-cols-[1.25rem_minmax(0,1fr)] gap-x-3 text-lead text-muted-foreground">
-            <Icon name="alert" className="mt-[0.3em] text-danger-text" />
+            <Icon name="alert" className={cn("mt-[0.3em]", worst.state === "notice" ? "text-seal-text" : "text-danger-text")} />
             <span>
               <Explanation line={worst} />
             </span>

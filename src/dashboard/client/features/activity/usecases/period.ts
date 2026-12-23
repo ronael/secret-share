@@ -1,5 +1,5 @@
 /** Ce qu'une période a donné, et comment elle se compare à la précédente. */
-import { type DayTotals, type Ending, ENDINGS } from "../../../../../shared/daily-totals";
+import { type DayTotals, type Ending, ENDINGS, failedRequests, NO_FAILURES } from "../../../../../shared/daily-totals";
 import type { Measure, PeriodLength } from "../choices";
 import { isTodayUnusual } from "./activity-checks";
 import type { Day } from "./history";
@@ -14,6 +14,8 @@ export interface PeriodDay {
   readonly day: string;
   /** Null : le service ne comptait pas encore. */
   readonly values: Readonly<Record<Measure, number>> | null;
+  /** Demandes échouées par la faute du service ; zéro aussi quand il ne les comptait pas. */
+  readonly failed: number;
 }
 
 export interface MeasuredPeriod {
@@ -32,6 +34,8 @@ export interface Period {
   readonly endings: Readonly<Record<Ending, number>>;
   /** Tous les secrets qui se sont terminés pendant la période. */
   readonly ended: number;
+  /** Les demandes échouées de la période, et son pire jour ; null s'il n'y en a aucune. */
+  readonly failures: { readonly total: number; readonly worst: PeriodDay } | null;
 }
 
 function sum(days: readonly Day[], read: (totals: DayTotals) => number): number {
@@ -53,6 +57,12 @@ function changeOf(history: readonly Day[], length: number, countsToday: boolean,
   return reference === 0 ? null : sum(now, read) / reference - 1;
 }
 
+/** Le pire jour est le plus récent, si plusieurs se valent. */
+function failuresOf(days: readonly PeriodDay[]): Period["failures"] {
+  const total = days.reduce((failed, day) => failed + day.failed, 0);
+  return total === 0 ? null : { total, worst: days.reduce((worst, day) => (day.failed >= worst.failed ? day : worst)) };
+}
+
 export function periodOf(history: readonly Day[], length: PeriodLength): Period {
   const days = history.slice(-length);
   const known = days.some(({ totals }) => totals !== null);
@@ -62,14 +72,17 @@ export function periodOf(history: readonly Day[], length: PeriodLength): Period 
     change: changeOf(history, length, countsToday, read),
   });
   const ended = (name: Ending) => sum(days, ({ endings }) => endings[name]);
+  const shown = days.map(({ day, totals }): PeriodDay => ({
+    day,
+    values: totals === null ? null : { creations: READ.creations(totals), opened: READ.opened(totals), bytes: READ.bytes(totals) },
+    failed: failedRequests(totals?.failures ?? NO_FAILURES),
+  }));
   return {
-    days: days.map(({ day, totals }) => ({
-      day,
-      values: totals === null ? null : { creations: READ.creations(totals), opened: READ.opened(totals), bytes: READ.bytes(totals) },
-    })),
+    days: shown,
     measures: { creations: measured(READ.creations), opened: measured(READ.opened), bytes: measured(READ.bytes) },
     countsToday,
     endings: { opened: ended("opened"), expired: ended("expired"), withdrawn: ended("withdrawn"), attempts: ended("attempts") },
     ended: ENDINGS.reduce((total, name) => total + ended(name), 0),
+    failures: failuresOf(shown),
   };
 }

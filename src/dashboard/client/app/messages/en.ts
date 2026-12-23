@@ -32,7 +32,7 @@ export function appEn(format: BoardFormat): AppMessages {
     title: "Dashboard",
     verdict,
     checks: "What is watched",
-    states: { pending: "in progress", unknown: "no answer", later: "later", fine: "good", problem: "needs a look" },
+    states: { pending: "in progress", unknown: "no answer", later: "later", fine: "good", notice: "keep an eye on it", problem: "needs a look" },
     unanswered: "no answer",
     updated: (at) => `Updated at ${format.time(at)}`,
     stale: (at) => `No answer since ${format.time(at)}`,

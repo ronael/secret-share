@@ -1,5 +1,5 @@
 /** Les mots et les nombres du tableau de bord, dans les deux langues, pour chaque situation qu'il sait dire. */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { regionalTag } from "../../../src/client/i18n/locale";
 import { appMessages } from "../../../src/dashboard/client/app/messages";
 import type { Verdict } from "../../../src/dashboard/client/app/verdict";
@@ -15,6 +15,7 @@ import { reportMessages } from "../../../src/dashboard/client/features/report/me
 import type { BoardDictionary } from "../../../src/dashboard/client/i18n/dictionary";
 import { createBoardFormat } from "../../../src/dashboard/client/i18n/format";
 import { projectConfig } from "../../../src/project/config";
+import { type Failures, NO_FAILURES } from "../../../src/shared/daily-totals";
 import { GONE_REASONS, REQUEST_GONE_REASONS } from "../../../src/shared/protocol";
 import { stillFrench, strings, type Texts, untidy } from "../support/texts";
 
@@ -26,8 +27,19 @@ const AT = new Date(2026, 11, 20, 8, 20).getTime();
 const WHENS = ["today", "yesterday"] as const;
 const SILENCES = ["pending", "unknown"] as const;
 
+/** De ce qu'un seul visiteur rencontre à ce que le service ne compte même plus. */
+const FAILURES: Failures[] = [
+  { ...NO_FAILURES, open: 1 },
+  { ...NO_FAILURES, other: 2 },
+  { create: 8, open: 3, download: 1, other: 4 },
+  { ...NO_FAILURES, create: projectConfig.limits.countedFailures },
+];
+
 const ACTIVITY_CHECKS: ActivityCheck[] = [
-  ...SILENCES.flatMap((state): ActivityCheck[] => [{ name: "budget", state }, { name: "usage", state }]),
+  ...SILENCES.flatMap((state): ActivityCheck[] => [{ name: "failures", state }, { name: "budget", state }, { name: "usage", state }]),
+  { name: "failures", state: "fine" },
+  { name: "failures", state: "later" },
+  ...FAILURES.flatMap((failures): ActivityCheck[] => [{ name: "failures", state: "notice", failures, when: "today" }, ...WHENS.map((when): ActivityCheck => ({ name: "failures", state: "problem", failures, when }))]),
   { name: "budget", state: "fine", share: 0.02 },
   { name: "usage", state: "fine" },
   { name: "usage", state: "later" },
@@ -87,11 +99,18 @@ function everyText(locale: Locale): Texts {
     health: HEALTH_CHECKS.map(health.check),
     counts: [0, 1, 2, 1_500].flatMap((value) => [today.created(value), today.opened(value), today.yesterday(value), endings.total(value, 7), health.waiting.count(value)]),
     usage: [today.of("1", "2"), usage.days(30), usage.comparison(7, false), usage.comparison(7, true)],
+    failures: [1, 3, projectConfig.limits.countedFailures].flatMap((failed) => [
+      usage.failures.count(failed),
+      usage.failures.said(failed),
+      ...[failed, failed + 4].map((total) => usage.failures.period(total, { day: "2026-12-23", failed }, 7)),
+    ]),
     strips: [0, 1, 4].flatMap((some) => [0, 1, 4].map((failed) => health.strip.summary({ passed: some, failed, absent: some }))),
     outcomes: (["secret", "request"] as const).flatMap((kind) => ERASURES.map((erasure) => report.outcome(kind, erasure))),
   };
   return [...strings(app, "app"), ...strings(entrance, "entrance"), ...strings(activity, "activity"), ...strings(health, "health"), ...strings(report, "report"), ...strings(calls, "calls")];
 }
+
+afterEach(() => vi.useRealTimers());
 
 describe("textes du tableau de bord", () => {
   it.each(projectConfig.locales)("n'ont aucun texte vide ni d'espace en trop (%s)", (locale) => {
@@ -102,17 +121,46 @@ describe("textes du tableau de bord", () => {
     expect(stillFrench(everyText("en"))).toEqual([]);
   });
 
-  it("donnent à chaque problème son explication", () => {
+  it("donnent son explication à chaque problème, et à chaque point à surveiller", () => {
     for (const locale of projectConfig.locales) {
       const activity = build(activityMessages, locale);
       const health = build(healthMessages, locale);
       const words = [...ACTIVITY_CHECKS.map((check) => [check, activity.check(check)] as const), ...HEALTH_CHECKS.map((check) => [check, health.check(check)] as const)];
       for (const [check, { label, explain }] of words) {
-        expect(explain !== undefined, `${locale} ${JSON.stringify(check)}`).toBe(check.state === "problem");
-        // Le libellé d'un problème sert de titre à la page, qui y ajoute son point.
+        expect(explain !== undefined, `${locale} ${JSON.stringify(check)}`).toBe(check.state === "problem" || check.state === "notice");
+        // Le libellé d'un point signalé sert de titre à la page, qui y ajoute son point final.
         expect(label, locale).not.toMatch(/[.!?]$/);
       }
     }
+  });
+
+  it("disent ce que voulaient les demandes échouées, combien il y en a, et depuis quand", () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, 23, 12) });
+    const explain = (locale: Locale, failures: Partial<Failures>, when: "today" | "yesterday" = "today") =>
+      build(activityMessages, locale).check({ name: "failures", state: "problem", failures: { ...NO_FAILURES, ...failures }, when }).explain?.split(". ")[0]?.replaceAll(NBSP, " ");
+    // Le compte part de minuit UTC, dit à l'heure d'ici.
+    const midnight = createBoardFormat("fr", "fr-FR").time(Date.UTC(2026, 11, 23));
+    expect(explain("fr", { create: 8, open: 3, download: 1 })).toBe(`8 créations, 3 ouvertures et 1 téléchargement ont échoué depuis ${midnight}`);
+    expect(explain("en", { create: 8, open: 3, download: 1 })).toBe(`8 creations, 3 openings and 1 download have failed since ${midnight}`);
+    expect(explain("fr", { open: 1 })).toBe(`1 ouverture a échoué depuis ${midnight}`);
+    expect(explain("en", { open: 1 })).toBe(`1 opening has failed since ${midnight}`);
+    expect(explain("fr", { create: 6, other: 1 }, "yesterday")).toBe("6 créations et 1 autre demande ont échoué hier");
+    expect(explain("fr", { other: 7 }, "yesterday")).toBe("7 demandes ont échoué hier");
+    expect(explain("en", { other: 7 }, "yesterday")).toBe("7 requests failed yesterday");
+    // Au-delà, le service ne compte plus.
+    expect(explain("fr", { create: 990, open: 10 }, "yesterday")).toBe("Au moins 990 créations et 10 ouvertures ont échoué hier");
+  });
+
+  it("résument les erreurs d'une période en une phrase, sans nommer un jour qui ne se distingue pas", () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, 23, 12) });
+    const said = (locale: Locale, total: number, failed: number, day = "2026-12-12") => build(activityMessages, locale).usage.failures.period(total, { day, failed }, 30).replaceAll(NBSP, " ");
+    expect(said("fr", 1, 1)).toBe("1 erreur en 30 jours, le samedi 12 décembre.");
+    expect(said("fr", 27, 21, "2026-12-23")).toBe("27 erreurs en 30 jours, dont 21 aujourd'hui.");
+    expect(said("en", 2, 2, "2026-12-23")).toBe("2 errors in 30 days, today.");
+    expect(said("fr", 14, 11)).toBe("14 erreurs en 30 jours, dont 11 le samedi 12 décembre.");
+    expect(said("en", 14, 11)).toBe("14 errors in 30 days, 11 of them on Saturday 12 December.");
+    expect(said("fr", 3, 1)).toBe("3 erreurs en 30 jours.");
+    expect(said("en", 1_004, 1_000)).toBe("At least 1,004 errors in 30 days, 1,000 of them on Saturday 12 December.");
   });
 
   it("accordent les nombres comme chaque langue le fait", () => {

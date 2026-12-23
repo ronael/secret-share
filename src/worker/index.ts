@@ -5,6 +5,7 @@
  * données chiffrées ; les clés restent dans le navigateur.
  */
 import { projectConfig } from "../project/config/index";
+import type { FailedAction } from "../shared/daily-totals";
 import {
   FILE_CIPHERTEXT_MAX_BYTES,
   isValidFileCiphertextSize,
@@ -56,6 +57,13 @@ const accessKeys = new AccessKeyCache();
 
 /** `apiPaths.filePart`, avec le numéro du morceau. */
 const PART_PATH = /^\/api\/new\/file\/parts\/([1-9]\d{0,4})$/;
+
+/**
+ * Ce que dit le runtime quand un envoi s'arrête en route : un téléphone qui perd le réseau, un
+ * onglet fermé. L'erreur vient de R2, à qui part le flux, et rien d'autre ne la distingue d'une
+ * panne : `request.signal` ne dit pas encore que le visiteur est parti.
+ */
+const CONNECTION_LOST = "Network connection lost.";
 
 export interface WorkerOptions {
   /** Qui peut créer un secret : voir `projectConfig.creation`. */
@@ -165,7 +173,11 @@ async function uploadPart(request: Request, env: Env, id: string, partNumber: nu
   // Le volume du jour compte ce qui arrive vraiment, pas ce qui est annoncé.
   if (!(await dailyBudget(env).receive(length, daily))) throw new HttpError("daily-limit");
   // La longueur est connue (Content-Length) : R2 reçoit le flux tel quel, sans copie en mémoire.
-  const part = await env.BLOBS.resumeMultipartUpload(begin.key, begin.uploadId).uploadPart(partNumber, request.body);
+  const part = await env.BLOBS.resumeMultipartUpload(begin.key, begin.uploadId)
+    .uploadPart(partNumber, request.body)
+    .catch((error: unknown) => {
+      throw error instanceof Error && error.message === CONNECTION_LOST ? new HttpError("unavailable") : error;
+    });
   const recorded = await stub.recordPart(partNumber, part.etag);
   if (recorded.status === "gone") throw new HttpError("gone");
   return new Response(null, { status: 204 });
@@ -175,7 +187,8 @@ async function completeFile(env: Env, id: string): Promise<Response> {
   const result = await box(env, id).completeFile();
   if (result.status === "gone") throw new HttpError("gone");
   if (result.status === "incomplete") throw new HttpError("conflict");
-  if (result.status === "busy") throw new HttpError("unavailable");
+  // R2 a manqué l'assemblage : une panne, qui se compte. Sinon, la première demande va répondre.
+  if (result.status === "busy") throw result.missed ? new Error("fichier non assemblé") : new HttpError("unavailable");
   if (result.status === "invalid") throw new HttpError("invalid-request");
   return jsonResponse({ id, expiresAt: result.expiresAt } satisfies CreatedResponse, 201);
 }
@@ -315,20 +328,44 @@ async function route(request: Request, url: URL, env: WorkerEnv, options: Worker
   return withHeaders(asset, { "Cache-Control": found ? assetCacheControl(pathname) : "no-store" });
 }
 
+/** Ce que voulait une demande que le service a manquée, d'après sa seule adresse, qui ne dit jamais quel secret. */
+function actionOf(pathname: string): FailedAction {
+  if (pathname.startsWith("/api/new/")) return "create";
+  if (pathname === apiPaths.open) return "open";
+  return pathname === apiPaths.download ? "download" : "other";
+}
+
+/**
+ * Ajoute une demande manquée aux totaux du jour. Le visiteur a déjà sa réponse : personne n'attend
+ * ce compteur, et sa panne ne s'ajoute pas à celle qu'il raconte.
+ *
+ * Un refus ne se compte pas, et surtout pas « rate-limited » : le compteur de Cloudflare répond sans
+ * toucher à l'objet du jour, et un robot qui insiste ferait sinon payer chacun de ses refus.
+ */
+async function countFailure(env: Env, action: FailedAction): Promise<void> {
+  try {
+    await dailyBudget(env).countFailure(action);
+  } catch {
+    // Le total du jour sera trop bas d'un ; les journaux de Cloudflare gardent l'erreur.
+  }
+}
+
 /** Le Worker, pour un mode de création donné ; les tests essaient les deux. */
 export function createWorker(options: WorkerOptions) {
   return {
-    async fetch(request: Request, env: WorkerEnv): Promise<Response> {
+    async fetch(request: Request, env: WorkerEnv, ctx: ExecutionContext): Promise<Response> {
       const url = new URL(request.url);
       if (url.protocol === "http:" && !isLocal(url)) return secured(inHttps(url), url);
       try {
         return secured(await route(request, url, env, options), url);
       } catch (error) {
         if (error instanceof HttpError) return secured(errorResponse(error.code, error.extra), url);
+        const action = actionOf(url.pathname);
+        ctx.waitUntil(countFailure(env, action));
         // En production, seul le type d'erreur est journalisé : un message peut contenir un identifiant.
         const local = env.DEV_SKIP_ACCESS === "1" && isLocal(url);
         const kind = error instanceof Error ? error.name : "inconnue";
-        console.error("Erreur inattendue", local ? error : kind);
+        console.error(`Erreur inattendue (${action})`, local ? error : kind);
         return secured(errorResponse("unavailable"), url);
       }
     },

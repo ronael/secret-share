@@ -48,7 +48,7 @@ export function legalEn(): LegalMessages {
         },
         {
           term: "Daily totals",
-          text: `How many secrets are created, how they end (opened, expired, erased), and the volume of files. These are only numbers, kept for ${limits.totalsDays} days: none of them points to a secret or a person.`,
+          text: `How many secrets are created, how they end (opened, expired, erased), the volume of files, and how many requests failed because of the service. These are only numbers, kept for ${limits.totalsDays} days: none of them points to a secret or a person.`,
         },
         {
           term: "Your IP address",

@@ -107,8 +107,8 @@ export type CompleteResult =
   | { status: "created"; expiresAt: number }
   | { status: "gone" }
   | { status: "incomplete" }
-  /** L'assemblage est en cours, ou R2 l'a manqué : à redemander. */
-  | { status: "busy" }
+  /** À redemander : R2 a manqué l'assemblage (`missed`), ou une demande précédente y travaille encore. */
+  | { status: "busy"; missed: boolean }
   | { status: "invalid" };
 export type DownloadResult = { status: "ok"; key: string } | Gone;
 export type WithdrawResult = { status: "bad-token" } | Gone;
@@ -272,7 +272,7 @@ export class SecretBox extends DurableObject<Env> {
     // La réponse s'est perdue, et le navigateur redemande : c'est déjà fait, ou en cours.
     if (record?.state === "ready" && record.kind === "file") return { status: "created", expiresAt: record.deadline };
     if (record?.state !== "uploading" || record.uploadId === null) return { status: "gone" };
-    if (this.assembling) return { status: "busy" };
+    if (this.assembling) return { status: "busy", missed: false };
     if (Date.now() >= record.deadline || record.sendsLeft <= 0) {
       await this.destroy(this.cleanupFor(record));
       return { status: "gone" };
@@ -292,7 +292,7 @@ export class SecretBox extends DurableObject<Env> {
       await this.destroy(this.cleanupFor(record));
       return { status: "gone" };
     }
-    if (size === null) return { status: "busy" };
+    if (size === null) return { status: "busy", missed: true };
     if (size !== record.size) {
       await this.destroy(this.cleanupFor(record));
       return { status: "invalid" };

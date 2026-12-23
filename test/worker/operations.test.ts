@@ -6,7 +6,7 @@ import { createExecutionContext, runDurableObjectAlarm, runInDurableObject } fro
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
 import { projectConfig } from "../../src/project/config";
-import { type DayTotals, type Ending, NO_ENDINGS } from "../../src/shared/daily-totals";
+import { type DayTotals, type Ending, NO_ENDINGS, NO_FAILURES } from "../../src/shared/daily-totals";
 import { lastUtcDays, utcDay } from "../../src/shared/day";
 import { newSecretId, type StatusResponse } from "../../src/shared/protocol";
 import { dailyBudget } from "../../src/worker/objects";
@@ -31,7 +31,7 @@ const operations = () => new Operations(createExecutionContext(), env);
 const status = async (id: string) => (await call("/api/status", { id, origin: null })).json() as StatusResponse;
 
 async function today(): Promise<DayTotals> {
-  return (await dailyBudget(env).totals()) ?? { creations: 0, bytes: 0, endings: NO_ENDINGS };
+  return (await dailyBudget(env).totals()) ?? { creations: 0, bytes: 0, endings: NO_ENDINGS, failures: NO_FAILURES };
 }
 
 /** Attend que les fins comptées depuis `before` soient celles-là : le secret ne les attend pas, le test si. */
@@ -96,7 +96,7 @@ describe("totaux du jour", () => {
     const { alarm } = await footprint(budget);
     expect(alarm).toBeGreaterThanOrEqual(asked + kept);
     expect(alarm).toBeLessThanOrEqual(Date.now() + kept);
-    expect(await budget.totals()).toEqual({ creations: 0, bytes: 0, endings: { ...NO_ENDINGS, expired: 1 } });
+    expect(await budget.totals()).toEqual({ creations: 0, bytes: 0, endings: { ...NO_ENDINGS, expired: 1 }, failures: NO_FAILURES });
     expect(await runDurableObjectAlarm(budget)).toBe(true);
     expect(await footprint(budget)).toEqual(NOTHING);
     expect(await budget.totals()).toBeNull();

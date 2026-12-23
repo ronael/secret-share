@@ -8,14 +8,9 @@ import { problemMessages } from "../../core/problem-messages";
 import type { EntranceState } from "../../features/entrance/store";
 import { useMessages } from "../../i18n/context";
 import { appMessages } from "../messages";
+import { CLOUDFLARE, SITE } from "../places";
 
 const LINK = "transition-colors duration-150 hover:text-foreground";
-
-/** Les adresses qu'on cherche depuis un tableau de bord. */
-const PLACES = {
-  site: `https://${projectConfig.domain}${projectConfig.paths.open}`,
-  cloudflare: "https://dash.cloudflare.com/?to=/:account/workers-and-pages",
-} as const;
 
 export interface FooterProps {
   /** La session ouverte, et de quoi la fermer ; null devant la porte. */
@@ -29,7 +24,7 @@ export function Footer({ session }: FooterProps) {
   return (
     <footer className="gutter mx-auto w-full max-w-[76rem] pb-10">
       <nav aria-label={links.label} className="flex flex-wrap gap-x-6 gap-y-3 border-t border-border pt-6 text-sm text-muted-foreground">
-        <a href={PLACES.site} {...NEW_TAB} className={LINK}>
+        <a href={SITE} {...NEW_TAB} className={LINK}>
           {links.site}
         </a>
         {projectConfig.sourceUrl === null ? null : (
@@ -37,7 +32,7 @@ export function Footer({ session }: FooterProps) {
             {links.code}
           </a>
         )}
-        <a href={PLACES.cloudflare} {...NEW_TAB} className={LINK}>
+        <a href={CLOUDFLARE} {...NEW_TAB} className={LINK}>
           {links.cloudflare}
         </a>
         <AnimatePresence initial={false}>

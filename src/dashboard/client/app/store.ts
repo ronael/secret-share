@@ -3,7 +3,7 @@ import { derive } from "../core/derive";
 import type { Source } from "../core/source";
 import type { ActivityStore } from "../features/activity/store";
 import type { HealthStore } from "../features/health/store";
-import { type BoardCheck, orderChecks, type Verdict, verdictOf } from "./verdict";
+import { type BoardCheck, isProblem, orderChecks, type Verdict, verdictOf } from "./verdict";
 
 export interface BoardState {
   readonly verdict: Verdict;
@@ -24,11 +24,18 @@ export interface BoardStore extends Readable<BoardState> {
 export function createBoardStore(activity: ActivityStore, health: HealthStore): BoardStore {
   const sources: readonly Source<unknown>[] = [activity.history, health.site, health.repository];
   /** D'où vient ce que dit chaque point. */
-  const origins = { site: health.site, integrity: health.repository, tests: health.repository, budget: activity.history, usage: activity.history };
+  const origins = {
+    site: health.site,
+    integrity: health.repository,
+    tests: health.repository,
+    failures: activity.history,
+    budget: activity.history,
+    usage: activity.history,
+  };
 
   /** Une bonne nouvelle trop vieille n'en est plus une ; un problème connu le reste jusqu'à preuve du contraire. */
   function dated(check: BoardCheck): BoardCheck {
-    if (check.state === "problem" || !origins[check.name].state.get().outdated) return check;
+    if (isProblem(check) || !origins[check.name].state.get().outdated) return check;
     return { name: check.name, state: "unknown" };
   }
 

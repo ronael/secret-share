@@ -14,7 +14,7 @@ import { MeasureTiles, written } from "./MeasureTiles";
 /** Sur trente jours, une date par semaine suffit, comptée depuis aujourd'hui. */
 const DAYS_PER_TICK = 7;
 
-/** Les trois grandeurs du jour regardé ; celle du graphique d'abord à l'œil. */
+/** Les trois grandeurs du jour regardé, celle du graphique d'abord à l'œil, et ses erreurs s'il y en a eu. */
 function DayDetails({ day, measure }: { day: PeriodDay | undefined; measure: Measure }) {
   const t = useMessages(activityMessages).usage;
   const format = useFormat();
@@ -33,6 +33,12 @@ function DayDetails({ day, measure }: { day: PeriodDay | undefined; measure: Mea
               <dd>{written(format, each, values[each])}</dd>
             </div>
           ))}
+          {day.failed === 0 ? null : (
+            <div className="flex justify-between gap-4 text-ink-muted">
+              <dt>{t.failures.short}</dt>
+              <dd>{t.failures.count(day.failed)}</dd>
+            </div>
+          )}
         </dl>
       )}
     </>
@@ -51,9 +57,17 @@ function UsageChart({ period, measure }: { period: Period; measure: Measure }) {
     return (last - index) % DAYS_PER_TICK === 0 ? format.shortDay(day) : null;
   }
 
-  const bars = period.days.map(({ day, values }, index): ChartBar => {
+  const bars = period.days.map(({ day, values, failed }, index): ChartBar => {
     const value = values === null ? null : values[measure];
-    return { id: day, name: format.day(day), tick: tick(day, index), value, text: value === null ? t.unknown : written(format, measure, value), current: index === last };
+    return {
+      id: day,
+      name: format.day(day),
+      tick: tick(day, index),
+      value,
+      text: value === null ? t.unknown : written(format, measure, value),
+      note: failed === 0 ? undefined : t.failures.said(failed),
+      current: index === last,
+    };
   });
   return (
     <BarChart
@@ -104,9 +118,12 @@ export function Usage({ store }: { store: ActivityStore }) {
           {period === undefined ? <Placeholder shape="block" className="mt-7 h-54 sm:h-62" /> : <UsageChart period={period} measure={measure} />}
         </Crossfade>
       </div>
-      <p className="mt-6 text-sm text-muted-foreground">
-        <Comparison period={period} length={length} /> {t.robot}
-      </p>
+      <div className="mt-6 grid gap-2 text-sm text-muted-foreground">
+        {period === undefined || period.failures === null ? null : <p className="text-foreground">{t.failures.period(period.failures.total, period.failures.worst, length)}</p>}
+        <p>
+          <Comparison period={period} length={length} /> {t.robot}
+        </p>
+      </div>
     </Card>
   );
 }

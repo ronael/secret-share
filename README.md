@@ -140,7 +140,7 @@ If Cloudflare refuses the European jurisdiction for Durable Objects on your plan
 
 ### The dashboard
 
-`https://dashboard.<domain>` first says, in one sentence, whether anything needs your attention: the site no longer answers, the daily check failed or stopped, the daily limit is close, usage is out of the ordinary. It then shows the usage of the last thirty days, in numbers only, and erases a reported link without opening it. Its page asks GitHub without an account, which requires a public repository.
+`https://dashboard.<domain>` first says, in one sentence, whether anything needs your attention: the site no longer answers, visitors run into errors, the daily check failed or stopped, the daily limit is close, usage is out of the ordinary. It then shows the usage of the last thirty days, in numbers only, and erases a reported link without opening it. Its page asks GitHub without an account, which requires a public repository.
 
 It opens with a passkey and nothing else: no password, no email, no account to create. You create it once, and your password manager or your device keeps it.
 
