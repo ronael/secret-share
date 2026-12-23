@@ -139,6 +139,7 @@ function everyText(locale: Locale): Texts {
       ...Object.keys(FOLLOW_PROBLEMS).map((problem) => follow.problem(problem as FollowProblem)),
       ...FOLLOW_ENDS.flatMap((phase) => Object.values(follow.end(phase))),
     ],
+    received: [open.file.riskyInside("exe")],
     chunks: [landing.files.chunks(40)],
     unpadded: [landing.proof.unpadded("33 x")],
   };

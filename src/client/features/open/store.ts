@@ -1,9 +1,9 @@
-import { CryptoError, type DecryptedFile, type FileHeader, normalizePassphrase } from "../../../crypto";
+import { CryptoError, type FileHeader, normalizePassphrase } from "../../../crypto";
 import { ApiError } from "../../core/http";
 import { createStore, type Store } from "../../core/store";
 import type { GoneReason } from "../../../shared/protocol";
 import type { SecretInfo, SecretState } from "../../../shared/secret-state";
-import type { UnsealedSecret, UnsealFn } from "./usecases/open-secret";
+import type { ReceivedFile, UnsealedSecret, UnsealFn } from "./usecases/open-secret";
 
 /** `network`, `blocked` et `quota` tiennent au service, pas à la phrase de passe : ils s'affichent près du bouton. */
 export type SealedProblem = "passphrase-required" | "bad-passphrase" | "network" | "blocked" | "quota";
@@ -19,7 +19,7 @@ export type OpenPhase =
   /** `size` : la taille chiffrée, dont dépend le délai pour réessayer. */
   | { name: "file-failed"; size: number; header: FileHeader | null }
   /** `saved` : on a demandé à l'enregistrer, et le serveur en est prévenu. */
-  | { name: "file-ready"; file: DecryptedFile; saved: boolean; erased: boolean }
+  | { name: "file-ready"; file: ReceivedFile; saved: boolean; erased: boolean }
   /**
    * « opened » : quelqu'un l'a ouvert, peut-être pas vous. « unreceived » : ouvert ici,
    * mais le délai pour tout recevoir est passé. « unknown » : aucun secret à cette

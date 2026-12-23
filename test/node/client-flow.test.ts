@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../src/client/core/http";
 import type { SendEvents } from "../../src/client/features/create/ports";
 import { problemPlace } from "../../src/client/features/create/problems";
@@ -509,6 +509,32 @@ describe("écran d'ouverture (store)", () => {
     expect(store.get().phase).toEqual({ name: "corrupt" });
     // Rien n'a été lu : la page ne confirme rien.
     expect(stored.state).toBe("opened");
+  });
+
+  it("dit qu'une archive reçue contient un programme", async () => {
+    const server = new MemorySecretServer();
+    const send = async (...names: string[]) => {
+      const files = names.map((name) => sampleFile(100, name));
+      const { link } = await createSecret(server, { kind: "files", files }, { ...PAGE, ttlSeconds: 3600, passphrase: null });
+      const store = openStoreFor(server, link);
+      await store.open();
+      return store.get().phase;
+    };
+    expect(await send("facture.pdf", "facture.exe")).toMatchObject({ name: "file-ready", file: { riskyInside: "exe" } });
+    expect(await send("facture.pdf", "photo.jpg")).toMatchObject({ name: "file-ready", file: { riskyInside: null } });
+  });
+
+  it("livre quand même une archive dont la liste ne se lit pas : la prévenance ne doit rien faire perdre", async () => {
+    const server = new MemorySecretServer();
+    const files = [sampleFile(100, "facture.pdf"), sampleFile(100, "photo.jpg")];
+    const { link } = await createSecret(server, { kind: "files", files }, { ...PAGE, ttlSeconds: 3600, passphrase: null });
+    const store = openStoreFor(server, link);
+    const unreadable = vi.spyOn(Blob.prototype, "slice").mockImplementation(() => {
+      throw new DOMException("illisible", "NotReadableError");
+    });
+    await store.open();
+    unreadable.mockRestore();
+    expect(store.get().phase).toMatchObject({ name: "file-ready", file: { riskyInside: null } });
   });
 
   it("reprend un téléchargement coupé", async () => {
