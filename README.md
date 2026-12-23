@@ -85,10 +85,10 @@ gpg --import .github/deploy-key.asc && git verify-tag "$tag"
 git checkout "$tag" && pnpm install --frozen-lockfile && pnpm live-check https://<domain>
 ```
 
-For a single file, there is no need to build: GitHub signs the hash of every file the CI builds from `main`. Save a file from the site, then, with GitHub's command line and any account:
+For the code alone, there is no need to build: GitHub signs the hash of every file the CI builds from `main`, and the page gives those of its script and stylesheet. Save the page from the Network tab, then, with GitHub's command line and any account:
 
 ```bash
-gh attestation verify app-….js --repo ronael/secret-share --source-ref refs/heads/main
+gh attestation verify index.html --repo ronael/secret-share --source-ref refs/heads/main
 ```
 
 [docs/security.md](docs/security.md#check-your-own-visit) says what this proves, and what it does not.

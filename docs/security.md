@@ -45,7 +45,7 @@ The server therefore knows that a request exists, when it was made, then when it
 | --- | --- | --- |
 | Another of your servers (a VPS, for example) | Nothing related to this service | Everything |
 | The Cloudflare storage (R2, Durable Objects) | Ciphertext (all texts at the same size, files to within 64 KiB), dates, token hashes | All contents, past and future |
-| The Cloudflare account or the deployment token | The ability to serve modified code that would steal the secrets created or opened afterwards | Secrets already read or expired. The daily check sees a mistake or a crude change, not a careful attacker, who can keep the right version for it |
+| The Cloudflare account or the deployment token | The ability to serve modified code that would steal the secrets created or opened afterwards, and that can stay in the browsers that received it (see “After an intrusion”) | Secrets already read or expired. The daily check sees a mistake or a crude change, not a careful attacker, who can keep the right version for it |
 | A library shipped to the browser (React, Motion) | A tampered update would see secrets in clear text, when they are created and when they are opened | Nothing, if it gets through. Hence the exact versions, the seven days of waiting before installing a new version, and the review of every update, which Dependabot proposes once a month |
 | The GitHub account | The ability to push code | Production: nothing is deployed without your machine, your GPG key and your “yes” after review. The deployment script does come from the same repository, though: review what you pull before running any command |
 | The dashboard's passkey, or a browser where it is open | Each day's totals, and the means to erase a secret or a request whose link they already have | All contents: the dashboard has no access to the storage, and does not know which secrets exist |
@@ -57,11 +57,13 @@ The server therefore knows that a request exists, when it was made, then when it
 
 ## The limits
 
-The code that encrypts is served by the site on every visit. Someone who controlled the Cloudflare account could serve a tampered version; that is the limit of any encryption application in a browser. The reproducible build, the hashes published by the CI and the daily check make a mistake visible, or a tampered version served without care. A careful attacker can recognize the check, by its browser or by GitHub's addresses, which are public, and serve the right version to it alone, or tamper with the version served to certain visitors only, chosen for example by IP address. An ordinary visit, on the other hand, cannot be recognized: anyone can check their own, after the fact (see “Check your own visit”). And these checks prevent nothing. The dedicated account with a passkey and the token kept in the keychain are therefore the two protections that matter most.
+The code that encrypts is served by the site on every visit. Someone who controlled the Cloudflare account could serve a tampered version; that is the limit of any encryption application in a browser, since no browser checks a site's code by itself. The reproducible build, the hashes published by the CI and the daily check make a mistake visible, or a tampered version served without care. A careful attacker can recognize the check, by its browser or by GitHub's addresses, which are public, and serve the right version to it alone, or tamper with the version served to certain visitors only, chosen for example by IP address. An ordinary visit, on the other hand, cannot be recognized: anyone can check their own, after the fact (see “Check your own visit”). And these checks prevent nothing. The dedicated account with a passkey and the token kept in the keychain are therefore the two protections that matter most.
 
 The daily check first verifies the signature of the latest `deploy-…` tag with the public key in `.github/deploy-key.asc`, then rebuilds it and compares it with the site, in Google Chrome: every file received, its security headers, then two test secrets, a text and a file, created, opened exactly as sent and refused to a second browser. The text's status link must also report it as opened. A tag pushed by someone else, without the key, makes it fail, and so does their disappearance. The deployment script verifies the same signature, shows what has changed since, then waits for your “yes” before running the tests and the build: they are code too, and would run on your machine.
 
-The page is never cached, and it refers to its script by the hash of its content. A fix therefore applies from the next visit on, including in a tab that a phone restores. Only a page that is already open keeps the old script, until it is reloaded.
+All of this is about what the browser receives. The server's program cannot be compared with the published code: the check only sees that a test secret opens once. Modified, that program could keep the ciphertext or hand it out twice, without being able to read it.
+
+The page is never cached, and it gives the full hash of its script and stylesheet: the browser refuses any other content. A fix therefore applies from the next visit on, including in a tab that a phone restores. Only a page that is already open keeps the old script, until it is reloaded. This holds for the pages we serve: a tampered page chooses how long the browser keeps it (see “After an intrusion”).
 
 Cloudflare sees metadata: IP addresses, times, rounded sizes and, when creation is restricted, the Access identity of the person creating. The Worker's per-request logs are turned off, but Cloudflare's own logs exist.
 
@@ -104,21 +106,25 @@ The daily check can be recognized; an ordinary visit cannot. Anyone can therefor
 pnpm live-check --har path/to/export.har https://<domain>
 ```
 
-Nothing is requested from the site: the command reads the export, and says whether every file received carries the build's hash and the code's headers, and whether the page received a file that is not part of the build. It refuses an export that contains the link of a secret, of its status or of a request: each carries a key or a token. This check covers only the recorded visit, and does not protect the next one; but since nobody knows which visitor is recording, it makes serving a tampered version to anyone risky.
+Nothing is requested from the site: the command reads the export, and says whether every file received carries the build's hash and the code's headers, and whether the page received a file that is not part of the build. It refuses an export that contains the link of a secret, of its status or of a request: each carries a key or a token. This check covers only the recorded visit: it does not protect the next one, and says nothing about what your usual browser may have kept from a past visit. But since nobody knows which visitor is recording, it makes serving a tampered version to anyone risky.
 
 The commit shown in the footer helps find the live code, it proves nothing: a tampered version would write whatever it wants there. Only comparing the files counts.
 
-For a single file, there is no need to build. GitHub signs the hash of every file the CI builds from `main`, and the signature goes into Sigstore's public log, where nothing is erased. Since nothing goes live without a green CI, every file on the site is signed. Save a file from the Network tab, then, with GitHub's command line and any account:
+For the code alone, there is no need to build. GitHub signs the hash of every file the CI builds from `main`, and the signature goes into Sigstore's public log, where nothing is erased. Since nothing goes live without a green CI, every file on the site is signed. The page is enough: it gives the full hash of its script and stylesheet, and the browser refuses any other content. Save the page from the Network tab, then, with GitHub's command line and any account:
 
 ```bash
-gh attestation verify app-….js --repo ronael/secret-share --source-ref refs/heads/main
+gh attestation verify index.html --repo ronael/secret-share --source-ref refs/heads/main
 ```
 
-The command confirms that this repository's CI built that file from `main`. It does not say that the code is safe, nor that it is the latest version: an old script keeps its signature, even if a flaw has been fixed since. Check the page too (`index.html` for the home page, `fr.html` for `/fr`), since it is what names the script. The security headers are not signed: only the full comparison covers them.
+The command confirms that this repository's CI built that page from `main`. It does not say that the code is safe, nor that it is the latest version: an old page keeps its signature, even if a flaw has been fixed since. The security headers are not signed: only the full comparison covers them.
 
 ## From a terminal
 
-The command line tool (`src/cli`) encrypts with the same code as the page, but that code is already on your disk: the site cannot serve another one at the moment you send a secret. The page's main limit is therefore gone (see “The limits”). Another takes its place: installing it. A tampered package, in the first version or in an update, would see everything. `readonce --version` gives the commit it comes from, and `pnpm build` on that commit gives back the same bytes, whose hashes are listed in `dist/cli-manifest.json`: compare them with the installed package, and look at what changed before you update.
+The command line tool (`src/cli`) encrypts with the same code as the page, but that code is already on your disk: the site cannot serve another one at the moment you send a secret. The page's main limit is therefore gone (see “The limits”), but only for whoever uses the tool: the person who opens the link in their browser still depends on the page. Another limit takes its place: installing the tool. A tampered package, in the first version or in an update, would see everything. `readonce --version` gives the commit it comes from, and `pnpm build` on that commit gives back the same bytes, whose hashes are listed in `dist/cli-manifest.json`: compare them with the installed package, and look at what changed before you update. GitHub signs them like the site's (see “Check your own visit”): one command is therefore enough to know whether the installed file comes from this repository's CI.
+
+```bash
+gh attestation verify "$(npm root -g)/readonce/readonce.mjs" --repo ronael/secret-share --source-ref refs/heads/main
+```
 
 A secret given as an argument would stay in the terminal's history, and any program on the computer could read it while the command runs. The tool refuses it, without repeating what was typed. A link can be an argument, since it is of no use once opened. Until then, however, the history is enough to open the secret: if others can read it, run `readonce open` on its own, which asks for the link without showing it. An opened text stays in the lines the terminal window keeps; `--output` writes it to a file instead, which only you can read if it is new.
 
@@ -156,4 +162,13 @@ Every month, review and merge the updates Dependabot proposes, after a green CI,
 
 Every year, extend the GPG key before it expires, then export its public key again into `.github/deploy-key.asc`: its fingerprint does not change, but its expiry date does. The deployment script gives the command and refuses until the file is up to date. Renew the Cloudflare token before its end date. Move `compatibility_date` forward in `wrangler.jsonc` after reading Cloudflare's changes. Compare the number of PBKDF2 iterations with OWASP's current recommendations. That number is fixed by version 1 of the link format: raising it requires a version 2, with version 1 still readable during the 7 days old links can still be used.
 
-If the integrity check fails, stop using the service until you understand why: either a zone setting rewrites the pages, or someone deployed in your place, or a test secret did not get through, and the report says whether it was the text or the file. If a recipient finds a secret already opened without having opened it, consider the content known to a third party and change it at the source.
+If the integrity check fails, stop using the service until you understand why: either a zone setting rewrites the pages, or someone deployed in your place (see “After an intrusion”), or a test secret did not get through, and the report says whether it was the text or the file. If a recipient finds a secret already opened without having opened it, consider the content known to a third party and change it at the source.
+
+## After an intrusion
+
+If someone may have served code other than yours, putting the right code back is not enough. A tampered page can ask the browser to keep it for a year, or install a service worker there, a program that answers in place of the site. The people who received it then find it again on their next visit, even with the site repaired. In this order:
+
+1. Take the account back, from a healthy device: delete every token, close the other sessions, review the members and the audit log, then create a new token.
+2. Set `projectConfig.clearSiteData` to `true`, commit, push, then run `pnpm deploy:prod`. Every response then carries `Clear-Site-Data: "cache", "storage"`, which asks the browser to erase everything the site left there, and this new commit changes the script's name.
+3. Leave this setting on for several weeks: only the browsers that come back in the meantime are cleaned. During that time, the site loads more slowly and forgets the chosen language. Then set it back to `false`, and redeploy.
+4. Warn people elsewhere than on the site, for example at the top of the README and where you made it known: anyone who still has the tampered page only reads what it is willing to show. Say from when to when it may have been served, that the secrets created or opened during that time must be changed, and that the site's data must be erased in the browser's settings.

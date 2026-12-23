@@ -85,10 +85,10 @@ gpg --import .github/deploy-key.asc && git verify-tag "$tag"
 git checkout "$tag" && pnpm install --frozen-lockfile && pnpm live-check https://<domaine>
 ```
 
-Pour un seul fichier, pas besoin de construire : GitHub signe l'empreinte de chaque fichier que la CI construit depuis `main`. Enregistrez un fichier du site, puis, avec la ligne de commande de GitHub et n'importe quel compte :
+Pour le code seul, pas besoin de construire : GitHub signe l'empreinte de chaque fichier que la CI construit depuis `main`, et la page donne celles de son script et de sa feuille de style. Enregistrez la page depuis l'onglet Réseau, puis, avec la ligne de commande de GitHub et n'importe quel compte :
 
 ```bash
-gh attestation verify app-….js --repo ronael/secret-share --source-ref refs/heads/main
+gh attestation verify index.html --repo ronael/secret-share --source-ref refs/heads/main
 ```
 
 [docs/security.fr.md](docs/security.fr.md#vérifier-sa-visite) dit ce que cela prouve, et ce que cela ne prouve pas.

@@ -62,7 +62,7 @@ describe.each(publicPages())("page $path, sans script", ({ name, locale, path, d
     expect(html).not.toMatch(/<style\b|<[^>]*\s(?:style|on\w+)=/i);
     const scripts = [...html.matchAll(/<script\b([^>]*)>/g)].map(([, attributes = ""]) => attributes.trim());
     const program = scripts.filter((attributes) => attributes !== 'type="application/ld+json"');
-    expect(program).toEqual([expect.stringMatching(/^type="module" src="\/assets\/app-[0-9a-f]{16}\.js"$/)]);
+    expect(program).toEqual([expect.stringMatching(/^type="module" src="\/assets\/app-[0-9a-f]{16}\.js" integrity="[^"]+"$/)]);
   });
 });
 
