@@ -37,7 +37,7 @@ export function Heading({ lead, soft, level = 1, size = "title", focusOnMount = 
   const part = "block text-balance";
   return (
     <Tag ref={ref} id={id} tabIndex={-1} className={cn(SIZES[size], "scroll-mt-8 outline-none", className)}>
-      <span className={cn(part, tone === "ink" ? "text-ink-foreground" : "text-foreground")}>{lead}</span>
+      <span className={cn(part, tone === "ink" ? "text-ink-foreground" : "text-foreground")}>{lead}</span>{" "}
       <span className={cn(part, tone === "ink" ? "text-ink-muted" : "text-soft")}>{soft}</span>
     </Tag>
   );

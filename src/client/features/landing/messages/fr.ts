@@ -85,6 +85,33 @@ export function landingFr(f: Format) {
       noise: "Du bruit, sans la clé",
       erased: "Copie effacée",
     },
+    /** Ce que voit la personne qui reçoit le lien. */
+    received: {
+      lead: "Deux personnes, le même lien.",
+      soft: "Une seule lit le secret.",
+      body: "Votre destinataire n'a rien à installer, ni de compte à créer\u00a0: il clique et il lit. Si quelqu'un est passé avant lui, la page le lui dit, et vous savez qu'il faut changer le mot de passe.",
+      /** L'essai à deux : les mots sont ceux de la vraie page, test/node/i18n.test.ts vérifie l'accord. */
+      trial: {
+        visitors: { recipient: "Votre destinataire", stranger: "Quelqu'un d'autre, avec le même lien" },
+        sealed: "Texte chiffré",
+        decrypted: "Déchiffré sur cet appareil",
+        late: "Ce secret a déjà été lu. Il n'existe plus.",
+        open: "Ouvrir le secret",
+        outcomes: { read: "Lu une fois", late: "Trop tard" },
+        start: "Ouvrez le lien chez l'un, puis chez l'autre.",
+        stories: {
+          recipient: {
+            one: "Votre destinataire l'a lu, et le serveur a effacé sa copie. Et l'autre personne\u00a0?",
+            both: "Il n'y a plus rien à lire\u00a0: retrouvé plus tard dans une messagerie, ce lien ne sert à personne.",
+          },
+          stranger: {
+            one: "Quelqu'un est passé en premier. Que voit votre destinataire\u00a0?",
+            both: "Il sait tout de suite que le lien a fuité. Il vous prévient, et vous changez ce code.",
+          },
+        },
+        restart: "Recommencer",
+      },
+    },
     server: {
       lead: "Volé, le stockage ne livre que du bruit.",
       soft: "Voici ce qu'il garde d'un secret.",
@@ -128,13 +155,25 @@ export function landingFr(f: Format) {
     },
     files: {
       lead: "Des fichiers aussi.",
-      soft: `Jusqu'à ${f.size(projectConfig.limits.fileMaxBytes)} chacun.`,
-      body: "Le fichier est découpé et chiffré morceau par morceau avant l'envoi. Son nom, son type et sa taille exacte voyagent chiffrés avec lui.",
+      soft: `Jusqu'à ${f.size(projectConfig.limits.fileMaxBytes)} en tout.`,
+      body: "Un ou plusieurs par lien, découpés et chiffrés morceau par morceau avant l'envoi. Leurs noms, types et tailles exactes voyagent chiffrés avec eux.",
       sampleName: "contrat-signé.pdf",
       sampleSize: f.size(2_600_000),
       rounded: "taille arrondie à 64\u00a0Ko près",
       chunks: (count: number) =>
         `${count} morceaux de 64\u00a0Ko, chiffrés un à un. Le dernier porte une marque de fin\u00a0: impossible d'en modifier un, d'en changer l'ordre ou de couper la fin sans que cela se voie.`,
+    },
+    /** Demander un secret, au lieu de l'envoyer. */
+    ask: {
+      lead: "Un mot de passe à recevoir\u00a0?",
+      soft: "Envoyez un lien pour le demander.",
+      body: "Votre client l'écrit sur la page, sans compte ni application. Il est chiffré pour vous avant de partir\u00a0: ni le service, ni quelqu'un qui intercepterait le lien ne peut le lire.",
+      action: "Demander un secret",
+      sample: "Wi-Fi du bureau\u00a0: tulipe-4821",
+      links: {
+        sent: { place: "Chez votre client", name: "Le lien à envoyer", right: "Il permet d'écrire une seule fois, et de ne rien lire." },
+        kept: { place: "Chez vous", name: "Le lien à garder", right: "Lui seul ouvre la réponse, une seule fois." },
+      },
     },
     openSource: {
       lead: "Libre, et vérifiable.",

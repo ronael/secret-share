@@ -49,12 +49,17 @@ export const apiPaths = {
   download: "/api/download",
   received: "/api/received",
   withdraw: "/api/withdraw",
+  newRequest: "/api/new/request",
+  requestStatus: "/api/request/status",
+  requestAnswer: "/api/request/answer",
+  requestCollect: "/api/request/collect",
+  requestCancel: "/api/request/cancel",
 } as const;
 
 export const SECRET_ID_HEADER = "Secret-Id";
 
 /**
- * Désigne un secret au serveur par un en-tête, jamais dans l'adresse demandée. Les adresses
+ * Désigne un secret, ou une demande, au serveur par un en-tête, jamais dans l'adresse demandée. Les adresses
  * finissent dans des journaux, comme ceux d'une entreprise qui inspecte ses connexions, et
  * l'identifiant suffit à épuiser les essais d'un secret, donc à le détruire.
  */
@@ -137,6 +142,49 @@ export interface ReceivedResponse {
 export interface WithdrawRequest {
   followToken: string;
 }
+
+/**
+ * Demander un secret (src/crypto/request.ts) : le serveur garde des données chiffrées de taille
+ * fixe et deux empreintes, celle du jeton qui permet de répondre et celle du jeton qui permet
+ * de lire la réponse.
+ */
+export interface NewRequestRequest {
+  ownerHash: string;
+  answerHash: string;
+  invitation: string;
+  keyring: string;
+}
+
+/** Pourquoi une demande n'est plus là : annulée par qui l'a faite, ou trop ancienne. */
+export const REQUEST_GONE_REASONS = ["cancelled", "expired"] as const;
+export type RequestGoneReason = (typeof REQUEST_GONE_REASONS)[number];
+/** Comme pour un secret : sans raison, le serveur n'a pas trace de cette demande. */
+type RequestGoneState = { state: "gone"; reason?: RequestGoneReason };
+
+/** Ce que voit qui a reçu le lien d'une demande. `invitation` : de quoi chiffrer la réponse. */
+export type RequestStatusResponse = { state: "waiting"; expiresAt: number; invitation: string } | { state: "answered" } | RequestGoneState;
+
+export interface AnswerRequest {
+  token: string;
+  /** Le lien du secret déposé, chiffré pour qui l'a demandé. */
+  answer: string;
+}
+
+/** Une autre réponse est arrivée avant : l'erreur « conflict ». */
+export type AnswerResponse = { state: "answered" } | RequestGoneState;
+
+/** Pour qui a demandé : lire la réponse (« collect »), ou annuler (« cancel »). */
+export interface OwnerRequest {
+  token: string;
+}
+
+export type CollectResponse =
+  | { state: "waiting"; expiresAt: number; keyring: string }
+  | { state: "answered"; expiresAt: number; keyring: string; answer: string }
+  | RequestGoneState;
+
+/** « answered » : trop tard pour annuler, la réponse est là. */
+export type CancelResponse = { state: "answered" } | RequestGoneState;
 
 export type ErrorCode =
   | "gone"

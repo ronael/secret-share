@@ -1,0 +1,61 @@
+{
+  "text": {
+    "link": "v1.iT2PZKH1DiiWDQ4LCdE7mw.xxop7iTrgAOoABEsrUz6dEer68Z7sUPEZ-qxPMTiORo.p.MwWj",
+    "id": "iT2PZKH1DiiWDQ4LCdE7mw",
+    "master": "xxop7iTrgAOoABEsrUz6dEer68Z7sUPEZ-qxPMTiORo",
+    "passphrase": " cafe\u0301 noir\u00a0",
+    "normalizedPassphrase": "café noir",
+    "openToken": "AfPCG9cHD1FOR1pjhNowhIYwxb8FzcryOoIZbD7F_3I",
+    "openTokenHash": "VvJ8h921JtVyJ-nU48YGvu7ayrvUIK50KTrRAJcYJjQ",
+    "ciphertext": "text.bin",
+    "plaintext": "Code du portail : 4721\nPremier étage 🗝\ufe0f\n"
+  },
+  "file": {
+    "link": "v1.BZUg3IdIksYTuOoAnK0O5w.QRYF3vsGTMbymAxsQB9SQuetquusAaFpR_p624YSoOw.3Myy",
+    "id": "BZUg3IdIksYTuOoAnK0O5w",
+    "master": "QRYF3vsGTMbymAxsQB9SQuetquusAaFpR_p624YSoOw",
+    "openToken": "WUKPOOpTt0pKmh66V2YHnZKwmPkVvKzrL87dwgl3bs0",
+    "openTokenHash": "iO8SSexj2EljlQnlHrczwIRiCrGseo_05D0O6iNVSZQ",
+    "ciphertext": "file.bin",
+    "header": {
+      "name": "relevé\u202efdp.txt",
+      "type": "text/plain",
+      "size": 74000
+    },
+    "cleanName": "relevéfdp.txt",
+    "content": {
+      "line": "relevé de compteur, page à remplir\n",
+      "repeated": 2000
+    }
+  },
+  "follow": {
+    "link": "s1.iT2PZKH1DiiWDQ4LCdE7mw.zT0LeDsa5UOI5f_osjmcuSMvNThL0hTvDVZgOn0hM3Q.1hpV",
+    "id": "iT2PZKH1DiiWDQ4LCdE7mw",
+    "token": "zT0LeDsa5UOI5f_osjmcuSMvNThL0hTvDVZgOn0hM3Q",
+    "tokenHash": "wnHtKHMnoBKf50E9vzGbQ5WtMa5ERpM1obZEeJbR_Jo"
+  },
+  "request": {
+    "requestLink": "d1.ZogzmrQ2gCA6BcbSrT3mRQ.igpQkItOvozLi6Srt3wCcmjVM4Mb8kEUPHpje3bgvnI.A5_G",
+    "privateLink": "r1.ZogzmrQ2gCA6BcbSrT3mRQ.F6zuwCLG0-UrIXt3SPQro6-BxydNGSq2rVs_N6C7JPk.8oxr",
+    "id": "ZogzmrQ2gCA6BcbSrT3mRQ",
+    "requestKey": "igpQkItOvozLi6Srt3wCcmjVM4Mb8kEUPHpje3bgvnI",
+    "ownerKey": "F6zuwCLG0-UrIXt3SPQro6-BxydNGSq2rVs_N6C7JPk",
+    "privateKey": "LAT0eMhPGvIdmepaGoxiog2oalOs9JoPCfyMJ_h1J_w",
+    "publicKey": "BIeo21HiO788zHB1M_17RJxWE4BnNaB7fHsUh1e9chCvmUIsZT7AM2tar6djhPVrk0J5EolWK5u5MA9JZqnJAT8",
+    "answerToken": "9d2r9rNTLTotbtgk4feewlVFJJdHHlvlqngSKf0zVTU",
+    "answerHash": "NpPqDtecFEOGBaU5L2NdS41Oh0ytnNN0Uq_fBV6WMhM",
+    "ownerToken": "KOSBzwFW7A0JzwNRJtwWjt3atYhdshB2w8jkKCEP7PU",
+    "ownerHash": "Qm8AQUm4Tpeavm7XmiKkEOx9OK_nUPB2poyiqGXjE0M",
+    "invitation": "yX8tpxgVqFrnn5rSzwlEQyj7SNIpsGBdSmDwXV8ovBsKEHLGPoI-HjNvWwcR5H4gajdl6kp1OKJPbxRbvdMBy7jZ-e5TAotZ-o3nVdJBIe4m48XkwilyBrII1uqe",
+    "keyring": "8YLafvJy2w-i5GXZOyGnVpC55NCvb5NIGOTvBMf5dqygg0gMJd-95cUuvuMdz_kxCEI-uHhoyA8TDiuqj3ogLmlzQyak5hfHz7Tdq6mVYlZcq0hKJH1lEjSkI4JLMaGXNC4-nqRAlDFpg0HSmL_QwZCCI9R1M1lnBx2OMMo",
+    "answer": "BJ1rVZ0UgdK3pH-lwgcHe9OlC1QhENucpRBqODcCSkNPgKQCaE-BSqPfzkqwqJy1lOgz4p8YdL4gSc9pnbP_orxez51Etbj5ziqkn9IcMglT3a8j5_UFmf5viPcoMxwBPvSwzssI39rfmvx8_r-QpvkNDnY-liSKeR-f73x1PmKRVYejeY_zU6OGgsVxl_nGvnCZ_hBR0ulvX9w",
+    "answeredLink": "v1.iT2PZKH1DiiWDQ4LCdE7mw.LxE0OofOCLeQ75K5uwVjpLw0QisHhocOg7RJUK04Kw0.hMX2"
+  },
+  "refusedLinks": [
+    "v1.BZUg3IdIksYTuOoAnK0O5w.QRYF3vsGTMbymAxsQB9SQuetquusAaFpR_p624YSoOw.3My",
+    "v2.BZUg3IdIksYTuOoAnK0O5w.QRYF3vsGTMbymAxsQB9SQuetquusAaFpR_p624YSoOw.3Myy",
+    "v1.BZUg3IdIksYTuOoAnK0O5w.QRYF3vsGTMbymAxsQB9SQuetquusAaFpR_p624YSoOA.3Myy",
+    "v1.BZUg3IdIksYTuOoAnK0O5w.QRYF3vsGTMbymAxsQB9SQuetquusAaFpR_p624YSoOw",
+    "v1.BZUg3IdIksYTuOoAnK0O5w.QRYF3vsGTMbymAxsQB9SQuetquusAaFpR_p624YSoOw.3Myy="
+  ]
+}

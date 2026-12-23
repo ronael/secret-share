@@ -4,19 +4,26 @@
  */
 import { describe, expect, it } from "vitest";
 import { appMessages } from "../../src/client/app/messages";
+import { plainMessages } from "../../src/client/app/plain-messages";
+import type { CreationProblem } from "../../src/client/core/creation-problem";
+import type { WatchProblem } from "../../src/client/core/watch";
+import { answerMessages } from "../../src/client/features/answer/messages";
+import type { AnswerEnd } from "../../src/client/features/answer/store";
+import { askMessages } from "../../src/client/features/ask/messages";
+import type { AskEnd } from "../../src/client/features/ask/store";
 import { createMessages } from "../../src/client/features/create/messages";
 import type { CreateMode, CreateProblem } from "../../src/client/features/create/store";
-import { type FollowEnd, followMessages } from "../../src/client/features/follow/messages";
-import type { FollowProblem } from "../../src/client/features/follow/store";
+import { followMessages } from "../../src/client/features/follow/messages";
+import type { FollowEnd } from "../../src/client/features/follow/store";
 import { landingMessages } from "../../src/client/features/landing/messages";
 import { legalMessages } from "../../src/client/features/legal/messages";
 import { type EndPhase, openMessages } from "../../src/client/features/open/messages";
 import type { SealedProblem } from "../../src/client/features/open/store";
 import type { Dictionary } from "../../src/client/i18n/dictionary";
 import { createFormat } from "../../src/client/i18n/format";
-import { detectLocale, type Locale, regionalTag } from "../../src/client/i18n/locale";
-import { projectConfig } from "../../src/project/config";
-import { GONE_REASONS } from "../../src/shared/protocol";
+import { arrivalLocale, detectLocale, type Locale, regionalTag } from "../../src/client/i18n/locale";
+import { projectConfig, publicPages } from "../../src/project/config";
+import { GONE_REASONS, REQUEST_GONE_REASONS } from "../../src/shared/protocol";
 import { stillFrench, strings, type Texts, untidy } from "./support/texts";
 
 const NBSP = "\u00a0";
@@ -30,6 +37,18 @@ describe("choix de la langue", () => {
   it("se rabat sur la langue de secours", () => {
     expect(detectLocale(["de-DE", "it"])).toBe(projectConfig.fallbackLocale);
     expect(detectLocale([])).toBe(projectConfig.fallbackLocale);
+  });
+
+  it("garde la langue d'une adresse qui en a une, et suit ailleurs le dernier choix, puis le navigateur", () => {
+    for (const page of publicPages()) {
+      const own = page.locale === projectConfig.fallbackLocale ? null : page.locale;
+      expect(arrivalLocale(page, "en", ["en-US"]), page.path).toBe(own ?? "en");
+      expect(arrivalLocale(page, "fr", ["en-US"]), page.path).toBe(own ?? "fr");
+      expect(arrivalLocale(page, null, ["fr-FR"]), page.path).toBe(own ?? "fr");
+      expect(arrivalLocale(page, null, ["de-DE"]), page.path).toBe(own ?? projectConfig.fallbackLocale);
+    }
+    // Une adresse inconnue, ou /new.
+    expect(arrivalLocale(null, null, ["fr-FR"])).toBe("fr");
   });
 
   it("garde la variante régionale du navigateur pour les dates", () => {
@@ -72,11 +91,7 @@ describe("mises en forme", () => {
   });
 });
 
-const CREATE_PROBLEMS: Record<CreateProblem, true> = {
-  empty: true,
-  "text-too-long": true,
-  "file-too-large": true,
-  "passphrase-empty": true,
+const CREATION_PROBLEMS: Record<CreationProblem, true> = {
   "session-expired": true,
   blocked: true,
   "rate-limited": true,
@@ -85,8 +100,19 @@ const CREATE_PROBLEMS: Record<CreateProblem, true> = {
   network: true,
   server: true,
 };
+const CREATE_PROBLEMS: Record<CreateProblem, true> = {
+  empty: true,
+  "text-too-long": true,
+  "file-too-large": true,
+  "files-too-large": true,
+  "too-many-files": true,
+  folder: true,
+  "file-changed": true,
+  "passphrase-empty": true,
+  ...CREATION_PROBLEMS,
+};
 const SEALED_PROBLEMS: Record<SealedProblem, true> = { "passphrase-required": true, "bad-passphrase": true, network: true, blocked: true, quota: true };
-const FOLLOW_PROBLEMS: Record<FollowProblem, true> = { network: true, blocked: true, quota: true, refused: true };
+const WATCH_PROBLEMS: Record<WatchProblem, true> = { network: true, blocked: true, quota: true, refused: true };
 const GONE = [...GONE_REASONS, "unknown" as const].map((reason) => ({ name: "gone" as const, reason }));
 const END_PHASES: EndPhase[] = [
   { name: "corrupt" },
@@ -94,6 +120,19 @@ const END_PHASES: EndPhase[] = [
   ...GONE,
 ];
 const FOLLOW_ENDS: FollowEnd[] = [{ name: "damaged" }, ...GONE];
+const ASK_ENDS: AskEnd[] = [
+  { name: "damaged" },
+  { name: "exposed" },
+  { name: "unreadable" },
+  ...[...REQUEST_GONE_REASONS, "unknown" as const].map((reason) => ({ name: "gone" as const, reason })),
+];
+const ANSWER_ENDS: AnswerEnd[] = [
+  { name: "damaged" },
+  { name: "unsafe" },
+  ...["answered" as const, ...REQUEST_GONE_REASONS, "unknown" as const].flatMap((reason) =>
+    [false, true].map((lost) => ({ name: "closed" as const, reason, lost })),
+  ),
+];
 
 function build<M>(dictionary: Dictionary<M>, locale: Locale): M {
   return dictionary[locale](createFormat(locale, regionalTag(locale, [])));
@@ -104,10 +143,21 @@ function everyText(locale: Locale): Texts {
   const create = build(createMessages, locale);
   const open = build(openMessages, locale);
   const follow = build(followMessages, locale);
+  const ask = build(askMessages, locale);
+  const answer = build(answerMessages, locale);
   const landing = build(landingMessages, locale);
   const modes: CreateMode[] = ["text", "file"];
+  const context = { bytes: 112_400_000, fileName: "a.pdf" };
+  const { file } = create.composer;
   const calls = {
-    problems: Object.keys(CREATE_PROBLEMS).flatMap((problem) => modes.map((mode) => create.problem(problem as CreateProblem, mode))),
+    problems: Object.keys(CREATE_PROBLEMS).flatMap((problem) => modes.map((mode) => create.problem(problem as CreateProblem, { ...context, mode }))),
+    files: [
+      file.archiveName(3),
+      file.removeNamed("a.pdf"),
+      file.removed("a.pdf"),
+      ...[1, 3].flatMap((count) => [file.added(count, "a.pdf"), create.drop.more.body(count)]),
+      ...[0, 1, 3].map((count) => file.total(count, "1 KB")),
+    ],
     counter: [create.composer.over("1 KB"), create.composer.usage("1 KB", "64 KB")],
     sealed: [
       open.sealed.label({ kind: "text", expiresAt: 0 }),
@@ -123,9 +173,21 @@ function everyText(locale: Locale): Texts {
       follow.waiting.expires("x"),
       follow.waiting.checked("x"),
       follow.waiting.lastChecked("x"),
-      ...Object.keys(FOLLOW_PROBLEMS).map((problem) => follow.problem(problem as FollowProblem)),
+      ...Object.keys(WATCH_PROBLEMS).map((problem) => follow.problem(problem as WatchProblem)),
       ...FOLLOW_ENDS.flatMap((phase) => Object.values(follow.end(phase))),
     ],
+    asked: [
+      ask.checked("x"),
+      ask.lastChecked("x"),
+      ...Object.keys(CREATION_PROBLEMS).map((problem) => ask.creationProblem(problem as CreationProblem)),
+      ...Object.keys(WATCH_PROBLEMS).map((problem) => ask.problem(problem as WatchProblem)),
+      ...ASK_ENDS.flatMap((phase) => Object.values(ask.end(phase))),
+    ],
+    answered: [
+      ...Object.keys(WATCH_PROBLEMS).flatMap((problem) => [answer.problem(problem as WatchProblem), answer.undelivered.problem(problem as WatchProblem)]),
+      ...ANSWER_ENDS.flatMap((phase) => Object.values(answer.end(phase))),
+    ],
+    received: [open.file.riskyInside("exe")],
     chunks: [landing.files.chunks(40)],
     unpadded: [landing.proof.unpadded("33 x")],
   };
@@ -134,8 +196,14 @@ function everyText(locale: Locale): Texts {
     ...strings(create, "create"),
     ...strings(open, "open"),
     ...strings(follow, "follow"),
+    ...strings(ask, "ask"),
+    ...strings(answer, "answer"),
     ...strings(landing, "landing"),
     ...strings(build(legalMessages, locale), "legal"),
+    ...strings(plainMessages[locale], "plain"),
+    ...publicPages()
+      .filter((page) => page.locale === locale)
+      .flatMap(({ name, title, description }) => strings({ title, description }, `pages.${name}`)),
     ...strings(calls, "calls"),
   ];
 }
@@ -147,6 +215,24 @@ describe("dictionnaires", () => {
 
   it("ne laissent pas de français dans l'anglais", () => {
     expect(stillFrench(everyText("en"))).toEqual([]);
+  });
+
+  it.each(projectConfig.locales)("montrent sur l'accueil les mots de la vraie page d'ouverture (%s)", (locale) => {
+    const { trial } = build(landingMessages, locale).received;
+    const open = build(openMessages, locale);
+    const late = open.end({ name: "gone", reason: "opened" });
+    expect(trial).toMatchObject({
+      sealed: open.sealed.label({ kind: "text", expiresAt: 0 }),
+      decrypted: open.decrypted,
+      late: `${late.lead} ${late.soft}`,
+      open: open.sealed.open,
+    });
+  });
+
+  it("disent ce que pèsent des fichiers trop lourds, et ce qu'il faut en retirer", () => {
+    const problem = (locale: Locale) => build(createMessages, locale).problem("files-too-large", { mode: "file", bytes: 112_400_000, fileName: "" });
+    expect(problem("fr")).toMatch(/112,4\sMo en tout.* 12,4\sMo/);
+    expect(problem("en")).toMatch(/112\.4\sMB.* 12\.4\sMB/);
   });
 
   it("disent bien les essais qui restent", () => {

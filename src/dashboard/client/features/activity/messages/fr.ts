@@ -1,14 +1,16 @@
 import { projectConfig } from "../../../../../project/config/index";
-import type { Ending } from "../../../../../shared/daily-totals";
-import { nextUtcDay } from "../../../../../shared/day";
+import { type Ending, failedRequests, type Failures } from "../../../../../shared/daily-totals";
+import { nextUtcDay, utcDay } from "../../../../../shared/day";
 import type { CheckLine } from "../../../core/check";
 import type { BoardFormat } from "../../../i18n/format";
 import type { Measure } from "../choices";
 import { type ActivityCheck, DAYS_TO_COMPARE } from "../usecases/activity-checks";
 
-const { daily } = projectConfig.limits;
+const { daily, countedFailures } = projectConfig.limits;
 
+type FailureCheck = Extract<ActivityCheck, { name: "failures" }>;
 type Problem = Extract<ActivityCheck, { state: "problem" }>;
+type Words = Pick<CheckLine, "label" | "detail" | "explain"> & { readonly link?: string };
 
 /** L'usage du service. Une espace insécable lie chaque nombre à son unité, et chaque deux-points à son mot. */
 export function activityFr(format: BoardFormat) {
@@ -17,8 +19,33 @@ export function activityFr(format: BoardFormat) {
   const reset = () => format.time(nextUtcDay(Date.now()));
   // Le pluriel commence à deux : « 1 % utilisé », « 2 % utilisés ».
   const spent = (share: number) => `${format.percent(share)} ${Math.round(share * 100) > 1 ? "utilisés" : "utilisé"}`;
+  /** Ce que voulaient les demandes échouées : « 8 créations, 3 ouvertures et 1 téléchargement ». */
+  function wanted({ create, open, download, other }: Failures): string {
+    const named = [
+      create > 0 ? many(create, "création", "créations") : null,
+      open > 0 ? many(open, "ouverture", "ouvertures") : null,
+      download > 0 ? many(download, "téléchargement", "téléchargements") : null,
+    ].filter((part) => part !== null);
+    if (other === 0) return format.list(named);
+    return format.list([...named, named.length === 0 ? many(other, "demande", "demandes") : many(other, "autre demande", "autres demandes")]);
+  }
 
-  function problem(found: Problem): Pick<CheckLine, "label" | "explain"> {
+  function failure(asked: FailureCheck): Words {
+    if (asked.state === "fine") return { label: "Aucune erreur aujourd'hui" };
+    if (!("failures" in asked)) return { label: "Erreurs du service", detail: asked.state === "later" ? "pas encore comptées" : undefined };
+    const failed = failedRequests(asked.failures);
+    const since = asked.when === "today" ? `depuis ${format.time(Date.parse(utcDay(Date.now())))}` : "hier";
+    const what = `${failed >= countedFailures ? "Au moins " : ""}${wanted(asked.failures)} ${failed > 1 ? "ont" : "a"} échoué ${since}.`;
+    const where = `L'heure et le type de chaque erreur se lisent chez Cloudflare\u00a0: service ${projectConfig.id.replace("-", "-\u2060")}, onglet Observability.`;
+    const link = "Ouvrir Cloudflare";
+    if (asked.state === "notice") {
+      const label = failed > 1 ? `${count(failed)}\u00a0erreurs aujourd'hui` : "Une erreur aujourd'hui";
+      return { label, explain: `${what} C'est sans doute passager, sauf si cela se répète. ${where}`, link };
+    }
+    return { label: asked.when === "today" ? "Le service renvoie des erreurs" : "Le service a renvoyé des erreurs hier", explain: `${what} ${where}`, link };
+  }
+
+  function problem(found: Problem): Words {
     if (found.name === "usage") {
       const when = found.when === "today" ? "aujourd'hui" : "hier";
       if (found.kind === "attempts") {
@@ -49,7 +76,8 @@ export function activityFr(format: BoardFormat) {
       : { label: "La limite du jour est presque atteinte", explain: `${count(found.used)} secrets créés sur ${count(daily.creations)}. Une fois la limite atteinte, la création fermera jusqu'à ${reset()}.` };
   }
 
-  function check(asked: ActivityCheck): Pick<CheckLine, "label" | "detail" | "explain"> {
+  function check(asked: ActivityCheck): Words {
+    if (asked.name === "failures") return failure(asked);
     if (asked.state === "problem") return problem(asked);
     if (asked.name === "budget") return { label: "Limite du jour", detail: asked.state === "fine" ? spent(asked.share) : undefined };
     if (asked.state === "fine") return { label: "Rien d'inhabituel dans l'usage" };
@@ -79,12 +107,24 @@ export function activityFr(format: BoardFormat) {
       measures: { creations: "Secrets créés", opened: "Secrets ouverts", bytes: "Fichiers reçus" } satisfies Record<Measure, string>,
       chart: { creations: "Secrets créés, jour par jour", opened: "Secrets ouverts, jour par jour", bytes: "Volume de fichiers reçu, jour par jour" } satisfies Record<Measure, string>,
       short: { creations: "Créés", opened: "Ouverts", bytes: "Fichiers" } satisfies Record<Measure, string>,
+      failures: {
+        short: "Erreurs",
+        count: (failed: number) => `${failed >= countedFailures ? "au moins " : ""}${count(failed)}`,
+        said: (failed: number) => many(failed, "erreur", "erreurs"),
+        /** Celles de toute la période, et son pire jour. */
+        period(total: number, worst: { readonly day: string; readonly failed: number }, length: number): string {
+          const all = `${worst.failed >= countedFailures ? "Au moins " : ""}${many(total, "erreur", "erreurs")} en ${length}\u00a0jours`;
+          const when = worst.day === utcDay(Date.now()) ? "aujourd'hui" : `le ${format.day(worst.day)}`;
+          if (worst.failed === total) return `${all}, ${when}.`;
+          return worst.failed > 1 ? `${all}, dont ${count(worst.failed)} ${when}.` : `${all}.`;
+        },
+      },
       day: "Jour",
       today: "auj.",
       unknown: "Pas encore compté",
       comparison: (length: number, countsToday: boolean) => `Évolution par rapport aux ${length}\u00a0jours d'avant, aujourd'hui ${countsToday ? "compris" : "non compris"}.`,
       tooSoon: "Pas encore assez de jours pour montrer une évolution.",
-      robot: "Le contrôle quotidien crée et ouvre un secret par jour, compté lui aussi.",
+      robot: "Le contrôle quotidien crée et ouvre deux secrets par jour, un texte et un fichier, comptés eux aussi.",
       empty: "Rien à montrer pour l'instant. Les chiffres commenceront au premier secret créé.",
     },
     endings: {

@@ -3,25 +3,33 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../../design-system/Icon";
 import { EASE_EXIT, EASE_OUT } from "../../../design-system/motion";
 import { useMessages } from "../../../i18n/context";
+import { filesFrom, type IncomingFiles } from "../incoming-files";
 import { createMessages } from "../messages";
 
 function carriesFiles(event: DragEvent): boolean {
   return event.dataTransfer?.types.includes("Files") ?? false;
 }
 
+export interface DropOverlayProps {
+  enabled: boolean;
+  /** Fichiers déjà choisis, auxquels les autres s'ajouteront : le voile le dit avant qu'on lâche. */
+  chosen: number;
+  onFiles: (incoming: IncomingFiles) => void;
+}
+
 /**
- * Glisser un fichier n'importe où sur la page : un voile flouté confirme
- * qu'on peut le lâcher. Sans ce relais, le navigateur ouvrirait le fichier
+ * Glisser des fichiers n'importe où sur la page : un voile flouté confirme
+ * qu'on peut les lâcher. Sans ce relais, le navigateur ouvrirait le fichier
  * à la place de la page.
  */
-export function DropOverlay({ enabled, onFile }: { enabled: boolean; onFile: (file: File) => void }) {
+export function DropOverlay({ enabled, chosen, onFiles }: DropOverlayProps) {
   const [over, setOver] = useState(false);
   const t = useMessages(createMessages).drop;
   const depth = useRef(0);
-  const drop = useRef(onFile);
+  const drop = useRef(onFiles);
   useEffect(() => {
-    drop.current = onFile;
-  }, [onFile]);
+    drop.current = onFiles;
+  }, [onFiles]);
 
   useEffect(() => {
     const enter = (event: DragEvent) => {
@@ -41,12 +49,12 @@ export function DropOverlay({ enabled, onFile }: { enabled: boolean; onFile: (fi
       if (depth.current === 0) setOver(false);
     };
     const release = (event: DragEvent) => {
-      if (!carriesFiles(event)) return;
+      if (event.dataTransfer === null || !carriesFiles(event)) return;
       event.preventDefault();
       depth.current = 0;
       setOver(false);
-      const file = event.dataTransfer?.files[0];
-      if (enabled && file !== undefined) drop.current(file);
+      const incoming = enabled ? filesFrom(event.dataTransfer) : null;
+      if (incoming !== null) drop.current(incoming);
     };
     window.addEventListener("dragenter", enter);
     window.addEventListener("dragover", move);
@@ -80,8 +88,8 @@ export function DropOverlay({ enabled, onFile }: { enabled: boolean; onFile: (fi
             <span className="grid size-14 place-items-center rounded-full bg-seal text-seal-foreground">
               <Icon name="upload" className="size-6" strokeWidth={1.9} />
             </span>
-            <p className="text-heading">{t.title}</p>
-            <p className="text-muted-foreground">{t.body}</p>
+            <p className="text-heading">{chosen > 0 ? t.more.title : t.title}</p>
+            <p className="text-muted-foreground">{chosen > 0 ? t.more.body(chosen) : t.body}</p>
           </m.div>
         </m.div>
       ) : null}

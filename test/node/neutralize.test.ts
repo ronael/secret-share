@@ -4,7 +4,7 @@
  * raté, test/worker/text.test.ts le vérifie.
  */
 import { describe, expect, it } from "vitest";
-import { API, neutralize, outcome, target } from "../../scripts/neutralize.mjs";
+import { API, neutralize, outcome, refusal, target } from "../../scripts/neutralize.mjs";
 import { projectConfig } from "../../src/project/config";
 import { apiPaths, GONE_REASONS, newSecretId, SECRET_ID_HEADER } from "../../src/shared/protocol";
 
@@ -52,6 +52,14 @@ describe("lien visé", () => {
     for (const input of ["", "bonjour", `${ORIGIN}/`, `${ORIGIN}/#v2.${id}.${KEY}.abcd`, id.slice(1)]) {
       expect(target(input, ORIGIN), input).toBeNull();
     }
+  });
+
+  it("renvoie au tableau de bord pour une demande de secret, qu'aucun jeton faux n'annule", () => {
+    for (const link of [`${ORIGIN}/#d1.${id}.${KEY}.abcd`, `${ORIGIN}/%23r1.${id}.${KEY}.abcd`]) {
+      expect(target(link, ORIGIN), link).toBeNull();
+      expect(refusal(link), link).toMatch(/tableau de bord|dashboard/);
+    }
+    expect(refusal("bonjour")).not.toMatch(/tableau de bord|dashboard/);
   });
 
   it("parle à l'API comme la page", () => {

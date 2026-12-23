@@ -2,18 +2,19 @@
 
 /**
  * `later` : rien à en dire pour l'instant, et c'est normal (pas encore en ligne, pas assez de
- * jours pour comparer). `unknown` : la réponse aurait dû être là, et n'y est pas.
+ * jours pour comparer). `unknown` : la réponse aurait dû être là, et n'y est pas. `notice` : à
+ * surveiller, sans que rien soit forcément en panne.
  */
-export type CheckState = "pending" | "unknown" | "later" | "fine" | "problem";
+export type CheckState = "pending" | "unknown" | "later" | "fine" | "notice" | "problem";
 
 export interface CheckLine {
   readonly id: string;
   readonly state: CheckState;
-  /** Court et sans point : « Le site répond ». Celui d'un problème sert aussi de titre à la page. */
+  /** Court et sans point : « Le site répond ». Celui du point le plus pressant sert de titre à la page. */
   readonly label: string;
   /** Une précision, à côté : « 2 % utilisés ». */
   readonly detail?: string | undefined;
-  /** Pour un problème : ce que cela veut dire, et quoi en faire. */
+  /** Pour un problème ou un point à surveiller : ce que cela veut dire, et quoi en faire. */
   readonly explain?: string | undefined;
   readonly link?: { readonly label: string; readonly href: string } | undefined;
 }

@@ -7,7 +7,7 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 import { projectConfig } from "../project/config/index";
 import type { CountedDay } from "../shared/daily-totals";
 import { lastUtcDays } from "../shared/day";
-import { type GoneReason, isSecretId } from "../shared/protocol";
+import { type GoneReason, isSecretId, type RequestGoneReason } from "../shared/protocol";
 import { box, dailyBudget } from "./objects";
 
 /**
@@ -27,8 +27,8 @@ export class Operations extends WorkerEntrypoint<Env> {
     return Promise.all(kept.slice(-wanted).map(async (day) => ({ day, totals: await dailyBudget(this.env, day).totals() })));
   }
 
-  /** Efface un secret signalé, sans l'ouvrir : voir `SecretBox.neutralize`. */
-  async neutralize(id: string): Promise<{ erased: boolean; reason: GoneReason | null }> {
+  /** Efface un secret signalé, sans l'ouvrir, ou une demande : voir `SecretBox.neutralize`. */
+  async neutralize(id: string): Promise<{ erased: boolean; reason: GoneReason | RequestGoneReason | null }> {
     if (!isSecretId(id)) throw new TypeError("identifiant de secret attendu");
     return box(this.env, id).neutralize();
   }

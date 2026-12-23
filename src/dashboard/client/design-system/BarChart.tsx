@@ -14,6 +14,8 @@ export interface ChartBar {
   readonly value: number | null;
   /** La valeur écrite : « 1,2 Go ». */
   readonly text: string;
+  /** Ce que seule la bulle montre, dit à la suite aux lecteurs d'écran : « 3 erreurs ». */
+  readonly note?: string | undefined;
   /** Celle du moment : en ambre, sa valeur écrite au-dessus quand les colonnes sont assez larges. */
   readonly current: boolean;
 }
@@ -64,12 +66,17 @@ function Bar({ bar, max, delay, labelled }: { bar: ChartBar; max: number; delay:
   );
 }
 
+const said = ({ text, note }: ChartBar) => (note === undefined ? text : `${text}, ${note}`);
+
 /**
  * Des barres, une par jour. Le survol, le doigt ou les flèches du clavier parcourent les jours ;
  * un tableau dit la même chose aux lecteurs d'écran.
  */
 export function BarChart({ label, bars, format, whole, renderDetails, columns }: BarChartProps) {
-  const describe = (index: number) => `${bars[index]?.name ?? ""}, ${bars[index]?.text ?? ""}`;
+  const describe = (index: number) => {
+    const bar = bars[index];
+    return bar === undefined ? "" : `${bar.name}, ${said(bar)}`;
+  };
   const { index, plot, slider } = useInspect(bars.length, describe);
   const max = Math.max(0, ...bars.map(({ value }) => value ?? 0));
   const ticks = roundTicks(max, whole);
@@ -130,7 +137,7 @@ export function BarChart({ label, bars, format, whole, renderDetails, columns }:
             {bars.map((bar) => (
               <tr key={bar.id}>
                 <th scope="row">{bar.name}</th>
-                <td>{bar.text}</td>
+                <td>{said(bar)}</td>
               </tr>
             ))}
           </tbody>

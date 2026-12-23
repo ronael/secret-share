@@ -43,7 +43,7 @@ export function createActivityStore(totals: TotalsReader): ActivityStore {
     const { length, measure } = view.get();
     if (value === undefined) {
       const state = missingState(answer);
-      return { length, measure, answer, figures: null, checks: [{ name: "budget", state }, { name: "usage", state }] };
+      return { length, measure, answer, figures: null, checks: [{ name: "failures", state }, { name: "budget", state }, { name: "usage", state }] };
     }
     const days = readDays(value);
     const last = days.at(-1);

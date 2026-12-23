@@ -1,12 +1,11 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback } from "react";
+import { useAnnounce } from "../../../core/use-announce";
 import { useDocumentTitle } from "../../../core/use-document-title";
 import { useReturn } from "../../../core/use-return";
 import { useStore } from "../../../core/use-store";
-import { ActionBar, BAR_ACTION } from "../../../design-system/ActionBar";
-import { Button } from "../../../design-system/Button";
+import { Column } from "../../../design-system/Column";
 import { Crossfade } from "../../../design-system/Crossfade";
-import { Heading } from "../../../design-system/Heading";
-import { Spinner } from "../../../design-system/Spinner";
+import { ServerChecking, ServerUnreachable } from "../../../design-system/ServerWait";
 import { useMessages } from "../../../i18n/context";
 import { type FollowMessages, followMessages } from "../messages";
 import type { FollowPhase, FollowStore } from "../store";
@@ -41,57 +40,35 @@ export function FollowPage({ store, link }: { store: FollowStore; link: string }
   const t = useMessages(followMessages);
   useReturn(useCallback(() => void store.comeBack(), [store]));
   useDocumentTitle(tabTitle(phase, t)?.replace(/\.$/, "") ?? null);
-
-  // La première réponse du serveur ne prend pas le focus ; les suivantes, si.
-  const answered = useRef(false);
-  const announce = answered.current;
-  const checking = phase.name === "checking";
-  useEffect(() => {
-    if (!checking) answered.current = true;
-  }, [checking]);
+  const announce = useAnnounce(phase.name !== "checking");
 
   return (
-    <div className="gutter mx-auto w-full max-w-[42rem] pt-8 pb-24 sm:pt-[clamp(1.5rem,9svh,5rem)]">
+    <Column>
       <Crossfade id={phase.name === "checking" && phase.slow ? "longue-attente" : SCREENS[phase.name]}>
         <Screen store={store} phase={phase} link={link} announce={announce} />
       </Crossfade>
-    </div>
+    </Column>
   );
 }
 
 function Screen({ store, phase, link, announce }: { store: FollowStore; phase: FollowPhase; link: string; announce: boolean }) {
+  const t = useMessages(followMessages);
   switch (phase.name) {
     case "checking":
-      // Une réponse rapide n'a pas besoin d'être annoncée.
-      return phase.slow ? <Checking /> : null;
+      return phase.slow ? <ServerChecking label={t.checking} /> : null;
     case "unreachable":
-      return <Unreachable store={store} phase={phase} announce={announce} />;
+      return (
+        <ServerUnreachable
+          id="suivi-titre"
+          {...t.unreachable}
+          problem={t.problem(phase.problem)}
+          checking={t.checking}
+          busy={phase.asking}
+          announce={announce}
+          onRetry={() => void store.check()}
+        />
+      );
     default:
       return <SecretStatus store={store} phase={phase} link={link} announce={announce} />;
   }
-}
-
-function Checking() {
-  const t = useMessages(followMessages);
-  return (
-    <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-      <Spinner />
-      {t.checking}
-    </p>
-  );
-}
-
-/** Le serveur n'a jamais répondu : pas de pli à montrer, on ne sait pas s'il est encore fermé. */
-function Unreachable({ store, phase, announce }: { store: FollowStore; phase: Extract<FollowPhase, { name: "unreachable" }>; announce: boolean }) {
-  const t = useMessages(followMessages);
-  return (
-    <section aria-labelledby="suivi-titre">
-      <Heading id="suivi-titre" lead={t.unreachable.lead} soft={t.unreachable.soft} focusOnMount={announce} />
-      <ActionBar note="" error={t.problem(phase.problem)} className="mt-8 sm:mt-10">
-        <Button size="lg" icon="retry" onClick={() => void store.check()} busy={phase.asking} busyLabel={t.checking} className={BAR_ACTION}>
-          {t.unreachable.retry}
-        </Button>
-      </ActionBar>
-    </section>
-  );
 }

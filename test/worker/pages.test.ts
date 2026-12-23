@@ -2,7 +2,7 @@ import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import { deriveSecretKeys, encryptText, newMasterSecret } from "../../src/crypto";
-import { projectConfig } from "../../src/project/config/index";
+import { pageTitle, projectConfig, publicPages } from "../../src/project/config/index";
 import { toBase64Url } from "../../src/shared/base64url";
 import { ENCRYPTED_RECORD_BYTES } from "../../src/shared/layout";
 import { SECURITY_HEADERS } from "../../src/shared/security-headers";
@@ -104,20 +104,25 @@ describe("pages et en-têtes", () => {
     expect(page.response.headers.get("Cache-Control")).toBe("no-store, no-transform");
     expect(page.body).toEqual((await call("/")).body);
     expectSecurityHeaders(page.response);
+    // Une page publique n'ouvre rien d'autre que son adresse exacte.
+    for (const path of ["/FR", "/fr/inconnu", "/de"]) expect((await call(path)).response.status, path).toBe(404);
     const api = await call("/api/inconnu");
     expect(api.response.status).toBe(404);
     expect(api.json()).toEqual({ error: "not-found" });
     expect((await call("/", { method: "PUT" })).response.status).toBe(404);
   });
 
-  it("sert les mentions légales avec la page, sans cache, et protégées", async () => {
-    // Le script choisit l'écran d'après l'adresse : sans fichier à elle, l'adresse reste en 200.
-    const { response, body } = await call(projectConfig.paths.legal);
+  it.each(publicPages())("sert $path dans sa langue, quelle que soit celle du navigateur, sans cache et protégée", async ({ name, locale, path }) => {
+    const { response, body } = await call(path);
     expect(response.status).toBe(200);
     expect(response.headers.get("Content-Type")).toContain("text/html");
     expect(response.headers.get("Cache-Control")).toBe("no-store, no-transform");
-    expect(body).toEqual((await call("/")).body);
     expectSecurityHeaders(response);
+    const page = new TextDecoder().decode(body);
+    expect(page).toContain(`<html lang="${locale}">`);
+    expect(page).toContain(`<title>${pageTitle(name, locale)}</title>`);
+    for (const language of ["fr", "en", "de"]) expect((await call(path, { headers: { "Accept-Language": language } })).body, language).toEqual(body);
+    expect((await call(path, { method: "HEAD" })).response.status).toBe(200);
   });
 
   it("répond à HEAD sur la page d'accueil", async () => {

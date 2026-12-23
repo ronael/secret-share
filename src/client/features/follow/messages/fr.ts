@@ -2,10 +2,8 @@ import { projectConfig } from "../../../../project/config/index";
 import { nextUtcDay } from "../../../../shared/day";
 import type { SecretInfo } from "../../../../shared/secret-state";
 import type { Format } from "../../../i18n/format";
-import type { FollowPhase, FollowProblem } from "../store";
-
-/** Il n'y a plus rien à suivre, ou le lien ne permet pas de le faire. */
-export type FollowEnd = Extract<FollowPhase, { name: "gone" | "damaged" }>;
+import type { WatchProblem } from "../../../core/watch";
+import type { FollowEnd } from "../store";
 
 /**
  * Les textes du suivi d'un secret par la personne qui l'a créé, en français : la référence
@@ -35,7 +33,7 @@ export function followFr(f: Format) {
     },
     /** Le serveur n'a jamais répondu : on ne sait rien du secret. */
     unreachable: { lead: "Impossible de vérifier.", soft: "Pour le moment.", retry: "Réessayer" },
-    problem(problem: FollowProblem): string {
+    problem(problem: WatchProblem): string {
       switch (problem) {
         case "network":
           return "Le serveur ne répond pas. Vérifiez votre connexion, puis réessayez.";
@@ -53,7 +51,7 @@ export function followFr(f: Format) {
       copy: "Copier le lien de suivi",
       copied: "Copié",
       copiedAnnouncement: "Lien de suivi copié.",
-      copyRefused: "Votre navigateur a refusé la copie. Le lien de suivi est aussi dans la barre d'adresse.",
+      copyRefused: "Votre navigateur a refusé la copie. Le lien est sélectionné ci-dessous\u00a0: copiez-\u2060le à la main.",
     },
     withdraw: {
       title: "Envoyé à la mauvaise personne\u00a0?",

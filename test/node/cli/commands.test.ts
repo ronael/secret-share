@@ -53,10 +53,10 @@ async function type(args: string[], { answers, piped, showsResult, env, ...rest 
 }
 
 const send = async (text: string, passphrase: string | null = null) =>
-  createSecret(server, { kind: "text", text }, { origin: SITE, ttlSeconds: 3600, passphrase });
+  createSecret(server, { kind: "text", text }, { origin: SITE, archiveName: String, ttlSeconds: 3600, passphrase });
 
 const sendFile = async (content: string, name: string) =>
-  createSecret(server, { kind: "file", file: new File([content], name) }, { origin: SITE, ttlSeconds: 3600, passphrase: null });
+  createSecret(server, { kind: "files", files: [new File([content], name)] }, { origin: SITE, archiveName: String, ttlSeconds: 3600, passphrase: null });
 
 /** Le secret attend toujours : rien n'a été ouvert. */
 const stillWaits = async (link: string) => (await server.status(parseLinkFragment(new URL(link).hash)?.id ?? "")).state === "sealed";

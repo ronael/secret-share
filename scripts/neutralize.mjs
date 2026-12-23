@@ -16,6 +16,8 @@ export const API = { status: "/api/status", open: "/api/open", header: "Secret-I
 const ID = /^[A-Za-z0-9_-]{22}$/;
 /** Le secret dans un lien : `#v1.<identifiant>.…`, ou `%23v1.…` quand un outil a remplacé le `#`. */
 const IN_LINK = /(?:#|%23)[vV]1\.([A-Za-z0-9_-]{22})\./;
+/** Le lien d'une demande de secret, à envoyer ou à garder. */
+const REQUEST_LINK = /(?:#|%23)[dr]1\./i;
 /** Le serveur efface au cinquième jeton faux ; au-delà, c'est qu'il ne répond pas comme prévu. */
 const MAX_SENDS = projectConfig.limits.openAttempts + 1;
 
@@ -31,6 +33,17 @@ export function target(input, fallbackOrigin) {
   }
   const match = IN_LINK.exec(`${url.pathname}${url.hash}`);
   return match === null ? null : { id: match[1], origin: url.origin };
+}
+
+/** Pourquoi cette saisie ne désigne aucun secret, et quoi faire. */
+export function refusal(input) {
+  // Un jeton faux n'efface pas une demande : n'importe qui l'annulerait, puisque son lien circule.
+  return REQUEST_LINK.test(input)
+    ? say(
+        "C'est le lien d'une demande de secret\u00a0: elle s'annule depuis le tableau de bord, qui reconnaît ce lien.",
+        "This is the link of a request for a secret: cancel it from the dashboard, which recognizes this link.",
+      )
+    : say("Ni un lien ni un identifiant de secret.", "Neither a link nor a secret id.");
 }
 
 function randomToken() {
@@ -117,7 +130,7 @@ if (import.meta.main) {
   const input = process.argv[2] ?? (await ask(say("Lien ou identifiant du secret\u00a0: ", "Link or secret id: ")));
   const found = target(input, fallback);
   if (found === null) {
-    console.error(say("Ni un lien ni un identifiant de secret.", "Neither a link nor a secret id."));
+    console.error(refusal(input));
     process.exit(1);
   }
   const { origin, id } = found;

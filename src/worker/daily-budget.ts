@@ -1,15 +1,18 @@
 /**
  * Une journée du service : un Durable Object par jour UTC, qui compte les secrets créés, le
- * volume des fichiers reçus et la façon dont les secrets se terminent. Le lendemain, c'est un
- * autre objet, parti de zéro.
+ * volume des fichiers reçus, la façon dont les secrets se terminent et les demandes que le service
+ * a manquées. Le lendemain, c'est un autre objet, parti de zéro.
  *
  * Il tient le plafond du jour, et garde ses totaux pour le tableau de bord pendant
- * `limits.totalsDays`, puis s'efface. Il ne reçoit que des tailles et des fins : ni identifiant
- * de secret, ni adresse IP. Une création refusée n'écrit rien.
+ * `limits.totalsDays`, puis s'efface. Il ne reçoit que des tailles, des fins et ce que voulait une
+ * demande manquée : ni identifiant de secret, ni adresse IP, ni message d'erreur.
+ *
+ * Une création refusée n'écrit rien, pas même un compte des refus : un robot arrivé au plafond
+ * n'aurait qu'à insister pour épuiser les écritures du jour, dont l'ouverture des secrets a besoin.
  */
 import { DurableObject } from "cloudflare:workers";
 import { projectConfig } from "../project/config/index";
-import { type DayTotals, type Ending, NO_ENDINGS } from "../shared/daily-totals";
+import { type DayTotals, type Ending, type FailedAction, failedRequests, type Failures, NO_ENDINGS, NO_FAILURES } from "../shared/daily-totals";
 
 export interface DailyLimits {
   /** Secrets créés par jour. */
@@ -21,9 +24,10 @@ export interface DailyLimits {
 /** Ce qui a été créé et déposé dans la journée. */
 export type DailyUsage = DailyLimits;
 
-/** Clés des deux seuls enregistrements de l'objet : ce que mesure le plafond, et les fins. */
+/** Clés des trois seuls enregistrements de l'objet : ce que mesure le plafond, les fins, et les demandes manquées. */
 export const USAGE_KEY = "usage";
 const ENDINGS_KEY = "endings";
+const FAILURES_KEY = "failures";
 
 /**
  * Délai avant d'effacer la journée, compté depuis sa première écriture : elle se lit jusqu'au
@@ -59,10 +63,17 @@ export class DailyBudget extends DurableObject<Env> {
     await this.save(ENDINGS_KEY, { ...endings, [ending]: endings[ending] + 1 });
   }
 
+  /** Compte une demande que le service a manquée, sans savoir laquelle, jusqu'à `limits.countedFailures`. */
+  async countFailure(action: FailedAction): Promise<void> {
+    const failures = this.failures();
+    if (failedRequests(failures) >= projectConfig.limits.countedFailures) return;
+    await this.save(FAILURES_KEY, { ...failures, [action]: failures[action] + 1 });
+  }
+
   /** Les totaux du jour ; null si rien n'y a été compté. Lire n'écrit rien. */
   async totals(): Promise<DayTotals | null> {
     if (this.isEmpty()) return null;
-    return { ...this.usage(), endings: this.endings() };
+    return { ...this.usage(), endings: this.endings(), failures: this.failures() };
   }
 
   private usage(): DailyUsage {
@@ -73,12 +84,15 @@ export class DailyBudget extends DurableObject<Env> {
     return this.ctx.storage.kv.get<DayTotals["endings"]>(ENDINGS_KEY) ?? NO_ENDINGS;
   }
 
-  private isEmpty(): boolean {
-    const { kv } = this.ctx.storage;
-    return kv.get(USAGE_KEY) === undefined && kv.get(ENDINGS_KEY) === undefined;
+  private failures(): Failures {
+    return this.ctx.storage.kv.get<Failures>(FAILURES_KEY) ?? NO_FAILURES;
   }
 
-  private async save(key: string, value: DailyUsage | DayTotals["endings"]): Promise<void> {
+  private isEmpty(): boolean {
+    return [USAGE_KEY, ENDINGS_KEY, FAILURES_KEY].every((key) => this.ctx.storage.kv.get(key) === undefined);
+  }
+
+  private async save(key: string, value: DailyUsage | DayTotals["endings"] | Failures): Promise<void> {
     const first = this.isEmpty();
     this.ctx.storage.kv.put(key, value);
     if (first) await this.ctx.storage.setAlarm(Date.now() + KEEP_MS);

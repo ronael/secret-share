@@ -14,50 +14,25 @@
  * ne doit rien à M : le serveur la tire au hasard (`newSecretId`).
  */
 import { projectConfig } from "../project/config/index";
-import { toBase64Url } from "../shared/base64url";
 import { type Bytes, concatBytes, randomBytes, utf8 } from "./bytes";
+import { hkdfAesKey, hkdfBytes } from "./hkdf";
+import { type Token, tokenOf } from "./token";
 
 /** Préfixe de toutes les dérivations et données authentifiées de cette version du format. */
 export const FORMAT_LABEL = "secret-share/v1";
 export const MASTER_BYTES = 32;
 
-export interface SecretKeys {
-  /** Jeton d'ouverture, en base64url. Envoyé seulement au moment d'ouvrir. */
-  readonly token: string;
-  /** SHA-256 du jeton, en base64url : la seule trace que garde le serveur. */
-  readonly tokenHash: string;
+/** Le jeton est celui d'ouverture. */
+export interface SecretKeys extends Token {
   readonly textKey: CryptoKey;
   readonly fileKey: CryptoKey;
 }
-
-const EMPTY_SALT = new Uint8Array(0);
 
 export function newMasterSecret(): Bytes {
   return randomBytes(MASTER_BYTES);
 }
 
-async function importHkdf(ikm: Bytes): Promise<CryptoKey> {
-  return crypto.subtle.importKey("raw", ikm, "HKDF", false, ["deriveBits", "deriveKey"]);
-}
-
-function hkdfParams(label: string) {
-  return { name: "HKDF", hash: "SHA-256", salt: EMPTY_SALT, info: utf8(`${FORMAT_LABEL}/${label}`) };
-}
-
-async function hkdfBytes(ikm: Bytes, label: string, length: number): Promise<Bytes> {
-  const bits = await crypto.subtle.deriveBits(hkdfParams(label), await importHkdf(ikm), length * 8);
-  return new Uint8Array(bits);
-}
-
-async function hkdfAesKey(ikm: Bytes, label: string): Promise<CryptoKey> {
-  return crypto.subtle.deriveKey(
-    hkdfParams(label),
-    await importHkdf(ikm),
-    { name: "AES-GCM", length: 256 },
-    false,
-    ["encrypt", "decrypt"],
-  );
-}
+const labelled = (label: string) => `${FORMAT_LABEL}/${label}`;
 
 /**
  * La phrase de passe telle qu'elle compte : composée en NFC (un « é » tapé sur un
@@ -74,7 +49,7 @@ export function normalizePassphrase(passphrase: string): string {
  * peut rien précalculer.
  */
 async function stretchPassphrase(master: Bytes, passphrase: string): Promise<Bytes> {
-  const salt = await hkdfBytes(master, "passphrase-salt", 16);
+  const salt = await hkdfBytes(master, labelled("passphrase-salt"), 16);
   const key = await crypto.subtle.importKey("raw", utf8(normalizePassphrase(passphrase)), "PBKDF2", false, [
     "deriveBits",
   ]);
@@ -92,12 +67,9 @@ export async function deriveSecretKeys(master: Bytes, passphrase?: string): Prom
     throw new RangeError("Une phrase de passe vide n'est pas une phrase de passe");
   }
   const ikm = passphrase === undefined ? master : concatBytes(master, await stretchPassphrase(master, passphrase));
-  const token = await hkdfBytes(ikm, "open-token", 32);
-  const tokenHash = new Uint8Array(await crypto.subtle.digest("SHA-256", token));
   return {
-    token: toBase64Url(token),
-    tokenHash: toBase64Url(tokenHash),
-    textKey: await hkdfAesKey(ikm, "text-key"),
-    fileKey: await hkdfAesKey(ikm, "file-key"),
+    ...(await tokenOf(await hkdfBytes(ikm, labelled("open-token"), 32))),
+    textKey: await hkdfAesKey(ikm, labelled("text-key")),
+    fileKey: await hkdfAesKey(ikm, labelled("file-key")),
   };
 }

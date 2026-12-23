@@ -4,8 +4,8 @@
  * du jour), ouverture, téléchargement et suivi. Le Worker ne voit passer que des
  * données chiffrées ; les clés restent dans le navigateur.
  */
-import { projectConfig } from "../project/config/index";
-import { fromBase64Url } from "../shared/base64url";
+import { projectConfig, publicPages } from "../project/config/index";
+import type { FailedAction } from "../shared/daily-totals";
 import {
   FILE_CIPHERTEXT_MAX_BYTES,
   isValidFileCiphertextSize,
@@ -16,20 +16,33 @@ import {
   apiPaths,
   type CreatedResponse,
   type GoneReason,
-  isSecretId,
   isToken,
   newSecretId,
   type OpenResponse,
   type ReceivedResponse,
-  SECRET_ID_HEADER,
   type StartedFileResponse,
   type StatusResponse,
 } from "../shared/protocol";
 import { assetCacheControl, PAGE_CACHE_CONTROL } from "../shared/security-headers";
 import { AccessKeyCache, verifyAccessJwt } from "./access";
 import type { DailyLimits } from "./daily-budget";
-import { errorResponse, HttpError, inHttps, isLocal, isSameOrigin, jsonResponse, readJson, secured, withHeaders } from "./http";
+import {
+  binaryField,
+  errorResponse,
+  field,
+  HttpError,
+  inHttps,
+  isLocal,
+  isSameOrigin,
+  jsonResponse,
+  readJson,
+  secured,
+  targetId,
+  tokenField,
+  withHeaders,
+} from "./http";
 import { box, dailyBudget } from "./objects";
+import { answerRequest, cancelRequest, collectAnswer, createRequest, readNewRequest, requestStatus } from "./request-routes";
 
 export { DailyBudget } from "./daily-budget";
 export { Operations } from "./operations";
@@ -44,6 +57,13 @@ const accessKeys = new AccessKeyCache();
 
 /** `apiPaths.filePart`, avec le numéro du morceau. */
 const PART_PATH = /^\/api\/new\/file\/parts\/([1-9]\d{0,4})$/;
+
+/**
+ * Ce que dit le runtime quand un envoi s'arrête en route : un téléphone qui perd le réseau, un
+ * onglet fermé. L'erreur vient de R2, à qui part le flux, et rien d'autre ne la distingue d'une
+ * panne : `request.signal` ne dit pas encore que le visiteur est parti.
+ */
+const CONNECTION_LOST = "Network connection lost.";
 
 export interface WorkerOptions {
   /** Qui peut créer un secret : voir `projectConfig.creation`. */
@@ -101,49 +121,32 @@ function isTtl(value: unknown): value is number {
   return (projectConfig.ttl.optionsSeconds as readonly number[]).includes(value as number);
 }
 
-function field(body: unknown, name: string): unknown {
-  return typeof body === "object" && body !== null ? (body as Record<string, unknown>)[name] : undefined;
-}
+/** Les adresses des pages publiques, qui ont chacune leur fichier. */
+const PAGE_PATHS: ReadonlySet<string> = new Set(publicPages().map(({ path }) => path));
 
-/** Le secret que vise la demande. */
-function secretIdOf(request: Request): string {
-  const id = request.headers.get(SECRET_ID_HEADER);
-  if (!isSecretId(id)) throw new HttpError("invalid-request");
-  return id;
-}
-
-/** La page unique de l'application, jamais gardée en cache. */
-async function serveApp(url: URL, env: Env, status = 200): Promise<Response> {
-  const page = await env.ASSETS.fetch(new URL("/", url));
+/** Une page du site, jamais gardée en cache : celle de `path`, l'accueil par défaut. Le script y choisit l'écran d'après l'adresse. */
+async function serveApp(url: URL, env: Env, status = 200, path: string = projectConfig.paths.open): Promise<Response> {
+  const page = await env.ASSETS.fetch(new URL(path, url));
   return withHeaders(new Response(page.body, { status, headers: page.headers }), { "Cache-Control": PAGE_CACHE_CONTROL });
 }
 
 /** Ce que toute création annonce, vérifié. Sans empreinte de suivi, le secret se crée quand même. */
 function announced(body: unknown): { tokenHash: string; followHash: string | null; ttlSeconds: number } {
-  const tokenHash = field(body, "tokenHash");
-  const followHash = field(body, "followHash") ?? null;
+  const followHash = (field(body, "followHash") ?? null) === null ? null : tokenField(body, "followHash");
   const ttlSeconds = field(body, "ttlSeconds");
-  if (!isToken(tokenHash) || !isTtl(ttlSeconds)) throw new HttpError("invalid-request");
-  if (followHash !== null && !isToken(followHash)) throw new HttpError("invalid-request");
-  return { tokenHash, followHash, ttlSeconds };
+  if (!isTtl(ttlSeconds)) throw new HttpError("invalid-request");
+  return { tokenHash: tokenField(body, "tokenHash"), followHash, ttlSeconds };
 }
 
 async function newText(request: Request, env: Env, daily: DailyLimits): Promise<Response> {
   const body = await readJson(request);
   const common = announced(body);
-  const ciphertext = field(body, "ciphertext");
-  if (typeof ciphertext !== "string") throw new HttpError("invalid-request");
-  let bytes: Uint8Array;
-  try {
-    bytes = fromBase64Url(ciphertext);
-  } catch {
-    throw new HttpError("invalid-request");
-  }
-  if (!isValidTextCiphertextSize(bytes.byteLength)) throw new HttpError("invalid-request");
+  const ciphertext = binaryField(body, "ciphertext");
+  if (!isValidTextCiphertextSize(ciphertext.byteLength)) throw new HttpError("invalid-request");
   // Un texte compte pour une création, pas dans le volume : de gros fichiers ne bloquent pas les textes.
   await withinDailyBudget(env, 0, daily);
   const id = newSecretId();
-  const result = await box(env, id).createText({ id, ...common, ciphertext: bytes });
+  const result = await box(env, id).createText({ id, ...common, ciphertext });
   if (result.status === "conflict") throw new HttpError("conflict");
   return jsonResponse({ id, expiresAt: result.expiresAt ?? 0 } satisfies CreatedResponse, 201);
 }
@@ -173,7 +176,11 @@ async function uploadPart(request: Request, env: Env, id: string, partNumber: nu
   // Le volume du jour compte ce qui arrive vraiment, pas ce qui est annoncé.
   if (!(await dailyBudget(env).receive(length, daily))) throw new HttpError("daily-limit");
   // La longueur est connue (Content-Length) : R2 reçoit le flux tel quel, sans copie en mémoire.
-  const part = await env.BLOBS.resumeMultipartUpload(begin.key, begin.uploadId).uploadPart(partNumber, request.body);
+  const part = await env.BLOBS.resumeMultipartUpload(begin.key, begin.uploadId)
+    .uploadPart(partNumber, request.body)
+    .catch((error: unknown) => {
+      throw error instanceof Error && error.message === CONNECTION_LOST ? new HttpError("unavailable") : error;
+    });
   const recorded = await stub.recordPart(partNumber, part.etag);
   if (recorded.status === "gone") throw new HttpError("gone");
   return new Response(null, { status: 204 });
@@ -183,7 +190,8 @@ async function completeFile(env: Env, id: string): Promise<Response> {
   const result = await box(env, id).completeFile();
   if (result.status === "gone") throw new HttpError("gone");
   if (result.status === "incomplete") throw new HttpError("conflict");
-  if (result.status === "busy") throw new HttpError("unavailable");
+  // R2 a manqué l'assemblage : une panne, qui se compte. Sinon, la première demande va répondre.
+  if (result.status === "busy") throw result.missed ? new Error("fichier non assemblé") : new HttpError("unavailable");
   if (result.status === "invalid") throw new HttpError("invalid-request");
   return jsonResponse({ id, expiresAt: result.expiresAt } satisfies CreatedResponse, 201);
 }
@@ -206,10 +214,7 @@ async function secretStatus(env: Env, id: string): Promise<Response> {
 
 async function openSecret(request: Request, env: Env, id: string): Promise<Response> {
   const body = await readJson(request);
-  const token = field(body, "token");
-  const readerToken = field(body, "readerToken");
-  if (!isToken(token) || !isToken(readerToken)) throw new HttpError("invalid-request");
-  const result = await box(env, id).open(token, readerToken);
+  const result = await box(env, id).open(tokenField(body, "token"), tokenField(body, "readerToken"));
   switch (result.status) {
     case "gone":
       throw goneError(result.reason);
@@ -234,23 +239,30 @@ async function download(request: Request, env: Env, id: string): Promise<Respons
 }
 
 async function secretReceived(request: Request, env: Env, id: string): Promise<Response> {
-  const readerToken = field(await readJson(request), "readerToken");
-  if (!isToken(readerToken)) throw new HttpError("invalid-request");
+  const readerToken = tokenField(await readJson(request), "readerToken");
   return jsonResponse({ erased: await box(env, id).received(readerToken) } satisfies ReceivedResponse);
 }
 
 async function withdrawSecret(request: Request, env: Env, id: string): Promise<Response> {
-  const followToken = field(await readJson(request), "followToken");
-  if (!isToken(followToken)) throw new HttpError("invalid-request");
-  const result = await box(env, id).withdraw(followToken);
+  const result = await box(env, id).withdraw(tokenField(await readJson(request), "followToken"));
   return result.status === "bad-token" ? errorResponse("bad-token") : goneState(result.reason);
 }
+
+/** Une demande de secret compte comme une création : elle occupe autant de place, et se répète aussi vite. */
+async function newRequest(request: Request, env: Env, daily: DailyLimits): Promise<Response> {
+  const input = readNewRequest(await readJson(request));
+  await withinDailyBudget(env, 0, daily);
+  return createRequest(env, input);
+}
+
+/** Ce qui commence une création, et compte dans la limite par adresse. */
+const CREATIONS: readonly string[] = [`POST ${apiPaths.newText}`, `POST ${apiPaths.newFile}`, `POST ${apiPaths.newRequest}`];
 
 async function create(request: Request, url: URL, env: WorkerEnv, options: WorkerOptions): Promise<Response> {
   const asked = `${request.method} ${url.pathname}`;
   if (options.creation === "private") {
     if (!(await isCreator(request, url, env))) throw new HttpError("unauthorized");
-  } else if (asked === `POST ${apiPaths.newText}` || asked === `POST ${apiPaths.newFile}`) {
+  } else if (CREATIONS.includes(asked)) {
     // Seul le début d'une création compte : les morceaux d'un fichier suivent sans limite.
     await withinCreationLimit(request, env);
   }
@@ -259,12 +271,14 @@ async function create(request: Request, url: URL, env: WorkerEnv, options: Worke
       return newText(request, env, options.daily);
     case `POST ${apiPaths.newFile}`:
       return newFile(request, env, options.daily);
+    case `POST ${apiPaths.newRequest}`:
+      return newRequest(request, env, options.daily);
     case `POST ${apiPaths.fileComplete}`:
-      return completeFile(env, secretIdOf(request));
+      return completeFile(env, targetId(request));
   }
   const part = PART_PATH.exec(url.pathname)?.[1];
   if (part === undefined || request.method !== "PUT") throw new HttpError("not-found");
-  return uploadPart(request, env, secretIdOf(request), Number(part), options.daily);
+  return uploadPart(request, env, targetId(request), Number(part), options.daily);
 }
 
 async function route(request: Request, url: URL, env: WorkerEnv, options: WorkerOptions): Promise<Response> {
@@ -276,29 +290,36 @@ async function route(request: Request, url: URL, env: WorkerEnv, options: Worker
     if (pathname.startsWith("/api/new/")) return create(request, url, env, options);
     switch (`${method} ${pathname}`) {
       case `GET ${apiPaths.status}`:
-        return secretStatus(env, secretIdOf(request));
+        return secretStatus(env, targetId(request));
       case `POST ${apiPaths.open}`:
-        return openSecret(request, env, secretIdOf(request));
+        return openSecret(request, env, targetId(request));
       case `GET ${apiPaths.download}`:
-        return download(request, env, secretIdOf(request));
+        return download(request, env, targetId(request));
       case `POST ${apiPaths.received}`:
-        return secretReceived(request, env, secretIdOf(request));
+        return secretReceived(request, env, targetId(request));
       case `POST ${apiPaths.withdraw}`:
-        return withdrawSecret(request, env, secretIdOf(request));
+        return withdrawSecret(request, env, targetId(request));
+      case `GET ${apiPaths.requestStatus}`:
+        return requestStatus(env, targetId(request));
+      case `POST ${apiPaths.requestAnswer}`:
+        return answerRequest(request, env, targetId(request));
+      case `POST ${apiPaths.requestCollect}`:
+        return collectAnswer(request, env, targetId(request));
+      case `POST ${apiPaths.requestCancel}`:
+        return cancelRequest(request, env, targetId(request));
     }
     throw new HttpError("not-found");
   }
 
   if (method !== "GET" && method !== "HEAD") throw new HttpError("not-found");
-  // Les mentions légales n'ont pas de fichier à elles : la page les montre d'après l'adresse.
-  if (pathname === projectConfig.paths.open || pathname === projectConfig.paths.legal) return serveApp(url, env);
+  if (PAGE_PATHS.has(pathname)) return serveApp(url, env, 200, pathname);
   if (pathname === projectConfig.paths.create) {
     // Création ouverte : elle se fait sur la page d'accueil.
     if (options.creation === "public") return Response.redirect(new URL(projectConfig.paths.open, url).toString(), 302);
     if (!(await isCreator(request, url, env))) throw new HttpError("unauthorized");
     return serveApp(url, env);
   }
-  // En ligne, Cloudflare sert la page et les fichiers sans appeler le Worker (wrangler.jsonc,
+  // En ligne, Cloudflare sert les pages et les fichiers sans appeler le Worker (wrangler.jsonc,
   // `run_worker_first`), avec les en-têtes de dist/client/_headers : n'arrivent ici que les
   // adresses inconnues. Le même traitement vaut pour les tests et pour tout autre hébergement.
   const asset = await env.ASSETS.fetch(request);
@@ -309,20 +330,44 @@ async function route(request: Request, url: URL, env: WorkerEnv, options: Worker
   return withHeaders(asset, { "Cache-Control": found ? assetCacheControl(pathname) : "no-store" });
 }
 
+/** Ce que voulait une demande que le service a manquée, d'après sa seule adresse, qui ne dit jamais quel secret. */
+function actionOf(pathname: string): FailedAction {
+  if (pathname.startsWith("/api/new/")) return "create";
+  if (pathname === apiPaths.open) return "open";
+  return pathname === apiPaths.download ? "download" : "other";
+}
+
+/**
+ * Ajoute une demande manquée aux totaux du jour. Le visiteur a déjà sa réponse : personne n'attend
+ * ce compteur, et sa panne ne s'ajoute pas à celle qu'il raconte.
+ *
+ * Un refus ne se compte pas, et surtout pas « rate-limited » : le compteur de Cloudflare répond sans
+ * toucher à l'objet du jour, et un robot qui insiste ferait sinon payer chacun de ses refus.
+ */
+async function countFailure(env: Env, action: FailedAction): Promise<void> {
+  try {
+    await dailyBudget(env).countFailure(action);
+  } catch {
+    // Le total du jour sera trop bas d'un ; les journaux de Cloudflare gardent l'erreur.
+  }
+}
+
 /** Le Worker, pour un mode de création donné ; les tests essaient les deux. */
 export function createWorker(options: WorkerOptions) {
   return {
-    async fetch(request: Request, env: WorkerEnv): Promise<Response> {
+    async fetch(request: Request, env: WorkerEnv, ctx: ExecutionContext): Promise<Response> {
       const url = new URL(request.url);
       if (url.protocol === "http:" && !isLocal(url)) return secured(inHttps(url), url);
       try {
         return secured(await route(request, url, env, options), url);
       } catch (error) {
         if (error instanceof HttpError) return secured(errorResponse(error.code, error.extra), url);
+        const action = actionOf(url.pathname);
+        ctx.waitUntil(countFailure(env, action));
         // En production, seul le type d'erreur est journalisé : un message peut contenir un identifiant.
         const local = env.DEV_SKIP_ACCESS === "1" && isLocal(url);
         const kind = error instanceof Error ? error.name : "inconnue";
-        console.error("Erreur inattendue", local ? error : kind);
+        console.error(`Erreur inattendue (${action})`, local ? error : kind);
         return secured(errorResponse("unavailable"), url);
       }
     },

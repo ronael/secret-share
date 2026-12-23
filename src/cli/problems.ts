@@ -1,5 +1,6 @@
 /** Ce qu'on dit d'une erreur, et le code de sortie qui va avec. */
 import { ApiError } from "../client/core/http";
+import { FileChangedError } from "../client/features/create/read-file";
 import { CryptoError } from "../crypto";
 import type { GoneReason } from "../shared/protocol";
 import { EXIT, EXIT_FOR_GONE, Failure } from "./exit";
@@ -15,11 +16,6 @@ export function sentence({ lead, soft, body }: { lead: string; soft: string; bod
 export function goneFailure(reason: GoneReason | null, { site }: Messages): Failure {
   const known = reason ?? "unknown";
   return new Failure(EXIT_FOR_GONE[known], sentence(site.open.end({ name: "gone", reason: known })));
-}
-
-/** Node lit un fichier au fur et à mesure, et refuse la suite s'il a changé depuis. */
-function isChangedFile(error: unknown): boolean {
-  return error instanceof DOMException && error.name === "NotReadableError";
 }
 
 function serverFailure(error: ApiError, texts: Messages): Failure {
@@ -48,7 +44,8 @@ export function explain(error: unknown, { signal, texts }: { signal: AbortSignal
   if (signal.aborted) return new Failure(EXIT.interrupted, texts.interrupted);
   if (error instanceof ApiError) return serverFailure(error, texts);
   if (error instanceof CryptoError) return new Failure(EXIT.damaged, sentence(texts.site.open.end({ name: "corrupt" })));
-  if (isChangedFile(error)) return new Failure(EXIT.file, texts.send.changed);
+  // Node lit un fichier au fur et à mesure, et refuse la suite s'il a changé depuis.
+  if (error instanceof FileChangedError) return new Failure(EXIT.file, texts.send.changed);
   const code = systemCode(error);
   if (code !== null) return new Failure(EXIT.file, texts.fileProblem(code));
   return new Failure(EXIT.crashed, texts.crashed(String(error)));

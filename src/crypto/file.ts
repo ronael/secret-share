@@ -34,6 +34,12 @@ export interface FileHeader {
   readonly size: number;
 }
 
+/** Ce que lit le chiffreur, par tranches et dans l'ordre : un `Blob`, ou ce qui se lit comme lui. */
+export interface FileContent {
+  readonly size: number;
+  slice(start: number, end: number): { arrayBuffer(): Promise<ArrayBuffer> };
+}
+
 export interface DecryptedFile {
   readonly header: FileHeader;
   readonly blob: Blob;
@@ -118,7 +124,7 @@ export class FileEncryptor {
 
   constructor(
     private readonly keys: SecretKeys,
-    private readonly file: Blob,
+    private readonly file: FileContent,
     header: FileHeader,
   ) {
     if (header.size !== file.size) throw new RangeError("La taille de l'en-tête ne correspond pas au fichier");

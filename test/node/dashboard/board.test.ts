@@ -10,13 +10,15 @@ import { createActivityStore } from "../../../src/dashboard/client/features/acti
 import type { RepositoryState } from "../../../src/dashboard/client/features/health/ports";
 import { createHealthStore } from "../../../src/dashboard/client/features/health/store";
 import { projectConfig } from "../../../src/project/config";
-import { NO_ENDINGS } from "../../../src/shared/daily-totals";
+import { type Failures, NO_ENDINGS, NO_FAILURES } from "../../../src/shared/daily-totals";
 import { lastUtcDays } from "../../../src/shared/day";
 
 const MINUTE_MS = 60 * 1000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
 const NOW = Date.UTC(2026, 11, 23, 12);
 const NETWORK: Problem = { name: "network" };
+/** Une demande échouée aujourd'hui : à surveiller, sans que ce soit une panne. */
+const HICCUP: BoardCheck = { name: "failures", state: "notice", failures: { ...NO_FAILURES, open: 1 }, when: "today" };
 
 beforeEach(() => vi.useFakeTimers({ now: NOW }));
 afterEach(() => {
@@ -29,6 +31,7 @@ describe("verdict", () => {
     { name: "site", state: "fine" },
     { name: "integrity", state: "fine", at: NOW },
     { name: "tests", state: "fine" },
+    { name: "failures", state: "fine" },
     { name: "budget", state: "fine", share: 0 },
     { name: "usage", state: "fine" },
   ];
@@ -58,6 +61,15 @@ describe("verdict", () => {
     expect(verdictOf(checks)).toEqual({ name: "problem", worst: down, others: 2, rest: "pending" });
     expect(orderChecks(checks).slice(0, 3)).toEqual([down, altered, full]);
     expect(orderChecks(except(late, full)).slice(0, 2)).toEqual([full, late]);
+  });
+
+  it("ne laisse pas dire que tout va bien quand un point est à surveiller, et le passe après les problèmes", () => {
+    expect(verdictOf(except(HICCUP))).toEqual({ name: "problem", worst: HICCUP, others: 0, rest: "fine" });
+    const outage: BoardCheck = { ...HICCUP, state: "problem", failures: { ...NO_FAILURES, create: 40 }, when: "yesterday" };
+    const expiring: BoardCheck = { name: "contact", state: "problem", expires: 0 };
+    const checks = except(HICCUP, outage, expiring);
+    expect(verdictOf(checks)).toMatchObject({ worst: outage, others: 2 });
+    expect(orderChecks(checks).slice(0, 3)).toEqual([outage, expiring, HICCUP]);
   });
 
   it("ne dit que le reste va bien qu'après l'avoir vérifié", () => {
@@ -191,12 +203,12 @@ describe("tableau assemblé", () => {
     tests: { at: ONLINE_SINCE, passed: true, url: "" },
   };
 
-  /** Un tableau dont on peut couper le réseau, et arrêter le site. */
+  /** Un tableau dont on peut couper le réseau, arrêter le site, et faire échouer des demandes. */
   function board() {
-    const world: { problem: Problem | null; answers: boolean } = { problem: null, answers: true };
+    const world: { problem: Problem | null; answers: boolean; failures: Failures } = { problem: null, answers: true, failures: NO_FAILURES };
     const answer = <T>(value: T): Promise<T> => (world.problem === null ? Promise.resolve(value) : Promise.reject(new SourceError(world.problem)));
     const activity = createActivityStore({
-      read: (count) => answer(lastUtcDays(Date.now(), count).map((day) => ({ day, totals: { creations: 10, bytes: 0, endings: NO_ENDINGS } }))),
+      read: (count) => answer(lastUtcDays(Date.now(), count).map((day) => ({ day, totals: { creations: 10, bytes: 0, endings: NO_ENDINGS, failures: world.failures } }))),
     });
     const health = createHealthStore({ probe: () => answer({ answers: world.answers, status: 200 }) }, { read: () => answer(REPOSITORY) });
     return { world, store: createBoardStore(activity, health) };
@@ -221,18 +233,20 @@ describe("tableau assemblé", () => {
     await store.refresh();
     // Les tests et le contrôle, relus quatre fois par heure, restent crédibles plus longtemps que le site.
     expect(store.get().verdict.name).toBe("partial");
-    expect(states(store.get().checks)).toEqual({ site: "unknown", budget: "unknown", usage: "unknown", integrity: "fine", tests: "fine" });
+    expect(states(store.get().checks)).toEqual({ site: "unknown", failures: "unknown", budget: "unknown", usage: "unknown", integrity: "fine", tests: "fine" });
   });
 
   it("ne laisse pas une panne de réseau effacer un problème connu", async () => {
     const { world, store } = board();
     world.answers = false;
+    world.failures = { ...NO_FAILURES, open: 1 };
     await store.refresh();
-    expect(store.get().verdict).toMatchObject({ name: "problem", worst: { name: "site" }, others: 0 });
+    const known = { name: "problem", worst: { name: "site" }, others: 1 };
+    expect(store.get().verdict).toMatchObject(known);
     world.problem = NETWORK;
     vi.setSystemTime(NOW + 30 * MINUTE_MS);
     await store.refresh();
-    expect(store.get().verdict).toMatchObject({ name: "problem", worst: { name: "site" } });
+    expect(store.get().verdict).toMatchObject(known);
   });
 
   it("ne redemande de lui-même que ce qui a vieilli", async () => {
@@ -260,9 +274,15 @@ describe("points mis en mots", () => {
     expect(line({ name: "site", state: "fine" })).toBeUndefined();
   });
 
-  it("ont chacun leur nom, même quand les deux plafonds sont atteints", () => {
+  it("renvoient chez Cloudflare pour une erreur du service : seuls ses journaux en gardent l'heure", () => {
+    const said: CheckWords = { ...words, activity: () => ({ label: "a", link: "voir" }) };
+    expect(checkLine(HICCUP, said).link).toEqual({ label: "voir", href: expect.stringMatching(/^https:\/\/dash\.cloudflare\.com\//) });
+    expect(checkLine({ name: "failures", state: "fine" }, said).link).toBeUndefined();
+  });
+
+  it("ont chacun leur nom, même quand les deux plafonds sont atteints, ou que des erreurs s'ajoutent à celles d'hier", () => {
     const full = (budget: "creations" | "bytes"): BoardCheck => ({ name: "budget", state: "problem", kind: "reached", budget, used: 0, when: "today" });
-    const ids = [full("creations"), full("bytes"), { name: "usage", state: "fine" } as const].map((check) => checkLine(check, words).id);
-    expect(new Set(ids).size).toBe(3);
+    const checks: BoardCheck[] = [full("creations"), full("bytes"), HICCUP, { ...HICCUP, state: "problem", when: "yesterday" }, { name: "usage", state: "fine" }];
+    expect(new Set(checks.map((check) => checkLine(check, words).id)).size).toBe(checks.length);
   });
 });

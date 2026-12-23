@@ -1,5 +1,5 @@
 import { AnimatePresence, m } from "motion/react";
-import { type ClipboardEvent, type RefObject, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
+import { type RefObject, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 import { projectConfig } from "../../../../project/config/index";
 import { ActionBar, BAR_ACTION } from "../../../design-system/ActionBar";
 import { AutoHeight } from "../../../design-system/AutoHeight";
@@ -9,7 +9,6 @@ import { cn } from "../../../design-system/cn";
 import { Collapse } from "../../../design-system/Collapse";
 import { Crossfade } from "../../../design-system/Crossfade";
 import { FIELD_TEXT, SECRET_FIELD } from "../../../design-system/Field";
-import { FilePicker } from "../../../design-system/FilePicker";
 import { Icon } from "../../../design-system/Icon";
 import { ENTER, EXIT } from "../../../design-system/motion";
 import { Notice } from "../../../design-system/Notice";
@@ -19,7 +18,8 @@ import { TextArea } from "../../../design-system/TextArea";
 import { useFormat, useMessages } from "../../../i18n/context";
 import { createMessages } from "../messages";
 import { problemPlace } from "../problems";
-import { type CreateMode, type CreateState, type CreateStore, textUsage } from "../store";
+import { type CreateMode, type CreateState, type CreateStore, filesUsage, textUsage } from "../store";
+import { FilesAnnouncement, FilesField } from "./FilesField";
 import { PassphraseField } from "./PassphraseField";
 
 /** Le compteur n'apparaît qu'à l'approche de la limite. */
@@ -31,6 +31,9 @@ const COUNTER_FROM = 0.75;
  *
  * Le texte et son double qui se chiffre par-dessus : mêmes marges, même police, au pixel près. */
 const WRITING = "px-4 pt-3 pb-4 font-mono leading-[1.65] sm:px-5 sm:pt-4 " + FIELD_TEXT;
+
+/** Trois fichiers et demi au plus : la carte tient à l'écran avec son bouton, et l'on voit que la liste continue. */
+const LIST = "max-h-[clamp(6.5rem,calc(100svh-27rem),9rem)] scroll-py-6 pointer-coarse:max-h-[clamp(7rem,calc(100svh-27rem),10rem)]";
 
 export interface ComposerHandle {
   /** Place le curseur dans le champ du secret (ou sur le choix du fichier). */
@@ -46,13 +49,14 @@ export interface ComposerProps {
   /** Texte en train de se chiffrer sous les yeux, pendant l'envoi. */
   sealingText: string | null;
   onSealed: () => void;
+  onFiles: (files: File[]) => void;
   onSubmit: () => void;
   /** Au retour d'un lien créé : le curseur attend déjà dans le champ. */
   focusOnMount: boolean;
 }
 
 /** Le contenu de la carte : ce qu'on transmet, ses réglages, puis le bouton. */
-export function Composer({ handle, variant, store, state, sealingText, onSealed, onSubmit, focusOnMount }: ComposerProps) {
+export function Composer({ handle, variant, store, state, sealingText, onSealed, onFiles, onSubmit, focusOnMount }: ComposerProps) {
   const { phase, mode } = state;
   // « done » ici : le lien existe, mais le texte finit de se chiffrer à l'écran.
   const working = phase.name !== "editing";
@@ -61,7 +65,10 @@ export function Composer({ handle, variant, store, state, sealingText, onSealed,
   const c = t.composer;
   const format = useFormat();
   const place = problem === null ? null : problemPlace(problem);
-  const message = problem === null ? null : t.problem(problem, mode);
+  const message =
+    phase.name === "editing" && problem !== null
+      ? t.problem(problem, { mode, bytes: filesUsage(state.files).bytes, fileName: phase.fileName ?? "" })
+      : null;
   const modes = [
     { value: "text", label: c.modes.text, icon: "text" },
     { value: "file", label: c.modes.file, icon: "paperclip" },
@@ -110,15 +117,6 @@ export function Composer({ handle, variant, store, state, sealingText, onSealed,
   // à la fin : elle ne doit pas sembler s'effacer avant que le lien s'affiche.
   const [shownPassphrase, setShownPassphrase] = useState(state.passphrase);
   if (!working && shownPassphrase !== state.passphrase) setShownPassphrase(state.passphrase);
-
-  // Une image ou un fichier collé part comme fichier : le champ, lui, n'en garderait rien.
-  const pasteFile = (event: ClipboardEvent) => {
-    const file = event.clipboardData.files[0];
-    if (file === undefined || event.clipboardData.types.includes("text/plain")) return;
-    event.preventDefault();
-    store.setMode("file");
-    store.setFile(file);
-  };
 
   const fileProgress = mode !== "file" ? null : phase.name === "working" ? phase.progress : phase.name === "done" ? 1 : null;
   const embedded = variant === "embedded";
@@ -171,7 +169,6 @@ export function Composer({ handle, variant, store, state, sealingText, onSealed,
                 placeholder={c.textPlaceholder}
                 aria-invalid={place === "content" || over || undefined}
                 aria-describedby={place === "content" ? contentProblemId : showCounter ? counterId : undefined}
-                onPaste={pasteFile}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
                     event.preventDefault();
@@ -195,22 +192,16 @@ export function Composer({ handle, variant, store, state, sealingText, onSealed,
             </div>
           ) : (
             <div className="px-4 pt-3 pb-4 sm:px-5 sm:pt-4 sm:pb-5">
-              <FilePicker
+              <FilesField
                 inputRef={fileRef}
-                file={state.file}
-                sizeText={state.file === null ? null : format.size(state.file.size)}
-                onFileChange={(file) => store.setFile(file)}
+                files={state.files}
+                onAdd={onFiles}
+                onRemove={(file) => store.removeFile(file)}
                 disabled={working}
                 invalid={place === "content"}
                 describedBy={place === "content" ? contentProblemId : undefined}
-                inputLabel={c.file.label}
-                title={c.file.title}
-                touchTitle={c.file.touchTitle}
-                hint={c.file.hint}
-                touchHint={c.file.touchHint}
-                changeLabel={c.file.change}
-                removeLabel={c.file.remove}
                 className={embedded ? "min-h-19 sm:min-h-31" : "min-h-33 sm:min-h-47"}
+                listClassName={LIST}
               />
             </div>
           )}
@@ -227,6 +218,7 @@ export function Composer({ handle, variant, store, state, sealingText, onSealed,
           }
           className="px-4 pt-1 pb-4 sm:px-5"
         />
+        {working ? null : <FilesAnnouncement files={state.files} />}
         {/* Toujours là : un lecteur d'écran annonce le message dès qu'il y apparaît. */}
         <div role="status">
           <Collapse open={phase.name === "working" && phase.waiting}>

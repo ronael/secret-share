@@ -45,19 +45,20 @@ function LinkField({ unreadable, onRead }: { unreadable: boolean; onRead: Report
 function Found({ phase, store }: { phase: Extract<ReportPhase, { name: "found" }>; store: ReportStore }) {
   const t = useMessages(reportMessages);
   const explain = useMessages(problemMessages);
+  const { kind, id } = phase.reported;
   return (
     <div>
-      <p className="text-sm font-medium">{t.found}</p>
+      <p className="text-sm font-medium">{t.found[kind]}</p>
       <p className="mt-2 flex h-12 items-center gap-2.5 rounded-field bg-muted px-4 font-mono text-[0.9375rem]">
         <Icon name="link" className="size-[1.125rem] text-muted-foreground" />
         <span translate="no" className="min-w-0 truncate">
-          {phase.id}
+          {id}
         </span>
       </p>
-      <p className="mt-2 text-sm text-muted-foreground">{t.warning}</p>
+      <p className="mt-2 text-sm text-muted-foreground">{t.warning[kind]}</p>
       <div className="mt-5 flex flex-wrap gap-2.5">
         <Button icon="trash" busy={phase.erasing} busyLabel={t.erasing} onClick={() => void store.erase()}>
-          {t.erase}
+          {t.erase[kind]}
         </Button>
         <Button variant="secondary" disabled={phase.erasing} onClick={() => store.reset()}>
           {t.other}
@@ -70,7 +71,7 @@ function Found({ phase, store }: { phase: Extract<ReportPhase, { name: "found" }
 
 function Done({ phase, onReset }: { phase: Extract<ReportPhase, { name: "done" }>; onReset: () => void }) {
   const t = useMessages(reportMessages);
-  const { lead, body } = t.outcome(phase.erasure);
+  const { lead, body } = t.outcome(phase.reported.kind, phase.erasure);
   return (
     <div role="status">
       <p className="flex items-start gap-2.5 font-medium">
@@ -96,7 +97,7 @@ function Step({ phase, store }: { phase: ReportPhase; store: ReportStore }) {
   }
 }
 
-/** Effacer un lien qu'on a signalé : coller, vérifier, confirmer. Le secret n'est jamais ouvert. */
+/** Effacer un lien qu'on a signalé : coller, vérifier, confirmer. Rien n'est jamais ouvert. */
 export function ReportPanel({ store, className }: { store: ReportStore; className?: string }) {
   const t = useMessages(reportMessages);
   const phase = useStore(store);

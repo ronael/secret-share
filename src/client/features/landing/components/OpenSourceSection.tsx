@@ -15,7 +15,7 @@ import { Reveal } from "./Reveal";
  * tiret. Une adresse, plus large qu'une ligne de téléphone, se coupe après ses
  * barres obliques, jamais au milieu d'un nom (« secr / et-share »).
  */
-function Words({ text }: { text: string }) {
+export function Words({ text }: { text: string }) {
   return text.split(" ").map((word, index) => (
     <Fragment key={index}>
       {index > 0 ? " " : null}
@@ -40,21 +40,24 @@ function Address({ text }: { text: string }) {
 
 /**
  * Les commandes réelles pour vérifier la signature du dernier déploiement et comparer
- * ce site-ci à sa construction, et la réponse à attendre (la page ne la vérifie pas
- * elle-même). Les mêmes que dans le README.
+ * ce site-ci à sa construction. Les mêmes que dans le README.
  */
+export function verifyCommands(origin: string): readonly string[] {
+  return [
+    `git clone ${projectConfig.sourceUrl ?? "https://github.com/…"} && cd ${projectConfig.id}`,
+    "tag=$(git describe --tags --match 'deploy-*' --abbrev=0)",
+    'gpg --import .github/deploy-key.asc && git verify-tag "$tag"',
+    'git checkout "$tag" && pnpm install --frozen-lockfile',
+    `pnpm live-check ${origin}`,
+  ];
+}
+
+/** Ces commandes, puis la réponse à attendre : la page ne la vérifie pas elle-même. */
 function Terminal({ origin }: { origin: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const seen = useInView(ref, { once: true, margin: "0px 0px -15% 0px" });
   const { openSource } = useMessages(landingMessages);
-  const lines = [
-    { kind: "command", text: `git clone ${projectConfig.sourceUrl ?? "https://github.com/…"} && cd ${projectConfig.id}` },
-    { kind: "command", text: "tag=$(git describe --tags --match 'deploy-*' --abbrev=0)" },
-    { kind: "command", text: 'gpg --import .github/deploy-key.asc && git verify-tag "$tag"' },
-    { kind: "command", text: 'git checkout "$tag" && pnpm install --frozen-lockfile' },
-    { kind: "command", text: `pnpm live-check ${origin}` },
-    { kind: "result", text: openSource.expected },
-  ] as const;
+  const lines = [...verifyCommands(origin).map((text) => ({ kind: "command", text })), { kind: "result", text: openSource.expected }];
 
   return (
     <div ref={ref} className="ink-surface overflow-hidden rounded-[22px] shadow-window">

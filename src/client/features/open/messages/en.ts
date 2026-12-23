@@ -85,6 +85,7 @@ export function openEn(f: Format): OpenMessages {
       failed: (size: number) =>
         `The download stopped partway. You have ${f.duration(receiveWindowSeconds(size))} from opening to try again, without closing this page.`,
       risky: "This type of file can be dangerous. Only open it if you were expecting it.",
+      riskyInside: (extension) => `This archive contains a type of file that can be dangerous (.${extension}). Only open it if you were expecting it.`,
       onlyHere: "It can now be read only on this device. Save it before closing the page.",
       notSaved: "Nothing is saved until you ask.",
       retry: "Try again",

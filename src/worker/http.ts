@@ -1,6 +1,7 @@
 import { projectConfig } from "../project/config/index";
 import { nextUtcDay } from "../shared/day";
-import type { ErrorCode, ErrorResponse } from "../shared/protocol";
+import { fromBase64Url } from "../shared/base64url";
+import { type ErrorCode, type ErrorResponse, isSecretId, isToken, SECRET_ID_HEADER } from "../shared/protocol";
 import { HTTPS_ONLY_HEADERS, SECURITY_HEADERS } from "../shared/security-headers";
 
 /** Recopie une réponse (ses en-têtes peuvent être figés) en remplaçant certains en-têtes. */
@@ -92,7 +93,10 @@ export async function readJson(request: Request): Promise<unknown> {
   const chunks: Uint8Array[] = [];
   let total = 0;
   for (;;) {
-    const { done, value } = await reader.read();
+    // Le corps ne s'arrête en route que si le visiteur s'en va : sa demande est incomplète, le service n'y est pour rien.
+    const { done, value } = await reader.read().catch(() => {
+      throw new HttpError("invalid-request");
+    });
     if (done) break;
     total += value.byteLength;
     if (total > limit) {
@@ -112,6 +116,35 @@ export async function readJson(request: Request): Promise<unknown> {
   } catch {
     throw new HttpError("invalid-request");
   }
+}
+
+export function field(body: unknown, name: string): unknown {
+  return typeof body === "object" && body !== null ? (body as Record<string, unknown>)[name] : undefined;
+}
+
+/** Un jeton, ou l'empreinte d'un jeton. */
+export function tokenField(body: unknown, name: string): string {
+  const value = field(body, name);
+  if (!isToken(value)) throw new HttpError("invalid-request");
+  return value;
+}
+
+/** Des octets, écrits en base64url. */
+export function binaryField(body: unknown, name: string): Uint8Array {
+  const value = field(body, name);
+  try {
+    if (typeof value === "string") return fromBase64Url(value);
+  } catch {
+    // Mal écrits : refusés comme s'ils manquaient.
+  }
+  throw new HttpError("invalid-request");
+}
+
+/** Le secret, ou la demande, que vise la requête. */
+export function targetId(request: Request): string {
+  const id = request.headers.get(SECRET_ID_HEADER);
+  if (!isSecretId(id)) throw new HttpError("invalid-request");
+  return id;
 }
 
 /**

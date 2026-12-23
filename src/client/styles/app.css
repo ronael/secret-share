@@ -269,8 +269,7 @@
   }
 
   button,
-  [role="button"],
-  label:has(input[type="file"]) {
+  [role="button"] {
     cursor: pointer;
   }
 
@@ -322,9 +321,41 @@
   }
 
   /*
-   * Sans script, ou s'il n'arrive pas (navigateur trop ancien, réseau très lent) : la marque
-   * à sa place, puis ce qui se passe, dans les deux langues, là où serait le titre.
+   * La page avant son script (src/client/app/PlainPage.tsx). Tant qu'il peut démarrer, rien ne se
+   * montre : un lien de secret ouvre l'adresse de l'accueil, et qui l'ouvre ne doit pas voir passer
+   * l'accueil. Au bout de quelques secondes, la page dit qu'elle tarde.
    */
+  .plain {
+    display: none;
+  }
+  .late {
+    animation: late 1ms 8s both;
+    [data-text]::before {
+      content: attr(data-text);
+    }
+  }
+  /*
+   * Sans JavaScript, on le sait tout de suite, et la page se lit. Quand une extension le bloque, ou
+   * dans un navigateur un peu ancien, « scripting » ne le dit pas : le contenu de <noscript>, si.
+   */
+  .before-script:has(.no-script) {
+    .plain {
+      display: block;
+    }
+    .late {
+      display: none;
+    }
+  }
+  @media (scripting: none) {
+    .plain {
+      display: block;
+    }
+    .late {
+      display: none;
+    }
+  }
+
+  /* Ce que dit la page quand le script manque : la marque à sa place, puis ce qui se passe, là où serait le titre. */
   .fallback-brand {
     @apply gutter;
     display: flex;
@@ -353,18 +384,6 @@
     display: block;
     margin-bottom: 0.5rem;
     color: var(--foreground);
-  }
-  .late {
-    animation: late 1ms 8s both;
-  }
-  /* Sans JavaScript, on le sait tout de suite : la marque n'attend pas, et rien ne « tarde ». */
-  @media (scripting: none) {
-    .fallback-brand {
-      animation: none;
-    }
-    .fallback .late {
-      display: none;
-    }
   }
 }
 

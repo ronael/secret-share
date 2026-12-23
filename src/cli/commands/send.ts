@@ -29,7 +29,7 @@ function decode(bytes: Uint8Array, texts: Tools["texts"]): string {
 }
 
 async function textToSend({ terminal, texts }: Tools): Promise<SecretContent> {
-  const tooLong = () => new Failure(EXIT.refused, `${texts.site.create.problem("text-too-long", "text")} ${texts.send.asFile}`);
+  const tooLong = () => new Failure(EXIT.refused, `${texts.site.create.problem("text-too-long", { mode: "text", bytes: 0, fileName: "" })} ${texts.send.asFile}`);
   // De quoi voir qu'il est trop long, retour à la ligne final compris, sans tout lire.
   const most = textMaxBytes + 3;
   const piped = await terminal.input(most);
@@ -47,8 +47,8 @@ async function fileToSend(path: string, { files, texts }: Tools): Promise<Secret
   const kind = await files.kind(path);
   if (kind !== "file") throw new Failure(EXIT.usage, refusals[kind]);
   const file = await files.read(path);
-  if (file.size > fileMaxBytes) throw new Failure(EXIT.refused, texts.site.create.problem("file-too-large", "file"));
-  return { kind: "file", file };
+  if (file.size > fileMaxBytes) throw new Failure(EXIT.refused, texts.site.create.problem("file-too-large", { mode: "file", bytes: file.size, fileName: file.name }));
+  return { kind: "files", files: [file] };
 }
 
 interface Chosen {
@@ -72,7 +72,7 @@ async function choosePassphrase({ terminal, texts }: Tools): Promise<Chosen> {
 /** Les limites que seule la création rencontre se disent selon ce qu'on envoyait. */
 function creationFailure(error: unknown, { kind }: SecretContent, { texts }: Tools): unknown {
   if (!(error instanceof ApiError) || (error.code !== "rate-limited" && error.code !== "daily-limit")) return error;
-  return new Failure(EXIT.refused, texts.site.create.problem(error.code, kind));
+  return new Failure(EXIT.refused, texts.site.create.problem(error.code, { mode: kind === "text" ? "text" : "file", bytes: 0, fileName: "" }));
 }
 
 /** Le lien seul sur la sortie standard ; le reste à côté, pour qui l'envoie. */
@@ -101,8 +101,9 @@ export const send: Command = {
       ttlSeconds,
       passphrase: fromEnv ?? chosen?.passphrase ?? null,
       origin,
+      archiveName: texts.site.create.composer.file.archiveName,
       signal,
-      onProgress: content.kind === "file" ? (fraction) => terminal.progress(texts.send.progress(fraction)) : undefined,
+      onProgress: content.kind === "files" ? (fraction) => terminal.progress(texts.send.progress(fraction)) : undefined,
     }).catch((error: unknown) => {
       throw creationFailure(error, content, tools);
     });

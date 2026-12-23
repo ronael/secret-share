@@ -1,20 +1,49 @@
 import { projectConfig } from "../../../../../project/config/index";
-import { nextUtcDay } from "../../../../../shared/day";
+import { failedRequests, type Failures } from "../../../../../shared/daily-totals";
+import { nextUtcDay, utcDay } from "../../../../../shared/day";
 import type { CheckLine } from "../../../core/check";
 import type { BoardFormat } from "../../../i18n/format";
 import { type ActivityCheck, DAYS_TO_COMPARE } from "../usecases/activity-checks";
 import type { ActivityMessages } from "./fr";
 
-const { daily } = projectConfig.limits;
+const { daily, countedFailures } = projectConfig.limits;
 
+type FailureCheck = Extract<ActivityCheck, { name: "failures" }>;
 type Problem = Extract<ActivityCheck, { state: "problem" }>;
+type Words = Pick<CheckLine, "label" | "detail" | "explain"> & { readonly link?: string };
 
 export function activityEn(format: BoardFormat): ActivityMessages {
   const { count, size } = format;
   const many = (value: number, one: string, more: string) => `${count(value)}\u00a0${value === 1 ? one : more}`;
   const reset = () => format.time(nextUtcDay(Date.now()));
 
-  function problem(found: Problem): Pick<CheckLine, "label" | "explain"> {
+  function wanted({ create, open, download, other }: Failures): string {
+    const named = [
+      create > 0 ? many(create, "creation", "creations") : null,
+      open > 0 ? many(open, "opening", "openings") : null,
+      download > 0 ? many(download, "download", "downloads") : null,
+    ].filter((part) => part !== null);
+    if (other === 0) return format.list(named);
+    return format.list([...named, named.length === 0 ? many(other, "request", "requests") : many(other, "other request", "other requests")]);
+  }
+
+  function failure(asked: FailureCheck): Words {
+    if (asked.state === "fine") return { label: "No errors today" };
+    if (!("failures" in asked)) return { label: "Service errors", detail: asked.state === "later" ? "not counted yet" : undefined };
+    const failed = failedRequests(asked.failures);
+    const have = failed === 1 ? "has" : "have";
+    const since = asked.when === "today" ? `${have} failed since ${format.time(Date.parse(utcDay(Date.now())))}` : "failed yesterday";
+    const what = `${failed >= countedFailures ? "At least " : ""}${wanted(asked.failures)} ${since}.`;
+    const where = `The time and type of each error can be read at Cloudflare: service ${projectConfig.id.replace("-", "-\u2060")}, Observability tab.`;
+    const link = "Open Cloudflare";
+    if (asked.state === "notice") {
+      const label = failed === 1 ? "One error today" : `${count(failed)}\u00a0errors today`;
+      return { label, explain: `${what} It is probably a passing hiccup, unless it keeps happening. ${where}`, link };
+    }
+    return { label: asked.when === "today" ? "The service is returning errors" : "The service returned errors yesterday", explain: `${what} ${where}`, link };
+  }
+
+  function problem(found: Problem): Words {
     if (found.name === "usage") {
       const { when } = found;
       if (found.kind === "attempts") {
@@ -45,7 +74,8 @@ export function activityEn(format: BoardFormat): ActivityMessages {
       : { label: "The daily limit is almost reached", explain: `${count(found.used)} secrets created out of ${count(daily.creations)}. Once the limit is reached, creation will close until ${reset()}.` };
   }
 
-  function check(asked: ActivityCheck): Pick<CheckLine, "label" | "detail" | "explain"> {
+  function check(asked: ActivityCheck): Words {
+    if (asked.name === "failures") return failure(asked);
     if (asked.state === "problem") return problem(asked);
     if (asked.name === "budget") return { label: "Daily limit", detail: asked.state === "fine" ? `${format.percent(asked.share)} used` : undefined };
     if (asked.state === "fine") return { label: "Nothing unusual in the usage" };
@@ -75,12 +105,23 @@ export function activityEn(format: BoardFormat): ActivityMessages {
       measures: { creations: "Secrets created", opened: "Secrets opened", bytes: "Files received" },
       chart: { creations: "Secrets created, day by day", opened: "Secrets opened, day by day", bytes: "File volume received, day by day" },
       short: { creations: "Created", opened: "Opened", bytes: "Files" },
+      failures: {
+        short: "Errors",
+        count: (failed) => `${failed >= countedFailures ? "at least " : ""}${count(failed)}`,
+        said: (failed) => many(failed, "error", "errors"),
+        period(total, worst, length) {
+          const all = `${worst.failed >= countedFailures ? "At least " : ""}${many(total, "error", "errors")} in ${length}\u00a0days`;
+          const when = worst.day === utcDay(Date.now()) ? "today" : `on ${format.day(worst.day)}`;
+          if (worst.failed === total) return `${all}, ${when}.`;
+          return worst.failed > 1 ? `${all}, ${count(worst.failed)} of them ${when}.` : `${all}.`;
+        },
+      },
       day: "Day",
       today: "today",
       unknown: "Not counted yet",
       comparison: (length, countsToday) => `Change from the ${length}\u00a0days before, today ${countsToday ? "included" : "left out"}.`,
       tooSoon: "Not enough days yet to show a change.",
-      robot: "The daily check creates and opens one secret a day, counted here too.",
+      robot: "The daily check creates and opens two secrets a day, a text and a file, counted here too.",
       empty: "Nothing to show yet. The figures will start with the first secret created.",
     },
     endings: {

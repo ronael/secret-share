@@ -11,17 +11,18 @@
 // `--dashboard`, le tableau de bord aussi, et sa page d'exemple (src/dashboard/client/example).
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFile, cp, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { appendFile, copyFile, cp, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join, parse, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, context } from "esbuild";
 // Node lit directement ce fichier TypeScript (types effacés) : une seule source pour le nom.
-import { projectConfig } from "../src/project/config/index.ts";
+import { projectConfig, publicPages } from "../src/project/config/index.ts";
 import { assetCacheControl, HTTPS_ONLY_HEADERS, PAGE_CACHE_CONTROL, SECURITY_HEADERS } from "../src/shared/security-headers.ts";
 import { buildCli } from "./build-cli.mjs";
 import { commitOf } from "./commit.mjs";
 import { say } from "./language.mjs";
+import { fill, pageFields, pageFile, sitemap, sitemapLine } from "./pages.mjs";
 
 const watch = process.argv.includes("--watch");
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -67,6 +68,10 @@ async function sha256(file) {
 
 async function copySite() {
   await cp(join(root, "public"), site.out, { recursive: true });
+  if (projectConfig.preview.indexed) {
+    await writeFile(join(site.out, "sitemap.xml"), sitemap());
+    await appendFile(join(site.out, "robots.txt"), `\n${sitemapLine}\n`);
+  }
   const securityTxt = securityTxtContent();
   if (securityTxt !== null) {
     await mkdir(join(site.out, ".well-known"), { recursive: true });
@@ -107,30 +112,27 @@ function securityTxtContent() {
   ].join("\n");
 }
 
-/** Un texte de la configuration, posé dans un attribut entre guillemets. */
-function attribute(text) {
-  return text.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-}
+/** Le nom des fichiers que charge une page. */
+const loaded = (script, style) => ({ script: `/assets/${script}`, style: `/assets/${style}` });
 
 /**
- * Écrit la page. Elle reprend le nom, la description et l'aperçu de la configuration, dans la
- * langue par défaut : c'est aussi celle de la page avant le script, qui la remplace par celle
- * du visiteur.
+ * Écrit chaque page publique du site, dans sa langue, avec un contenu qui se lit sans script :
+ * `code` est src/client/plain.tsx, compilé, qu'on exécute ici.
  */
-async function writePage(target, script, style, output = "index.html") {
-  const { name, fallbackLocale, description, domain, preview } = projectConfig;
-  const page = (await readFile(join(root, target.page), "utf8"))
-    .replace(/^[ \t]*\{\{robots\}\}\n/m, preview.indexed ? "" : '    <meta name="robots" content="noindex, nofollow" />\n')
-    .replaceAll("{{lang}}", fallbackLocale)
-    .replaceAll("{{name}}", attribute(name.display))
-    .replaceAll("{{description}}", attribute(description[fallbackLocale]))
-    .replaceAll("{{url}}", `https://${domain}${projectConfig.paths.open}`)
-    .replaceAll("{{image}}", `https://${domain}${preview.image}`)
-    .replaceAll("{{imageAlt}}", attribute(`${name.display}. ${preview.headline[fallbackLocale].join(" ")}`))
-    .replaceAll("{{script}}", `/assets/${script}`)
-    .replaceAll("{{style}}", `/assets/${style}`);
-  if (page.includes("{{")) throw new Error(say(`${target.page} contient un champ non remplacé`, `${target.page} has a field left unreplaced`));
-  await writeFile(join(target.out, output), page);
+async function writePages(code, script, style) {
+  const template = await readFile(join(root, site.page), "utf8");
+  const { renderPage } = await import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
+  for (const page of publicPages()) {
+    const file = join(site.out, pageFile(page.path));
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, fill(template, { ...pageFields(page), ...loaded(script, style), content: renderPage(page.name, page.locale) }));
+  }
+}
+
+/** Écrit la page du tableau de bord, la même pour tous : son script la traduit. */
+async function writeDashboard(script, style, output = "index.html") {
+  const template = await readFile(join(root, dashboard.page), "utf8");
+  await writeFile(join(dashboard.out, output), fill(template, { lang: projectConfig.fallbackLocale, name: projectConfig.name.display, ...loaded(script, style) }));
 }
 
 /**
@@ -165,6 +167,9 @@ const scriptOptions = ({ assets }, script, out) => ({
   charset: "utf8",
   logLevel: "warning",
 });
+
+/** De quoi écrire les pages sans script : du code pour ce programme, qui n'est pas servi. */
+const plainOptions = { ...scriptOptions(site, "src/client/plain.tsx", "plain"), write: false, minify: false, legalComments: "none" };
 
 /** Tailwind compile une feuille de style à partir des classes trouvées dans les dossiers qu'elle nomme. */
 function tailwind({ style, assets }, extraArgs) {
@@ -204,8 +209,10 @@ async function writeHeaders() {
   const security = Object.entries({ ...SECURITY_HEADERS, ...HTTPS_ONLY_HEADERS }).map(([name, value]) => `  ${name}: ${value}`);
   const rules = [["/*", ...security].join("\n")];
   const cache = (path, value) => rules.push(`${path}\n  ! Cache-Control\n  Cache-Control: ${value}`);
-  cache("/", PAGE_CACHE_CONTROL);
-  for (const { path } of await servedFiles()) if (path !== "/index.html") cache(path, assetCacheControl(path));
+  const pages = publicPages().map(({ path }) => path);
+  for (const path of pages) cache(path, PAGE_CACHE_CONTROL);
+  const files = new Set(pages.map(pageFile));
+  for (const { path } of await servedFiles()) if (!files.has(path)) cache(path, assetCacheControl(path));
   await writeFile(join(site.out, "_headers"), `${rules.join("\n\n")}\n`);
 }
 
@@ -216,19 +223,38 @@ async function writeManifest() {
   return Object.keys(manifest).length;
 }
 
-/** Construit une page une fois pour toutes, sous des noms qui portent l'empreinte de leur contenu. */
+/** Construit le script et la feuille de style d'une page, une fois pour toutes, sous des noms qui portent l'empreinte de leur contenu. */
 async function buildOnce(target) {
   await Promise.all([build(scriptOptions(target, target.script, "app")), waitFor(tailwind(target, []))]);
-  await writePage(target, await fingerprint(target, "app.js"), await fingerprint(target, "app.css"));
+  return [await fingerprint(target, "app.js"), await fingerprint(target, "app.css")];
 }
 
-/** La reconstruit à chaque modification ; rend de quoi arrêter. */
+async function buildSite() {
+  const [names, plain] = await Promise.all([buildOnce(site), build(plainOptions)]);
+  await writePages(plain.outputFiles[0].contents, ...names);
+}
+
+async function buildDashboard() {
+  await writeDashboard(...(await buildOnce(dashboard)));
+}
+
+/** En continu, les pages sans script s'écrivent à chaque fois que leur code est recompilé. */
+const rewritePages = {
+  name: "pages",
+  setup({ onEnd }) {
+    onEnd(({ outputFiles = [] }) => (outputFiles[0] === undefined ? undefined : writePages(outputFiles[0].contents, "app.js", "app.css")));
+  },
+};
+
+/** Reconstruit une page à chaque modification ; rend de quoi arrêter. */
 async function keepBuilding(target) {
-  await writePage(target, "app.js", "app.css");
   const entries = [scriptOptions(target, target.script, "app")];
   if (target === dashboard) {
-    await writePage(target, "example.js", "app.css", EXAMPLE.page);
+    await writeDashboard("app.js", "app.css");
+    await writeDashboard("example.js", "app.css", EXAMPLE.page);
     entries.push(scriptOptions(target, EXAMPLE.script, "example"));
+  } else {
+    entries.push({ ...plainOptions, plugins: [rewritePages] });
   }
   const scripts = await Promise.all(entries.map((options) => context(options)));
   for (const script of scripts) await script.rebuild();
@@ -263,7 +289,7 @@ if (watch) {
   const folders = targets.map(({ out }) => relative(root, out)).join(", ");
   console.log(say(`${folders} : reconstruit à chaque modification (Ctrl+C pour arrêter)`, `${folders}: rebuilt on every change (Ctrl+C to stop)`));
 } else {
-  await Promise.all(targets.map((target) => buildOnce(target)));
+  await Promise.all([buildSite(), buildDashboard()]);
   await writeHeaders();
   const count = await writeManifest();
   console.log(say(`dist/client : ${count} fichiers, empreintes dans dist/manifest.json`, `dist/client: ${count} files, hashes in dist/manifest.json`));

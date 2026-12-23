@@ -20,12 +20,21 @@ export function createEn(f: Format): CreateMessages {
       textPlaceholder: "Password, access key, message… Paste it here.",
       file: {
         label: "File to send",
-        title: "Drop a file here",
-        hint: `or click to choose one · up to ${f.size(limits.fileMaxBytes)}`,
-        touchTitle: "Choose a file",
-        touchHint: `Up to ${f.size(limits.fileMaxBytes)}`,
-        change: "Change",
+        title: "Drop your files here",
+        hint: `or click to choose them · up to ${f.size(limits.fileMaxBytes)} in total`,
+        touchTitle: "Choose your files",
+        touchHint: `Up to ${f.size(limits.fileMaxBytes)} in total`,
+        add: "Add more",
         remove: "Remove the file",
+        archiveName: (count) => `${count} files.zip`,
+        list: "Chosen files",
+        removeNamed: (name) => `Remove ${name}`,
+        added: (count, name) => (count > 1 ? `${count} files added.` : `${name} added.`),
+        removed: (name) => `${name} removed.`,
+        total(count, size) {
+          if (count === 0) return "No file chosen.";
+          return count === 1 ? `One file, ${size}.` : `${count} files, ${size} in total.`;
+        },
       },
       asFile: "Send it as a file",
       asFileName: "secret.txt",
@@ -50,7 +59,7 @@ export function createEn(f: Format): CreateMessages {
       encrypting: "Encrypting…",
       submit: "Create the link",
     },
-    problem(problem, mode) {
+    problem(problem, { mode, bytes, fileName }) {
       switch (problem) {
         case "empty":
           return mode === "text" ? "Write the secret to send first." : "Choose a file first.";
@@ -58,6 +67,14 @@ export function createEn(f: Format): CreateMessages {
           return `This text is over ${f.size(limits.textMaxBytes)}, the maximum size.`;
         case "file-too-large":
           return `This file is over ${f.size(limits.fileMaxBytes)}, the maximum size.`;
+        case "files-too-large":
+          return `These files add up to ${f.size(bytes)}. The maximum is ${f.size(limits.fileMaxBytes)}: remove ${f.size(bytes - limits.fileMaxBytes)}.`;
+        case "too-many-files":
+          return `A link holds ${limits.archiveMaxFiles} files at most. Beyond that, put them in a .zip archive yourself.`;
+        case "folder":
+          return "A folder can't be sent as is. Drop the files it contains, or a .zip archive of the folder.";
+        case "file-changed":
+          return `“${fileName}” has changed, or is no longer where it was. Remove it, then choose it again.`;
         case "passphrase-empty":
           return "Choose a passphrase, or turn it off.";
         case "session-expired":
@@ -81,21 +98,27 @@ export function createEn(f: Format): CreateMessages {
       }
     },
     drop: {
-      title: "Drop the file here.",
-      body: "It will be encrypted on this device, its name too.",
+      title: "Drop your files here.",
+      body: "They will be encrypted on this device, their names too.",
+      more: {
+        title: "Drop to add.",
+        body: (count) => (count > 1 ? `The ${count} files already chosen stay.` : "The file already chosen stays."),
+      },
     },
     result: {
       lead: "The link is ready.",
       soft: "Now send it.",
-      oneTime: "One-time link",
-      qr: "QR code",
-      qrLabel: "QR code of the link",
-      qrHint: "Scan it with a phone's camera. Like the link, it opens the secret: show it only to the right person.",
-      copy: "Copy the link",
-      copied: "Copied",
-      copiedAnnouncement: "Link copied.",
+      link: {
+        label: "One-time link",
+        qr: "QR code",
+        qrLabel: "QR code of the link",
+        qrHint: "Scan it with a phone's camera. Like the link, it opens the secret: show it only to the right person.",
+        copy: "Copy the link",
+        copied: "Copied",
+        copiedAnnouncement: "Link copied.",
+        share: "Share",
+      },
       copyRefused: "Your browser refused to copy. The link is selected: copy it by hand.",
-      share: "Share",
       file: "File",
       expires: "Expires",
       passphrase: "Passphrase",

@@ -3,7 +3,7 @@
  * base64url ; les erreurs ont la forme de celles du site (src/shared/protocol.ts).
  */
 import type { CountedDay } from "../shared/daily-totals";
-import type { GoneReason } from "../shared/protocol";
+import type { GoneReason, RequestGoneReason } from "../shared/protocol";
 
 export const dashboardPaths = {
   totals: "/api/totals",
@@ -45,7 +45,7 @@ export interface NeutralizeResponse {
   /** Effacé à l'instant, sans avoir été ouvert. */
   readonly erased: boolean;
   /** Sinon, pourquoi il n'est plus là ; null s'il n'y a aucune trace de lui. */
-  readonly reason: GoneReason | null;
+  readonly reason: GoneReason | RequestGoneReason | null;
 }
 
 /** La porte telle que la page la trouve en arrivant : le Worker l'écrit dans cet attribut de `<html>`. */

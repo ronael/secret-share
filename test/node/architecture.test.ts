@@ -73,7 +73,7 @@ describe("frontières", () => {
     }
     // De l'autre Worker, seulement de quoi répondre et tenir ses propres sessions : les secrets passent par `Operations`.
     const borrowed = where((path) => path.startsWith("dashboard/")).flatMap((file) => imports(file.code).filter((target) => target.includes("../worker/")));
-    expect(new Set(borrowed)).toEqual(new Set(["../../worker/http", "../../worker/objects"]));
+    expect(new Set(borrowed)).toEqual(new Set(["../../worker/digest", "../../worker/http", "../../worker/objects"]));
   });
 
   it("réserve le réseau aux adaptateurs", () => {
@@ -183,8 +183,8 @@ describe("frontières", () => {
     expect(links.length).toBeGreaterThan(5);
     for (const { tag, path } of links) {
       if (tag.includes("mailto:")) continue; // Ouvre la messagerie : la page reste.
-      // Une adresse d'ici vient toujours de `projectConfig.paths` ; toute autre mène à un autre site.
-      expect(tag, path).toContain(/\bpaths\./.test(tag) ? "{...IN_PLACE}" : "{...NEW_TAB}");
+      // Une adresse d'ici vient toujours de `projectConfig` (`paths` ou `pages`) ; toute autre mène à un autre site.
+      expect(tag, path).toMatch(/\b(?:paths|pages)[.[]/.test(tag) ? /\{\.\.\.(?:IN_PLACE\}|onThisPage\()/ : /\{\.\.\.NEW_TAB\}/);
     }
   });
 

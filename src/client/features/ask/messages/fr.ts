@@ -1,0 +1,153 @@
+import { projectConfig } from "../../../../project/config/index";
+import { nextUtcDay } from "../../../../shared/day";
+import type { CreationProblem } from "../../../core/creation-problem";
+import type { WatchProblem } from "../../../core/watch";
+import type { Format } from "../../../i18n/format";
+import type { AskEnd } from "../store";
+
+/**
+ * Les textes de la personne qui demande un secret, en français : la référence des autres
+ * langues. Chaque titre tient en deux lignes sur un ordinateur : l'écran ne saute pas.
+ */
+export function askFr(f: Format) {
+  const { limits } = projectConfig;
+  const life = f.duration(limits.requestSeconds);
+  return {
+    start: {
+      lead: "Demandez un secret.",
+      soft: "Personne d'autre ne le lira.",
+      /** Ce qui va se passer, dans l'ordre. */
+      steps: {
+        send: { title: "Vous envoyez un lien", text: "À un client, à un collègue, à un proche. Il permet de vous répondre, pas de lire la réponse." },
+        answer: { title: "La personne y met son secret", text: "Un mot de passe, un texte ou un fichier. Il est chiffré sur son appareil, sans compte à créer." },
+        open: { title: "Vous l'ouvrez, une seule fois", text: "Vous êtes la seule personne à pouvoir le lire. Le serveur l'efface ensuite." },
+      },
+      note: `La demande reste ouverte ${life}.`,
+      create: "Créer la demande",
+      creating: "Création…",
+    },
+    creationProblem(problem: CreationProblem): string {
+      switch (problem) {
+        case "session-expired":
+          return "Votre session a expiré. Rechargez la page pour vous reconnecter, puis recommencez.";
+        case "blocked":
+          return "Le service a refusé cette demande. Réessayez dans un moment, ou depuis une autre connexion.";
+        case "rate-limited":
+          return `Trop de créations d'un coup depuis cette connexion\u00a0: au plus ${limits.creationsPerMinute} par minute. Réessayez dans une minute.`;
+        case "daily-limit":
+          return `Le service a été trop demandé aujourd'hui. Réessayez ${f.deadline(nextUtcDay(Date.now()))}.`;
+        case "quota":
+          return `Le service a atteint sa limite de requêtes du jour. Il rouvre ${f.deadline(nextUtcDay(Date.now()))}.`;
+        case "network":
+          return "La demande n'a pas pu être créée. Vérifiez votre connexion, puis réessayez.";
+        case "server":
+          return "Le serveur n'a pas pu créer la demande. Réessayez dans un instant.";
+      }
+    },
+    /** La réponse du serveur tarde. */
+    checking: "Vérification…",
+    ready: { lead: "La demande est prête.", soft: "À vous de l'envoyer." },
+    waiting: { lead: "Pas encore de réponse.", soft: "Elle arrivera ici." },
+    link: {
+      label: "Lien à envoyer",
+      qr: "QR code",
+      qrLabel: "QR code du lien à envoyer",
+      qrHint: "Scannez-\u2060le avec l'appareil photo d'un téléphone. Il permet de vous répondre, pas de lire la réponse.",
+      copy: "Copier le lien",
+      copied: "Copié",
+      copiedAnnouncement: "Lien à envoyer copié.",
+      share: "Partager",
+    },
+    copyRefused: "Votre navigateur a refusé la copie. Le lien est sélectionné\u00a0: copiez-\u2060le à la main.",
+    keepLink: {
+      title: "Pour revenir ici",
+      body: "Gardez ce lien privé pour vous\u00a0: lui seul ouvre la réponse. Perdu, personne ne pourra la lire.",
+      copy: "Copier le lien privé",
+      copied: "Copié",
+      copiedAnnouncement: "Lien privé copié.",
+      copyRefused: "Votre navigateur a refusé la copie. Le lien est sélectionné ci-dessous\u00a0: copiez-\u2060le à la main.",
+    },
+    expires: "Expire",
+    answers: "Réponse",
+    /** À côté de « Réponse ». */
+    onlyOne: "Une seule, la première",
+    checked: (when: string) => `Vérifié ${when}.`,
+    /** Après une vérification qui n'a pas abouti : ce qui est affiché date de la précédente. */
+    lastChecked: (when: string) => `Dernière vérification\u00a0: ${when}.`,
+    again: "Vérifier de nouveau",
+    /** La réponse à « Vérifier de nouveau », quand rien n'a changé. */
+    still: "Toujours rien",
+    /** Le serveur n'a jamais répondu : on ne sait rien de la demande. */
+    unreachable: { lead: "Impossible de vérifier.", soft: "Pour le moment.", retry: "Réessayer" },
+    problem(problem: WatchProblem): string {
+      switch (problem) {
+        case "network":
+          return "Le serveur ne répond pas. Vérifiez votre connexion, puis réessayez.";
+        case "blocked":
+          return "Le service a refusé cette demande. Réessayez dans un moment, ou depuis une autre connexion.";
+        case "quota":
+          return `Le service a atteint sa limite du jour. Revenez ${f.deadline(nextUtcDay(Date.now()))}.`;
+        case "refused":
+          return "Le serveur ne reconnaît pas ce lien privé.";
+      }
+    },
+    cancel: {
+      title: "Envoyée à la mauvaise personne\u00a0?",
+      body: "Tant que personne n'a répondu, vous pouvez annuler la demande.",
+      action: "Annuler la demande",
+      confirmTitle: "L'annuler pour de bon\u00a0?",
+      confirmBody: "Le lien que vous avez envoyé ne permettra plus de vous répondre.",
+      confirm: "Oui, l'annuler",
+      keep: "La garder",
+      busy: "Annulation…",
+    },
+    another: "Créer une nouvelle demande",
+    /** Pourquoi il n'y a plus de réponse à attendre, et ce que la personne peut faire. */
+    end(phase: AskEnd): { lead: string; soft: string; body: string } {
+      switch (phase.name) {
+        case "damaged":
+          return {
+            lead: "Ce lien est abîmé.",
+            soft: "Il a mal été copié.",
+            body: "Copiez à nouveau votre lien privé en entier, jusqu'au dernier caractère, puis ouvrez-\u2060le.",
+          };
+        case "exposed":
+          return {
+            lead: "Ce lien n'est plus sûr.",
+            soft: "Une application l'a modifié.",
+            body: "En le récrivant, elle a envoyé sa clé au serveur avec l'adresse. Par prudence, créez une nouvelle demande, et envoyez son lien à la place du premier.",
+          };
+        case "unreadable":
+          return {
+            lead: "La réponse est illisible.",
+            soft: "Elle a pu être modifiée.",
+            body: "Elle ne se déchiffre pas avec votre lien privé. Créez une nouvelle demande, et prévenez la personne\u00a0: elle devra répondre de nouveau.",
+          };
+        case "gone":
+          break;
+      }
+      switch (phase.reason) {
+        case "cancelled":
+          return {
+            lead: "La demande est annulée.",
+            soft: "Personne n'y répondra plus.",
+            body: "Le lien que vous avez envoyé ne sert plus à rien. Si quelqu'un l'ouvre, la page lui dit que la demande a été annulée.",
+          };
+        case "expired":
+          return {
+            lead: "La demande a expiré.",
+            soft: "Elle est restée trop longtemps.",
+            body: `Une demande attend ${life}, puis sa réponse vous attend aussi ${life}. Si vous avez toujours besoin de ce secret, créez une nouvelle demande.`,
+          };
+        case "unknown":
+          return {
+            lead: "Plus aucune trace.",
+            soft: "Trop de temps a passé.",
+            body: `Le service oublie une demande ${f.duration(limits.tombstoneSeconds)} après sa fin. Celle-ci a expiré ou a été annulée il y a plus longtemps.`,
+          };
+      }
+    },
+  };
+}
+
+export type AskMessages = ReturnType<typeof askFr>;

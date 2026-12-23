@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { NETWORK_PROBE_PATH } from "../../src/client/core/http";
 import { SEND_ATTEMPTS } from "../../src/client/features/create/adapters/http-uploader";
-import { dashboardConfig, deployConfig, projectConfig } from "../../src/project/config";
+import { dashboardConfig, deployConfig, pageTitle, projectConfig, publicPages } from "../../src/project/config";
 import { apiPaths } from "../../src/shared/protocol";
 import {
   FILE_CIPHERTEXT_MAX_BYTES,
@@ -47,9 +47,29 @@ describe("configuration", () => {
     }
     // Pendant une coupure, la page sonde le réseau avec un fichier servi sans le Worker : gratuit.
     expect(existsSync(new URL(`../../public${NETWORK_PROBE_PATH}`, import.meta.url))).toBe(true);
-    const probe: string = NETWORK_PROBE_PATH;
-    const viaWorker = (pattern: string) => (pattern.endsWith("*") ? probe.startsWith(pattern.slice(0, -1)) : probe === pattern);
-    expect(assets.run_worker_first.some(viaWorker)).toBe(false);
+    for (const path of [NETWORK_PROBE_PATH, ...publicPages().map((page) => page.path)]) {
+      const viaWorker = (pattern: string) => (pattern.endsWith("*") ? path.startsWith(pattern.slice(0, -1)) : path === pattern);
+      expect(assets.run_worker_first.some(viaWorker), path).toBe(false);
+    }
+  });
+
+  it("donne à chaque page publique une adresse à elle, et l'accueil à tout lien de secret", () => {
+    const paths = publicPages().map(({ path }) => path);
+    expect(new Set(paths).size).toBe(paths.length);
+    // Cloudflare enlève « / » et « .html » de la fin d'une adresse, et renvoie ailleurs qui les écrit.
+    for (const path of paths) expect(path).toMatch(/^\/$|^(?:\/[a-z0-9-]+)+$/);
+    // Un lien de secret s'ouvre dans la langue du navigateur : jamais à une adresse qui en impose une.
+    expect(projectConfig.pages.home[projectConfig.fallbackLocale].path).toBe(projectConfig.paths.open);
+  });
+
+  it("commence le titre de l'accueil par le nom du site : l'onglet d'un secret le porte avant d'avoir le sien", () => {
+    for (const locale of projectConfig.locales) expect(pageTitle("home", locale)).toMatch(new RegExp(`^${projectConfig.name.display} `));
+  });
+
+  it("tient l'archive de plusieurs fichiers dans ce que lisent tous les outils", () => {
+    // Au-delà, le format ZIP demande une extension (ZIP64) que l'archive n'écrit pas.
+    expect(projectConfig.limits.archiveMaxFiles).toBeLessThan(0xffff);
+    expect(projectConfig.limits.fileMaxBytes).toBeLessThan(0xffffffff);
   });
 
   it("laisse un quart d'heure pour recevoir un secret, et davantage à un gros fichier", () => {
@@ -129,12 +149,14 @@ describe("configuration", () => {
   });
 
   it("tient dans l'offre gratuite des Durable Objects, même au plafond du jour", () => {
-    const { creations, bytes } = projectConfig.limits.daily;
+    const { daily, countedFailures } = projectConfig.limits;
+    const { creations, bytes } = daily;
     // Au plus une vingtaine d'écritures par secret, de sa création à la fin de sa trace,
-    // essais ratés compris, une pour compter cette fin dans les totaux du jour, et 3 par morceau
-    // de fichier, dont son volume au compteur du jour : l'offre en permet 100 000 par jour.
+    // essais ratés compris, une pour compter cette fin dans les totaux du jour, 3 par morceau
+    // de fichier, dont son volume au compteur du jour, et une par erreur que le service compte
+    // encore : l'offre en permet 100 000 par jour.
     const parts = creations + Math.ceil(bytes / PART_BYTES);
-    expect(creations * 21 + parts * 3).toBeLessThan(100_000);
+    expect(creations * 21 + parts * 3 + countedFailures).toBeLessThan(100_000);
     // Environ 12 Ko pendant tout ce temps, un jour de plus pour l'arrondi, pour 5 Go en tout.
     const seconds = Math.max(...projectConfig.ttl.optionsSeconds) + projectConfig.limits.tombstoneSeconds + 24 * 3600;
     expect(creations * (seconds / (24 * 3600)) * 12 * 1024).toBeLessThan(5_000_000_000);
@@ -174,6 +196,8 @@ describe("configuration", () => {
 
   it("propose la durée par défaut parmi les choix", () => {
     expect(projectConfig.ttl.optionsSeconds).toContain(projectConfig.ttl.defaultSeconds);
+    // Le secret qui répond à une demande dure autant que sa réponse.
+    expect(projectConfig.ttl.optionsSeconds).toContain(projectConfig.limits.requestSeconds);
   });
 
   it("donne dans le code de conduite l'adresse de signalement de la configuration", () => {

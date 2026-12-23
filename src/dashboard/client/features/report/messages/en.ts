@@ -3,17 +3,26 @@ import type { ReportMessages } from "./fr";
 export function reportEn(): ReportMessages {
   return {
     title: "A reported link",
-    body: "Paste the link someone reports. The page keeps only its id, never the key, and the secret is erased without being opened.",
+    body: "Paste the link someone reports. The page keeps only its id, never the key, and everything is erased without being opened.",
     field: "Link or message received",
     placeholder: "https://…/#v1.…",
-    hint: "A secret link, a status link, or the whole message that contains it.",
-    unreadable: "There is no secret link in this text.",
-    found: "Secret recognized",
-    warning: "Once erased, nobody will be able to open it.",
-    erase: "Erase this secret",
+    hint: "A secret, status or request link, or the whole message that contains it.",
+    unreadable: "There is no such link in this text.",
+    found: { secret: "Secret recognized", request: "Secret request recognized" },
+    warning: {
+      secret: "Once erased, nobody will be able to open it.",
+      request: "Once erased, nobody will be able to answer it. An answer already sent will be lost.",
+    },
+    erase: { secret: "Erase this secret", request: "Erase this request" },
     erasing: "Erasing…",
     other: "Another link",
-    outcome({ erased, reason }) {
+    outcome(kind, { erased, reason }) {
+      if (kind === "request" || reason === "cancelled") {
+        if (erased) return { lead: "Request erased.", body: "Its link can no longer be used to answer. You can reply to the person who reported it." };
+        if (reason === "cancelled") return { lead: "Nothing to do, the request is already cancelled.", body: "The person who made it cancelled it, or you had already erased it." };
+        if (reason === "expired") return { lead: "Nothing to do, the request expired.", body: "The service had already erased it on time." };
+        return { lead: "No request with this id.", body: "It never existed, or it has been gone for more than 30\u00a0days." };
+      }
       if (erased) return { lead: "Erased, without being read.", body: "The link now leads nowhere. You can answer the person who reported it." };
       switch (reason) {
         case "opened":

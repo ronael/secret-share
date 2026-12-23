@@ -42,7 +42,7 @@ jobs:
           if-no-files-found: error
           retention-days: 90
       # Le contrôle du site en ligne, joué sur un Worker local dans le Google Chrome de
-      # l'image Ubuntu : un secret créé, ouvert, puis refusé à un second navigateur.
+      # l'image Ubuntu : un texte et un fichier créés, ouverts, puis refusés à un second navigateur.
       - run: pnpm e2e
 
   # Chacun peut ainsi vérifier qu'un fichier du site a été construit depuis ce dépôt, sans rien

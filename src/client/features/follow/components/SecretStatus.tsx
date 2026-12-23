@@ -1,23 +1,19 @@
-import { useEffect, useState } from "react";
 import { projectConfig } from "../../../../project/config/index";
+import type { SecretInfo } from "../../../../shared/secret-state";
 import { IN_PLACE } from "../../../core/links";
-import { ActionBar, BAR_ACTION } from "../../../design-system/ActionBar";
 import { AutoHeight } from "../../../design-system/AutoHeight";
-import { Button, ButtonLink } from "../../../design-system/Button";
+import { ButtonLink } from "../../../design-system/Button";
+import { CheckBar } from "../../../design-system/CheckBar";
 import { Crossfade } from "../../../design-system/Crossfade";
-import { DrawnCheck } from "../../../design-system/DrawnCheck";
 import { EndPanel } from "../../../design-system/EndPanel";
-import { Icon } from "../../../design-system/Icon";
+import { EraseGesture, KeepLinkGesture } from "../../../design-system/Gesture";
 import { Panel, PanelBody, PanelDeadline, PanelHeader } from "../../../design-system/Panel";
 import { SealBadge } from "../../../design-system/SealBadge";
 import { Slab } from "../../../design-system/Slab";
 import { StepHeading } from "../../../design-system/StepHeading";
-import { Swap } from "../../../design-system/Swap";
-import type { SecretInfo } from "../../../../shared/secret-state";
 import { useFormat, useMessages } from "../../../i18n/context";
-import { type FollowEnd, followMessages } from "../messages";
-import type { FollowStore, Waiting } from "../store";
-import { KeepLink, Withdraw } from "./Gestures";
+import { followMessages } from "../messages";
+import type { FollowEnd, FollowStore, Waiting } from "../store";
 
 export interface SecretStatusProps {
   store: FollowStore;
@@ -45,13 +41,7 @@ export function SecretStatus({ store, phase, link, announce }: SecretStatusProps
       <AutoHeight>
         <Crossfade id={waiting ? "suivi" : "fin"}>
           {waiting ? (
-            <>
-              <CheckBar store={store} phase={phase} />
-              <div className="mt-8 divide-y divide-border border-y border-border sm:mt-10">
-                <KeepLink link={link} />
-                <Withdraw store={store} phase={phase} />
-              </div>
-            </>
+            <Following store={store} phase={phase} link={link} />
           ) : (
             // La marge du bas laisse voir le contour du bouton pendant que la hauteur s'ajuste.
             <div className="mt-6 pb-1">
@@ -84,58 +74,35 @@ function Sealed({ info }: { info: SecretInfo }) {
   );
 }
 
-/** De quand date ce qui est affiché, et de quoi redemander. */
-function CheckBar({ store, phase }: { store: FollowStore; phase: Waiting }) {
+/** De quand date ce qui est affiché, puis ce qu'on peut faire du secret tant que personne ne l'a ouvert. */
+function Following({ store, phase, link }: { store: FollowStore; phase: Waiting; link: string }) {
   const t = useMessages(followMessages);
-  const format = useFormat();
-  const when = format.deadline(phase.checkedAt);
-  const failure = phase.failure?.question === "check" ? `${t.problem(phase.failure.problem)} ${t.waiting.lastChecked(when)}` : null;
-
-  // Rien n'a changé : le bouton le dit un instant, sinon on croirait qu'il n'a rien fait.
-  const [still, setStill] = useState(false);
-  useEffect(() => {
-    if (!still) return;
-    const timer = setTimeout(() => setStill(false), 2500);
-    return () => clearTimeout(timer);
-  }, [still]);
-
-  async function checkAgain() {
-    setStill(false);
-    const answer = await store.check();
-    setStill(answer?.state === "sealed");
-  }
-
+  const when = useFormat().deadline(phase.checkedAt);
+  const { failure } = phase;
+  const problem = failure === null ? null : t.problem(failure.problem);
   return (
-    <ActionBar note={t.waiting.checked(when)} noteIcon="clock" error={failure} className="mt-5 sm:mt-6 sm:min-h-16" noteClassName="max-sm:min-h-5">
-      <Button
-        variant="secondary"
-        size="lg"
-        onClick={() => void checkAgain()}
-        disabled={phase.asking === "withdraw"}
-        busy={phase.asking === "check"}
-        busyLabel={t.checking}
-        className={BAR_ACTION}
-      >
-        <Swap
-          showAlt={still}
-          main={
-            <>
-              <Icon name="retry" className="size-5" />
-              {t.waiting.again}
-            </>
-          }
-          alt={
-            <>
-              <DrawnCheck drawn={still} className="size-5" />
-              {t.waiting.still}
-            </>
-          }
+    <>
+      <CheckBar
+        note={t.waiting.checked(when)}
+        error={failure?.question === "check" ? `${problem} ${t.waiting.lastChecked(when)}` : null}
+        texts={{ again: t.waiting.again, still: t.waiting.still, checking: t.checking }}
+        checking={phase.asking === "check"}
+        disabled={phase.asking === "erase"}
+        onCheck={() => store.check()}
+        className="mt-5 sm:mt-6 sm:min-h-16"
+      />
+      <div className="mt-8 divide-y divide-border border-y border-border sm:mt-10">
+        <KeepLinkGesture link={link} texts={t.keepLink} />
+        <EraseGesture
+          texts={t.withdraw}
+          confirming={phase.confirmingSince !== null}
+          erasing={phase.asking === "erase"}
+          error={failure?.question === "erase" ? problem : null}
+          onAsk={() => store.askToWithdraw()}
+          onKeep={() => store.keep()}
+          onErase={() => void store.withdraw()}
         />
-      </Button>
-      {/* Hors du bouton : l'annonce ne se mêle pas à son nom. */}
-      <span aria-live="polite" className="sr-only">
-        {still ? t.waiting.still : ""}
-      </span>
-    </ActionBar>
+      </div>
+    </>
   );
 }

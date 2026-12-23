@@ -5,7 +5,7 @@ import { Noise } from "../../../design-system/Noise";
 import { Panel, PanelBody, PanelHeader } from "../../../design-system/Panel";
 import { Swap } from "../../../design-system/Swap";
 import { useFormat, useMessages } from "../../../i18n/context";
-import { openMessages } from "../messages";
+import { type OpenMessages, openMessages } from "../messages";
 import { isRiskyFile } from "../risky-file";
 import type { OpenPhase, OpenState } from "../store";
 
@@ -16,6 +16,13 @@ export function downloaded(phase: FilePhase): number {
   if (phase.name === "file-ready") return 1;
   if (phase.name === "file-failed") return 0;
   return phase.size === 0 ? 1 : phase.received / phase.size;
+}
+
+/** De quoi se méfier : du fichier lui-même, dès que son nom est connu, ou de ce que contient une archive, une fois reçue. */
+function warningFor(phase: FilePhase, t: OpenMessages["file"]): string | null {
+  const header = phase.name === "file-ready" ? phase.file.header : phase.header;
+  if (header !== null && isRiskyFile(header.name)) return t.risky;
+  return phase.name === "file-ready" && phase.file.riskyInside !== null ? t.riskyInside(phase.file.riskyInside) : null;
 }
 
 /**
@@ -29,6 +36,7 @@ export function FilePanel({ phase, info }: { phase: FilePhase; info: OpenState["
   const ready = phase.name === "file-ready";
   const header = phase.name === "file-ready" ? phase.file.header : phase.header;
   const [base, extension] = header === null ? ["", ""] : splitFileName(header.name);
+  const warning = warningFor(phase, t.file);
   return (
     <Panel>
       <PanelHeader
@@ -62,12 +70,12 @@ export function FilePanel({ phase, info }: { phase: FilePhase; info: OpenState["
                 )}
               </p>
               <p className="text-sm text-ink-muted tabular-nums">{format.size(header.size)}</p>
-              {isRiskyFile(header.name) ? (
+              {warning === null ? null : (
                 <p role="alert" className="mt-3 flex max-w-[26rem] items-start gap-1.5 text-left text-sm text-ink-danger">
                   <Icon name="alert" className="mt-0.5 size-4" />
-                  {t.file.risky}
+                  {warning}
                 </p>
-              ) : null}
+              )}
             </>
           )}
         </div>

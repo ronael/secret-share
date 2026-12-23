@@ -2,7 +2,7 @@
  * Des données inventées, toujours les mêmes, pour voir chaque état du tableau sans attendre
  * qu'il arrive. Elles passent par les mêmes ports que les vraies.
  */
-import { type CountedDay, type DayTotals, NO_ENDINGS } from "../../../shared/daily-totals";
+import { type CountedDay, type DayTotals, type Failures, NO_ENDINGS, NO_FAILURES } from "../../../shared/daily-totals";
 import { lastUtcDays } from "../../../shared/day";
 import type { TotalsReader } from "../features/activity/ports";
 import type { Refusal } from "../features/entrance/ports";
@@ -62,6 +62,7 @@ function ordinary(day: string, progress: number, next: () => number): DayTotals 
     creations,
     bytes: Math.round(creations * (0.6 + 1.2 * next()) * 2_400_000),
     endings: { opened: Math.max(creations - expired - withdrawn - attempts - Math.round(3 * next()), 0), expired, withdrawn, attempts },
+    failures: NO_FAILURES,
   };
 }
 
@@ -77,11 +78,16 @@ function days(since: number, today: DayTotals): readonly CountedDay[] {
   });
 }
 
+/** Les mêmes jours, où des demandes ont échoué : il y a combien de jours, et ce qu'elles voulaient. */
+function withFailures(all: readonly CountedDay[], daysAgo: Readonly<Record<number, Partial<Failures>>>): readonly CountedDay[] {
+  return all.map(({ day, totals }, index) => ({ day, totals: totals === null ? null : { ...totals, failures: { ...NO_FAILURES, ...daysAgo[all.length - 1 - index] } } }));
+}
+
 const reading = (all: readonly CountedDay[]): TotalsReader["read"] => (count) => answer(all.slice(-count));
 
-const QUIET_DAY: DayTotals = { creations: 42, bytes: 148_000_000, endings: { opened: 29, expired: 5, withdrawn: 1, attempts: 0 } };
-const BUSY_DAY: DayTotals = { creations: 2_540, bytes: 1_920_000_000, endings: { opened: 310, expired: 6, withdrawn: 2, attempts: 12 } };
-const FIRST_DAYS: DayTotals = { creations: 7, bytes: 12_400_000, endings: { ...NO_ENDINGS, opened: 4, withdrawn: 1 } };
+const QUIET_DAY: DayTotals = { creations: 42, bytes: 148_000_000, endings: { opened: 29, expired: 5, withdrawn: 1, attempts: 0 }, failures: NO_FAILURES };
+const BUSY_DAY: DayTotals = { creations: 2_540, bytes: 1_920_000_000, endings: { opened: 310, expired: 6, withdrawn: 2, attempts: 12 }, failures: NO_FAILURES };
+const FIRST_DAYS: DayTotals = { creations: 7, bytes: 12_400_000, endings: { ...NO_ENDINGS, opened: 4, withdrawn: 1 }, failures: NO_FAILURES };
 
 const SOURCE = projectConfig.sourceUrl ?? "";
 const run = (daysAgo: number, passed = true): Run => ({ at: Date.now() - daysAgo * DAY_MS - 4 * HOUR_MS, passed, url: `${SOURCE}/actions` });
@@ -103,12 +109,16 @@ const NEVER_ONLINE: RepositoryState = { deployment: null, onlineSince: null, che
 const NETWORK = failing({ name: "network" });
 const answering = () => answer({ answers: true, status: 200 });
 
-const CALM = { totals: reading(days(COUNTED, QUIET_DAY)), site: answering, repository: () => answer(online(47, 12, 3, runs(47, [9], [21, 20]))) };
+const CALM_DAYS = days(COUNTED, QUIET_DAY);
+const CALM = { totals: reading(CALM_DAYS), site: answering, repository: () => answer(online(47, 12, 3, runs(47, [9], [21, 20]))) };
 
 /** Le nom de chaque scénario se met à la fin de l'adresse : `/example#alerte`. */
 export const SCENARIOS = {
   calme: CALM,
   alerte: { totals: reading(days(COUNTED, BUSY_DAY)), site: answering, repository: () => answer(online(47, 12, 0, runs(47, [0]))) },
+  // Une seule demande manquée, puis une vraie panne, qui avait eu des signes avant-coureurs.
+  accroc: { ...CALM, totals: reading(withFailures(CALM_DAYS, { 0: { open: 1 } })) },
+  erreurs: { ...CALM, totals: reading(withFailures(CALM_DAYS, { 0: { create: 14, open: 6, download: 1 }, 1: { create: 2 }, 11: { create: 3, other: 1 } })) },
   nouveau: { totals: reading(days(3, FIRST_DAYS)), site: answering, repository: () => answer(online(3, 3, 0, runs(3))) },
   vide: { totals: reading(days(0, QUIET_DAY)), site: () => answer({ answers: false, status: null }), repository: () => answer(NEVER_ONLINE) },
   partiel: { totals: reading(days(COUNTED, QUIET_DAY)), site: answering, repository: () => failing({ name: "limited", until: Date.now() + 25 * 60 * 1000 })() },
