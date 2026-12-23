@@ -129,11 +129,17 @@ async function readWithoutScript(browser, origin) {
   }
 }
 
-/** Le script n'arrive pas : la page finit par le dire. Si c'est une extension qui le bloque, la page se lit. */
-async function readWithScriptBlocked(browser, origin) {
+/**
+ * Le script arrive modifié : le navigateur le refuse, d'après l'empreinte que donne la page, et elle
+ * finit par dire qu'il manque. Si c'est une extension qui le bloque, la page se lit.
+ */
+async function readWithScriptRefused(browser, origin) {
   const { path } = projectConfig.pages.home.fr;
   const page = await visitor(browser);
-  await page.route("**/assets/app-*.js", (route) => route.abort());
+  await page.route("**/assets/app-*.js", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: `${await response.text()}\n` });
+  });
   await page.goto(origin + path);
   if (await lateNotice(page).isVisible()) throw new Error(say("la page dit trop tôt qu'elle tarde", "the page says too early that it is slow"));
   // Sans attendre ces quelques secondes.
@@ -201,7 +207,7 @@ async function publicPagesProblem(origin) {
   try {
     return (
       (await stage(say("pages sans JavaScript", "pages without JavaScript"), () => readWithoutScript(browser, origin))) ??
-      (await stage(say("script bloqué", "blocked script"), () => readWithScriptBlocked(browser, origin))) ??
+      (await stage(say("script refusé", "refused script"), () => readWithScriptRefused(browser, origin))) ??
       (await stage(say("arrivée sur la page", "arriving on the page"), async () => {
         await hideUntilScript(browser, origin, projectConfig.paths.open, /./);
         const page = await hideUntilScript(browser, origin, DAMAGED.link, DAMAGED.title);

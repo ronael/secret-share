@@ -50,7 +50,7 @@ The code that encrypts is served by the site on every visit. Someone who control
 
 The daily check first verifies the signature of the latest `deploy-…` tag with the public key in `.github/deploy-key.asc`, then rebuilds it and compares it with the site, in Google Chrome: every file received, its security headers, then two test secrets, a text and a file, created, opened exactly as sent and refused to a second browser. The text's status link must also report it as opened. A tag pushed by someone else, without the key, makes it fail, and so does their disappearance. The deployment script verifies the same signature, shows what has changed since, then waits for your “yes” before running the tests and the build: they are code too, and would run on your machine.
 
-The page is never cached, and it refers to its script by the hash of its content. A fix therefore applies from the next visit on, including in a tab that a phone restores. Only a page that is already open keeps the old script, until it is reloaded.
+The page is never cached, and it gives the full hash of its script and stylesheet: the browser refuses any other content. A fix therefore applies from the next visit on, including in a tab that a phone restores. Only a page that is already open keeps the old script, until it is reloaded.
 
 Cloudflare sees metadata: IP addresses, times, rounded sizes and, when creation is restricted, the Access identity of the person creating. The Worker's per-request logs are turned off, but Cloudflare's own logs exist.
 
@@ -97,13 +97,13 @@ Nothing is requested from the site: the command reads the export, and says wheth
 
 The commit shown in the footer helps find the live code, it proves nothing: a tampered version would write whatever it wants there. Only comparing the files counts.
 
-For a single file, there is no need to build. GitHub signs the hash of every file the CI builds from `main`, and the signature goes into Sigstore's public log, where nothing is erased. Since nothing goes live without a green CI, every file on the site is signed. Save a file from the Network tab, then, with GitHub's command line and any account:
+For the code alone, there is no need to build. GitHub signs the hash of every file the CI builds from `main`, and the signature goes into Sigstore's public log, where nothing is erased. Since nothing goes live without a green CI, every file on the site is signed. The page is enough: it gives the full hash of its script and stylesheet, and the browser refuses any other content. Save the page from the Network tab, then, with GitHub's command line and any account:
 
 ```bash
-gh attestation verify app-….js --repo ronael/secret-share --source-ref refs/heads/main
+gh attestation verify index.html --repo ronael/secret-share --source-ref refs/heads/main
 ```
 
-The command confirms that this repository's CI built that file from `main`. It does not say that the code is safe, nor that it is the latest version: an old script keeps its signature, even if a flaw has been fixed since. Check the page too (`index.html` for the home page, `fr.html` for `/fr`), since it is what names the script. The security headers are not signed: only the full comparison covers them.
+The command confirms that this repository's CI built that page from `main`. It does not say that the code is safe, nor that it is the latest version: an old page keeps its signature, even if a flaw has been fixed since. The security headers are not signed: only the full comparison covers them.
 
 ## From a terminal
 

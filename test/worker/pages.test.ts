@@ -43,7 +43,7 @@ describe("pages et en-têtes", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("Content-Type")).toContain("text/html");
     expect(response.headers.get("Cache-Control")).toBe("no-store, no-transform");
-    expect(new TextDecoder().decode(body)).toMatch(/<script type="module" src="\/assets\/app-[0-9a-f]{16}\.js">/);
+    expect(new TextDecoder().decode(body)).toMatch(/<script type="module" src="\/assets\/app-[0-9a-f]{16}\.js" integrity="[^"]+">/);
     expectSecurityHeaders(response);
     // Servie sans le Worker, avec les en-têtes de dist/client/_headers : HSTS compris, qu'un
     // navigateur ignore sur une réponse en clair, et qu'il retient en HTTPS.

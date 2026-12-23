@@ -50,7 +50,7 @@ Le code qui chiffre est servi par le site à chaque visite. Quelqu'un qui contr�
 
 Le contrôle quotidien vérifie d'abord la signature de la dernière étiquette `deploy-…` avec la clé publique de `.github/deploy-key.asc`, puis la reconstruit et la compare au site, dans Google Chrome : chaque fichier reçu, ses en-têtes de sécurité, puis deux secrets de test, un texte et un fichier, créés, ouverts tels qu'envoyés et refusés à un second navigateur. Le lien de suivi du texte doit aussi le dire ouvert. Une étiquette poussée par quelqu'un d'autre, sans la clé, le fait échouer, et leur disparition aussi. Le script de mise en ligne vérifie la même signature, montre ce qui a changé depuis, puis attend votre « oui » avant de lancer les tests et la construction : ce sont aussi du code, qui tournerait sur votre poste.
 
-La page n'est jamais gardée en cache, et elle désigne son script par l'empreinte de son contenu. Une correction s'applique donc dès la visite suivante, y compris dans un onglet que le téléphone restaure. Seule une page déjà ouverte garde l'ancien script, jusqu'à ce qu'on la recharge.
+La page n'est jamais gardée en cache, et elle donne l'empreinte entière de son script et de sa feuille de style : le navigateur refuse tout autre contenu. Une correction s'applique donc dès la visite suivante, y compris dans un onglet que le téléphone restaure. Seule une page déjà ouverte garde l'ancien script, jusqu'à ce qu'on la recharge.
 
 Cloudflare voit les métadonnées : adresses IP, heures, tailles arrondies et, quand la création est réservée, l'identité Access de la personne qui crée. Les journaux par requête du Worker sont désactivés, mais ceux de Cloudflare existent.
 
@@ -97,13 +97,13 @@ Rien n'est demandé au site : la commande lit l'export, et dit si chaque fichie
 
 Le commit affiché en bas de page aide à retrouver le code en ligne, il ne prouve rien : une version piégée y écrirait ce qu'elle veut. Seule la comparaison des fichiers compte.
 
-Pour un seul fichier, la construction n'est pas nécessaire. GitHub signe l'empreinte de chaque fichier que la CI construit depuis `main`, et la signature entre dans le journal public de Sigstore, où rien ne s'efface. Comme rien n'est mis en ligne sans une CI verte, chaque fichier du site est signé. Enregistrez un fichier depuis l'onglet Réseau, puis, avec la ligne de commande de GitHub et n'importe quel compte :
+Pour le code seul, la construction n'est pas nécessaire. GitHub signe l'empreinte de chaque fichier que la CI construit depuis `main`, et la signature entre dans le journal public de Sigstore, où rien ne s'efface. Comme rien n'est mis en ligne sans une CI verte, chaque fichier du site est signé. La page suffit : elle donne l'empreinte entière de son script et de sa feuille de style, et le navigateur refuse tout autre contenu. Enregistrez la page depuis l'onglet Réseau, puis, avec la ligne de commande de GitHub et n'importe quel compte :
 
 ```bash
-gh attestation verify app-….js --repo ronael/secret-share --source-ref refs/heads/main
+gh attestation verify index.html --repo ronael/secret-share --source-ref refs/heads/main
 ```
 
-La commande confirme que la CI de ce dépôt a construit ce fichier à partir de `main`. Elle ne dit pas que le code est sûr, ni que c'est la dernière version : un ancien script garde sa signature, même si une faille y a été corrigée depuis. Vérifiez aussi la page (`index.html` pour l'accueil, `fr.html` pour `/fr`), puisque c'est elle qui désigne le script. Les en-têtes de sécurité, eux, ne sont pas signés : seule la comparaison complète les couvre.
+La commande confirme que la CI de ce dépôt a construit cette page à partir de `main`. Elle ne dit pas que le code est sûr, ni que c'est la dernière version : une ancienne page garde sa signature, même si une faille y a été corrigée depuis. Les en-têtes de sécurité, eux, ne sont pas signés : seule la comparaison complète les couvre.
 
 ## Depuis un terminal
 
