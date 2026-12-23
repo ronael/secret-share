@@ -228,18 +228,18 @@ describe("pendant qu'on revient, ou qu'on s'y prépare", () => {
     expectRecognized(page, privateLink);
   });
 
-  it("ne défait pas ce qu'on vient d'ajouter quand la page redemandait au même moment", async () => {
+  it.each(["refresh", "check"] as const)("ne défait pas ce qu'on vient d'ajouter quand la page redemandait au même moment (%s)", async (question) => {
     const { store, requests } = await asked();
     // Le serveur répond avant de garder la passkey ; sa réponse n'arrive qu'après.
     const collect = requests.collect.bind(requests);
     let adding: Promise<boolean> | null = null;
     requests.collect = async (...asking) => {
       const reply = await collect(...asking);
-      adding = store.addPasskey();
+      adding ??= store.addPasskey();
       await adding;
       return reply;
     };
-    await store.refresh();
+    await store[question]();
     expect(await adding).toBe(true);
     expect(requestOn(store).spares.passkey).toBe(true);
   });

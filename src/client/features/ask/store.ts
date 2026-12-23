@@ -137,10 +137,19 @@ export function createAskStore({ asking, returning }: AskActions, arrival: "star
   const store = createStore<AskState>({ phase: phases[arrival], fresh: false, copied, adding: null });
   const show = (phase: AskPhase) => store.set((state) => ({ ...state, phase }));
   let taken = false;
+  /** Combien de moyens de revenir ont été ajoutés sur cette page. */
+  let added = 0;
   const request = watch<OpenRequest, Start | Answered | AskEnd>(
     { get: () => store.get().phase, set: show },
-    { check: async () => reply(await asking.check()), erase: async () => reply(await asking.cancel()) },
+    { check: async () => reply(await upToDate()), erase: async () => reply(await asking.cancel()) },
   );
+
+  /** Où en est la demande. Si un moyen de revenir s'est ajouté pendant la question, la réponse l'ignore peut-être : on la repose. */
+  async function upToDate(): Promise<AskReply> {
+    const before = added;
+    const answer = await asking.check();
+    return before === added ? answer : upToDate();
+  }
 
   async function add(spare: Spare, work: (waitingFor: OpenRequest) => Promise<Prepared>): Promise<boolean> {
     const { phase, adding } = store.get();
@@ -157,6 +166,7 @@ export function createAskStore({ asking, returning }: AskActions, arrival: "star
         store.set((state) => ({ ...state, adding: null, phase: { name: "gone", reason: prepared.reason } }));
         return false;
       }
+      added += 1;
       // Entre-temps, la réponse a pu arriver, ou l'heure affichée changer : seul ce moyen-là s'ajoute.
       store.set((state) => ({ ...state, adding: null, phase: withSpare(state.phase, spare) }));
       return true;
