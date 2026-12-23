@@ -18,5 +18,7 @@ export interface Tools {
 /** Une commande est un fichier de ce dossier, et une ligne dans `index.ts`. */
 export interface Command {
   options: readonly OptionName[];
+  /** Combien d'arguments elle prend, au plus. */
+  takes: number;
   run(line: CommandLine, tools: Tools): Promise<ExitCode>;
 }

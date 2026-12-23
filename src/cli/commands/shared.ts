@@ -24,9 +24,9 @@ async function pipedLink({ terminal }: Tools): Promise<string | null> {
 }
 
 /** Le lien donné en argument, sinon dans un tube, sinon demandé. Il est entier, et mène à une adresse sûre. */
-export async function givenLink(argument: string | null, tools: Tools): Promise<Link> {
+export async function givenLink([given]: readonly string[], tools: Tools): Promise<Link> {
   const { terminal, texts } = tools;
-  const text = argument ?? (await pipedLink(tools)) ?? (await terminal.askHidden(texts.link.ask)) ?? "";
+  const text = given ?? (await pipedLink(tools)) ?? (await terminal.askHidden(texts.link.ask)) ?? "";
   if (text.trim() === "") throw new Failure(EXIT.usage, texts.link.missing);
   const found = parseGivenLink(text);
   switch (found.kind) {

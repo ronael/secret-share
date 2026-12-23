@@ -11,6 +11,7 @@ Il lui faut Node 22.18 ou plus récent, et rien d'autre : un seul fichier JavaS
 ```sh
 readonce send                              # demande le texte, sans l'afficher
 readonce send contrat.pdf -e 1h -p         # envoie un fichier, pour une heure, avec une phrase de passe
+readonce send photos/*.jpg                 # en envoie plusieurs, réunis dans une archive .zip
 vault read -field=key db | readonce send   # envoie ce qu'une commande affiche
 ```
 

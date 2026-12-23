@@ -19,6 +19,10 @@ async function follow(args: readonly string[], tools: Tools): Promise<ExitCode> 
   if (line.command === null) throw new Failure(EXIT.usage, texts.help);
   const command = COMMANDS.get(line.command);
   if (command === undefined) throw mistyped(texts.unknownCommand([...COMMANDS.keys()].join(", ")), texts);
+  if (line.args.length > command.takes) {
+    // « open -p motdepasse '<lien>' » : l'argument de trop est sans doute la phrase de passe.
+    throw line.options.passphrase ? new Failure(EXIT.usage, texts.passphrase.inArgument) : mistyped(texts.tooMany, texts);
+  }
   const foreign = (Object.keys(line.options) as OptionName[]).find((name) => !command.options.includes(name));
   if (foreign !== undefined) throw mistyped(texts.unknownOption(`--${foreign}`), texts);
   return command.run(line, tools);

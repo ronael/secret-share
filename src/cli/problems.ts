@@ -45,7 +45,7 @@ export function explain(error: unknown, { signal, texts }: { signal: AbortSignal
   if (error instanceof ApiError) return serverFailure(error, texts);
   if (error instanceof CryptoError) return new Failure(EXIT.damaged, sentence(texts.site.open.end({ name: "corrupt" })));
   // Node lit un fichier au fur et à mesure, et refuse la suite s'il a changé depuis.
-  if (error instanceof FileChangedError) return new Failure(EXIT.file, texts.send.changed);
+  if (error instanceof FileChangedError) return new Failure(EXIT.file, texts.send.changed(error.fileName));
   const code = systemCode(error);
   if (code !== null) return new Failure(EXIT.file, texts.fileProblem(code));
   return new Failure(EXIT.crashed, texts.crashed(String(error)));

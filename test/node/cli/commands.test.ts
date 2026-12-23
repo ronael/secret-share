@@ -55,8 +55,9 @@ async function type(args: string[], { answers, piped, showsResult, env, ...rest 
 const send = async (text: string, passphrase: string | null = null) =>
   createSecret(server, { kind: "text", text }, { origin: SITE, archiveName: String, ttlSeconds: 3600, passphrase });
 
-const sendFile = async (content: string, name: string) =>
-  createSecret(server, { kind: "files", files: [new File([content], name)] }, { origin: SITE, archiveName: String, ttlSeconds: 3600, passphrase: null });
+const sendFiles = async (...files: File[]) =>
+  createSecret(server, { kind: "files", files }, { origin: SITE, archiveName: () => "fichiers.zip", ttlSeconds: 3600, passphrase: null });
+const sendFile = (content: string, name: string) => sendFiles(new File([content], name));
 
 /** Le secret attend toujours : rien n'a été ouvert. */
 const stillWaits = async (link: string) => (await server.status(parseLinkFragment(new URL(link).hash)?.id ?? "")).state === "sealed";
@@ -93,17 +94,65 @@ describe("envoyer", () => {
     for (const secret of ["hunter2", "x".repeat(5000), "a/b\\c d'é"]) {
       const { exit, said, terminal } = await type(["send", secret]);
       expect(exit).toBe(EXIT.usage);
-      expect(said).toBe(texts.send.noFile);
+      expect(said).toBe(`${texts.send.noFile(1, 1)} ${texts.send.ifSecret}`);
       expect(terminal.output).toBe("");
     }
     expect(server.secrets.size).toBe(0);
   });
 
+  it("devine une phrase de passe donnée en argument, où qu'elle soit, et ne la répète pas", async () => {
+    const file = join(folder, "a.pdf");
+    writeFileSync(file, "a");
+    for (const args of [["-p", "hunter2", file], ["-p", file, "hunter2"], ["-p", "hunter2"], ["hunter2", "-p", file, folder]]) {
+      const { exit, said } = await type(["send", ...args]);
+      expect(exit, args.join(" ")).toBe(EXIT.usage);
+      expect(said).toContain(texts.passphrase.inArgument);
+      expect(said).not.toContain("hunter2");
+    }
+    expect(await type(["open", "-p", "hunter2", "lien"])).toMatchObject({ exit: EXIT.usage, said: texts.passphrase.inArgument });
+    expect(server.secrets.size).toBe(0);
+  });
+
+  it("réunit plusieurs fichiers dans une archive, et dit laquelle", async () => {
+    const paths = ["a.txt", "b.txt"].map((name) => join(folder, name));
+    for (const path of paths) writeFileSync(path, `contenu de ${path}`);
+    const { exit, terminal, link } = await type(["send", ...paths]);
+    expect(exit).toBe(EXIT.done);
+    const name = texts.site.create.composer.file.archiveName(2);
+    expect(terminal.noted.join()).toContain(`"${name}"`);
+
+    const received = join(folder, "reçu");
+    mkdirSync(received);
+    await type(["open", link, "-o", received]);
+    expect(readdirSync(received)).toEqual([name]);
+    const archive = readFileSync(join(received, name), "latin1");
+    for (const path of paths) expect(archive).toContain(Buffer.from(`contenu de ${path}`).toString("latin1"));
+  });
+
+  it("refuse des fichiers trop lourds, seuls ou ensemble, ou trop nombreux", async () => {
+    const path = join(folder, "a.txt");
+    writeFileSync(path, "a");
+    const { archiveMaxFiles, fileMaxBytes } = projectConfig.limits;
+    const weighing = (bytes: number): Tools["files"] =>
+      Object.assign(new NodeFiles(), { read: async () => Object.defineProperty(new File([], "a.txt"), "size", { value: bytes }) });
+    const { problem } = texts.site.create;
+    const about = { mode: "file", bytes: 0, fileName: "" } as const;
+    const alone = await type(["send", path], { files: weighing(fileMaxBytes + 1) });
+    expect(alone).toMatchObject({ exit: EXIT.refused, said: problem("file-too-large", about) });
+    const together = await type(["send", path, path], { files: weighing(fileMaxBytes / 2) });
+    expect(together.exit).toBe(EXIT.refused);
+    // Deux moitiés, et ce que pèse l'archive elle-même.
+    expect(together.said).toMatch(/^These files add up to 100\sMB\./);
+    const many = await type(["send", ...Array.from({ length: archiveMaxFiles + 1 }, () => path)]);
+    expect(many).toMatchObject({ exit: EXIT.refused, said: problem("too-many-files", about) });
+    expect(server.secrets.size).toBe(0);
+  });
+
   it.each([
     ["rien", "\n", EXIT.usage, "empty"],
-    ["trop long", `${"x".repeat(projectConfig.limits.textMaxBytes)}yz`, EXIT.refused, "send <file>"],
-    ["bien trop long", "é".repeat(projectConfig.limits.textMaxBytes), EXIT.refused, "send <file>"],
-    ["ce qui n'est pas du texte", new Uint8Array([0x89, 0x50, 0xff, 0x00]), EXIT.usage, "send <file>"],
+    ["trop long", `${"x".repeat(projectConfig.limits.textMaxBytes)}yz`, EXIT.refused, texts.send.asFile],
+    ["bien trop long", "é".repeat(projectConfig.limits.textMaxBytes), EXIT.refused, texts.send.asFile],
+    ["ce qui n'est pas du texte", new Uint8Array([0x89, 0x50, 0xff, 0x00]), EXIT.usage, texts.send.asFile],
   ])("n'envoie pas %s", async (_, piped, expected, hint) => {
     const { exit, said } = await type(["send"], { piped });
     expect(exit).toBe(expected);
@@ -112,7 +161,10 @@ describe("envoyer", () => {
   });
 
   it("n'envoie ni dossier, ni durée inconnue, ni secret à une adresse en clair", async () => {
-    expect(await type(["send", folder])).toMatchObject({ exit: EXIT.usage, said: texts.send.folder });
+    const file = join(folder, "a.txt");
+    writeFileSync(file, "a");
+    expect(await type(["send", file, folder])).toMatchObject({ exit: EXIT.usage, said: texts.send.folder(folder) });
+    expect(await type(["send", "/dev/null"])).toMatchObject({ exit: EXIT.usage, said: texts.send.notRegular("/dev/null") });
     expect(await type(["send", "-e", "3h"], { piped: "a" })).toMatchObject({ exit: EXIT.usage, said: texts.badExpiry });
     expect(await type(["send", "--site", "http://pli.example"], { piped: "a" })).toMatchObject({ exit: EXIT.usage, said: texts.badSite });
     expect(server.secrets.size).toBe(0);
@@ -135,7 +187,7 @@ describe("envoyer", () => {
       writeFileSync(path, "avant, puis après");
       return startFile(request);
     };
-    expect(await type(["send", path])).toMatchObject({ exit: EXIT.file, said: texts.send.changed, link: "" });
+    expect(await type(["send", path])).toMatchObject({ exit: EXIT.file, said: texts.send.changed("journal.txt"), link: "" });
   });
 
   it("dit pourquoi la création est refusée", async () => {
@@ -353,8 +405,10 @@ describe("ouvrir un fichier", () => {
     expect(said).toBe(`${texts.open.notSaved("EPERM")}\n${texts.open.lost}`);
   });
 
-  it("prévient d'un type de fichier qui peut être dangereux", async () => {
+  it("prévient d'un type de fichier qui peut être dangereux, même caché dans une archive", async () => {
     expect((await type(["open", (await sendFile("x", "facture.command")).link, "-o", folder])).said).toBe(texts.site.open.file.risky);
+    const { link } = await sendFiles(new File(["x"], "a.txt"), new File(["x"], "facture.command"));
+    expect((await type(["open", link, "-o", folder])).said).toBe(texts.site.open.file.riskyInside("command"));
   });
 });
 
@@ -399,6 +453,8 @@ describe("commandes", () => {
     expect(unknown.said).toContain("send, open, status, erase");
     expect(unknown.said).not.toContain("hunter2");
     expect((await type(["open", "--expires", "1h"])).said).toContain("--expires");
+    const extra = await type(["open", "hunter2", "b"]);
+    expect(extra).toMatchObject({ exit: EXIT.usage, said: `${texts.tooMany} ${texts.seeHelp}` });
   });
 
   it("s'arrête à Ctrl+C sans rien dire d'autre", async () => {

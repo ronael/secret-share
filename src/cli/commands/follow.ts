@@ -12,10 +12,11 @@ const endOf = (reason: GoneReason | "unknown", { site }: Tools["texts"]) => sent
 /** Dit où en est un secret, sans l'ouvrir. Le lien du secret convient aussi : on n'envoie que son identifiant. */
 export const status: Command = {
   options: [],
+  takes: 1,
 
-  async run({ argument }, tools) {
+  async run({ args }, tools) {
     const { connect, terminal, texts } = tools;
-    const { origin, link } = await givenLink(argument, tools);
+    const { origin, link } = await givenLink(args, tools);
     const state = secretState(await connect(origin).status(link.id));
     const { lead, soft } = texts.site.follow.waiting;
     if (terminal.showsResult) {
@@ -29,10 +30,11 @@ export const status: Command = {
 /** Efface un secret que personne n'a ouvert. Déjà ouvert, il est trop tard, et le code de sortie le dit. */
 export const erase: Command = {
   options: [],
+  takes: 1,
 
-  async run({ argument }, tools) {
+  async run({ args }, tools) {
     const { connect, terminal, texts } = tools;
-    const found = await givenLink(argument, tools);
+    const found = await givenLink(args, tools);
     if (found.kind === "secret") throw new Failure(EXIT.usage, texts.link.onlyOpens);
     const state = await createFollowed(connect(found.origin), found.link)
       .withdraw()

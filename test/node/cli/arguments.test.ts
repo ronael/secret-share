@@ -19,12 +19,12 @@ function refusal(...args: string[]): string {
 
 describe("ligne de commande", () => {
   it("lit une commande, ce qu'elle prend et ses options, dans n'importe quel ordre", () => {
-    const expected = { command: "send", argument: "a.pdf", options: { expires: "1h", passphrase: true } };
-    expect(parse("send", "a.pdf", "--expires", "1h", "--passphrase")).toEqual(expected);
-    expect(parse("-p", "send", "-e1h", "a.pdf")).toEqual(expected);
-    expect(parse("send", "--expires=1h", "-p", "--", "a.pdf")).toEqual(expected);
-    expect(parse("open", "-o", "-")).toEqual({ command: "open", argument: null, options: { output: "-" } });
-    expect(parse()).toEqual({ command: null, argument: null, options: {} });
+    const expected = { command: "send", args: ["a.pdf", "b.png"], options: { expires: "1h", passphrase: true } };
+    expect(parse("send", "a.pdf", "b.png", "--expires", "1h", "--passphrase")).toEqual(expected);
+    expect(parse("-p", "send", "-e1h", "a.pdf", "b.png")).toEqual(expected);
+    expect(parse("send", "a.pdf", "--expires=1h", "-p", "--", "b.png")).toEqual(expected);
+    expect(parse("open", "-o", "-")).toEqual({ command: "open", args: [], options: { output: "-" } });
+    expect(parse()).toEqual({ command: null, args: [], options: {} });
   });
 
   it("donne l'aide même au milieu d'une commande mal écrite", () => {
@@ -37,16 +37,14 @@ describe("ligne de commande", () => {
     expect(refusal("send", "-e")).toContain("A value is missing after -e.");
     expect(refusal("open", "-o", "--force")).toContain("A value is missing after -o.");
     expect(refusal("open", "--force=oui")).toContain("--force takes no value.");
-    expect(refusal("send", "a", "b")).toContain("Too many arguments");
   });
 
-  it("refuse une phrase de passe en argument, sous toutes ses formes, en disant quoi faire", () => {
+  it("refuse une phrase de passe collée à son option, en disant quoi faire", () => {
     expect(refusal("send", "--passphrase=hunter2")).toContain("READONCE_PASSPHRASE");
-    expect(refusal("send", "-p", "hunter2", "a.pdf")).toContain("READONCE_PASSPHRASE");
   });
 
   it("ne répète jamais ce qui pourrait être un secret", () => {
-    for (const args of [["send", "--hunter2"], ["send", "--passphrase=hunter2"], ["send", "-p", "hunter2", "a"], ["send", "hunter2", "b"], ["open", "--force=hunter2"]]) {
+    for (const args of [["send", "--hunter2"], ["send", "--passphrase=hunter2"], ["open", "--force=hunter2"]]) {
       expect(refusal(...args), args.join(" ")).not.toContain("hunter2");
     }
   });

@@ -11,6 +11,7 @@ It needs Node 22.18 or later, and nothing else: one JavaScript file, no dependen
 ```sh
 readonce send                              # asks for the text, without showing it
 readonce send contract.pdf -e 1h -p        # sends a file, for one hour, with a passphrase
+readonce send photos/*.jpg                 # sends several, together in a .zip archive
 vault read -field=key db | readonce send   # sends what a command prints
 ```
 

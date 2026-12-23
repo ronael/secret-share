@@ -4,7 +4,7 @@ import type { Format } from "../../../i18n/format";
 import { useFormat, useMessages } from "../../../i18n/context";
 import { archiveEntries } from "../archive-entries";
 import { type CreateMessages, createMessages } from "../messages";
-import { filesUsage } from "../store";
+import { filesUsage } from "../usage";
 
 /** Deux fichiers peuvent porter le même nom : c'est un numéro qui les distingue à l'écran. */
 const ids = new WeakMap<File, number>();

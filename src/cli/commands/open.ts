@@ -169,7 +169,7 @@ async function deliver(secret: UnsealedSecret, destination: Destination, tools: 
     return secret.erased;
   }
 
-  const { header, blob } = await secret.download((received) => terminal.progress(texts.open.progress(received / secret.size)));
+  const { header, blob, riskyInside } = await secret.download((received) => terminal.progress(texts.open.progress(received / secret.size)));
   if (destination.to === "output") {
     await terminal.result(blob);
     return secret.received();
@@ -181,6 +181,7 @@ async function deliver(secret: UnsealedSecret, destination: Destination, tools: 
   await announceFile(path, header.size, tools);
   if (destination.to === "folder" && name !== header.name) terminal.say(texts.open.renamed(header.name));
   if (isRiskyFile(header.name)) terminal.say(texts.site.open.file.risky);
+  else if (riskyInside !== null) terminal.say(texts.site.open.file.riskyInside(riskyInside));
   return erased;
 }
 
@@ -193,10 +194,11 @@ function withFate(error: unknown, fate: string, tools: Tools): Failure {
 
 export const open: Command = {
   options: ["output", "force"],
+  takes: 1,
 
-  async run({ argument, options }, tools) {
+  async run({ args, options }, tools) {
     const { connect, terminal, texts } = tools;
-    const found = await givenLink(argument, tools);
+    const found = await givenLink(args, tools);
     if (found.kind === "follow") throw new Failure(EXIT.usage, texts.link.onlyFollows);
     const { origin, link } = found;
     const site = chosenSite(undefined, tools);

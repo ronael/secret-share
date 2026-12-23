@@ -2,54 +2,12 @@ import { isShortPassphrase } from "../../client/features/create/problems";
 import { suggestPassphrase } from "../../client/features/create/passphrase";
 import { type CreatedSecret, createSecret, type SecretContent } from "../../client/features/create/usecases/create-secret";
 import { ApiError } from "../../client/core/http";
-import { normalizePassphrase, textByteLength } from "../../crypto";
-import { projectConfig } from "../../project/config/index";
+import { normalizePassphrase } from "../../crypto";
 import { EXIT, Failure } from "../exit";
 import { DEFAULT_TTL, TTL_SECONDS } from "../ttl";
 import type { Command, Tools } from "./command";
+import { contentToSend } from "./content";
 import { chosenSite, passphraseFromEnv } from "./shared";
-
-const { fileMaxBytes, textMaxBytes } = projectConfig.limits;
-
-/**
- * `echo` et la plupart des commandes finissent leur réponse par un retour à la ligne, qui ne fait
- * pas partie d'un mot de passe. Un texte de plusieurs lignes, lui, part tel quel.
- */
-function withoutFinalBreak(text: string): string {
-  const line = text.replace(/\r?\n$/, "");
-  return line.includes("\n") ? text : line;
-}
-
-function decode(bytes: Uint8Array, texts: Tools["texts"]): string {
-  try {
-    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
-  } catch {
-    throw new Failure(EXIT.usage, `${texts.send.notText} ${texts.send.asFile}`);
-  }
-}
-
-async function textToSend({ terminal, texts }: Tools): Promise<SecretContent> {
-  const tooLong = () => new Failure(EXIT.refused, `${texts.site.create.problem("text-too-long", { mode: "text", bytes: 0, fileName: "" })} ${texts.send.asFile}`);
-  // De quoi voir qu'il est trop long, retour à la ligne final compris, sans tout lire.
-  const most = textMaxBytes + 3;
-  const piped = await terminal.input(most);
-  if (piped?.length === most) throw tooLong();
-  const text = withoutFinalBreak(piped === null ? ((await terminal.askHidden(texts.send.ask)) ?? "") : decode(piped, texts));
-  if (text === "") throw new Failure(EXIT.usage, texts.send.empty);
-  if (textByteLength(text) > textMaxBytes) throw tooLong();
-  // Tapé sans rien voir : son nombre de caractères dit au moins s'il est entier.
-  if (piped === null) terminal.note(texts.send.got(Array.from(text).length));
-  return { kind: "text", text };
-}
-
-async function fileToSend(path: string, { files, texts }: Tools): Promise<SecretContent> {
-  const refusals = { nothing: texts.send.noFile, folder: texts.send.folder, other: texts.send.notRegular };
-  const kind = await files.kind(path);
-  if (kind !== "file") throw new Failure(EXIT.usage, refusals[kind]);
-  const file = await files.read(path);
-  if (file.size > fileMaxBytes) throw new Failure(EXIT.refused, texts.site.create.problem("file-too-large", { mode: "file", bytes: file.size, fileName: file.name }));
-  return { kind: "files", files: [file] };
-}
 
 interface Chosen {
   passphrase: string;
@@ -87,15 +45,17 @@ async function announce(created: CreatedSecret, chosen: Chosen | null, { termina
 
 export const send: Command = {
   options: ["expires", "passphrase", "site"],
+  takes: Number.POSITIVE_INFINITY,
 
-  async run({ argument, options }, tools) {
+  async run({ args, options }, tools) {
     const { connect, signal, terminal, texts } = tools;
     const origin = chosenSite(options.site, tools);
     const ttlSeconds = TTL_SECONDS.get(options.expires ?? DEFAULT_TTL);
     if (ttlSeconds === undefined) throw new Failure(EXIT.usage, texts.badExpiry);
     const fromEnv = passphraseFromEnv(tools);
 
-    const content = argument === null ? await textToSend(tools) : await fileToSend(argument, tools);
+    // « -p motdepasse fichier » : l'erreur la plus naturelle, et la plus gênante.
+    const content = await contentToSend(args, options.passphrase ? texts.passphrase.inArgument : texts.send.ifSecret, tools);
     const chosen = options.passphrase && fromEnv === null ? await choosePassphrase(tools) : null;
     const created = await createSecret(connect(origin), content, {
       ttlSeconds,
@@ -107,6 +67,7 @@ export const send: Command = {
     }).catch((error: unknown) => {
       throw creationFailure(error, content, tools);
     });
+    if (args.length > 1 && created.file !== null) terminal.note(texts.send.bundled(created.file.name, created.file.size));
     await announce(created, chosen, tools);
     return EXIT.done;
   },
