@@ -77,7 +77,7 @@ export async function send(path: string, init: RequestInit): Promise<Response> {
 }
 
 /** L'erreur d'une réponse refusée, d'après son code et son corps JSON s'il y en a un. */
-function errorFor(status: number, text: string): ApiError {
+export function errorFor(status: number, text: string): ApiError {
   let body: Partial<ErrorResponse> = {};
   try {
     body = JSON.parse(text) as Partial<ErrorResponse>;

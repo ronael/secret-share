@@ -1,0 +1,404 @@
+/** Les commandes de bout en bout, avec un serveur en mémoire, un terminal de papier et un vrai dossier. */
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { NodeFiles } from "../../../src/cli/adapters/node-files";
+import type { Tools } from "../../../src/cli/commands/command";
+import { EXIT } from "../../../src/cli/exit";
+import { messagesIn } from "../../../src/cli/messages";
+import { run } from "../../../src/cli/run";
+import { createSecret } from "../../../src/client/features/create/usecases/create-secret";
+import { createFormat } from "../../../src/client/i18n/format";
+import { parseLinkFragment } from "../../../src/crypto";
+import { projectConfig } from "../../../src/project/config";
+import { MemorySecretServer } from "../support/memory-server";
+import { PaperTerminal } from "../support/terminal";
+
+const SITE = `https://${projectConfig.domain}`;
+const texts = messagesIn("en", createFormat("en", "en-GB"));
+
+let folder: string;
+let server: MemorySecretServer;
+beforeEach(() => {
+  folder = mkdtempSync(join(tmpdir(), "outil-"));
+  server = new MemorySecretServer();
+});
+afterEach(() => rmSync(folder, { recursive: true, force: true }));
+
+interface Situation extends Partial<Pick<Tools, "signal" | "files">> {
+  answers?: string[];
+  piped?: string | Uint8Array;
+  showsResult?: boolean;
+  env?: Partial<Tools["env"]>;
+}
+
+/** Tape une commande ; rend son code de sortie et ce qu'elle a écrit. */
+async function type(args: string[], { answers, piped, showsResult, env, ...rest }: Situation = {}) {
+  const terminal = new PaperTerminal(answers, piped ?? null, showsResult);
+  const connected: string[] = [];
+  const exit = await run(args, {
+    terminal,
+    files: new NodeFiles(),
+    texts,
+    connect(origin) {
+      connected.push(origin);
+      return server;
+    },
+    env: { passphrase: undefined, site: undefined, ...env },
+    signal: new AbortController().signal,
+    ...rest,
+  });
+  return { exit, terminal, connected, said: terminal.said.join("\n"), link: terminal.output.trim() };
+}
+
+const send = async (text: string, passphrase: string | null = null) =>
+  createSecret(server, { kind: "text", text }, { origin: SITE, archiveName: String, ttlSeconds: 3600, passphrase });
+
+const sendFile = async (content: string, name: string) =>
+  createSecret(server, { kind: "files", files: [new File([content], name)] }, { origin: SITE, archiveName: String, ttlSeconds: 3600, passphrase: null });
+
+/** Le secret attend toujours : rien n'a été ouvert. */
+const stillWaits = async (link: string) => (await server.status(parseLinkFragment(new URL(link).hash)?.id ?? "")).state === "sealed";
+
+describe("envoyer", () => {
+  it("met le lien, seul, sur la sortie standard, et le lien de suivi à côté", async () => {
+    const { exit, terminal, link, said } = await type(["send", "-e", "1h"], { piped: "hunter2\n" });
+    expect(exit).toBe(EXIT.done);
+    expect(terminal.output).toMatch(/^https:\/\/\S+\/#v1\.\S+\n$/);
+    expect(said).toMatch(/\/#s1\.\S+$/);
+    expect(said).not.toContain(link);
+    expect([...server.secrets.values()][0]?.ttlSeconds).toBe(3600);
+    expect((await type(["open", link])).terminal.output).toBe("hunter2");
+  });
+
+  it.each([
+    ["un mot de passe suivi d'un retour à la ligne", "hunter2\r\n", "hunter2"],
+    ["une ligne qui finit par des espaces", "hunter2  \n", "hunter2  "],
+    ["une clé de plusieurs lignes, telle quelle", "BEGIN\nabc\nEND\n", "BEGIN\nabc\nEND\n"],
+    ["un texte à la limite de taille", `${"x".repeat(projectConfig.limits.textMaxBytes)}\n`, "x".repeat(projectConfig.limits.textMaxBytes)],
+  ])("envoie %s", async (_, piped, expected) => {
+    const { link } = await type(["send"], { piped });
+    expect((await type(["open", link])).terminal.output).toBe(expected);
+  });
+
+  it("demande le texte sans l'afficher quand rien n'arrive par un tube", async () => {
+    const { link, terminal } = await type(["send"], { answers: ["saisi"] });
+    expect(terminal.asked).toEqual([texts.send.ask]);
+    expect(terminal.noted.join()).toContain("5\u00a0characters");
+    expect((await type(["open", link])).terminal.output).toBe("saisi");
+  });
+
+  it("refuse un secret donné en argument, sans le répéter, en disant quoi faire", async () => {
+    for (const secret of ["hunter2", "x".repeat(5000), "a/b\\c d'é"]) {
+      const { exit, said, terminal } = await type(["send", secret]);
+      expect(exit).toBe(EXIT.usage);
+      expect(said).toBe(texts.send.noFile);
+      expect(terminal.output).toBe("");
+    }
+    expect(server.secrets.size).toBe(0);
+  });
+
+  it.each([
+    ["rien", "\n", EXIT.usage, "empty"],
+    ["trop long", `${"x".repeat(projectConfig.limits.textMaxBytes)}yz`, EXIT.refused, "send <file>"],
+    ["bien trop long", "é".repeat(projectConfig.limits.textMaxBytes), EXIT.refused, "send <file>"],
+    ["ce qui n'est pas du texte", new Uint8Array([0x89, 0x50, 0xff, 0x00]), EXIT.usage, "send <file>"],
+  ])("n'envoie pas %s", async (_, piped, expected, hint) => {
+    const { exit, said } = await type(["send"], { piped });
+    expect(exit).toBe(expected);
+    expect(said).toContain(hint);
+    expect(server.secrets.size).toBe(0);
+  });
+
+  it("n'envoie ni dossier, ni durée inconnue, ni secret à une adresse en clair", async () => {
+    expect(await type(["send", folder])).toMatchObject({ exit: EXIT.usage, said: texts.send.folder });
+    expect(await type(["send", "-e", "3h"], { piped: "a" })).toMatchObject({ exit: EXIT.usage, said: texts.badExpiry });
+    expect(await type(["send", "--site", "http://pli.example"], { piped: "a" })).toMatchObject({ exit: EXIT.usage, said: texts.badSite });
+    expect(server.secrets.size).toBe(0);
+  });
+
+  it("choisit l'instance : l'option, puis la variable, puis le site", async () => {
+    const env = { site: "https://pli.exemple" };
+    expect((await type(["send"], { piped: "a" })).connected).toEqual([SITE]);
+    expect((await type(["send"], { piped: "a", env })).connected).toEqual(["https://pli.exemple"]);
+    const chosen = await type(["send", "--site", "https://autre.exemple/"], { piped: "a", env });
+    expect(chosen.connected).toEqual(["https://autre.exemple"]);
+    expect(chosen.link).toMatch(/^https:\/\/autre\.exemple\/#/);
+  });
+
+  it("dit pourquoi la création est refusée", async () => {
+    server.offline = true;
+    const { exit, said, terminal } = await type(["send"], { piped: "a" });
+    expect(exit).toBe(EXIT.network);
+    expect(said).toBe(texts.site.follow.problem("network"));
+    expect(terminal.output).toBe("");
+  });
+});
+
+describe("phrase de passe", () => {
+  it("se tape deux fois, et recommence si les deux diffèrent", async () => {
+    const { link, terminal } = await type(["send", "-p"], { piped: "a", answers: ["cheval agrafe", "cheval agraffe", "cheval agrafe", "cheval agrafe "] });
+    expect(terminal.asked).toHaveLength(4);
+    expect((await type(["open", link], { answers: ["cheval agrafe"] })).terminal.output).toBe("a");
+  });
+
+  it("laissée vide, elle est tirée au hasard, puis montrée", async () => {
+    const { link, said } = await type(["send", "-p"], { piped: "a", answers: [" "] });
+    const suggested = /: (\S+-\S+-\S+)\n/.exec(said)?.[1] ?? "";
+    expect((await type(["open", link], { answers: [suggested] })).terminal.output).toBe("a");
+  });
+
+  it("vient de la variable d'un script, sans rien demander ; vide, elle est refusée", async () => {
+    const env = { passphrase: "cheval agrafe" };
+    const { link, terminal } = await type(["send"], { piped: "a", env });
+    expect(terminal.asked).toEqual([]);
+    expect(parseLinkFragment(new URL(link).hash)?.hasPassphrase).toBe(true);
+    expect((await type(["open", link], { env })).terminal.output).toBe("a");
+
+    const before = server.secrets.size;
+    expect(await type(["send"], { piped: "a", env: { passphrase: " " } })).toMatchObject({ exit: EXIT.passphrase, said: texts.passphrase.emptyVariable });
+    expect(await type(["send", "-p"], { piped: "a" })).toMatchObject({ exit: EXIT.passphrase, said: texts.passphrase.nobody });
+    expect(server.secrets.size).toBe(before);
+  });
+
+  it("fausse, elle se redemande ; donnée par une variable, elle ne coûte qu'un essai", async () => {
+    const { link } = await send("a", "cheval agrafe");
+    const typed = await type(["open", link], { answers: ["", "faux", "cheval agrafe"] });
+    expect(typed.terminal.output).toBe("a");
+    expect(typed.said).toContain("4\u00a0attempts");
+
+    const other = await send("a", "cheval agrafe");
+    const { exit, said } = await type(["open", other.link], { env: { passphrase: "faux" } });
+    expect(exit).toBe(EXIT.passphrase);
+    expect(said).toContain("4\u00a0attempts");
+    expect(await stillWaits(other.link)).toBe(true);
+  });
+
+  it("dit que le secret est effacé au dernier essai raté", async () => {
+    const { link } = await send("a", "cheval agrafe");
+    const { exit, said } = await type(["open", link], { answers: ["1", "2", "3", "4", "5", "cheval agrafe"] });
+    expect(exit).toBe(EXIT.erased);
+    expect(said).toContain(texts.site.open.end({ name: "gone", reason: "attempts" }).lead);
+  });
+});
+
+describe("ouvrir un texte", () => {
+  it("lit aussi le lien dans un tube, ou le demande", async () => {
+    expect((await type(["open"], { piped: `${(await send("a")).link}\n` })).terminal.output).toBe("a");
+    expect((await type(["open"], { answers: [(await send("b")).link] })).terminal.output).toBe("b");
+    expect(await type(["open"])).toMatchObject({ exit: EXIT.usage, said: texts.link.missing });
+  });
+
+  it("ne l'ouvre qu'une fois, et le dit ensuite par son code", async () => {
+    const { link } = await send("a");
+    await type(["open", link]);
+    const { exit, terminal, said } = await type(["open", link]);
+    expect(exit).toBe(EXIT.opened);
+    expect(terminal.output).toBe("");
+    expect(said).toContain(texts.site.open.end({ name: "gone", reason: "opened" }).body);
+  });
+
+  it("donne un code différent à chaque fin", async () => {
+    const expired = await send("a");
+    server.expire(parseLinkFragment(new URL(expired.link).hash)?.id ?? "");
+    expect((await type(["open", expired.link])).exit).toBe(EXIT.expired);
+    const taken = await send("a");
+    await type(["erase", taken.followLink]);
+    expect((await type(["open", taken.link])).exit).toBe(EXIT.erased);
+    const { link } = await send("a");
+    expect((await type(["open", link.slice(0, -1)])).exit).toBe(EXIT.damaged);
+    server.offline = true;
+    expect((await type(["open", link])).exit).toBe(EXIT.network);
+  });
+
+  it("à l'écran, écrit en toutes lettres ce qui agirait sur le terminal ; dans un tube, le texte exact", async () => {
+    const tricky = "mot\u001b]0;titre\u0007 de\r passe\u202e\u009b2J\tfin\r\nligne";
+    const shown = await type(["open", (await send(tricky)).link], { showsResult: true });
+    expect(shown.terminal.output).toBe("mot\\x1b]0;titre\\x07 de\\x0d passe\\u202e\\x9b2J\tfin\r\nligne\n");
+    expect(shown.said).toContain(texts.open.controls);
+    const piped = await type(["open", (await send(tricky)).link]);
+    expect(piped.terminal.output).toBe(tricky);
+    expect(piped.said).toBe("");
+  });
+
+  it("l'écrit dans un fichier que seule la personne peut lire, sans l'afficher", async () => {
+    const path = join(folder, ".env");
+    const { exit, terminal } = await type(["open", (await send("CLE=hunter2\nAUTRE=1\n")).link, "-o", path]);
+    expect(exit).toBe(EXIT.done);
+    expect(terminal.output).toBe(`${path}\n`);
+    expect(readFileSync(path, "utf8")).toBe("CLE=hunter2\nAUTRE=1\n");
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+  });
+
+  it("n'ouvre rien s'il manque le nom du fichier où l'écrire", async () => {
+    const { link } = await send("a");
+    expect(await type(["open", link, "-o", folder])).toMatchObject({ exit: EXIT.usage, said: texts.open.nameNeeded });
+    expect(await stillWaits(link)).toBe(true);
+  });
+
+  it("prévient quand le lien mène ailleurs que prévu", async () => {
+    const { link } = await send("a");
+    const { said, connected } = await type(["open", link], { env: { site: "https://pli.exemple" } });
+    expect(said).toBe(texts.link.elsewhere(projectConfig.domain, "pli.exemple"));
+    expect(connected).toEqual([SITE]);
+  });
+});
+
+describe("ouvrir un fichier", () => {
+  it("l'enregistre dans le dossier voulu, sous un nom qui n'en sort pas", async () => {
+    const { exit, terminal, said } = await type(["open", (await sendFile("contenu", "../../évasion.txt")).link, "-o", folder]);
+    expect(exit).toBe(EXIT.done);
+    expect(readdirSync(folder)).toEqual(["_.._évasion.txt"]);
+    expect(terminal.output).toBe(`${join(folder, "_.._évasion.txt")}\n`);
+    expect(said).toBe(texts.open.renamed("../../évasion.txt"));
+    expect(statSync(join(folder, "_.._évasion.txt")).mode & 0o777).toBe(0o600);
+  });
+
+  it("ne prend jamais une place dans un dossier, pas même celle d'un lien symbolique", async () => {
+    writeFileSync(join(folder, "a.txt"), "avant");
+    const elsewhere = join(folder, "ailleurs");
+    mkdirSync(elsewhere);
+    symlinkSync(join(elsewhere, "cible"), join(folder, "a (1).txt"));
+    const { terminal } = await type(["open", (await sendFile("reçu", "a.txt")).link, "-o", folder, "--force"]);
+    expect(terminal.output).toBe(`${join(folder, "a (2).txt")}\n`);
+    expect(readFileSync(join(folder, "a.txt"), "utf8")).toBe("avant");
+    expect(readFileSync(join(folder, "a (2).txt"), "utf8")).toBe("reçu");
+    expect(readdirSync(elsewhere)).toEqual([]);
+  });
+
+  it("ne remplace le fichier désigné qu'avec l'accord de la personne, demandé avant d'ouvrir", async () => {
+    const path = join(folder, "a.txt");
+    writeFileSync(path, "avant");
+    const { link } = await sendFile("reçu", "b.txt");
+    for (const answers of [[], [""], ["n"]]) {
+      expect(await type(["open", link, "-o", path], { answers })).toMatchObject({ exit: EXIT.file, said: texts.open.taken(path) });
+    }
+    expect(readFileSync(path, "utf8")).toBe("avant");
+    expect(await stillWaits(link)).toBe(true);
+
+    expect((await type(["open", link, "-o", path], { answers: ["y"] })).exit).toBe(EXIT.done);
+    expect(readFileSync(path, "utf8")).toBe("reçu");
+    expect((await type(["open", (await sendFile("encore", "b.txt")).link, "-o", path, "-f"])).exit).toBe(EXIT.done);
+    expect(readFileSync(path, "utf8")).toBe("encore");
+  });
+
+  it("n'ouvre rien si l'endroit ne convient pas", async () => {
+    const { link } = await sendFile("reçu", "a.txt");
+    const locked = join(folder, "fermé");
+    mkdirSync(locked);
+    chmodSync(locked, 0o500);
+    const missing = join(folder, "absent");
+    const tiny: Tools["files"] = Object.assign(new NodeFiles(), { noRoom: async () => "full" });
+    expect(await type(["open", link, "-o", locked])).toMatchObject({ exit: EXIT.file, said: texts.open.noRoom.protected(locked) });
+    expect(await type(["open", link, "-o", join(missing, "a.txt")])).toMatchObject({ exit: EXIT.file, said: texts.open.noRoom.missing(missing) });
+    expect(await type(["open", link, "-o", `${missing}/`])).toMatchObject({ exit: EXIT.file, said: texts.open.noRoom.missing(`${missing}/`) });
+    expect(await type(["open", link, "-o", folder], { files: tiny })).toMatchObject({ exit: EXIT.file, said: texts.open.noRoom.full(folder) });
+    expect(await type(["open", link, "-o", "-"], { showsResult: true })).toMatchObject({ exit: EXIT.usage, said: texts.open.notOnScreen });
+    expect(await stillWaits(link)).toBe(true);
+    expect((await type(["open", link, "-o", "-"])).terminal.output).toBe("reçu");
+  });
+
+  it("ne le dit reçu au serveur qu'une fois sur le disque, et demande une autre place si l'écriture échoue", async () => {
+    const { link } = await sendFile("reçu", "a.txt");
+    const id = parseLinkFragment(new URL(link).hash)?.id ?? "";
+    const kept: number[] = [];
+    const files = new NodeFiles();
+    const save = files.save.bind(files);
+    let failures = 1;
+    files.save = async (...args) => {
+      kept.push(server.secrets.get(id)?.ciphertext.length ?? 0);
+      if (failures-- > 0) throw Object.assign(new Error("plus de place"), { code: "ENOSPC" });
+      return save(...args);
+    };
+    const { exit, terminal } = await type(["open", link, "-o", folder], { files, answers: [folder] });
+    expect(exit).toBe(EXIT.done);
+    expect(terminal.asked.join()).toContain("ENOSPC");
+    expect(readFileSync(join(folder, "a.txt"), "utf8")).toBe("reçu");
+    // À chaque écriture, le serveur avait encore sa copie ; il ne l'a plus ensuite.
+    expect(Math.min(...kept)).toBeGreaterThan(0);
+    expect(server.secrets.get(id)?.ciphertext).toHaveLength(0);
+  });
+
+  it("ne laisse pas un fichier à moitié écrit", async () => {
+    const cut = new Blob();
+    cut.stream = () =>
+      new ReadableStream({
+        start: (controller) => controller.enqueue(new TextEncoder().encode("début")),
+        pull: (controller) => controller.error(new Error("plus de place")),
+      });
+    await expect(new NodeFiles().save(join(folder, "a.txt"), cut, false)).rejects.toThrow("plus de place");
+    expect(readdirSync(folder)).toEqual([]);
+  });
+
+  it("dit que le secret est perdu quand il est ouvert mais ne peut pas être rendu", async () => {
+    const files: Tools["files"] = Object.assign(new NodeFiles(), {
+      save: async () => {
+        throw Object.assign(new Error("refusé"), { code: "EPERM" });
+      },
+    });
+    const { exit, said } = await type(["open", (await sendFile("reçu", "a.txt")).link, "-o", folder], { files });
+    expect(exit).toBe(EXIT.file);
+    expect(said).toBe(`${texts.open.notSaved("EPERM")}\n${texts.open.lost}`);
+  });
+
+  it("prévient d'un type de fichier qui peut être dangereux", async () => {
+    expect((await type(["open", (await sendFile("x", "facture.command")).link, "-o", folder])).said).toBe(texts.site.open.file.risky);
+  });
+});
+
+describe("suivre", () => {
+  it("répond d'un mot, par le lien de suivi comme par celui du secret, sans rien ouvrir", async () => {
+    const { link, followLink } = await send("a");
+    for (const known of [followLink, link]) expect(await type(["status", known])).toMatchObject({ exit: EXIT.done, link: "waiting", said: "" });
+    expect((await type(["status"], { piped: followLink })).terminal.output).toBe("waiting\n");
+    await type(["open", link]);
+    expect(await type(["status", followLink])).toMatchObject({ exit: EXIT.done, link: "opened" });
+  });
+
+  it("efface un secret qui attend, et dit s'il est trop tard", async () => {
+    const early = await send("a");
+    expect((await type(["erase", early.followLink])).exit).toBe(EXIT.done);
+    expect((await type(["status", early.followLink])).link).toBe("withdrawn");
+    const late = await send("a");
+    await type(["open", late.link]);
+    const { exit, said } = await type(["erase", late.followLink]);
+    expect(exit).toBe(EXIT.opened);
+    expect(said).toContain(texts.site.follow.end({ name: "gone", reason: "opened" }).lead);
+  });
+
+  it("ne confond pas les deux liens", async () => {
+    const { link, followLink } = await send("a");
+    expect(await type(["erase", link])).toMatchObject({ exit: EXIT.usage, said: texts.link.onlyOpens });
+    expect(await type(["open", followLink])).toMatchObject({ exit: EXIT.usage, said: texts.link.onlyFollows });
+    expect(await stillWaits(link)).toBe(true);
+  });
+});
+
+describe("commandes", () => {
+  it("donne l'aide sur la sortie standard quand on la demande, à côté quand il manque une commande", async () => {
+    expect((await type(["--help"])).terminal.output).toBe(`${texts.help}\n`);
+    expect(await type([])).toMatchObject({ exit: EXIT.usage, link: "", said: texts.help });
+    expect((await type(["-V"])).terminal.output).toMatch(/^readonce \d+\.\d+\.\d+\n$/);
+  });
+
+  it("ne répète pas une commande inconnue, et refuse une option d'une autre commande", async () => {
+    const unknown = await type(["hunter2"]);
+    expect(unknown.exit).toBe(EXIT.usage);
+    expect(unknown.said).toContain("send, open, status, erase");
+    expect(unknown.said).not.toContain("hunter2");
+    expect((await type(["open", "--expires", "1h"])).said).toContain("--expires");
+  });
+
+  it("s'arrête à Ctrl+C sans rien dire d'autre", async () => {
+    const stopping = new AbortController();
+    const files: Tools["files"] = Object.assign(new NodeFiles(), {
+      kind: async () => {
+        stopping.abort();
+        throw new Error("en plein travail");
+      },
+    });
+    expect(await type(["send", "a"], { files, signal: stopping.signal })).toMatchObject({ exit: EXIT.interrupted, said: texts.interrupted });
+    expect(existsSync(join(folder, "a"))).toBe(false);
+  });
+});

@@ -9,16 +9,15 @@
 // `pnpm e2e` demande Google Chrome.
 import { randomBytes } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
-import { unstable_startWorker } from "wrangler";
 import { GITHUB_API } from "../src/dashboard/protocol.ts";
 import { pageTitle, projectConfig, publicPages } from "../src/project/config/index.ts";
 import { readZip } from "../test/node/support/zip-reader.ts";
 import { say } from "./language.mjs";
 import { checkHar, checkLiveSite, sendSecret, stage, visitor } from "./live-check.mjs";
+import { LOCAL, registry, startWorker } from "./local-worker.mjs";
 import { newPasskeyLink, SETTING } from "./passkey.mjs";
 
 /** Ce que voit un visiteur anglophone quand il efface le secret qu'il a envoyé, puis quand le destinataire l'ouvre. */
@@ -233,35 +232,6 @@ async function recordedVisitProblems(origin) {
     await browser.close();
     await rm(folder, { recursive: true, force: true });
   }
-}
-
-/** Un port libre : un Worker doit savoir d'avance à quelle adresse on l'appelle. */
-function freePort() {
-  return new Promise((resolve) => {
-    const probe = createServer().listen(0, "localhost", () => {
-      const { port } = probe.address();
-      probe.close(() => resolve(port));
-    });
-  });
-}
-
-/** Comme dans .dev.vars.example : le runtime local ne gère pas les juridictions. */
-const LOCAL = { DO_JURISDICTION: "none" };
-
-/** Où les Workers de ce parcours se trouvent l'un l'autre, sans voir ceux d'un `pnpm dev` ouvert à côté. */
-const registry = await mkdtemp(join(tmpdir(), "workers-"));
-
-async function startWorker(config, vars) {
-  const port = await freePort();
-  const worker = await unstable_startWorker({
-    config,
-    // Comme `pnpm dev` (--infer-origin-from-routes=false) : le Worker se sait en local, et
-    // ne renvoie pas vers le domaine en HTTPS.
-    dev: { server: { hostname: "localhost", port }, origin: { hostname: `localhost:${port}`, secure: false }, inspector: false, persist: false, registry },
-    bindings: Object.fromEntries(Object.entries(vars).map(([name, value]) => [name, { type: "plain_text", value }])),
-  });
-  await worker.ready;
-  return worker;
 }
 
 /** Donne à la page de quoi garder une passkey : Chrome simule un appareil, qui reconnaît la personne sans rien demander. */

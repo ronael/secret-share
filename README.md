@@ -32,6 +32,20 @@ The sender keeps a second link, for status. It says whether the secret is still 
 
 On the server side, everything runs on Cloudflare: a Worker, one Durable Object per secret, which counts attempts and erases the content at the right time, and R2 storage located in the European Union. [docs/security.md](docs/security.md) details what remains readable if part of the chain is compromised, the limits of the approach and what to check over time.
 
+## From a terminal
+
+`readonce` does the same as the site, without a browser. It encrypts and decrypts on your computer, with the same code, and a link created on one side opens on the other.
+
+```bash
+readonce send                              # asks for the text, without showing it
+readonce send contract.pdf -e 1h -p        # sends a file, for one hour, with a passphrase
+readonce open 'https://<domain>/#v1…'      # shows the text, or saves the file here
+```
+
+The result goes to standard output on its own, an exit code tells what happened, and a secret given as an argument is refused, because it would stay in the history. [src/cli/README.md](src/cli/README.md) lists every command, and [docs/security.md](docs/security.md#from-a-terminal) says what differs from the page.
+
+It is a single JavaScript file, with no dependency, for Node 22.18 or later. It is not on npm yet: after `pnpm build`, run `node dist/cli/readonce.mjs`.
+
 ## Try it locally
 
 You need Node 22.18 or later (`.nvmrc` gives the CI's version), and pnpm through Corepack (`corepack enable`), which picks the version pinned in `package.json`.
@@ -51,6 +65,8 @@ The site opens at <http://localhost:8787>, with the creation form at the top of 
 `pnpm check` runs everything the CI runs: the types, the linter, the tests of the encryption and of the creation and opening flows under Node, the Worker tests in Cloudflare's runtime, and the build.
 
 The build is reproducible: from the same commit, anyone gets exactly the same bytes. The footer shows that commit; so start from a clone of the repository, not from a ZIP archive, which does not know it. `dist/manifest.json` lists the hash of every file served, the CI publishes its own on every commit, and `pnpm live-check https://<domain>` compares a live site with your build in Google Chrome, file by file, security headers included, then creates two test secrets there, a text and a file, opens them and checks that they no longer open. `pnpm e2e` runs the same check on a local Worker; the CI runs it on every commit. This check sees a mistake or a crude change, not a careful attacker: [docs/security.md](docs/security.md#the-limits) explains why. To check what your own browser received, on a visit nothing tells apart from any other, `pnpm live-check --har export.har` compares the Network tab's HAR export with the build, offline; [docs/security.md](docs/security.md#check-your-own-visit) explains how to make the export.
+
+`pnpm e2e` also passes texts and files between the command line tool and the site, both ways, dropped connections included. `dist/cli-manifest.json` gives the hash of that tool's files, apart from the site's.
 
 To verify the live version, build the latest deployment, not `main`, which may have moved on since. Every deployment carries a signed `deploy-…` tag; the public key that verifies it is in `.github/deploy-key.asc`:
 
@@ -75,6 +91,8 @@ The encryption is in `src/crypto` (WebCrypto only, no dependency), the shared pr
 The interface, in `src/client`, is written in React, with Motion for animation and Tailwind CSS for styling. The design system is in `src/client/design-system`; each screen (`landing`, `create`, `open`, `follow`) is a feature with its HTTP adapter, its use cases, its state and its components. Only `src/client/main.tsx` assembles them.
 
 The dashboard, in `src/dashboard`, is another page and another Worker, built separately into `dist/dashboard`. It follows the same rules and reuses the site's parts, never its screens. It talks to the service only through `src/worker/operations.ts`.
+
+The command line tool, in `src/cli`, reuses the site's encryption, protocol and use cases as they are: create, open, follow. It gives them adapters made for Node, a terminal, a disk and the network, which only `src/cli/main.ts` assembles. A command is one file in `src/cli/commands`. `scripts/build-cli.mjs` turns it into an npm package in `dist/cli`, and nothing else in the repository depends on it.
 
 Each feature keeps its texts in `messages/en.ts` and `messages/fr.ts`, side by side. The French file is the reference: the types reject an English dictionary that lacks a text. `src/client/i18n` picks the language, writes sizes, dates and durations the local way, and remembers, on the device, the language chosen with the button.
 
@@ -159,6 +177,16 @@ Commit, push to `main`, wait for a green CI, then run `pnpm deploy:prod`. The sc
 The script itself comes from the repository. If someone else may have pushed code to it, look at what is coming before you pull it: `git fetch`, then `git diff HEAD origin/main`.
 
 Every day, `.github/workflows/integrity.yml` verifies the signature of the latest deployment, rebuilds it, compares it with the live site and tries two test secrets there. If anything fails, GitHub warns you by email.
+
+### Publishing the command line tool
+
+Deploying does not touch it: `pnpm build` prepares the package in `dist/cli`, and only you publish it. Raise `cliConfig.version` in `src/project/config/index.ts`, push to `main`, wait for a green CI, then, from a clean clone of that commit:
+
+```bash
+pnpm build && npm publish ./dist/cli
+```
+
+The `./` matters: without it, npm would look for a GitHub repository named `dist/cli`.
 
 ## Contributing
 

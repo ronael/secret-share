@@ -32,6 +32,20 @@ La personne qui envoie garde un second lien, pour le suivi. Il dit si le secret 
 
 Côté serveur, tout tourne sur Cloudflare : un Worker, un Durable Object par secret, qui compte les essais et efface le contenu au bon moment, et un stockage R2 situé dans l'Union européenne. [docs/security.fr.md](docs/security.fr.md) détaille ce qui reste lisible si une partie de la chaîne est compromise, les limites de l'approche et ce qu'il faut vérifier dans la durée.
 
+## Depuis un terminal
+
+`readonce` fait la même chose que le site, sans navigateur. Il chiffre et déchiffre sur votre ordinateur, avec le même code, et un lien créé d'un côté s'ouvre de l'autre.
+
+```bash
+readonce send                              # demande le texte, sans l'afficher
+readonce send contrat.pdf -e 1h -p         # envoie un fichier, pour une heure, avec une phrase de passe
+readonce open 'https://<domaine>/#v1…'     # affiche le texte, ou enregistre le fichier ici
+```
+
+Le résultat sort seul sur la sortie standard, un code de sortie dit ce qui s'est passé, et un secret donné en argument est refusé, parce qu'il resterait dans l'historique. [src/cli/README.fr.md](src/cli/README.fr.md) donne toutes les commandes, et [docs/security.fr.md](docs/security.fr.md#depuis-un-terminal) ce qui change par rapport à la page.
+
+C'est un seul fichier JavaScript, sans dépendance, pour Node 22.18 ou plus récent. Il n'est pas encore sur npm : après `pnpm build`, lancez `node dist/cli/readonce.mjs`.
+
 ## Essayer en local
 
 Il faut Node 22.18 ou plus récent (`.nvmrc` donne celle de la CI), et pnpm par Corepack (`corepack enable`), qui prend la version épinglée dans `package.json`.
@@ -51,6 +65,8 @@ Le site s'ouvre sur <http://localhost:8787>, avec le formulaire de création en 
 `pnpm check` lance tout ce que la CI lance : les types, le linter, les tests du chiffrement et des parcours de création et d'ouverture sous Node, les tests du Worker dans le runtime de Cloudflare, et la construction.
 
 La construction est reproductible : depuis le même commit, n'importe qui obtient exactement les mêmes octets. Le bas de page donne ce commit ; partez donc d'un clone du dépôt, pas d'une archive ZIP, qui ne le connaît pas. `dist/manifest.json` liste l'empreinte de chaque fichier servi, la CI publie la sienne à chaque commit, et `pnpm live-check https://<domaine>` compare un site en ligne à votre construction dans Google Chrome, fichier par fichier, en-têtes de sécurité compris, puis y crée deux secrets de test, un texte et un fichier, les ouvre et vérifie qu'ils ne s'ouvrent plus. `pnpm e2e` joue ce même contrôle sur un Worker local ; la CI le lance à chaque commit. Ce contrôle voit une erreur ou une modification grossière, pas un attaquant prudent : [docs/security.fr.md](docs/security.fr.md#les-limites) explique pourquoi. Pour vérifier ce que votre propre navigateur a reçu, lors d'une visite que rien ne distingue d'une autre, `pnpm live-check --har export.har` compare hors ligne l'export HAR de l'onglet Réseau à la construction ; [docs/security.fr.md](docs/security.fr.md#vérifier-sa-visite) explique comment faire l'export.
+
+`pnpm e2e` fait aussi passer des textes et des fichiers entre l'outil en ligne de commande et le site, dans les deux sens, coupures de connexion comprises. `dist/cli-manifest.json` donne l'empreinte des fichiers de cet outil, à part de ceux du site.
 
 Pour vérifier la version en ligne, construisez le dernier déploiement, pas `main`, qui peut avoir avancé depuis. Chaque déploiement porte une étiquette `deploy-…` signée ; la clé publique qui la vérifie est dans `.github/deploy-key.asc` :
 
@@ -75,6 +91,8 @@ Le chiffrement est dans `src/crypto` (WebCrypto seulement, aucune dépendance), 
 L'interface, dans `src/client`, est écrite en React, avec Motion pour les animations et Tailwind CSS pour le style. Le design system est dans `src/client/design-system` ; chaque écran (`landing`, `create`, `open`, `follow`) est une feature avec son adaptateur HTTP, ses cas d'usage, son état et ses composants. Seul `src/client/main.tsx` les assemble.
 
 Le tableau de bord, dans `src/dashboard`, est une autre page et un autre Worker, construits à part dans `dist/dashboard`. Il suit les mêmes règles et reprend les pièces du site, jamais ses écrans. Il ne parle au service que par `src/worker/operations.ts`.
+
+L'outil en ligne de commande, dans `src/cli`, reprend tels quels le chiffrement, le protocole et les cas d'usage du site : créer, ouvrir, suivre. Il leur donne des adaptateurs faits pour Node, un terminal, un disque et le réseau, que seul `src/cli/main.ts` assemble. Une commande est un fichier de `src/cli/commands`. `scripts/build-cli.mjs` en fait un paquet npm dans `dist/cli`, et rien d'autre dans le dépôt n'en dépend.
 
 Chaque feature range ses textes dans `messages/fr.ts` et `messages/en.ts`, côte à côte. Le français sert de référence : le typage refuse un dictionnaire anglais auquel il manque un texte. `src/client/i18n` choisit la langue, écrit les tailles, les dates et les durées à la manière du pays, et retient sur l'appareil la langue choisie avec le bouton.
 
@@ -159,6 +177,16 @@ Commitez, poussez sur `main`, attendez la CI verte, puis lancez `pnpm deploy:pro
 Le script vient lui-même du dépôt. Si quelqu'un d'autre a pu y pousser du code, regardez ce qui arrive avant de le récupérer : `git fetch`, puis `git diff HEAD origin/main`.
 
 Chaque jour, `.github/workflows/integrity.yml` vérifie la signature du dernier déploiement, le reconstruit, le compare au site en ligne et y essaie deux secrets de test. En cas d'échec, GitHub vous prévient par courriel.
+
+### Publier l'outil en ligne de commande
+
+La mise en ligne n'y touche pas : `pnpm build` prépare le paquet dans `dist/cli`, et vous seul le publiez. Augmentez `cliConfig.version` dans `src/project/config/index.ts`, poussez sur `main`, attendez la CI verte, puis, depuis un clone propre de ce commit :
+
+```bash
+pnpm build && npm publish ./dist/cli
+```
+
+Le `./` compte : sans lui, npm chercherait un dépôt GitHub nommé `dist/cli`.
 
 ## Contribuer
 

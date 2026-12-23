@@ -1,0 +1,60 @@
+import { constants, openAsBlob } from "node:fs";
+import { access, open, rm, stat, statfs, writeFile } from "node:fs/promises";
+import { basename } from "node:path";
+import type { Files, NoRoom } from "../ports";
+import { systemCode } from "../system-code";
+
+/** Aucun fichier ne porte ce nom, ou ne pourrait le porter : un secret tapé là par erreur, souvent. */
+const NOTHING_THERE: ReadonlySet<string> = new Set(["ENOENT", "ENOTDIR", "ENAMETOOLONG"]);
+
+export class NodeFiles implements Files {
+  async kind(path: string): Promise<"file" | "folder" | "other" | "nothing"> {
+    try {
+      const found = await stat(path);
+      if (found.isDirectory()) return "folder";
+      return found.isFile() ? "file" : "other";
+    } catch (error) {
+      if (NOTHING_THERE.has(systemCode(error) ?? "")) return "nothing";
+      throw error;
+    }
+  }
+
+  async read(path: string): Promise<File> {
+    return new File([await openAsBlob(path)], basename(path));
+  }
+
+  async noRoom(path: string, bytes: number): Promise<NoRoom | null> {
+    try {
+      await access(path, constants.W_OK);
+    } catch (error) {
+      return NOTHING_THERE.has(systemCode(error) ?? "") ? "missing" : "protected";
+    }
+    const { blocks, bavail, bsize } = await statfs(path);
+    // Certains disques en réseau ne savent pas dire leur taille.
+    return blocks > 0 && bavail * bsize < bytes ? "full" : null;
+  }
+
+  async save(path: string, content: Blob, replace: boolean): Promise<boolean> {
+    let file: Awaited<ReturnType<typeof open>>;
+    try {
+      // « x » refuse la place prise au moment même d'écrire, et ne suit pas un lien symbolique.
+      file = await open(path, replace ? "w" : "wx", 0o600);
+    } catch (error) {
+      if (!replace && systemCode(error) === "EEXIST") return false;
+      throw error;
+    }
+    // Un tube ou un périphérique ne se vide pas sur le disque, et ne s'efface surtout pas.
+    const regular = (await file.stat()).isFile();
+    try {
+      await writeFile(file, content.stream());
+      // Le serveur efface ensuite sa copie : celle-ci doit être sur le disque, et non en mémoire.
+      if (regular) await file.sync();
+    } catch (error) {
+      if (regular) await rm(path, { force: true });
+      throw error;
+    } finally {
+      await file.close();
+    }
+    return true;
+  }
+}

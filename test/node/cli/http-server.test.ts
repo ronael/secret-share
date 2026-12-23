@@ -1,0 +1,168 @@
+/** Ce que l'outil demande au serveur, et ce qu'il fait quand la connexion lâche : contre un vrai serveur HTTP, sur ce poste. */
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
+import { buffer } from "node:stream/consumers";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { HttpSecretServer } from "../../../src/cli/adapters/http-server";
+import { cliConfig } from "../../../src/project/config";
+import { apiPaths, newReaderToken, newSecretId, SECRET_ID_HEADER } from "../../../src/shared/protocol";
+
+interface Asked {
+  method: string;
+  path: string;
+  headers: IncomingMessage["headers"];
+  body: Buffer;
+}
+type Answer = (response: ServerResponse, request: IncomingMessage) => void;
+
+const answers = (body: unknown, status = 200): Answer => (response) => {
+  response.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(body));
+};
+const cut: Answer = (_, request) => request.socket.destroy();
+const silent: Answer = () => undefined;
+/** Annonce tout le contenu, puis coupe la connexion après ces octets. */
+const cutAfter = (content: Uint8Array, bytes: number): Answer => (response) => {
+  response.writeHead(200, { "Content-Length": content.length });
+  response.write(content.subarray(0, bytes), () => response.destroy());
+};
+const whole = (content: Uint8Array): Answer => (response) => void response.writeHead(200).end(content);
+
+const PROBE = "/robots.txt";
+const id = newSecretId();
+const created = { id, expiresAt: 1 };
+
+let web: Server;
+let origin: string;
+/** Les demandes reçues, sondes comprises ; les réponses, dans l'ordre, sans les sondes : elles, réussissent. */
+let asked: Asked[];
+let script: Answer[];
+
+beforeEach(async () => {
+  asked = [];
+  script = [];
+  web = createServer(async (request, response) => {
+    const { method = "", url: path = "", headers } = request;
+    asked.push({ method, path, headers, body: await buffer(request).catch(() => Buffer.alloc(0)) });
+    if (path === PROBE) return void response.writeHead(404).end();
+    (script.shift() ?? cut)(response, request);
+  });
+  await new Promise<void>((resolve) => web.listen(0, "127.0.0.1", resolve));
+  origin = `http://127.0.0.1:${(web.address() as AddressInfo).port}`;
+});
+afterEach(() => {
+  web.closeAllConnections();
+  return new Promise((resolve) => web.close(resolve));
+});
+
+const waits: boolean[] = [];
+function connect(signal = new AbortController().signal) {
+  waits.length = 0;
+  return new HttpSecretServer(origin, { signal, onWaiting: (waiting) => waits.push(waiting), pauseMs: 1, silenceMs: 300 });
+}
+const paths = () => asked.map(({ path }) => path);
+
+describe("demandes au serveur", () => {
+  it("se présente comme une page de l'instance pour écrire, et seulement pour écrire", async () => {
+    script = [answers(created, 201), answers({ state: "unknown" })];
+    const request = { tokenHash: "a", followHash: "b", ttlSeconds: 3600, ciphertext: "é" };
+    expect(await connect().createText(request)).toEqual(created);
+    await connect().status(id);
+    const [write, read] = asked;
+    expect(write).toMatchObject({ method: "POST", path: apiPaths.newText });
+    expect(JSON.parse(write?.body.toString() ?? "")).toEqual(request);
+    expect(write?.headers).toMatchObject({ origin, "content-type": "application/json", "content-length": String(write?.body.length) });
+    expect(write?.headers["user-agent"]).toBe(`${cliConfig.command}/${cliConfig.version}`);
+    expect(read?.headers.origin).toBeUndefined();
+    // L'identifiant n'est jamais dans l'adresse, qui finit dans des journaux.
+    expect(read).toMatchObject({ method: "GET", path: apiPaths.status });
+    expect(read?.headers[SECRET_ID_HEADER.toLowerCase()]).toBe(id);
+  });
+
+  it("envoie un morceau entier, avec sa taille, en disant où il en est", async () => {
+    script = [answers({})];
+    const part = new Uint8Array(1_000_000).map((_, index) => index % 251);
+    const sent: number[] = [];
+    await connect().uploadPart(id, 3, part, undefined, { onSent: (bytes) => sent.push(bytes) });
+    expect(asked[0]).toMatchObject({ method: "PUT", path: apiPaths.filePart(3) });
+    expect(asked[0]?.headers["content-length"]).toBe("1000000");
+    expect(Buffer.compare(asked[0]?.body ?? Buffer.alloc(0), Buffer.from(part))).toBe(0);
+    expect(sent.length).toBeGreaterThan(1);
+    expect(sent).toEqual(sent.toSorted((a, b) => a - b));
+    expect(sent.at(-1)).toBe(part.length);
+  });
+
+  it("rend l'erreur du serveur, et ne suit pas une redirection", async () => {
+    script = [answers({ error: "gone", reason: "opened" }, 410), (response) => void response.writeHead(502).end("<html>"), (response) => void response.writeHead(302, { Location: "/ailleurs" }).end()];
+    const server = connect();
+    await expect(server.withdraw(id, "t")).rejects.toMatchObject({ code: "gone", reason: "opened" });
+    await expect(server.withdraw(id, "t")).rejects.toMatchObject({ code: "unavailable" });
+    await expect(server.withdraw(id, "t")).rejects.toMatchObject({ code: "session-expired" });
+    expect(asked).toHaveLength(3);
+  });
+});
+
+describe("connexion qui lâche", () => {
+  it("ne crée jamais deux fois un secret", async () => {
+    await expect(connect().createText({ tokenHash: "a", followHash: "b", ttlSeconds: 3600, ciphertext: "c" })).rejects.toMatchObject({ code: "network" });
+    await expect(connect().startFile({ tokenHash: "a", followHash: "b", ttlSeconds: 3600, size: 1, partCount: 1 })).rejects.toMatchObject({ code: "network" });
+    expect(asked).toHaveLength(2);
+  });
+
+  it("renvoie un morceau quand le serveur répond de nouveau, trois fois au plus", async () => {
+    script = [cut, answers({ error: "unavailable" }, 503), answers({})];
+    await connect().uploadPart(id, 1, new Uint8Array(10));
+    expect(paths()).toEqual([apiPaths.filePart(1), PROBE, apiPaths.filePart(1), PROBE, apiPaths.filePart(1)]);
+    expect(waits).toEqual([true, false, true, false]);
+
+    asked = [];
+    script = [cut, cut, cut, answers(created)];
+    await expect(connect().completeFile(id)).rejects.toMatchObject({ code: "network" });
+    expect(paths().filter((path) => path !== PROBE)).toHaveLength(3);
+  });
+
+  it("ne recommence pas ce que le serveur refuse", async () => {
+    script = [answers({ error: "bad-token", attemptsLeft: 4 }, 403)];
+    await expect(connect().open(id, "jeton", newReaderToken())).rejects.toMatchObject({ code: "bad-token", attemptsLeft: 4 });
+    expect(asked).toHaveLength(1);
+  });
+
+  it("redemande un secret ouvert avec le même jeton de lecture, tant que la réponse n'arrive pas", async () => {
+    const readerToken = newReaderToken();
+    script = [cut, cut, cut, cut, (response) => void response.writeHead(200).end('{"kind":"te'), answers({ kind: "text", ciphertext: "c" })];
+    expect(await connect().open(id, "jeton", readerToken)).toEqual({ kind: "text", ciphertext: "c" });
+    const opens = asked.filter(({ path }) => path === apiPaths.open);
+    expect(opens).toHaveLength(6);
+    for (const { body } of opens) expect(JSON.parse(body.toString())).toEqual({ token: "jeton", readerToken });
+  });
+
+  it("tient un serveur qui se tait pour coupé", async () => {
+    script = [silent, answers({ kind: "text", ciphertext: "c" })];
+    expect(await connect().open(id, "jeton", newReaderToken())).toEqual({ kind: "text", ciphertext: "c" });
+  });
+
+  it("reprend un téléchargement sans redonner ce qui est déjà arrivé", async () => {
+    const content = new Uint8Array(300_000).map((_, index) => index % 251);
+    // Coupé tôt, plus tard, puis fermé sans erreur avant la fin.
+    script = [cutAfter(content, 100_000), cutAfter(content, 50_000), cutAfter(content, 200_000), whole(content.subarray(0, 250_000)), whole(content)];
+    const received: Uint8Array[] = [];
+    await connect().download(id, "lecteur", content.length, async (chunk) => void received.push(chunk));
+    expect(Buffer.compare(Buffer.concat(received), Buffer.from(content))).toBe(0);
+    const downloads = asked.filter(({ path }) => path === apiPaths.download);
+    expect(downloads).toHaveLength(5);
+    for (const { headers } of downloads) expect(headers.authorization).toBe("Bearer lecteur");
+  });
+
+  it("s'arrête à Ctrl+C, même quand il attend le retour du réseau", async () => {
+    const stopping = new AbortController();
+    script = [silent];
+    const opening = connect(stopping.signal).open(id, "jeton", newReaderToken());
+    setTimeout(() => stopping.abort(), 50);
+    await expect(opening).rejects.toBeDefined();
+    expect(asked).toHaveLength(1);
+
+    const again = new AbortController();
+    const server = new HttpSecretServer(origin, { signal: again.signal, onWaiting: () => again.abort(), pauseMs: 60_000 });
+    await expect(server.open(id, "jeton", newReaderToken())).rejects.toBeDefined();
+    expect(asked).toHaveLength(2);
+  });
+});

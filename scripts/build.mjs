@@ -3,8 +3,9 @@
 // La sortie est déterministe : depuis le même commit, n'importe qui obtient
 // exactement les mêmes octets, et peut comparer leurs empreintes au site.
 //
-// Construit aussi le tableau de bord privé (dist/dashboard), que sert un autre Worker : rien
-// de lui n'entre dans les fichiers du site, ni dans leur liste d'empreintes.
+// Construit aussi le tableau de bord privé (dist/dashboard), que sert un autre Worker, et l'outil
+// en ligne de commande (dist/cli, par build-cli.mjs) : rien d'eux n'entre dans les fichiers du
+// site, ni dans leur liste d'empreintes.
 //
 // `--watch` reconstruit le site à chaque modification, pour le développement ; avec
 // `--dashboard`, le tableau de bord aussi, et sa page d'exemple (src/dashboard/client/example).
@@ -18,6 +19,7 @@ import { build, context } from "esbuild";
 // Node lit directement ce fichier TypeScript (types effacés) : une seule source pour le nom.
 import { projectConfig, publicPages } from "../src/project/config/index.ts";
 import { assetCacheControl, HTTPS_ONLY_HEADERS, PAGE_CACHE_CONTROL, SECURITY_HEADERS } from "../src/shared/security-headers.ts";
+import { buildCli } from "./build-cli.mjs";
 import { commitOf } from "./commit.mjs";
 import { say } from "./language.mjs";
 import { fill, pageFields, pageFile, sitemap, sitemapLine } from "./pages.mjs";
@@ -292,4 +294,6 @@ if (watch) {
   const count = await writeManifest();
   console.log(say(`dist/client : ${count} fichiers, empreintes dans dist/manifest.json`, `dist/client: ${count} files, hashes in dist/manifest.json`));
   console.log(say("dist/dashboard : le tableau de bord privé", "dist/dashboard: the private dashboard"));
+  await buildCli(root);
+  console.log(say("dist/cli : l'outil en ligne de commande, prêt pour npm", "dist/cli: the command line tool, ready for npm"));
 }
