@@ -28,6 +28,14 @@ The site runs at <http://localhost:8787> and rebuilds on every change.
 
 `pnpm check` must pass before any proposal: it runs the types, the linter (oxlint, with SonarQube's JavaScript rules, security included), the Node tests, the Worker tests in Cloudflare's runtime and the build, like the CI. The CI also runs `pnpm e2e`, which plays a secret's journey in Google Chrome: run it if you touch the interface. Every bug fixed comes with the test that would have caught it. A lint exception fits on one line, names its rule and says why after two dashes.
 
+Some tests draw their cases at random. `test/worker/model.test.ts` plays sequences of actions on the Worker (several people opening at once, answering, taking back, during an outage or right at the deadline) and compares every reply with a model of the service, written in `test/worker/model/`. The two `damaged-inputs.test.ts` files damage valid links, contents and requests. `pnpm check` always replays the same cases; a failure prints its seed, and the shortest sequence that causes it. To try many others, or to replay a single seed with `DRAWS=1`:
+
+```bash
+SEED=5000 DRAWS=2000 pnpm vitest run --config vitest.worker.config.ts test/worker/model.test.ts
+```
+
+If you change what the Worker replies, change the model too.
+
 ## Code rules
 
 Every library shipped to the browser is code that sees secrets in clear text: do not add one without a solid reason, discussed in the issue. Shipped dependencies are pinned to an exact version, and Dependabot proposes their updates once a month.
