@@ -87,7 +87,7 @@ export function createFr(f: Format) {
         case "files-too-large":
           return `Ces fichiers font ${f.size(bytes)} en tout. Le maximum est ${f.size(limits.fileMaxBytes)}\u00a0: retirez-\u2060en ${f.size(bytes - limits.fileMaxBytes)}.`;
         case "too-many-files":
-          return `Un lien contient ${limits.archiveMaxFiles} fichiers au plus. Au-delà, réunissez-les vous-même dans une archive .zip.`;
+          return `Un lien contient ${limits.archiveMaxFiles} fichiers au plus. Au-\u2060delà, réunissez-\u2060les vous-\u2060même dans une archive .zip.`;
         case "folder":
           return "Un dossier ne part pas tel quel. Déposez les fichiers qu'il contient, ou une archive .zip du dossier.";
         case "file-changed":
