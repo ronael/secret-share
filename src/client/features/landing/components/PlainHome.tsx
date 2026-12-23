@@ -6,7 +6,7 @@ import { ButtonLink } from "../../../design-system/Button";
 import { cn } from "../../../design-system/cn";
 import { Heading } from "../../../design-system/Heading";
 import { Icon } from "../../../design-system/Icon";
-import { useFormat, useMessages } from "../../../i18n/context";
+import { useFormat, useLocale, useMessages } from "../../../i18n/context";
 import { landingMessages } from "../messages";
 import { REQUEST_LINKS } from "./AskSection";
 import { CHUNKS } from "./FilesSection";
@@ -200,13 +200,14 @@ function Files() {
 }
 
 function Asking() {
+  const locale = useLocale();
   const { ask } = useMessages(landingMessages);
   return (
     <section aria-labelledby="demander-titre" className={cn(WIDTH, TWO_COLUMNS, "items-center pt-6 pb-24 lg:pt-8 lg:pb-32")}>
       <div>
         <Heading id="demander-titre" level={2} size="heading" lead={ask.lead} soft={ask.soft} />
         <p className={BODY}>{ask.body}</p>
-        <ButtonLink href={projectConfig.paths.request} {...IN_PLACE} variant="secondary" size="lg" iconEnd="arrow-right" className="mt-8">
+        <ButtonLink href={projectConfig.pages.request[locale].path} {...IN_PLACE} variant="secondary" size="lg" iconEnd="arrow-right" className="mt-8">
           {ask.action}
         </ButtonLink>
       </div>

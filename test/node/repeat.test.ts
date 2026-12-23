@@ -12,7 +12,7 @@ afterEach(() => {
 });
 
 describe("redemander de temps en temps", () => {
-  it("espace les demandes : souvent les premières minutes, puis une toutes les cinq minutes", async () => {
+  it("espace les demandes : souvent les premières minutes, puis une tous les quarts d'heure", async () => {
     const start = Date.now();
     const times: number[] = [];
     const stop = repeat(async () => {
@@ -27,7 +27,7 @@ describe("redemander de temps en temps", () => {
     // Qui attend devant la page depuis deux minutes apprend la réponse en moins de 40 secondes.
     expect(Math.max(...pauses.filter((_, index) => (times[index] ?? 0) <= 2 * 60_000))).toBeLessThan(40_000);
     // Les 100 000 requêtes par jour de l'offre gratuite servent à tout le monde.
-    expect(times.length).toBeLessThan(310);
+    expect(times.length).toBeLessThan(150);
   });
 
   it("n'en lance jamais deux à la fois", async () => {

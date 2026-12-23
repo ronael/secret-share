@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback } from "react";
+import { pageTitle } from "../../../../project/config/index";
 import { useAnnounce } from "../../../core/use-announce";
 import { useDocumentTitle } from "../../../core/use-document-title";
+import { useLast } from "../../../core/use-last";
 import { useLeaveWarning } from "../../../core/use-leave-warning";
 import { useRepeat } from "../../../core/use-repeat";
 import { useReturn } from "../../../core/use-return";
@@ -8,29 +10,39 @@ import { useStore } from "../../../core/use-store";
 import { Column } from "../../../design-system/Column";
 import { Crossfade } from "../../../design-system/Crossfade";
 import { ServerChecking, ServerUnreachable } from "../../../design-system/ServerWait";
-import { useMessages } from "../../../i18n/context";
-import { askMessages } from "../messages";
+import { useLocale, useMessages } from "../../../i18n/context";
+import { type AskMessages, askMessages } from "../messages";
 import type { Answered, AskPhase, AskStore } from "../store";
 import { headingFor, RequestScreen } from "./RequestScreen";
 
 /** Ce que l'écran peut montrer : une fois la réponse arrivée, la page d'ouverture prend la suite. */
 type ShownPhase = Exclude<AskPhase, Answered>;
+const isShown = (phase: AskPhase): phase is ShownPhase => phase.name !== "answered";
 
-/** Pendant que la page d'ouverture arrive, celle-ci s'efface telle qu'elle était. */
-function useShown(phase: AskPhase): ShownPhase {
-  const last = useRef<ShownPhase>({ name: "checking", slow: false });
-  useEffect(() => {
-    if (phase.name !== "answered") last.current = phase;
-  }, [phase]);
-  return phase.name === "answered" ? last.current : phase;
+/** Le titre de l'onglet. Resté derrière les autres, il dit seul que la réponse est là : l'écran, lui, ne change que sous les yeux. */
+function tabTitle(phase: AskPhase, fresh: boolean, t: AskMessages, startTitle: string): string | null {
+  switch (phase.name) {
+    case "checking":
+      return null;
+    case "start":
+      return startTitle;
+    case "unreachable":
+      return t.unreachable.lead;
+    case "answered":
+      return t.arrived;
+    default:
+      return headingFor(phase, fresh, t).lead;
+  }
 }
 
 /** Écran de qui demande un secret : créer la demande, l'envoyer, puis attendre la réponse au même endroit. */
 export function AskPage({ store }: { store: AskStore }) {
   const state = useStore(store);
-  const phase = useShown(state.phase);
+  const phase = useLast(state.phase, isShown, { name: "checking", slow: false });
   const t = useMessages(askMessages);
   const announce = useAnnounce(phase.name !== "checking");
+  const startTitle = pageTitle("request", useLocale());
+  useDocumentTitle(tabTitle(state.phase, state.fresh, t, startTitle)?.replace(/\.$/, "") ?? null);
 
   const waiting = state.phase.name === "waiting";
   // Sans le lien privé, la réponse serait perdue pour de bon.
@@ -41,30 +53,19 @@ export function AskPage({ store }: { store: AskStore }) {
     useCallback(() => store.refresh(), [store]),
   );
 
-  let title: string | null;
-  let screen: string;
-  switch (phase.name) {
-    case "checking":
-      title = null;
-      screen = phase.slow ? "longue-attente" : "attente";
-      break;
-    case "unreachable":
-      title = t.unreachable.lead;
-      screen = "injoignable";
-      break;
-    default:
-      title = headingFor(phase, state.fresh, t).lead;
-      screen = "demande";
-  }
-  useDocumentTitle(title?.replace(/\.$/, "") ?? null);
-
   return (
     <Column>
-      <Crossfade id={screen}>
+      <Crossfade id={screenFor(phase)}>
         <Screen store={store} phase={phase} fresh={state.fresh} kept={state.kept} announce={announce} />
       </Crossfade>
     </Column>
   );
+}
+
+/** Les états qui se partagent un écran : passer de l'un à l'autre ne le remplace pas. */
+function screenFor(phase: ShownPhase): string {
+  if (phase.name === "checking") return phase.slow ? "longue-attente" : "attente";
+  return phase.name === "unreachable" ? "injoignable" : "demande";
 }
 
 interface ScreenProps {

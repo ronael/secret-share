@@ -10,6 +10,8 @@ export function landingFr(f: Format) {
       intro: "Mots de passe, clés, fichiers\u00a0: chiffrés dans votre navigateur, lisibles une seule fois, puis effacés.",
       facts: { source: "Code ouvert", europe: "Stocké en Europe", trackers: "Aucun traceur" },
       learnMore: "Comment ça marche",
+      /** Sous le formulaire : c'est parfois l'autre qui a le secret. */
+      receive: { question: "Un mot de passe à recevoir\u00a0?", action: "Demandez-\u2060le par un lien" },
       viewSource: "Voir le code source",
     },
     demo: {
@@ -167,7 +169,7 @@ export function landingFr(f: Format) {
     ask: {
       lead: "Un mot de passe à recevoir\u00a0?",
       soft: "Envoyez un lien pour le demander.",
-      body: "Votre client l'écrit sur la page, sans compte ni application. Il est chiffré pour vous avant de partir\u00a0: ni le service, ni quelqu'un qui intercepterait le lien ne peut le lire.",
+      body: "Votre client l'écrit sur la page, sans compte ni application. Il est chiffré pour vous avant de partir\u00a0: ni le service, ni quelqu'un qui verrait passer le lien ne peut le lire.",
       action: "Demander un secret",
       sample: "Wi-Fi du bureau\u00a0: tulipe-4821",
       links: {
@@ -200,6 +202,7 @@ export function landingFr(f: Format) {
       abuse: "Signaler un lien abusif",
       legal: "Mentions légales",
       create: "Créer un secret",
+      request: "Demander un secret",
       createPrivate: "Créer un secret (accès réservé)",
     },
   };

@@ -12,7 +12,7 @@ import { appMessages } from "./messages";
  * `page` : la page publique affichée, s'il y en a une ; elle a une adresse par langue. Sur l'accueil,
  * la marque fait un clin d'œil à l'arrivée ; ailleurs, seulement quand on la pointe.
  */
-export function Shell({ children, footer, page }: { children: ReactNode; footer?: ReactNode; page?: PageName }) {
+export function Shell({ children, footer, page }: { children: ReactNode; footer?: ReactNode; page?: PageName | undefined }) {
   const t = useMessages(appMessages);
   return (
     <div className="flex min-h-dvh flex-col">

@@ -72,6 +72,8 @@ export function createFr(f: Format) {
       waiting: "Connexion perdue. L'envoi reprendra dès son retour.",
       encrypting: "Chiffrement…",
       submit: "Créer le lien",
+      /** Le même bouton, pour répondre à une demande : le lien part tout seul vers qui l'attend. */
+      submitAnswer: "Envoyer le secret",
     },
     /** Ce qu'on dit à la personne quand la création bloque, avec ce qu'elle peut faire. */
     problem(problem: CreateProblem, { mode, bytes, fileName }: ProblemContext): string {

@@ -8,7 +8,7 @@ import { EndPanel } from "../../../design-system/EndPanel";
 import { EraseGesture } from "../../../design-system/Gesture";
 import { Slab } from "../../../design-system/Slab";
 import { StepHeading } from "../../../design-system/StepHeading";
-import { useMessages } from "../../../i18n/context";
+import { useLocale, useMessages } from "../../../i18n/context";
 import { type AskMessages, askMessages } from "../messages";
 import type { AskEnd, AskStore, Start, Waiting } from "../store";
 import { StartCard } from "./StartCard";
@@ -45,12 +45,14 @@ export function RequestScreen({ store, phase, fresh, kept, announce }: RequestSc
   const t = useMessages(askMessages);
   const { step, lead, soft } = headingFor(phase, fresh, t);
   const live = phase.name === "start" || phase.name === "waiting";
+  const card = live ? "demande" : "fin";
   return (
     <section aria-labelledby="demande-titre">
       <StepHeading step={step} id="demande-titre" lead={lead} soft={soft} focusOnMount={announce} />
       <div className="mt-8 sm:mt-10">
-        <AutoHeight>
-          <Crossfade id={live ? "demande" : "fin"}>
+        {/* De la création à l'attente, la carte suit elle-même sa hauteur : deux mouvements l'un sur l'autre couperaient son ombre. */}
+        <AutoHeight step={card}>
+          <Crossfade id={card}>
             {live ? (
               <div className="rounded-card bg-card shadow-card">
                 <AutoHeight>
@@ -89,6 +91,7 @@ function Cancel({ store, phase }: { store: AskStore; phase: Waiting }) {
 
 /** Il n'y a plus de réponse à attendre : pourquoi, et de quoi recommencer. */
 function Ended({ phase }: { phase: AskEnd }) {
+  const locale = useLocale();
   const t = useMessages(askMessages);
   return (
     <>
@@ -97,7 +100,7 @@ function Ended({ phase }: { phase: AskEnd }) {
       </Slab>
       {/* La marge du bas laisse voir le contour du bouton pendant que la hauteur s'ajuste. */}
       <div className="mt-6 pb-1">
-        <ButtonLink href={projectConfig.paths.request} {...IN_PLACE} variant="secondary" size="lg" iconEnd="arrow-right" className="max-sm:w-full">
+        <ButtonLink href={projectConfig.pages.request[locale].path} {...IN_PLACE} variant="secondary" size="lg" iconEnd="arrow-right" className="max-sm:w-full">
           {t.another}
         </ButtonLink>
       </div>

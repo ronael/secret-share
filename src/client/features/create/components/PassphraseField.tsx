@@ -21,8 +21,6 @@ export interface PassphraseFieldProps {
   store: CreateStore;
   state: CreateState;
   working: boolean;
-  /** Pendant l'envoi, ce que le champ continue d'afficher. */
-  shownValue: string;
   error: string | null;
   inputRef: RefObject<HTMLInputElement | null>;
 }
@@ -32,7 +30,7 @@ export interface PassphraseFieldProps {
  * une phrase au hasard, qui s'affiche en clair ; « Copier » prend alors sa place, le temps
  * de la noter : une fois le lien créé, elle ne s'affiche plus nulle part.
  */
-export function PassphraseField({ store, state, working, shownValue, error, inputRef }: PassphraseFieldProps) {
+export function PassphraseField({ store, state, working, error, inputRef }: PassphraseFieldProps) {
   const c = useMessages(createMessages).composer;
   const [shown, setShown] = useState(false);
   const [copy, setCopy] = useState<Copy>(null);
@@ -90,7 +88,7 @@ export function PassphraseField({ store, state, working, shownValue, error, inpu
           <PasswordInput
             ref={inputRef}
             {...control}
-            value={working ? shownValue : state.passphrase}
+            value={state.passphrase}
             onValueChange={(value) => {
               setCopy(null);
               store.setPassphrase(value);

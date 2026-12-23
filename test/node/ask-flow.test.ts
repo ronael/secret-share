@@ -247,6 +247,18 @@ describe("répondre à une demande", () => {
     expect(store.get().phase.name).toBe("answered");
   });
 
+  it("n'envoie qu'une réponse quand deux envois se croisent : le second effacerait sinon le secret du premier", async () => {
+    const { store, link, answerPage, deposit, read } = await asked();
+    const answer = await answerPage(link);
+    const secret = await deposit("envoyé une fois");
+    await Promise.all([answer.deliver(secret), answer.deliver(secret)]);
+    expect(answer.get().phase).toEqual({ name: "delivered" });
+    await store.check();
+    const { phase } = store.get();
+    if (phase.name !== "answered") throw new Error(`demande « ${phase.name} »`);
+    expect(await read(phase.secret)).toMatchObject({ text: "envoyé une fois" });
+  });
+
   it("abandonne après quelques essais, puis aboutit quand la personne réessaie", async () => {
     const { link, answerPage, deposit, requests } = await asked();
     const answer = await answerPage(link);

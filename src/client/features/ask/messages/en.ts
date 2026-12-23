@@ -10,7 +10,7 @@ export function askEn(f: Format): AskMessages {
   return {
     start: {
       lead: "Ask for a secret.",
-      soft: "Nobody else will read it.",
+      soft: "For your eyes only.",
       steps: {
         send: { title: "You send a link", text: "To a client, a colleague, a relative. It lets them answer you, not read the answer." },
         answer: { title: "They put their secret in it", text: "A password, a text or a file. It is encrypted on their device, with no account to create." },
@@ -60,9 +60,10 @@ export function askEn(f: Format): AskMessages {
       copiedAnnouncement: "Private link copied.",
       copyRefused: "Your browser refused to copy. The link is selected below: copy it by hand.",
     },
+    arrived: "The answer is here.",
     expires: "Expires",
     answers: "Answer",
-    onlyOne: "Only one, the first",
+    onlyOne: "Only one, from anyone who has this link",
     checked: (when) => `Checked ${when}.`,
     lastChecked: (when) => `Last checked ${when}.`,
     again: "Check again",
@@ -101,13 +102,13 @@ export function askEn(f: Format): AskMessages {
           };
         case "exposed":
           return {
-            lead: "This link is no longer safe.",
+            lead: "This link is not safe.",
             soft: "An app changed it.",
-            body: "By rewriting it, the app sent its key to the server along with the address. To be safe, create a new request, and send its link instead of the first one.",
+            body: "By rewriting it, the app sent its key to the server along with the address. To be safe, create a new request, send its link instead of the first one, and tell the person not to answer that one.",
           };
         case "unreadable":
           return {
-            lead: "The answer is unreadable.",
+            lead: "Unreadable answer.",
             soft: "It may have been altered.",
             body: "It cannot be decrypted with your private link. Create a new request, and let the person know: they will have to answer again.",
           };
@@ -130,7 +131,7 @@ export function askEn(f: Format): AskMessages {
         case "unknown":
           return {
             lead: "No trace is left.",
-            soft: "Too much time has passed.",
+            soft: "Too much time passed.",
             body: `The service forgets a request ${f.duration(limits.tombstoneSeconds)} after it ends. This one expired or was cancelled longer ago than that.`,
           };
       }

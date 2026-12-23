@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { commitOf } from "../../scripts/commit.mjs";
 import { pageFile } from "../../scripts/pages.mjs";
 import { plainMessages } from "../../src/client/app/plain-messages";
+import { askMessages } from "../../src/client/features/ask/messages";
 import { landingMessages } from "../../src/client/features/landing/messages";
 import { legalMessages } from "../../src/client/features/legal/messages";
 import { createFormat } from "../../src/client/i18n/format";
@@ -65,11 +66,11 @@ describe.each(publicPages())("page $path, sans script", ({ name, locale, path, d
   });
 });
 
-/** Ce que l'accueil ne dit qu'avec son script : les essais, les scènes animées, et le renvoi au formulaire. */
-const NEEDS_SCRIPT = ["demo", "scene", "closing", "hero.learnMore", "proof.label", "proof.placeholder", "proof.examples", "proof.code", "proof.message", "proof.page", "received.trial", "ask.sample", "files.rounded"];
+/** Ce que l'accueil ne dit qu'avec son script : les essais, les scènes animées, et ce qui accompagne le formulaire. */
+const NEEDS_SCRIPT = ["demo", "scene", "closing", "hero.learnMore", "hero.receive", "proof.label", "proof.placeholder", "proof.examples", "proof.code", "proof.message", "proof.page", "received.trial", "ask.sample", "files.rounded"];
 /** Ce qui dépend de qui peut créer un secret, ou d'un commit connu ; et une phrase à trous, dont le texte entier n'est nulle part. */
 const ELSEWHERE = [
-  ...(creation === "private" ? ["ask", "footer.create"] : ["footer.createPrivate", "openSource.private"]),
+  ...(creation === "private" ? ["ask", "footer.create", "footer.request"] : ["footer.createPrivate", "openSource.private"]),
   ...(commitOf(fileURLToPath(new URL("../..", import.meta.url))) === null ? ["footer.checked"] : []),
   "footer.version",
 ];
@@ -92,6 +93,13 @@ describe("texte des pages sans script", () => {
     expect(texts.filter(([, text]) => !html.includes(text))).toEqual([]);
   });
 
+  it.each(publicPages().filter(({ name }) => name === "request"))("dit comment se passe une demande ($path)", ({ locale, path }) => {
+    const { lead, soft, steps, note } = askMessages[locale](formatFor(locale)).start;
+    const texts = [lead, soft, note, ...strings(steps, "steps").map(([, text]) => text)];
+    expect(texts.length).toBeGreaterThan(8);
+    expect(texts.filter((text) => !read(path).includes(text))).toEqual([]);
+  });
+
   it.each(publicPages())("se lit aussi sans mise en page : ni mots collés, ni panne annoncée ($path)", ({ path }) => {
     const html = read(path);
     expect(html).not.toMatch(/<\/(?:a|span)><(?:a|span)\b/);
@@ -99,11 +107,10 @@ describe("texte des pages sans script", () => {
     for (const { late } of Object.values(plainMessages)) expect(text).not.toContain(late.title);
   });
 
-  it("explique que la page a besoin de JavaScript, dans chaque langue à l'adresse que tous reçoivent", () => {
+  it.each(publicPages().filter(({ name }) => name === "home" || name === "request"))("explique que la page a besoin de JavaScript, dans chaque langue à une adresse ouverte à toutes ($path)", ({ locale: own, path: here }) => {
     const notice = (path: string) => [...read(path).matchAll(/<noscript>[\s\S]*?<\/noscript>/g)].join("");
     const speaks = (path: string) => locales.filter((locale) => new RegExp(`<div lang="${locale}"[^>]*><h2`).test(notice(path)));
-    expect(speaks(pages.home[fallbackLocale].path)).toEqual([...locales]);
-    for (const locale of locales.filter((each) => each !== fallbackLocale)) expect(speaks(pages.home[locale].path)).toEqual([locale]);
+    expect(speaks(here)).toEqual(own === fallbackLocale ? [...locales] : [own]);
   });
 });
 

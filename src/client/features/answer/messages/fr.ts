@@ -15,10 +15,12 @@ export function answerFr(f: Format) {
   return {
     /** La réponse du serveur tarde. */
     checking: "Vérification…",
-    writing: { lead: "On vous demande un secret.", soft: "Vérifiez d'abord qui demande." },
+    /** Une seule phrase, coupée en deux lignes : la question « qui demande ? » vient juste en dessous. */
+    writing: { title: "On vous demande un secret", lead: "On vous demande", soft: "un secret." },
     caution: {
       title: "Connaissez-vous la personne qui vous a envoyé ce lien\u00a0?",
-      body: "Nous ne savons pas qui elle est. Aucune banque, aucune administration, aucun livreur ne demande un mot de passe ou un code de cette façon. Au moindre doute, appelez-\u2060la avant de répondre.",
+      // « que vous aviez déjà » : le numéro écrit dans le message est peut-être celui d'un escroc.
+      body: "Nous ne savons pas qui elle est. Au moindre doute, appelez-\u2060la, à un numéro que vous aviez déjà. Aucune banque, aucune administration, aucun livreur ne demande un mot de passe de cette façon\u00a0; et un code reçu par SMS ne se donne à personne.",
     },
     /** Le serveur n'a jamais répondu : on ne sait rien de la demande. */
     unreachable: { lead: "Impossible de vérifier.", soft: "Pour le moment.", retry: "Réessayer" },
@@ -34,11 +36,12 @@ export function answerFr(f: Format) {
           return "Le serveur ne reconnaît pas ce lien.";
       }
     },
+    /** La réponse est peut-être arrivée quand même : seule la confirmation s'est perdue. */
     undelivered: {
-      lead: "Votre réponse n'est pas partie.",
+      lead: "Envoi non confirmé.",
       soft: "Vous pouvez réessayer.",
       /** Dans le pli, au-dessus du cachet. */
-      label: "Secret chiffré, pas encore envoyé",
+      label: "Secret chiffré, prêt à repartir",
       retry: "Réessayer",
       retrying: "Envoi…",
       problem(problem: WatchProblem): string {
@@ -66,7 +69,7 @@ export function answerFr(f: Format) {
           };
         case "unsafe":
           return {
-            lead: "Cette demande n'est pas sûre.",
+            lead: "Ce lien n'est pas sûr.",
             soft: "Rien n'a été envoyé.",
             body: "Le serveur présente une autre clé que celle du lien\u00a0: quelqu'un d'autre aurait pu lire votre réponse. Prévenez la personne qui vous a envoyé ce lien, et demandez-\u2060lui-en un nouveau.",
           };
@@ -77,20 +80,21 @@ export function answerFr(f: Format) {
       switch (phase.reason) {
         case "answered":
           return {
-            lead: "Quelqu'un a déjà répondu.",
-            soft: "Ce lien ne sert qu'une fois.",
+            lead: "Quelqu'un a répondu.",
+            soft: "Le lien a déjà servi.",
             body: `${lost}Si cette réponse n'est pas de vous, prévenez la personne qui vous a envoyé ce lien\u00a0: elle a peut-être reçu un faux secret. Demandez-\u2060lui un nouveau lien.`,
           };
         case "cancelled":
           return {
-            lead: "La demande est annulée.",
+            lead: "Demande annulée.",
             soft: "Vous n'avez rien à faire.",
-            body: `${lost}La personne qui vous a envoyé ce lien n'attend plus de réponse. En cas de doute, demandez-\u2060lui.`,
+            // Un lien signalé s'annule aussi : il ne faut pas renvoyer vers un escroc qui l'aurait envoyé.
+            body: `${lost}La personne qui vous a envoyé ce lien l'a annulée, ou nous l'avons effacée après un signalement. Si vous ne connaissez pas cette personne, ne répondez à aucun autre lien de sa part.`,
           };
         case "expired":
           return {
             lead: "La demande a expiré.",
-            soft: "Vous ne pouvez plus répondre.",
+            soft: "Il est trop tard.",
             body: `${lost}Elle est restée ouverte ${life}. Si la personne qui vous a envoyé ce lien attend toujours ce secret, demandez-\u2060lui un nouveau lien.`,
           };
         case "unknown":

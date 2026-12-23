@@ -75,16 +75,17 @@ function reply(answer: AskReply): WatchReply<OpenRequest, Answered | AskEnd> {
 
 /**
  * `arrival` : ce qu'on vient faire ici. « start » : créer une demande. « return » : retrouver la
- * sienne par son lien privé. Sinon, pourquoi ce lien ne sert à rien.
+ * sienne, par son lien privé ou parce que l'onglet s'en souvient. Sinon, pourquoi ce lien ne sert à
+ * rien. `kept` : on a de quoi revenir sans cet onglet.
  */
-export function createAskStore(asking: Asking, arrival: "start" | "return" | "damaged" | "exposed"): AskStore {
+export function createAskStore(asking: Asking, arrival: "start" | "return" | "damaged" | "exposed", kept = arrival === "return"): AskStore {
   const phases: Record<typeof arrival, AskPhase> = {
     start: { name: "start", creating: false, problem: null },
     return: CHECKING,
     damaged: { name: "damaged" },
     exposed: { name: "exposed" },
   };
-  const store = createStore<AskState>({ phase: phases[arrival], fresh: false, kept: arrival === "return" });
+  const store = createStore<AskState>({ phase: phases[arrival], fresh: false, kept });
   const show = (phase: AskPhase) => store.set((state) => ({ ...state, phase }));
   let taken = false;
   const request = watch<OpenRequest, Start | Answered | AskEnd>(

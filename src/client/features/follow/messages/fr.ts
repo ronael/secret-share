@@ -15,9 +15,11 @@ export function followFr(f: Format) {
   return {
     /** La réponse du serveur tarde. */
     checking: "Vérification…",
+    /** Le premier titre de qui vient de répondre à une demande : son geste est fini. */
+    sent: { lead: "C'est envoyé.", soft: "Rien d'autre à faire." },
     waiting: {
       lead: "Pas encore ouvert.",
-      soft: "Le lien marche toujours.",
+      soft: "Il attend toujours.",
       label(info: SecretInfo): string {
         if (info.kind === "text") return "Texte chiffré";
         // Comme sur la page qui l'ouvre : sous 1 Mo, la taille n'apprend rien.

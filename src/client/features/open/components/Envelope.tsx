@@ -49,12 +49,12 @@ export function isEnd(phase: OpenPhase): phase is EndPhase {
 }
 
 /** Le titre de chaque étape ; chacun tient en deux lignes sur un ordinateur. */
-function headingFor(phase: EnvelopePhase, t: OpenMessages): { key: string; lead: string; soft: string } {
+function headingFor(phase: EnvelopePhase, asked: boolean, t: OpenMessages): { key: string; lead: string; soft: string } {
   const { headings } = t;
   switch (phase.name) {
     case "sealed":
     case "opening":
-      return { key: "scelle", ...headings.sealed };
+      return { key: "scelle", ...(asked ? headings.answer : headings.sealed) };
     case "text":
       return { key: "texte", lead: headings.text, soft: phase.erased ? headings.erased : headings.toErase };
     case "file-downloading":
@@ -75,10 +75,10 @@ function headingFor(phase: EnvelopePhase, t: OpenMessages): { key: string; lead:
  * restent en place et changent de contenu, pour qu'on voie le secret s'ouvrir là où il
  * était scellé ; et s'il n'y a plus rien à ouvrir, c'est là aussi qu'on dit pourquoi.
  */
-export function Envelope({ store, state, firstView }: { store: OpenStore; state: OpenState; firstView: boolean }) {
+export function Envelope({ store, state, asked, firstView }: { store: OpenStore; state: OpenState; asked: boolean; firstView: boolean }) {
   const phase = state.phase as EnvelopePhase;
   const t = useMessages(openMessages);
-  const heading = headingFor(phase, t);
+  const heading = headingFor(phase, asked, t);
   const step = STEPS[phase.name];
   const formId = useId();
   const secretRef = useRef<HTMLParagraphElement>(null);
@@ -133,7 +133,7 @@ export function Envelope({ store, state, firstView }: { store: OpenStore; state:
 
       {/* Le temps de décider d'ouvrir : une fois le secret ouvert, la question ne se pose plus. */}
       <Collapse open={step === "scelle"}>
-        <LinkHelp />
+        <LinkHelp asked={asked} />
       </Collapse>
     </section>
   );

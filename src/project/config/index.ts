@@ -45,6 +45,19 @@ export const projectConfig = {
         description: "Share a password or a file through a link that opens only once, encrypted in your browser.",
       },
     },
+    /** Demander un secret : obtenir un lien par lequel quelqu'un d'autre en envoie un. Seulement si la création est ouverte à tous (`publicPages`). */
+    request: {
+      fr: {
+        path: "/fr/demande",
+        title: "Demander un mot de passe à un client",
+        description: "Envoyez un lien à votre client : il y dépose son mot de passe ou son fichier, que vous seul pouvez ouvrir. Gratuit, sans compte.",
+      },
+      en: {
+        path: "/request",
+        title: "Ask a client for a password",
+        description: "Send your client a link: they leave a password or a file there, which only you can open. Free, with no account.",
+      },
+    },
     /** L'éditeur, un particulier, n'y est pas nommé : voir `legal`. */
     legal: {
       fr: {
@@ -122,8 +135,6 @@ export const projectConfig = {
   paths: {
     open: "/",
     create: "/new",
-    /** Demander un secret : obtenir un lien par lequel quelqu'un d'autre en envoie un. */
-    request: "/request",
   },
 
   /**
@@ -267,10 +278,15 @@ export function pageTitle(page: PageName, locale: PublicPage["locale"]): string 
   return page === "home" ? `${name} · ${title}` : `${title} · ${name}`;
 }
 
+/** Sans création ouverte à tous, personne ne pourrait répondre à une demande. */
+const NEEDS_OPEN_CREATION: ReadonlySet<PageName> = new Set(["request"]);
+
 /** Les pages publiques à plat, une par adresse. Le typage refuse une page à qui il manque une langue. */
 export function publicPages(): readonly PublicPage[] {
   const pages: Record<PageName, Record<PublicPage["locale"], Omit<PublicPage, "name" | "locale">>> = projectConfig.pages;
-  return (Object.keys(pages) as PageName[]).flatMap((name) => projectConfig.locales.map((locale) => ({ name, locale, ...pages[name][locale] })));
+  const open = projectConfig.creation === "public";
+  const names = (Object.keys(pages) as PageName[]).filter((name) => open || !NEEDS_OPEN_CREATION.has(name));
+  return names.flatMap((name) => projectConfig.locales.map((locale) => ({ name, locale, ...pages[name][locale] })));
 }
 
 /**
