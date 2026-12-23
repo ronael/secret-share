@@ -72,7 +72,7 @@ export function terminalFr(f: Format) {
       "    2  commande mal écrite           9  le service a refusé",
       "    3  lien qui a déjà servi        10  fichier impossible à lire ou à écrire",
       "    4  secret ou demande expirés    11  personne n'a encore répondu",
-      "    5  secret effacé sans être lu  130  interrompu par Ctrl+C",
+      "    5  effacé, ou demande annulée  130  interrompu par Ctrl+C",
       "    6  lien ou contenu abîmé",
     ].join("\n"),
     seeHelp: `«\u00a0${command} --help\u00a0» donne les commandes et leurs options.`,

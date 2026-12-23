@@ -67,7 +67,7 @@ export function terminalEn(f: Format): TerminalMessages {
       "    2  mistyped command              9  the service refused",
       "    3  link already used            10  a file could not be read or written",
       "    4  secret or request expired    11  nobody has answered yet",
-      "    5  secret erased unread        130  interrupted with Ctrl+C",
+      "    5  erased, or cancelled        130  interrupted with Ctrl+C",
       "    6  damaged link or content",
     ].join("\n"),
     seeHelp: `"${command} --help" lists the commands and their options.`,
