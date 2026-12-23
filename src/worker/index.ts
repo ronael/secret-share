@@ -121,6 +121,8 @@ function isTtl(value: unknown): value is number {
 
 /** Les adresses des pages publiques, qui ont chacune leur fichier. */
 const PAGE_PATHS: ReadonlySet<string> = new Set(publicPages().map(({ path }) => path));
+/** Le fichier que Cloudflare sert aux adresses inconnues (scripts/build.mjs) : sous son propre nom, il en est une aussi. */
+const UNKNOWN_PAGE = /^\/404(?:\.html)?$/;
 
 /** Une page du site, jamais gardée en cache : celle de `path`, l'accueil par défaut. Le script y choisit l'écran d'après l'adresse. */
 async function serveApp(url: URL, env: Env, status = 200, path: string = projectConfig.paths.open): Promise<Response> {
@@ -319,13 +321,13 @@ async function route(request: Request, url: URL, env: WorkerEnv, options: Worker
     if (!(await isCreator(request, url, env))) throw new HttpError("unauthorized");
     return serveApp(url, env);
   }
-  // En ligne, Cloudflare sert les pages et les fichiers sans appeler le Worker (wrangler.jsonc,
-  // `run_worker_first`), avec les en-têtes de dist/client/_headers : n'arrivent ici que les
-  // adresses inconnues. Le même traitement vaut pour les tests et pour tout autre hébergement.
+  // En ligne, Cloudflare sert les pages, les fichiers et les adresses inconnues sans appeler le
+  // Worker (wrangler.jsonc), avec les en-têtes de dist/client/_headers : n'arrive ici que 404.html,
+  // demandé sous son nom. Le même traitement vaut pour les tests et pour tout autre hébergement.
   const asset = await env.ASSETS.fetch(request);
   // Adresse inconnue, ou lien abîmé en route : la page l'explique. Une réponse vide, un iPhone
   // proposerait de la télécharger.
-  if (asset.status === 404) return serveApp(url, env, 404);
+  if (asset.status === 404 || UNKNOWN_PAGE.test(pathname)) return serveApp(url, env, 404);
   const found = asset.ok || asset.status === 304;
   return withHeaders(asset, { "Cache-Control": found ? assetCacheControl(pathname) : "no-store" });
 }

@@ -235,7 +235,7 @@ function pageRoute(): Route {
   const { creation, paths } = projectConfig;
   // Création ouverte : le Worker renvoie /new vers l'accueil, où se trouve le formulaire.
   if (window.location.pathname === paths.create && creation === "private") return { name: "create", store: newSecret() };
-  // À une adresse inconnue, le Worker sert la page d'accueil, avec le statut 404.
+  // À une adresse inconnue, Cloudflare sert une copie de l'accueil, avec le statut 404.
   if (here === null) return { name: "open", store: createOpenStore({ name: "gone", reason: "unknown" }, false), asked: false, alone: false };
   if (here.name === "request") return askSecret(null);
   if (here.name !== "home") return { name: "text", page: here.name };

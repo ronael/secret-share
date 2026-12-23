@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { UNKNOWN_PAGE_FILE } from "../../scripts/pages.mjs";
 import { NETWORK_PROBE_PATH } from "../../src/client/core/http";
 import { SEND_ATTEMPTS } from "../../src/client/features/create/adapters/http-uploader";
 import { dashboardConfig, deployConfig, pageTitle, projectConfig, publicPages } from "../../src/project/config";
@@ -38,9 +39,11 @@ describe("configuration", () => {
     expect(workflow).toContain("pnpm live-check");
   });
 
-  it("n'appelle le Worker que pour l'API et la page de création", () => {
-    const assets = readWranglerConfig().assets as { run_worker_first: string[] };
-    expect(assets.run_worker_first).toEqual(["/api/*", projectConfig.paths.create]);
+  it("n'appelle le Worker que pour l'API et la page de création, pas pour une adresse inconnue", () => {
+    const assets = readWranglerConfig().assets as { not_found_handling: string; run_worker_first: string[] };
+    expect(assets.not_found_handling).toBe("404-page");
+    // 404.html n'est une page qu'aux adresses inconnues : demandé sous son nom, il en est une (test/worker/pages.test.ts).
+    expect(assets.run_worker_first).toEqual(["/api/*", projectConfig.paths.create, "/404", UNKNOWN_PAGE_FILE]);
     for (const path of Object.values(apiPaths)) {
       const example = typeof path === "function" ? path(1) : path;
       expect(example.startsWith("/api/"), example).toBe(true);

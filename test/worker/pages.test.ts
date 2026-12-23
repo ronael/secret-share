@@ -98,12 +98,17 @@ describe("pages et en-têtes", () => {
 
   it("répond 404, protégé, à une adresse inconnue", async () => {
     // Avec la page, qui l'explique : une réponse sans type, un iPhone propose de la télécharger.
-    const page = await call("/introuvable");
-    expect(page.response.status).toBe(404);
-    expect(page.response.headers.get("Content-Type")).toContain("text/html");
-    expect(page.response.headers.get("Cache-Control")).toBe("no-store, no-transform");
-    expect(page.body).toEqual((await call("/")).body);
-    expectSecurityHeaders(page.response);
+    const home = await call("/");
+    // Sous son propre nom, le fichier que Cloudflare sert aux adresses inconnues n'est pas une page de
+    // plus : un moteur de recherche garderait celle qui répond 200.
+    for (const path of ["/introuvable", "/404", "/404.html"]) {
+      const page = await call(path);
+      expect(page.response.status, path).toBe(404);
+      expect(page.response.headers.get("Content-Type"), path).toContain("text/html");
+      expect(page.response.headers.get("Cache-Control"), path).toBe("no-store, no-transform");
+      expect(page.body, path).toEqual(home.body);
+      expectSecurityHeaders(page.response);
+    }
     // Une page publique n'ouvre rien d'autre que son adresse exacte.
     for (const path of ["/FR", "/fr/inconnu", "/de"]) expect((await call(path)).response.status, path).toBe(404);
     const api = await call("/api/inconnu");
