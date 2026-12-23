@@ -1,4 +1,5 @@
 /** Les commandes de bout en bout, avec un serveur en mémoire, un terminal de papier et un vrai dossier. */
+import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -342,6 +343,28 @@ describe("ouvrir un fichier", () => {
     expect(await type(["open", link, "-o", "-"], { showsResult: true })).toMatchObject({ exit: EXIT.usage, said: texts.open.notOnScreen });
     expect(await stillWaits(link)).toBe(true);
     expect((await type(["open", link, "-o", "-"])).terminal.output).toBe("reçu");
+  });
+
+  it("essaie d'y écrire avant d'ouvrir, sans se fier aux droits affichés, et n'y laisse rien", async () => {
+    const { link } = await sendFile("reçu", "a.txt");
+    // Le droit d'écrire, mais pas celui d'entrer : comme un bac à sable d'agent, ce dossier dit oui, puis refuse.
+    const deceptive = join(folder, "trompeur");
+    mkdirSync(deceptive);
+    chmodSync(deceptive, 0o200);
+    const refused = await type(["open", link, "-o", deceptive]);
+    chmodSync(deceptive, 0o700);
+    expect(refused).toMatchObject({ exit: EXIT.file, said: texts.open.noRoom.protected(deceptive) });
+    expect(await stillWaits(link)).toBe(true);
+    await type(["open", link, "-o", deceptive]);
+    expect(readdirSync(deceptive)).toEqual(["a.txt"]);
+  });
+
+  it.runIf(process.platform === "darwin")("accepte un dossier où l'on peut créer un fichier, mais pas en effacer", async () => {
+    const { link } = await sendFile("reçu", "a.txt");
+    execFileSync("/usr/bin/chflags", ["uappnd", folder]);
+    const { exit } = await type(["open", link, "-o", folder]);
+    execFileSync("/usr/bin/chflags", ["nouappnd", folder]);
+    expect(exit).toBe(EXIT.done);
   });
 
   it("ne le dit reçu au serveur qu'une fois sur le disque, et demande une autre place si l'écriture échoue", async () => {
