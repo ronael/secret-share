@@ -4,10 +4,6 @@
 
 Send a password, a text or a file from a terminal, through a link that opens only once. Your computer encrypts everything before sending it. The key stays in the link, and the server never receives it. This is the command line tool of [readoncesecret.com](https://readoncesecret.com): a link created here opens in any browser, and the other way round.
 
-```sh
-npm install -g readonce
-```
-
 It needs Node 22.18 or later, and nothing else: one JavaScript file, no dependency.
 
 ## Send

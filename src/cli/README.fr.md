@@ -4,10 +4,6 @@
 
 Envoyer un mot de passe, un texte ou un fichier depuis un terminal, par un lien qui ne s'ouvre qu'une fois. Votre ordinateur chiffre tout avant l'envoi. La clé reste dans le lien, et le serveur ne la reçoit jamais. C'est l'outil en ligne de commande de [readoncesecret.com](https://readoncesecret.com) : un lien créé ici s'ouvre dans n'importe quel navigateur, et inversement.
 
-```sh
-npm install -g readonce
-```
-
 Il lui faut Node 22.18 ou plus récent, et rien d'autre : un seul fichier JavaScript, sans dépendance.
 
 ## Envoyer

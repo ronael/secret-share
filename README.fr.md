@@ -188,6 +188,8 @@ pnpm build && npm publish ./dist/cli
 
 Le `./` compte : sans lui, npm chercherait un dépôt GitHub nommé `dist/cli`.
 
+La première fois, ajoutez aussi `npm install -g readonce` aux deux README de l'outil. La commande n'y est pas encore : tant que le nom n'est pas à vous, quelqu'un d'autre pourrait le prendre, et elle installerait son paquet.
+
 ## Contribuer
 
 Les issues et les propositions de modification sont bienvenues, en français comme en anglais. [CONTRIBUTING.fr.md](CONTRIBUTING.fr.md) explique comment préparer une modification et ce que la CI vérifie. Une faille se signale en privé, jamais dans une issue publique : la marche à suivre est dans [SECURITY.fr.md](SECURITY.fr.md). Les échanges suivent le [code de conduite](CODE_OF_CONDUCT.fr.md).
