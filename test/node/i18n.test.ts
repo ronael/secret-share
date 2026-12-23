@@ -12,6 +12,7 @@ import { answerMessages } from "../../src/client/features/answer/messages";
 import type { AnswerEnd, ClaimProblem } from "../../src/client/features/answer/store";
 import { askMessages } from "../../src/client/features/ask/messages";
 import type { AskEnd, SpareProblem } from "../../src/client/features/ask/store";
+import { compareMessages } from "../../src/client/features/compare/messages";
 import { createMessages } from "../../src/client/features/create/messages";
 import type { CreateMode, CreateProblem } from "../../src/client/features/create/store";
 import { followMessages } from "../../src/client/features/follow/messages";
@@ -212,6 +213,7 @@ function everyText(locale: Locale): Texts {
     ...strings(answer, "answer"),
     ...strings(build(guidesMessages, locale), "guides"),
     ...strings(landing, "landing"),
+    ...strings(build(compareMessages, locale), "compare"),
     ...strings(build(legalMessages, locale), "legal"),
     ...strings(plainMessages[locale], "plain"),
     ...publicPages()

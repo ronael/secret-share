@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import type { PageName } from "../../project/config/index";
+import { ComparePage } from "../features/compare/components/ComparePage";
 import { LegalPage } from "../features/legal/components/LegalPage";
 import { SentPasswordPage } from "../features/guides/components/SentPasswordPage";
 import { TrustPage } from "../features/guides/components/TrustPage";
@@ -14,6 +15,7 @@ export type TextPageName = Exclude<PageName, "home" | "request">;
  * construction à l'autre.
  */
 export const TEXT_PAGES: Record<TextPageName, ComponentType> = {
+  compare: ComparePage,
   legal: LegalPage,
   sentPassword: SentPasswordPage,
   trust: TrustPage,
