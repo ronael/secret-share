@@ -14,7 +14,7 @@ Une faille de sécurité ne se signale jamais dans une issue publique : voir [S
 
 ## Préparer votre poste
 
-Il faut Node 22.18 ou plus récent (`.nvmrc` donne celle de la CI), et pnpm par Corepack (`corepack enable`).
+Il faut Node 22.18 ou plus récent (`.nvmrc` donne celle de la CI), et pnpm par Corepack (`corepack enable`). Depuis sa version 25, Node ne fournit plus Corepack : installez-le d'abord avec `npm install -g corepack`.
 
 ```bash
 pnpm install

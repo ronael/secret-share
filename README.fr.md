@@ -57,7 +57,7 @@ C'est un seul fichier JavaScript, sans dépendance, pour Node 22.18 ou plus réc
 
 ## Essayer en local
 
-Il faut Node 22.18 ou plus récent (`.nvmrc` donne celle de la CI), et pnpm par Corepack (`corepack enable`), qui prend la version épinglée dans `package.json`.
+Il faut Node 22.18 ou plus récent (`.nvmrc` donne celle de la CI), et pnpm par Corepack (`corepack enable`), qui prend la version épinglée dans `package.json`. Depuis sa version 25, Node ne fournit plus Corepack : installez-le d'abord avec `npm install -g corepack`.
 
 ```bash
 pnpm install
@@ -65,7 +65,7 @@ cp .dev.vars.example .dev.vars
 pnpm dev
 ```
 
-Le site s'ouvre sur <http://localhost:8787>, avec le formulaire de création en haut de la page d'accueil. Si vous réservez la création (voir « Héberger votre instance »), elle passe sur <http://localhost:8787/new> ; en local seulement, `.dev.vars` lève alors la vérification Cloudflare Access, et le Worker ne l'accepte que pour une adresse localhost.
+Le site s'ouvre sur <http://localhost:8787>, avec le formulaire de création en haut de la page d'accueil. Si vous réservez la création (voir [docs/deploy.fr.md](docs/deploy.fr.md)), elle passe sur <http://localhost:8787/new> ; en local seulement, `.dev.vars` lève alors la vérification Cloudflare Access, et le Worker ne l'accepte que pour une adresse localhost.
 
 `pnpm dev:dashboard` ouvre en plus le tableau de bord privé de la personne qui tient le service, sur <http://localhost:8788>. Pour le voir rempli sans attendre de vrais chiffres, <http://localhost:8788/example> en montre d'inventés ; la fin de l'adresse choisit la situation (`#alerte`, `#nouveau`, `#panne`…). Le vrai demande une passkey, même en local : le terminal affiche le lien qui en crée une d'essai.
 
@@ -115,91 +115,7 @@ Tout ce qui définit l'application (nom, langues, durées, limites, réglages du
 
 ## Héberger votre instance
 
-La mise en ligne part de votre poste, et son script parle la langue du système, français ou anglais. Aucun secret n'est dans le dépôt : le jeton Cloudflare vit dans le trousseau macOS. Sur une autre plateforme, adaptez `cloudflareEnv` dans `scripts/cloudflare.mjs` à votre gestionnaire de secrets.
-
-1. Créez un compte Cloudflare réservé au service, avec une adresse qui ne sert qu'à lui, une clé d'accès (passkey) et la double authentification. L'offre gratuite suffit pour commencer : [docs/security.fr.md](docs/security.fr.md#création-ouverte-à-tous) dit ce qu'elle permet.
-2. Achetez le domaine dans ce compte, ou ajoutez sa zone. Dans les options de la zone, désactivez tout ce qui réécrit les pages ou y ajoute quelque chose : Email Address Obfuscation, Automatic HTTPS Rewrites, Rocket Loader, Web Analytics, Zaraz, Bot Fight Mode, Speed Brain, et Network Error Logging, qui fait envoyer à Cloudflare des rapports par le navigateur des visiteurs. Le contrôle d'intégrité échouerait sinon, et c'est voulu. Activez Always Use HTTPS : Cloudflare sert la page sans passer par le Worker, et c'est cette option qui la redirige quand on la demande en clair. Exigez au moins TLS 1.2, activez DNSSEC et, comme le domaine n'envoie aucun courriel, publiez une règle DMARC `p=reject` : personne ne pourra écrire en son nom. Pour que `www.<domaine>` mène au site, ajoutez un enregistrement DNS `www` proxifié (un AAAA vers `100::` suffit) et une règle de redirection 301 vers `https://<domaine>` (modèle « Redirect from WWW to root »). Activez enfin Certificate Transparency Monitoring : Cloudflare prévient alors à chaque certificat émis pour le domaine, et un faux certificat permettrait une copie parfaite du site.
-3. Choisissez qui peut créer des secrets, avec `projectConfig.creation` dans `src/project/config/index.ts`.
-   - `"public"`, le réglage livré : tout le monde, depuis la page d'accueil, au plus 10 secrets ou demandes de secret par minute et par adresse IP, et 3 000 par jour pour tout le service, dont 20 Go de fichiers. Les nombres se règlent dans `limits.creationsPerMinute` (et `ratelimits` de `wrangler.jsonc`, un test vérifie l'accord) et dans `limits.daily`. Il faut alors une adresse où signaler un lien abusif, dans `contact.abuse` : le routage d'e-mails de Cloudflare peut faire suivre `abuse@<domaine>` vers votre boîte, et `pnpm neutralize` efface un secret signalé sans l'ouvrir ; une demande de secret s'efface depuis le tableau de bord. Les mentions légales, sur `/legal` et `/fr/mentions-legales`, disent qui édite et héberge le site, ce qui est interdit et ce qui est gardé : le texte livré est celui d'un particulier qui garde l'anonymat, hébergé par Cloudflare. Adaptez-le à votre cas, dans `projectConfig.legal` et `src/client/features/legal/messages`. La comparaison avec d'autres services parle, elle, de readoncesecret.com : retirez-la avec `projectConfig.comparison` à `false`. Lisez d'abord ce que cela engage, dans [docs/security.fr.md](docs/security.fr.md#création-ouverte-à-tous).
-   - `"private"` : seulement les personnes que Cloudflare Access admet, sur `/new` ; la page d'accueil propose alors un essai qui ne transmet rien. Dans Zero Trust, créez l'équipe, puis une application « Self-hosted » sur les chemins `<domaine>/new` et `<domaine>/api/new`, avec une règle qui n'admet que les personnes autorisées à créer des secrets. Notez l'« Application Audience (AUD) Tag ». Le Worker vérifie lui-même le jeton d'Access : une erreur de réglage bloque la création, elle ne l'ouvre pas.
-4. Créez un jeton d'API à partir du modèle « Edit Cloudflare Workers », limité au compte et à la zone du domaine, avec une date d'expiration. Rangez-le dans le trousseau (la commande demande la valeur sans l'afficher) :
-
-   ```bash
-   security add-generic-password -a "$USER" -s secret-share-deploy -w
-   ```
-
-5. Créez le stockage dans l'Union européenne :
-
-   ```bash
-   CLOUDFLARE_API_TOKEN="$(security find-generic-password -s secret-share-deploy -w)" pnpm exec wrangler r2 bucket create secret-share-blobs --jurisdiction eu
-   ```
-
-   Chaque mise en ligne y pose la règle de `r2-lifecycle.json` : le stockage supprime de lui-même tout ce qui a plus de 8 jours. Ce n'est qu'un filet de sécurité, puisque le Worker efface chaque secret bien avant.
-
-6. Forkez ce dépôt sur GitHub. Sur un fork, GitHub laisse les workflows éteints : ouvrez l'onglet Actions et activez-les, sinon ni la CI ni le contrôle quotidien ne tournent. La CI tourne ensuite à chaque commit sur `main`.
-7. Renseignez les valeurs que le script de mise en ligne réclame : `account_id`, le domaine (dans `wrangler.jsonc` et dans `projectConfig.domain`), `ACCESS_TEAM_DOMAIN` et `ACCESS_AUD` dans `wrangler.jsonc` si la création est réservée, puis, dans `src/project/config/index.ts`, `deployConfig.githubRepo`, `deployConfig.signingKeyFingerprint` (l'empreinte de la clé qui signe, voir ci-dessous) et `projectConfig.sourceUrl`.
-
-   Le contrôle quotidien vérifie la signature des déploiements avec la clé publique du dépôt. Créez une clé réservée aux mises en ligne, sans nom ni adresse : son empreinte, publique, ne mène à aucune de vos identités. gpg demande une phrase de passe ; gardez-la dans votre gestionnaire de mots de passe.
-
-   ```bash
-   gpg --quick-generate-key "secret-share deploy" ed25519 sign 2y
-   ```
-
-   Mettez son empreinte dans `deployConfig.signingKeyFingerprint` et dans `SIGNING_KEY` de `.github/workflows/integrity.yml` (un test vérifie l'accord), puis exportez sa clé publique :
-
-   ```bash
-   gpg --armor --export-options export-minimal --export-filter "keep-uid=uid = secret-share deploy" --export <empreinte> > .github/deploy-key.asc
-   ```
-
-   Avant qu'elle expire, prolongez-la (`gpg --quick-set-expire <empreinte> 2y`) et exportez-la de nouveau. Commitez, poussez, attendez la CI verte.
-8. Lancez la simulation, puis la mise en ligne :
-
-   ```bash
-   pnpm deploy:dry-run
-   ```
-
-   ```bash
-   pnpm deploy:prod
-   ```
-
-   La première fois, le script vous demande aussi un nom en `workers.dev`, public : Cloudflare en exige un de chaque compte avant tout envoi, même si le site ne s'en sert pas. Attendez la fin pour ouvrir le site : demandée trop tôt, une adresse toute neuve reste introuvable une demi-heure sur votre réseau.
-
-9. Le site ne répond qu'en HTTPS et demande aux navigateurs de ne plus jamais l'appeler autrement. Pour que ce soit vrai dès la toute première visite, proposez le domaine sur <https://hstspreload.org>. Faites-le seulement si tous ses sous-domaines resteront en HTTPS : en sortir prend des mois.
-10. Le jour du lancement, passez `projectConfig.preview.indexed` à `true` : les pages cessent de demander aux moteurs de recherche de les ignorer, et la construction leur en donne la liste, dans `sitemap.xml`. Le titre, la description et l'image, une par langue, qu'affiche une messagerie quand on y colle un lien viennent de la même configuration ; après avoir changé ce titre ou les couleurs du site, redessinez les images avec `pnpm preview-image`.
-
-Si Cloudflare refuse la juridiction européenne des Durable Objects sur votre offre, passez `DO_JURISDICTION` à `none` dans `wrangler.jsonc` et adaptez le test de configuration. Le stockage R2 reste dans l'Union européenne ; les Durable Objects, qui ne contiennent que des empreintes, des dates et, pour une demande de secret, ses clés et sa réponse chiffrées, ne sont plus épinglés.
-
-### Le tableau de bord
-
-`https://dashboard.<domaine>` dit d'abord, en une phrase, si quelque chose demande votre attention : le site ne répond plus, des visiteurs rencontrent des erreurs, le contrôle quotidien a échoué ou s'est arrêté, la limite du jour approche, l'usage sort de l'ordinaire. Il montre ensuite l'usage des trente derniers jours, en nombres seulement, et efface un lien signalé sans l'ouvrir. Sa page interroge GitHub sans compte, ce qui demande un dépôt public.
-
-Il s'ouvre avec une passkey, et rien d'autre : ni mot de passe, ni courriel, ni compte à créer. Vous la créez une fois, et votre gestionnaire de mots de passe ou votre appareil la garde.
-
-1. Dans `wrangler.dashboard.jsonc`, renseignez `account_id` et l'adresse, la même que `dashboardConfig.domain` dans `src/project/config/index.ts`.
-2. Commitez, poussez, attendez la CI verte, puis lancez `pnpm deploy:prod` : le tableau de bord part en dernier, une fois le site en ligne et contrôlé.
-3. La première fois, le script affiche ensuite un lien. Ouvrez-le dans le navigateur où vous voulez créer la passkey : il ne sert qu'une fois, dans l'heure.
-
-Si vous perdez la passkey, ou pour en changer, `pnpm passkey` donne un nouveau lien, avec le jeton Cloudflare du trousseau. La nouvelle remplace l'ancienne et ferme les sessions ouvertes.
-
-### Les versions suivantes
-
-Commitez, poussez sur `main`, attendez la CI verte, puis lancez `pnpm deploy:prod`. Le script refuse si l'arbre n'est pas propre ou si `main` n'est pas à jour avec GitHub. Il affiche les commits depuis le dernier déploiement, dont il vérifie la signature, et attend que vous tapiez « oui ». Ensuite seulement, il lance les tests, refuse si la CI n'est pas verte ou si vos fichiers construits diffèrent des siens, signe une étiquette `deploy-…` avec votre clé GPG, déploie, vérifie le site en ligne et pousse l'étiquette. S'il s'arrête en route après la signature, relancez la même commande : il reprend cette mise en ligne, sans vous la faire relire ni signer de nouveau.
-
-Le script vient lui-même du dépôt. Si quelqu'un d'autre a pu y pousser du code, regardez ce qui arrive avant de le récupérer : `git fetch`, puis `git diff HEAD origin/main`.
-
-Chaque jour, `.github/workflows/integrity.yml` vérifie la signature du dernier déploiement, le reconstruit, le compare au site en ligne et y essaie deux secrets de test. En cas d'échec, GitHub vous prévient par courriel.
-
-### Publier l'outil en ligne de commande
-
-La mise en ligne n'y touche pas : `pnpm build` prépare le paquet dans `dist/cli`, et vous seul le publiez. Augmentez `cliConfig.version` dans `src/project/config/index.ts`, poussez sur `main`, attendez la CI verte, puis, depuis un clone propre de ce commit :
-
-```bash
-pnpm build && npm publish ./dist/cli
-```
-
-Le `./` compte : sans lui, npm chercherait un dépôt GitHub nommé `dist/cli`.
-
-La première fois, ajoutez aussi `npm install -g readonce` aux deux README de l'outil. La commande n'y est pas encore : tant que le nom n'est pas à vous, quelqu'un d'autre pourrait le prendre, et elle installerait son paquet.
+[docs/deploy.fr.md](docs/deploy.fr.md) met votre copie en ligne, sous votre nom et à votre adresse, avec l'offre gratuite de Cloudflare pour commencer. Tout part de votre poste, jamais de GitHub : un accès volé au dépôt ne suffit pas à changer le site. La même page présente le tableau de bord, les versions suivantes, et comment recevoir les corrections de ce dépôt.
 
 ## Contribuer
 
