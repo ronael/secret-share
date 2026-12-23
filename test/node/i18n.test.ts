@@ -6,8 +6,9 @@ import { describe, expect, it } from "vitest";
 import { appMessages } from "../../src/client/app/messages";
 import { createMessages } from "../../src/client/features/create/messages";
 import type { CreateMode, CreateProblem } from "../../src/client/features/create/store";
-import { type FollowEnd, followMessages } from "../../src/client/features/follow/messages";
-import type { FollowProblem } from "../../src/client/features/follow/store";
+import type { WatchProblem } from "../../src/client/core/watch";
+import { followMessages } from "../../src/client/features/follow/messages";
+import type { FollowEnd } from "../../src/client/features/follow/store";
 import { landingMessages } from "../../src/client/features/landing/messages";
 import { legalMessages } from "../../src/client/features/legal/messages";
 import { type EndPhase, openMessages } from "../../src/client/features/open/messages";
@@ -86,7 +87,7 @@ const CREATE_PROBLEMS: Record<CreateProblem, true> = {
   server: true,
 };
 const SEALED_PROBLEMS: Record<SealedProblem, true> = { "passphrase-required": true, "bad-passphrase": true, network: true, blocked: true, quota: true };
-const FOLLOW_PROBLEMS: Record<FollowProblem, true> = { network: true, blocked: true, quota: true, refused: true };
+const WATCH_PROBLEMS: Record<WatchProblem, true> = { network: true, blocked: true, quota: true, refused: true };
 const GONE = [...GONE_REASONS, "unknown" as const].map((reason) => ({ name: "gone" as const, reason }));
 const END_PHASES: EndPhase[] = [
   { name: "corrupt" },
@@ -123,7 +124,7 @@ function everyText(locale: Locale): Texts {
       follow.waiting.expires("x"),
       follow.waiting.checked("x"),
       follow.waiting.lastChecked("x"),
-      ...Object.keys(FOLLOW_PROBLEMS).map((problem) => follow.problem(problem as FollowProblem)),
+      ...Object.keys(WATCH_PROBLEMS).map((problem) => follow.problem(problem as WatchProblem)),
       ...FOLLOW_ENDS.flatMap((phase) => Object.values(follow.end(phase))),
     ],
     chunks: [landing.files.chunks(40)],

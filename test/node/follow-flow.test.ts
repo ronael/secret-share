@@ -1,7 +1,8 @@
 /** Suivre un secret qu'on a envoyé, du lien de suivi à l'écran, contre un serveur en mémoire. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSecret } from "../../src/client/features/create/usecases/create-secret";
-import { CHECK_PATIENCE_MS, CONFIRM_AFTER_MS, createFollowStore, type FollowStore, FRESH_MS } from "../../src/client/features/follow/store";
+import { CHECK_PATIENCE_MS, CONFIRM_AFTER_MS, FRESH_MS } from "../../src/client/core/watch";
+import { createFollowStore, type FollowStore } from "../../src/client/features/follow/store";
 import { createFollowed, type Followed } from "../../src/client/features/follow/usecases/follow-secret";
 import { createUnsealer } from "../../src/client/features/open/usecases/open-secret";
 import { type FollowLink, parseFollowFragment, parseLinkFragment } from "../../src/crypto";
@@ -120,7 +121,7 @@ describe("effacer un secret envoyé", () => {
     server.loseNextAnswer = "withdraw";
     await withdrawForGood(store);
     // La question reste posée : il suffit de confirmer de nouveau.
-    expect(store.get().phase).toMatchObject({ name: "waiting", asking: null, failure: { question: "withdraw", problem: "network" } });
+    expect(store.get().phase).toMatchObject({ name: "waiting", asking: null, failure: { question: "erase", problem: "network" } });
     await store.withdraw();
     expect(store.get().phase).toEqual({ name: "gone", reason: "withdrawn" });
   });
@@ -129,7 +130,7 @@ describe("effacer un secret envoyé", () => {
     const { server, link, open } = await sent();
     const store = await followedStore(server, { id: link.id, token: newReaderToken() });
     await withdrawForGood(store);
-    expect(store.get().phase).toMatchObject({ name: "waiting", failure: { question: "withdraw", problem: "refused" } });
+    expect(store.get().phase).toMatchObject({ name: "waiting", failure: { question: "erase", problem: "refused" } });
     // Le destinataire a encore tous ses essais.
     expect(server.secrets.get(link.id)?.attemptsLeft).toBe(projectConfig.limits.openAttempts);
     expect(await open()).toMatchObject({ kind: "text" });
@@ -152,7 +153,7 @@ describe("effacer un secret envoyé", () => {
     expect(store.get().phase).toEqual({ name: "gone", reason: "withdrawn" });
     answerCheck?.(sealed);
     // Rien à en dire non plus : « toujours pas ouvert » serait la réponse d'avant l'effacement.
-    expect(await slow).toBeNull();
+    expect(await slow).toBe(false);
     expect(store.get().phase).toEqual({ name: "gone", reason: "withdrawn" });
   });
 
@@ -162,9 +163,9 @@ describe("effacer un secret envoyé", () => {
     const store = createFollowStore({ check, withdraw: () => new Promise((resolve) => (answerWithdraw = resolve)) });
     await store.check();
     const erasing = withdrawForGood(store);
-    expect(store.get().phase).toMatchObject({ name: "waiting", asking: "withdraw" });
+    expect(store.get().phase).toMatchObject({ name: "waiting", asking: "erase" });
     // Le secret vient peut-être d'être ouvert : seule la réponse attendue le dira.
-    expect(await store.check()).toBeNull();
+    expect(await store.check()).toBe(false);
     expect(check).toHaveBeenCalledTimes(1);
     answerWithdraw?.({ state: "gone", reason: "opened" });
     await erasing;
@@ -194,10 +195,10 @@ describe("page de suivi", () => {
     const checkedAt = Date.now();
     vi.advanceTimersByTime(60_000);
     server.offline = true;
-    expect(await store.check()).toBeNull();
+    expect(await store.check()).toBe(false);
     expect(store.get().phase).toMatchObject({ name: "waiting", checkedAt, asking: null, failure: { question: "check", problem: "network" } });
     server.offline = false;
-    expect(await store.check()).toMatchObject({ state: "sealed" });
+    expect(await store.check()).toBe(true);
     expect(store.get().phase).toMatchObject({ name: "waiting", checkedAt: Date.now(), failure: null });
   });
 
