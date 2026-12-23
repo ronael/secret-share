@@ -297,6 +297,18 @@ describe("demande de secret", () => {
     expect((await contents(request.id)).alarm).toBe(alarm);
   });
 
+  it("compte un à un des jetons faux arrivés ensemble, et la bonne phrase arrive alors trop tard", async () => {
+    const request = await createRequest();
+    const phrase = randomToken();
+    await keepSpare(request, { kind: "passphrase", spareKey: random(SPARE_KEY_BYTES), tokenHash: await hashOf(phrase) });
+    const attempts = projectConfig.limits.openAttempts;
+    const replies = await inside(request.id, (box) => Promise.all(Array.from({ length: attempts * 4 }, () => box.unlockRequest(randomToken()))));
+    // Dans un ordre ou dans l'autre : 4, 3, 2, 1, puis 0 pour toutes les autres.
+    const left = replies.map((reply) => (reply.status === "bad-token" ? reply.attemptsLeft : null)).toSorted((a, b) => Number(b) - Number(a));
+    expect(left).toEqual(Array.from(replies, (_, index) => Math.max(attempts - 1 - index, 0)));
+    expect((await unlock(request, phrase)).json()).toEqual({ error: "bad-token", attemptsLeft: 0 });
+  });
+
   it("n'écrit qu'une fois par double déposé et par jeton faux, sans remettre l'alarme à la même heure", async () => {
     const request = await createRequest();
     const { token } = await ownerToken(request.ownerKey);
