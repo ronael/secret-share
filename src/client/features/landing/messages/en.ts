@@ -83,6 +83,29 @@ export function landingEn(f: Format): LandingMessages {
       noise: "Noise, without the key",
       erased: "Copy erased",
     },
+    received: {
+      lead: "Two people, the same link.",
+      soft: "Only one reads the secret.",
+      body: "Your recipient has nothing to install and no account to create: they click, and they read. If someone got there first, the page tells them, and you know the password must be changed.",
+      visitors: { recipient: "Your recipient", stranger: "Someone else, with the same link" },
+      sealed: "Encrypted text",
+      decrypted: "Decrypted on this device",
+      late: "Already opened. This secret is gone.",
+      open: "Open the secret",
+      outcomes: { read: "Read once", late: "Too late" },
+      start: "Open the link on one side, then on the other.",
+      stories: {
+        recipient: {
+          one: "Your recipient read it, and the server erased its copy. What about the other person?",
+          both: "There is nothing left to read: found later in a chat, this link is of no use to anyone.",
+        },
+        stranger: {
+          one: "Someone got there first. What does your recipient see?",
+          both: "They know at once that the link leaked. They tell you, and you change that code.",
+        },
+      },
+      restart: "Start again",
+    },
     server: {
       lead: "Stolen, the storage yields only noise.",
       soft: "Here is what it keeps about a secret.",

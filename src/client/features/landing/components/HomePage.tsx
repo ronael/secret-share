@@ -6,6 +6,7 @@ import { Hero, type HeroStart } from "./Hero";
 import { HowItWorks } from "./HowItWorks";
 import { OpenSourceSection } from "./OpenSourceSection";
 import { ProofSection } from "./ProofSection";
+import { RecipientSection } from "./RecipientSection";
 import { ServerSection } from "./ServerSection";
 
 export interface HomePageProps {
@@ -29,6 +30,7 @@ export function HomePage({ start, trial, origin }: HomePageProps) {
       />
       <ProofSection trial={trial} />
       <HowItWorks ref={steps} />
+      <RecipientSection />
       <ServerSection />
       <FilesSection />
       <OpenSourceSection origin={origin} />

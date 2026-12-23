@@ -85,6 +85,30 @@ export function landingFr(f: Format) {
       noise: "Du bruit, sans la clé",
       erased: "Copie effacée",
     },
+    /** L'essai à deux : les mots sont ceux de la vraie page, test/node/i18n.test.ts vérifie l'accord. */
+    received: {
+      lead: "Deux personnes, le même lien.",
+      soft: "Une seule lit le secret.",
+      body: "Votre destinataire n'a rien à installer, ni de compte à créer\u00a0: il clique et il lit. Si quelqu'un est passé avant lui, la page le lui dit, et vous savez qu'il faut changer le mot de passe.",
+      visitors: { recipient: "Votre destinataire", stranger: "Quelqu'un d'autre, avec le même lien" },
+      sealed: "Texte chiffré",
+      decrypted: "Déchiffré sur cet appareil",
+      late: "Ce secret a déjà été lu. Il n'existe plus.",
+      open: "Ouvrir le secret",
+      outcomes: { read: "Lu une fois", late: "Trop tard" },
+      start: "Ouvrez le lien chez l'un, puis chez l'autre.",
+      stories: {
+        recipient: {
+          one: "Votre destinataire l'a lu, et le serveur a effacé sa copie. Et l'autre personne\u00a0?",
+          both: "Il n'y a plus rien à lire\u00a0: retrouvé plus tard dans une messagerie, ce lien ne sert à personne.",
+        },
+        stranger: {
+          one: "Quelqu'un est passé en premier. Que voit votre destinataire\u00a0?",
+          both: "Il sait tout de suite que le lien a fuité. Il vous prévient, et vous changez ce code.",
+        },
+      },
+      restart: "Recommencer",
+    },
     server: {
       lead: "Volé, le stockage ne livre que du bruit.",
       soft: "Voici ce qu'il garde d'un secret.",

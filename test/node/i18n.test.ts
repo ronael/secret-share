@@ -186,6 +186,18 @@ describe("dictionnaires", () => {
     expect(stillFrench(everyText("en"))).toEqual([]);
   });
 
+  it.each(projectConfig.locales)("montrent sur l'accueil les mots de la vraie page d'ouverture (%s)", (locale) => {
+    const { received } = build(landingMessages, locale);
+    const open = build(openMessages, locale);
+    const late = open.end({ name: "gone", reason: "opened" });
+    expect(received).toMatchObject({
+      sealed: open.sealed.label({ kind: "text", expiresAt: 0 }),
+      decrypted: open.decrypted,
+      late: `${late.lead} ${late.soft}`,
+      open: open.sealed.open,
+    });
+  });
+
   it("disent bien les essais qui restent", () => {
     expect(build(openMessages, "fr").sealed.problem("bad-passphrase", 1)).toContain(`1${NBSP}essai,`);
     expect(build(openMessages, "en").sealed.problem("bad-passphrase", 3)).toContain(`3${NBSP}attempts left`);
