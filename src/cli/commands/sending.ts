@@ -1,9 +1,12 @@
-/** Ce qu'on envoie, tel que le donne la ligne de commande : des fichiers, ou un texte. */
+/** Envoyer un secret : le prendre dans des fichiers, dans un tube ou au clavier, puis le déposer. */
 import { filesUsage, tooHeavy } from "../../client/features/create/usage";
-import type { SecretContent } from "../../client/features/create/usecases/create-secret";
+import { type CreatedSecret, type CreateOptions, createSecret, type SecretContent } from "../../client/features/create/usecases/create-secret";
 import { textByteLength } from "../../crypto";
 import { projectConfig } from "../../project/config/index";
 import { EXIT, Failure } from "../exit";
+import { looksLikeLink } from "../links";
+import type { SecretServer } from "../ports";
+import { creationRefused } from "../problems";
 import type { Tools } from "./command";
 
 const { archiveMaxFiles, textMaxBytes } = projectConfig.limits;
@@ -40,14 +43,14 @@ async function textToSend({ terminal, texts }: Tools): Promise<SecretContent> {
 }
 
 /** `why` : ce qu'on dit d'un nom qui n'est celui d'aucun fichier. Il n'est jamais répété : c'est peut-être un secret. */
-async function filesToSend(paths: readonly string[], why: string, { files, texts }: Tools): Promise<SecretContent> {
+async function filesToSend(paths: readonly string[], why: (name: string) => string, { files, texts }: Tools): Promise<SecretContent> {
   const refuse = (problem: "too-many-files" | "file-too-large" | "files-too-large", bytes: number) =>
     new Failure(EXIT.refused, texts.site.create.problem(problem, { mode: "file", bytes, fileName: "" }));
   if (paths.length > archiveMaxFiles) throw refuse("too-many-files", 0);
 
   const kinds = await Promise.all(paths.map((path) => files.kind(path)));
   const unknown = kinds.indexOf("nothing");
-  if (unknown >= 0) throw new Failure(EXIT.usage, `${texts.send.noFile(unknown + 1, paths.length)} ${why}`);
+  if (unknown >= 0) throw new Failure(EXIT.usage, `${texts.send.noFile(unknown + 1, paths.length)} ${why(paths[unknown] ?? "")}`);
   for (const [index, path] of paths.entries()) {
     if (kinds[index] === "folder") throw new Failure(EXIT.usage, texts.send.folder(path));
     if (kinds[index] === "other") throw new Failure(EXIT.usage, texts.send.notRegular(path));
@@ -59,7 +62,33 @@ async function filesToSend(paths: readonly string[], why: string, { files, texts
   return { kind: "files", files: chosen };
 }
 
-/** Les fichiers nommés, sinon un texte, lu dans un tube ou demandé sans l'afficher. */
-export function contentToSend(paths: readonly string[], unknownFile: string, tools: Tools): Promise<SecretContent> {
-  return paths.length === 0 ? textToSend(tools) : filesToSend(paths, unknownFile, tools);
+/** Les fichiers nommés, sinon un texte, lu dans un tube ou demandé sans l'afficher. `passphrase` : on en a demandé une. */
+export function contentToSend(paths: readonly string[], { passphrase }: { passphrase: boolean }, tools: Tools): Promise<SecretContent> {
+  if (paths.length === 0) return textToSend(tools);
+  const { send, passphrase: passphraseTexts } = tools.texts;
+  const why = (name: string) => {
+    // « -p motdepasse fichier » : l'erreur la plus naturelle, et la plus gênante.
+    if (passphrase) return passphraseTexts.inArgument;
+    return looksLikeLink(name) ? send.ifLink : send.ifSecret;
+  };
+  return filesToSend(paths, why, tools);
+}
+
+/** Chiffre ce contenu et l'envoie, en disant où en sont les fichiers. */
+export async function deposit(
+  server: SecretServer,
+  content: SecretContent,
+  options: Pick<CreateOptions, "origin" | "passphrase" | "ttlSeconds">,
+  { signal, terminal, texts }: Tools,
+): Promise<CreatedSecret> {
+  const { composer, problem } = texts.site.create;
+  const files = content.kind === "files" ? content.files.length : 0;
+  const created = await createSecret(server, content, {
+    ...options,
+    archiveName: composer.file.archiveName,
+    signal,
+    onProgress: files > 0 ? (fraction) => terminal.progress(texts.send.progress(fraction)) : undefined,
+  }).catch(creationRefused((limit) => problem(limit, { mode: files > 0 ? "file" : "text", bytes: 0, fileName: "" })));
+  if (files > 1 && created.file !== null) terminal.note(texts.send.bundled(created.file.name, created.file.size));
+  return created;
 }

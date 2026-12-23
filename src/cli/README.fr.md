@@ -37,14 +37,15 @@ Avant d'ouvrir quoi que ce soit, l'outil vérifie que le secret attend toujours 
 | 0 | c'est fait |
 | 1 | l'outil lui-même est tombé en panne |
 | 2 | la commande est mal écrite, ou il lui manque quelque chose |
-| 3 | quelqu'un a déjà ouvert ce secret |
-| 4 | le secret a expiré |
-| 5 | le secret a été effacé sans être lu, par son expéditeur ou après cinq phrases de passe fausses |
+| 3 | le lien a déjà servi : quelqu'un a ouvert le secret, ou répondu à la demande |
+| 4 | le secret ou la demande a expiré |
+| 5 | le secret a été effacé sans être lu, par son expéditeur ou après cinq phrases de passe fausses, ou la demande a été annulée |
 | 6 | le lien ou son contenu est abîmé, ou le lien ne mène à rien |
 | 7 | la phrase de passe est fausse, ou absente |
 | 8 | le serveur ne répond pas |
 | 9 | le service a refusé : trop gros, ou trop de secrets à la fois |
 | 10 | un fichier n'a pas pu être lu ou écrit |
+| 11 | personne n'a encore répondu à la demande |
 | 130 | interrompu par Ctrl+C |
 
 `readonce status` finit toujours par 0 quand le serveur a répondu, et affiche un mot : `waiting` (il attend), `opened` (ouvert), `expired` (expiré), `attempts` (effacé après trop d'essais), `withdrawn` (repris) ou `unknown` (inconnu).

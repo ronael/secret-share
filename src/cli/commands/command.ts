@@ -1,14 +1,16 @@
 import type { CommandLine, OptionName } from "../arguments";
 import type { ExitCode } from "../exit";
 import type { Messages } from "../messages/index";
-import type { Files, SecretServer, Terminal } from "../ports";
+import type { Files, Instance, Terminal } from "../ports";
 
 export interface Tools {
   terminal: Terminal;
   files: Files;
   texts: Messages;
-  /** Le serveur de l'instance à cette adresse. */
-  connect(origin: string): SecretServer;
+  /** L'instance à cette adresse. */
+  connect(origin: string): Instance;
+  /** Laisse passer ce temps ; Ctrl+C l'interrompt. */
+  pause(ms: number): Promise<void>;
   /** Les variables d'environnement que lit l'outil. */
   env: { passphrase: string | undefined; site: string | undefined };
   /** Ctrl+C. */

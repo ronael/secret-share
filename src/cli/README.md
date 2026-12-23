@@ -37,14 +37,15 @@ Before opening anything, the tool checks that the secret is still waiting and th
 | 0 | done |
 | 1 | the tool itself crashed |
 | 2 | the command is mistyped, or something is missing |
-| 3 | someone already opened this secret |
-| 4 | the secret expired |
-| 5 | the secret was erased before being read, by its sender or after five wrong passphrases |
+| 3 | the link was already used: someone opened the secret, or answered the request |
+| 4 | the secret or the request expired |
+| 5 | the secret was erased before being read, by its sender or after five wrong passphrases, or the request was cancelled |
 | 6 | the link or its content is damaged, or the link leads nowhere |
 | 7 | the passphrase is wrong, or missing |
 | 8 | the server is not responding |
 | 9 | the service refused: too large, or too many secrets at once |
 | 10 | a file could not be read or written |
+| 11 | nobody has answered the request yet |
 | 130 | interrupted with Ctrl+C |
 
 `readonce status` always ends with 0 when the server answered, and prints one word: `waiting`, `opened`, `expired`, `attempts`, `withdrawn` or `unknown`.

@@ -36,7 +36,7 @@ const SCREEN = {
 };
 
 /** Ce que rend l'outil à un script (src/cli/exit.ts) : un code publié ne change plus. */
-const EXIT = { done: 0, opened: 3, erased: 5, damaged: 6, passphrase: 7, file: 10 };
+const EXIT = { done: 0, used: 3, erased: 5, damaged: 6, passphrase: 7, file: 10 };
 
 /** Le plus gros fichier que prend le service, et le temps que le navigateur a pour l'envoyer ou le recevoir. */
 const FILE_BYTES = projectConfig.limits.fileMaxBytes;
@@ -148,7 +148,7 @@ async function textToSite({ browser, origin }) {
   const follow = statusLink(stderr);
   check((await stateOf(follow)) === "waiting", "status : « waiting » attendu");
   await (await openOnSite(browser, link)).getByText(text, { exact: true }).waitFor();
-  const late = await toolEnds(EXIT.opened, ["open", link]);
+  const late = await toolEnds(EXIT.used, ["open", link]);
   check(late.stdout === "", "la seconde ouverture écrit sur la sortie standard");
   check((await stateOf(follow)) === "opened", "status : « opened » attendu");
 }
@@ -201,7 +201,7 @@ async function fileFromSite({ browser, origin, relay, folder, file, expected }) 
   check((await fingerprint(join(here, "gros fichier (1).bin"))) === expected, "le fichier reçu n'est pas celui envoyé");
   check((await readFile(taken, "utf8")) === "avant", "le fichier qui était là a changé");
   check((await readdir(here)).length === 2, "il reste un fichier de trop");
-  await toolEnds(EXIT.opened, ["open", link]);
+  await toolEnds(EXIT.used, ["open", link]);
 }
 
 /** Un secret effacé depuis l'outil ne s'ouvre plus, ni dans le site ni dans l'outil. */

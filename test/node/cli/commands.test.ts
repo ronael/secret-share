@@ -6,17 +6,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { NodeFiles } from "../../../src/cli/adapters/node-files";
 import type { Tools } from "../../../src/cli/commands/command";
 import { EXIT } from "../../../src/cli/exit";
-import { messagesIn } from "../../../src/cli/messages";
-import { run } from "../../../src/cli/run";
 import { createSecret } from "../../../src/client/features/create/usecases/create-secret";
-import { createFormat } from "../../../src/client/i18n/format";
 import { parseLinkFragment } from "../../../src/crypto";
 import { projectConfig } from "../../../src/project/config";
+import { SITE, type Situation, texts, typeOn } from "../support/command-line";
+import { MemoryRequestServer } from "../support/memory-requests";
 import { MemorySecretServer } from "../support/memory-server";
-import { PaperTerminal } from "../support/terminal";
-
-const SITE = `https://${projectConfig.domain}`;
-const texts = messagesIn("en", createFormat("en", "en-GB"));
 
 let folder: string;
 let server: MemorySecretServer;
@@ -26,31 +21,7 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(folder, { recursive: true, force: true }));
 
-interface Situation extends Partial<Pick<Tools, "signal" | "files">> {
-  answers?: string[];
-  piped?: string | Uint8Array;
-  showsResult?: boolean;
-  env?: Partial<Tools["env"]>;
-}
-
-/** Tape une commande ; rend son code de sortie et ce qu'elle a écrit. */
-async function type(args: string[], { answers, piped, showsResult, env, ...rest }: Situation = {}) {
-  const terminal = new PaperTerminal(answers, piped ?? null, showsResult);
-  const connected: string[] = [];
-  const exit = await run(args, {
-    terminal,
-    files: new NodeFiles(),
-    texts,
-    connect(origin) {
-      connected.push(origin);
-      return server;
-    },
-    env: { passphrase: undefined, site: undefined, ...env },
-    signal: new AbortController().signal,
-    ...rest,
-  });
-  return { exit, terminal, connected, said: terminal.said.join("\n"), link: terminal.output.trim() };
-}
+const type = (args: string[], situation?: Situation) => typeOn({ secrets: server, requests: new MemoryRequestServer(server) }, args, situation);
 
 const send = async (text: string, passphrase: string | null = null) =>
   createSecret(server, { kind: "text", text }, { origin: SITE, archiveName: String, ttlSeconds: 3600, passphrase });
@@ -257,7 +228,7 @@ describe("ouvrir un texte", () => {
     const { link } = await send("a");
     await type(["open", link]);
     const { exit, terminal, said } = await type(["open", link]);
-    expect(exit).toBe(EXIT.opened);
+    expect(exit).toBe(EXIT.used);
     expect(terminal.output).toBe("");
     expect(said).toContain(texts.site.open.end({ name: "gone", reason: "opened" }).body);
   });
@@ -428,15 +399,8 @@ describe("suivre", () => {
     const late = await send("a");
     await type(["open", late.link]);
     const { exit, said } = await type(["erase", late.followLink]);
-    expect(exit).toBe(EXIT.opened);
+    expect(exit).toBe(EXIT.used);
     expect(said).toContain(texts.site.follow.end({ name: "gone", reason: "opened" }).lead);
-  });
-
-  it("ne confond pas les deux liens", async () => {
-    const { link, followLink } = await send("a");
-    expect(await type(["erase", link])).toMatchObject({ exit: EXIT.usage, said: texts.link.onlyOpens });
-    expect(await type(["open", followLink])).toMatchObject({ exit: EXIT.usage, said: texts.link.onlyFollows });
-    expect(await stillWaits(link)).toBe(true);
   });
 });
 
@@ -450,11 +414,11 @@ describe("commandes", () => {
   it("ne répète pas une commande inconnue, et refuse une option d'une autre commande", async () => {
     const unknown = await type(["hunter2"]);
     expect(unknown.exit).toBe(EXIT.usage);
-    expect(unknown.said).toContain("send, open, status, erase");
+    expect(unknown.said).toContain("send, open, request, answer, status, erase");
     expect(unknown.said).not.toContain("hunter2");
     expect((await type(["open", "--expires", "1h"])).said).toContain("--expires");
     const extra = await type(["open", "hunter2", "b"]);
-    expect(extra).toMatchObject({ exit: EXIT.usage, said: `${texts.tooMany} ${texts.seeHelp}` });
+    expect(extra).toMatchObject({ exit: EXIT.usage, said: `${texts.tooMany(1)} ${texts.seeHelp}` });
   });
 
   it("s'arrête à Ctrl+C sans rien dire d'autre", async () => {

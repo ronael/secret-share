@@ -12,6 +12,7 @@ export const OPTIONS = {
   site: { type: "string" },
   output: { type: "string", short: "o" },
   force: { type: "boolean", short: "f" },
+  wait: { type: "boolean", short: "w" },
   help: { type: "boolean", short: "h" },
   version: { type: "boolean", short: "V" },
 } as const;

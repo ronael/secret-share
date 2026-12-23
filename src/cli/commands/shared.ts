@@ -2,14 +2,13 @@
 import { normalizePassphrase } from "../../crypto";
 import { projectConfig } from "../../project/config/index";
 import { EXIT, Failure } from "../exit";
-import { type GivenLink, parseGivenLink, secureOrigin } from "../links";
+import { type Link, type LinkKind, parseGivenLink, secureOrigin } from "../links";
+import type { Messages } from "../messages/index";
 import { sentence } from "../problems";
 import type { Tools } from "./command";
 
 /** Un lien tient en une centaine de caractères : ce qui dépasse n'en est pas un. */
 const LINK_MAX_BYTES = 4096;
-
-export type Link = Extract<GivenLink, { kind: "secret" | "follow" }>;
 
 /** L'instance dont on se sert : celle de l'option, sinon celle de la variable, sinon le site. */
 export function chosenSite(option: string | undefined, { env, texts }: Tools): string {
@@ -18,27 +17,57 @@ export function chosenSite(option: string | undefined, { env, texts }: Tools): s
   return origin;
 }
 
-async function pipedLink({ terminal }: Tools): Promise<string | null> {
-  const bytes = await terminal.input(LINK_MAX_BYTES);
-  return bytes === null ? null : new TextDecoder().decode(bytes);
+/** Le lien mène où il veut : on le dit quand ce n'est pas là qu'on s'attendait à aller. */
+export function sayWhereItLeads({ origin }: Link, tools: Tools): void {
+  const site = chosenSite(undefined, tools);
+  if (origin !== site) tools.terminal.say(tools.texts.link.elsewhere(new URL(origin).host, new URL(site).host));
 }
 
-/** Le lien donné en argument, sinon dans un tube, sinon demandé. Il est entier, et mène à une adresse sûre. */
-export async function givenLink([given]: readonly string[], tools: Tools): Promise<Link> {
-  const { terminal, texts } = tools;
-  const text = given ?? (await pipedLink(tools)) ?? (await terminal.askHidden(texts.link.ask)) ?? "";
-  if (text.trim() === "") throw new Failure(EXIT.usage, texts.link.missing);
-  const found = parseGivenLink(text);
+function damagedLink(kind: LinkKind, { site }: Messages): string {
+  switch (kind) {
+    case "secret":
+      return sentence(site.open.end({ name: "invalid-link", reason: "damaged" }));
+    case "follow":
+      return sentence(site.follow.end({ name: "damaged" }));
+    case "request":
+      return sentence(site.answer.end({ name: "damaged" }));
+    case "owner":
+      return sentence(site.ask.end({ name: "damaged" }));
+  }
+}
+
+/**
+ * Le lien donné, ou demandé si `text` est null. Il est entier, mène à une adresse sûre, et sert à
+ * ce que fait la commande : `others` dit ce qu'est un lien d'une autre sorte, et quoi en faire.
+ */
+export async function wantedLink<Other extends LinkKind = never>(
+  text: string | null,
+  others: Readonly<Record<Other, string>>,
+  { terminal, texts }: Tools,
+): Promise<Exclude<Link, { kind: Other }>> {
+  const given = text ?? (await terminal.askHidden(texts.link.ask)) ?? "";
+  if (given.trim() === "") throw new Failure(EXIT.usage, texts.link.missing);
+  const found = parseGivenLink(given);
   switch (found.kind) {
     case "damaged":
-      throw new Failure(EXIT.damaged, sentence(found.follow ? texts.site.follow.end({ name: "damaged" }) : texts.site.open.end({ name: "invalid-link", reason: "damaged" })));
+      throw new Failure(EXIT.damaged, damagedLink(found.as, texts));
     case "newer":
       throw new Failure(EXIT.damaged, texts.link.newer);
     case "insecure":
       throw new Failure(EXIT.usage, texts.link.insecure);
-    default:
-      return found;
+    default: {
+      const other = (others as Partial<Record<LinkKind, string>>)[found.kind];
+      if (other !== undefined) throw new Failure(EXIT.usage, other);
+      return found as Exclude<Link, { kind: Other }>;
+    }
   }
+}
+
+/** Le lien en argument, sinon dans un tube ; null s'il reste à le demander. */
+export async function linkFrom([given]: readonly string[], { terminal }: Tools): Promise<string | null> {
+  if (given !== undefined) return given;
+  const bytes = await terminal.input(LINK_MAX_BYTES);
+  return bytes === null ? null : new TextDecoder().decode(bytes);
 }
 
 /**
