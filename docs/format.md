@@ -4,7 +4,7 @@ English · [Français](format.fr.md)
 
 This page is enough to write a program that opens what the site sends, or creates what the site opens, without reading the code. Everything here is version 1. It never changes in place: links already sent must keep working, so an incompatible change would announce another version at the start of the link.
 
-[`format/vectors.json`](format/vectors.json) holds one example of everything described below, and [`test/node/format.test.ts`](../test/node/format.test.ts) checks that the site still reads them.
+[`format/vectors.json`](format/vectors.json) holds examples of everything described below, some to open and some to refuse. [`test/node/format.test.ts`](../test/node/format.test.ts) checks that the site opens the first and refuses the others, and [the last section](#the-examples) says how to use them.
 
 ## Notation
 
@@ -147,3 +147,11 @@ An encrypted file is sent in parts of 8,390,656 bytes (128 records), the last on
 To open a secret, draw 32 random bytes, `readerToken`: only this token can ask for the content again if the connection drops, for 15 minutes or more. Once everything is received **and decrypted**, call `received`: the server then erases the content.
 
 Errors have the status you would expect and the body `{error, attemptsLeft?, reason?}`. The codes are `gone`, `bad-token`, `invalid-request`, `unauthorized`, `forbidden`, `conflict`, `too-large`, `rate-limited`, `daily-limit`, `not-found` and `unavailable`. After `rate-limited` and `daily-limit`, wait for the time given in `Retry-After`.
+
+## The examples
+
+The members of `vectors.json` have the names used on this page, except `master` for `M`, `requestKey` for `K`, `ownerKey` for `S`, `privateKey` for `d`, `publicKey` for `P`, `requestLink` for the `d1` link and `privateLink` for the `r1` link. `ciphertext` names the file, next to it, that holds the encrypted bytes.
+
+`text`, `emptyText`, `windowsText`, `file`, `emptyFile`, `fullRecordFile`, `follow` and `request` are to be read. The content of a file is `content.line`, written `content.repeated` times. `windowsText` starts with U+FEFF, which some libraries drop, even from a text in a JSON file: compare bytes. Nothing in an encrypted file is random: with the same `M`, the same content and the same header, written without spaces or escapes, a program that creates must find the same bytes. `names` says what the site keeps of a name.
+
+The others are to be refused. `refusedLinks` are damaged, while `refusedLinksWithGoodCheck` have a right `check` and break another rule. `refusedRecords` lists the records of `file.bin`, the first one being 0, in the order to put them. `refusedTexts` and `refusedFiles` have to be encrypted first, with any `M`: `u32(length) ‖ bytes` padded with zeros to 65,536 bytes, and `u32(headerLength) ‖ header` padded with zeros to fill `records` records.

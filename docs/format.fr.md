@@ -4,7 +4,7 @@
 
 Cette page suffit pour écrire un programme qui ouvre ce qu'envoie le site, ou qui crée ce que le site ouvre, sans lire le code. Tout ce qui suit est la version 1. Elle ne change jamais sur place : les liens déjà envoyés doivent continuer de marcher, et un changement incompatible annoncerait une autre version au début du lien.
 
-[`format/vectors.json`](format/vectors.json) contient un exemple de tout ce qui est décrit ici, et [`test/node/format.test.ts`](../test/node/format.test.ts) vérifie que le site les lit toujours.
+[`format/vectors.json`](format/vectors.json) contient des exemples de tout ce qui est décrit ici, les uns à ouvrir, les autres à refuser. [`test/node/format.test.ts`](../test/node/format.test.ts) vérifie que le site ouvre les premiers et refuse les autres, et [la dernière partie](#les-exemples) dit comment s'en servir.
 
 ## Notations
 
@@ -147,3 +147,11 @@ Un fichier chiffré s'envoie en morceaux de 8 390 656 octets (128 blocs), le d
 Pour ouvrir un secret, tirez 32 octets au hasard, `readerToken` : lui seul permet de redemander le contenu si la connexion lâche, pendant 15 minutes au moins. Une fois tout reçu **et déchiffré**, appelez `received` : le serveur efface alors le contenu.
 
 Les erreurs ont le statut qu'on attend, et le corps `{error, attemptsLeft?, reason?}`. Les codes sont `gone`, `bad-token`, `invalid-request`, `unauthorized`, `forbidden`, `conflict`, `too-large`, `rate-limited`, `daily-limit`, `not-found` et `unavailable`. Après `rate-limited` et `daily-limit`, attendez le temps donné dans `Retry-After`.
+
+## Les exemples
+
+Les membres de `vectors.json` portent les noms de cette page, sauf `master` pour `M`, `requestKey` pour `K`, `ownerKey` pour `S`, `privateKey` pour `d`, `publicKey` pour `P`, `requestLink` pour le lien `d1` et `privateLink` pour le lien `r1`. `ciphertext` nomme le fichier, à côté, qui contient les octets chiffrés.
+
+`text`, `emptyText`, `windowsText`, `file`, `emptyFile`, `fullRecordFile`, `follow` et `request` sont à lire. Le contenu d'un fichier est `content.line`, écrit `content.repeated` fois. `windowsText` commence par U+FEFF, que certaines bibliothèques retirent, même d'un texte dans un fichier JSON : comparez des octets. Rien n'est tiré au hasard dans un fichier chiffré : avec le même `M`, le même contenu et le même en-tête, écrit sans espace ni échappement, un programme qui crée doit trouver les mêmes octets. `names` dit ce que le site garde d'un nom.
+
+Les autres sont à refuser. Les liens de `refusedLinks` sont abîmés ; ceux de `refusedLinksWithGoodCheck` ont un `contrôle` juste, et manquent à une autre règle. `refusedRecords` donne les blocs de `file.bin`, le premier étant 0, dans l'ordre où les mettre. `refusedTexts` et `refusedFiles` sont à chiffrer d'abord, avec un `M` quelconque : `u32(length) ‖ bytes`, complété de zéros jusqu'à 65 536 octets, et `u32(headerLength) ‖ header`, complété de zéros pour remplir `records` blocs.
