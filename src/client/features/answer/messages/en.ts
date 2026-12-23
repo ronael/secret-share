@@ -36,7 +36,7 @@ export function answerEn(f: Format): AnswerMessages {
       problem(problem) {
         switch (problem) {
           case "network":
-            return "The connection dropped. Try again without closing this page: your secret is ready.";
+            return "The connection or the server failed. Try again without closing this page: your secret is ready.";
           case "blocked":
             return "The service refused to send it. Try again in a moment, without closing this page.";
           case "quota":

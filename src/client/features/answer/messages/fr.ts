@@ -47,7 +47,8 @@ export function answerFr(f: Format) {
       problem(problem: WatchProblem): string {
         switch (problem) {
           case "network":
-            return "La connexion a lâché. Réessayez sans fermer cette page\u00a0: votre secret est prêt.";
+            // « network » couvre aussi les pannes du serveur (src/client/core/watch.ts).
+            return "La connexion ou le serveur a lâché. Réessayez sans fermer cette page\u00a0: votre secret est prêt.";
           case "blocked":
             return "Le service a refusé cet envoi. Réessayez dans un moment, sans fermer cette page.";
           case "quota":
