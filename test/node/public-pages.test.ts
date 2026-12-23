@@ -19,7 +19,7 @@ import { isPublished, pageTitle, projectConfig, publicPages } from "../../src/pr
 import { built, builtFiles } from "./support/built";
 import { strings, type Texts } from "./support/texts";
 
-const { domain, name: service, pages, locales, fallbackLocale, preview, creation } = projectConfig;
+const { domain, name: service, pages, locales, fallbackLocale, preview, creation, sourceUrl, contact } = projectConfig;
 const address = (path: string) => `https://${domain}${path}`;
 const formatFor = (locale: Locale) => createFormat(locale, regionalTag(locale, []));
 
@@ -71,11 +71,13 @@ describe.each(publicPages())("page $path, sans script", ({ name, locale, path, d
 
 /** Ce que l'accueil ne dit qu'avec son script : les essais, les scènes animées, et ce qui accompagne le formulaire. */
 const NEEDS_SCRIPT = ["demo", "scene", "closing", "hero.learnMore", "hero.receive", "proof.label", "proof.placeholder", "proof.examples", "proof.code", "proof.message", "proof.page", "received.trial", "ask.sample", "files.rounded"];
-/** Ce qui dépend de qui peut créer un secret, de ce que cette instance publie, ou d'un commit connu. */
+/** Ce qui dépend de qui peut créer un secret, de ce que cette instance publie, de son dépôt, de son adresse de signalement, ou d'un commit connu. */
 const ELSEWHERE = [
   ...(creation === "private" ? ["ask", "footer.create", "footer.request", "hero.facts.free", "sentPassword.create", "trust.create"] : ["footer.createPrivate", "openSource.private", "hero.facts.source"]),
   ...(isPublished("compare") ? [] : ["compare", "footer.compare"]),
-  ...(commitOf(fileURLToPath(new URL("../..", import.meta.url))) === null ? ["footer.checked", "footer.version"] : []),
+  ...(sourceUrl === null ? ["hero.viewSource", "proof.once", "proof.daily", "openSource.viewSource", "footer.source", "footer.security", "trust.own.code"] : []),
+  ...(contact.abuse === null ? ["footer.abuse", "legal.publisher.contact", "legal.report", "legal.data.rights", "compare.correction"] : []),
+  ...(sourceUrl === null || commitOf(fileURLToPath(new URL("../..", import.meta.url))) === null ? ["footer.checked", "footer.version"] : []),
 ];
 /** Un lien ou une date posés au milieu d'une phrase la coupent en morceaux. */
 const pieces = (texts: Texts): Texts => texts.flatMap(([path, text]) => text.split(/\{\w+\}/).map((part) => [path, part] as const));
@@ -94,7 +96,7 @@ describe("texte des pages sans script", () => {
     const dictionary = name === "legal" ? legalMessages : compareMessages;
     const texts = pieces(strings(dictionary[locale](formatFor(locale)), name));
     expect(texts.length).toBeGreaterThan(10);
-    expect(texts.filter(([, text]) => !read(path).includes(text))).toEqual([]);
+    expect(texts.filter(([part, text]) => !skipped(part) && !read(path).includes(text))).toEqual([]);
   });
 
   it.each(publicPages().filter(({ name }) => name === "request"))("dit comment se passe une demande ($path)", ({ locale, path }) => {
