@@ -90,6 +90,16 @@ gh attestation verify app-….js --repo ronael/secret-share --source-ref refs/he
 
 La commande confirme que la CI de ce dépôt a construit ce fichier à partir de `main`. Elle ne dit pas que le code est sûr, ni que c'est la dernière version : un ancien script garde sa signature, même si une faille y a été corrigée depuis. Vérifiez aussi la page (`index.html`), puisque c'est elle qui désigne le script. Les en-têtes de sécurité, eux, ne sont pas signés : seule la comparaison complète les couvre.
 
+## Depuis un terminal
+
+L'outil en ligne de commande (`src/cli`) chiffre avec le même code que la page, mais ce code est déjà sur votre disque : le site ne peut pas en servir un autre au moment où vous envoyez un secret. La principale limite de la page tombe donc (voir « Les limites »). Une autre la remplace : l'installation. Un paquet piégé, à la première version ou à une mise à jour, verrait tout. `readonce --version` donne le commit d'où il vient, et `pnpm build` sur ce commit redonne les mêmes octets, dont `dist/cli-manifest.json` liste les empreintes : comparez-les au paquet installé, et regardez ce qui a changé avant de mettre à jour.
+
+Un secret donné en argument resterait dans l'historique du terminal, et tout programme de l'ordinateur pourrait le lire pendant que la commande tourne. L'outil le refuse, sans répéter ce qu'on a tapé. Un lien peut être un argument, puisqu'il ne sert plus une fois ouvert. Tant qu'il n'a pas servi, l'historique suffit pourtant à ouvrir le secret : si d'autres le lisent, lancez `readonce open` seul, qui demande le lien sans l'afficher. Un texte ouvert reste dans les lignes que garde la fenêtre du terminal ; `--output` l'écrit plutôt dans un fichier, que vous seul pouvez lire s'il est nouveau.
+
+L'outil n'écrit rien d'autre sur le disque, pas même de quoi reprendre une ouverture coupée. S'il s'arrête entre l'ouverture et l'enregistrement, le secret est perdu, et il le dit. Il vérifie donc, avant d'ouvrir, que l'endroit convient, attend le retour du réseau aussi longtemps que le serveur garde le contenu, et ne confirme la réception, ce qui fait effacer la copie du serveur, qu'une fois le fichier sur le disque.
+
+Le Worker refuse une écriture venue de la page d'un autre site, qu'il reconnaît à l'en-tête `Origin` que pose tout navigateur. L'outil y met l'adresse de l'instance à laquelle il parle. Il ne contourne rien : ce contrôle protège la personne qui navigue d'une page qui agirait en son nom, et un terminal n'ouvre aucune page. La limite par adresse IP et le plafond du jour s'appliquent à lui comme aux autres.
+
 ## Création ouverte à tous
 
 Avec `projectConfig.creation` à `"public"`, n'importe qui peut déposer un secret depuis la page d'accueil, sans compte. Le Worker limite chaque adresse IP à 10 créations par minute (`limits.creationsPerMinute`) ; en IPv6, la limite porte sur le bloc /56, ce que les fournisseurs attribuent le plus souvent à un abonné, qui peut y changer d'adresse à volonté. Sur un réseau mobile, où chaque appareil n'a qu'un bloc /64, des voisins partagent donc ce compteur. L'adresse sert seulement de clé à ce compteur, tenu par Cloudflare ; le service ne l'enregistre nulle part. Le compteur est tenu séparément dans chaque centre de Cloudflare et reste approximatif : il freine un script lancé depuis une machine, il n'arrête pas un abus réparti sur beaucoup d'adresses.

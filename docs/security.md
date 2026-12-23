@@ -90,6 +90,16 @@ gh attestation verify app-….js --repo ronael/secret-share --source-ref refs/he
 
 The command confirms that this repository's CI built that file from `main`. It does not say that the code is safe, nor that it is the latest version: an old script keeps its signature, even if a flaw has been fixed since. Check the page too (`index.html`), since it is what names the script. The security headers are not signed: only the full comparison covers them.
 
+## From a terminal
+
+The command line tool (`src/cli`) encrypts with the same code as the page, but that code is already on your disk: the site cannot serve another one at the moment you send a secret. The page's main limit is therefore gone (see “The limits”). Another takes its place: installing it. A tampered package, in the first version or in an update, would see everything. `readonce --version` gives the commit it comes from, and `pnpm build` on that commit gives back the same bytes, whose hashes are listed in `dist/cli-manifest.json`: compare them with the installed package, and look at what changed before you update.
+
+A secret given as an argument would stay in the terminal's history, and any program on the computer could read it while the command runs. The tool refuses it, without repeating what was typed. A link can be an argument, since it is of no use once opened. Until then, however, the history is enough to open the secret: if others can read it, run `readonce open` on its own, which asks for the link without showing it. An opened text stays in the lines the terminal window keeps; `--output` writes it to a file instead, which only you can read if it is new.
+
+The tool writes nothing else to the disk, not even what it would take to resume an interrupted opening. If it stops between opening and saving, the secret is lost, and it says so. So before opening, it checks that the place will do; it waits for the network for as long as the server keeps the content; and it confirms receipt, which has the server erase its copy, only once the file is on the disk.
+
+The Worker refuses a write that comes from another site's page, which it recognizes by the `Origin` header every browser sets. The tool puts the address of the instance it talks to there. It bypasses nothing: this check protects someone browsing from a page that would act in their name, and a terminal opens no page. The limit per IP address and the daily cap apply to it as to everyone.
+
 ## Open to everyone
 
 With `projectConfig.creation` set to `"public"`, anyone can drop a secret from the home page, without an account. The Worker limits each IP address to 10 creations per minute (`limits.creationsPerMinute`); for IPv6, the limit applies to the /56 block, what providers most often assign to a subscriber, who can switch addresses within it at will. On a mobile network, where each device only gets a /64 block, neighbors therefore share this counter. The address only serves as the key of this counter, kept by Cloudflare; the service records it nowhere. The counter is kept separately in each Cloudflare location and remains approximate: it slows down a script run from one machine, it does not stop abuse spread over many addresses.
