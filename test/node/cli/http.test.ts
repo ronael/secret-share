@@ -175,10 +175,16 @@ describe("demandes de secret", () => {
   const reply = { token: "jeton", answer: "chiffré" };
 
   it("désigne la demande dans un en-tête, et donne la clé de qui l'a faite dans le corps", async () => {
-    script = [answers({ state: "waiting" }), answers({ state: "waiting" }), answers({ state: "gone", reason: "cancelled" })];
+    // Un serveur plus récent en dira plus (`passkey`, `passphrase`) : cela n'empêche pas de lire le reste.
+    const added = { passkey: "AAAA", passphrase: "AAAA" };
+    script = [
+      answers({ state: "answered", ...added }),
+      answers({ state: "waiting", expiresAt: 1, keyring: "d", ...added }),
+      answers({ state: "gone", reason: "cancelled" }),
+    ];
     const server = new HttpRequestServer(network());
-    await server.status(id);
-    await server.collect(id, "clé");
+    expect(await server.status(id)).toMatchObject({ state: "answered" });
+    expect(await server.collect(id, "clé")).toMatchObject({ state: "waiting", expiresAt: 1, keyring: "d" });
     expect(await server.cancel(id, "clé")).toEqual({ state: "gone", reason: "cancelled" });
     expect(asked.map(({ method, path }) => `${method} ${path}`)).toEqual([
       `GET ${apiPaths.requestStatus}`,

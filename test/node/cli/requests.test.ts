@@ -92,6 +92,20 @@ describe("demander un secret", () => {
   });
 });
 
+describe("un serveur plus récent que l'outil", () => {
+  it("peut ajouter à ses réponses de quoi retrouver une demande : l'outil n'en tient pas compte", async () => {
+    const added = { passkey: "AAAA", passphrase: "AAAA" };
+    const { collect, status } = MemoryRequestServer.prototype;
+    requests.status = async (id) => ({ ...(await status.call(requests, id)), ...added });
+    requests.collect = async (id, token) => ({ ...(await collect.call(requests, id, token)), ...added });
+    const { link, privateLink } = await ask();
+    for (const given of [link, privateLink]) expect((await type(["status", given])).link).toBe("waiting");
+    expect((await type(["open", privateLink])).exit).toBe(EXIT.unanswered);
+    expect((await answer(link, "hunter2")).exit).toBe(EXIT.done);
+    expect(await type(["open", privateLink])).toMatchObject({ exit: EXIT.done, link: "hunter2" });
+  });
+});
+
 describe("attendre la réponse", () => {
   it("garde la sortie standard pour le secret, et montre tout de suite le lien à envoyer", async () => {
     const { exit, terminal, said } = await type(["request", "--wait"], answeredAt(3, "hunter2"));
