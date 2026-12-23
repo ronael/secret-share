@@ -34,12 +34,16 @@ export function TrustPage() {
       <GuideSection id="limites" title={limits.title}>
         {limits.body.map((paragraph) => (
           <p key={paragraph}>
-            <Template text={paragraph} slots={{ webcat: <Source {...limits.webcat} /> }} />
+            <Template text={paragraph} slots={{ mozilla: <Source {...limits.mozilla} />, webcat: <Source {...limits.webcat} /> }} />
           </p>
         ))}
       </GuideSection>
       <GuideSection id="promesses" title={promises.title}>
-        <Cases>{promises.items}</Cases>
+        <Cases>
+          {promises.items.map((each) => (
+            <Template key={each} text={each} slots={{ requests: <Source {...promises.requests} /> }} />
+          ))}
+        </Cases>
       </GuideSection>
       <GuideSection id="autrement" title={otherwise.title}>
         <p>{otherwise.body}</p>

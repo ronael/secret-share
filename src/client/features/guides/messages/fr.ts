@@ -120,11 +120,12 @@ export function guidesFr() {
         title: "Quand un lien à usage unique ne sert à rien",
         cases: [
           "Le mot de passe doit resservir\u00a0: l'autre le recopiera ailleurs, souvent dans un message. Un coffre partagé convient mieux.",
-          "Vous êtes déjà tous les deux sur Signal, avec des messages qui s'effacent tout seuls\u00a0: un message suffit.",
+          "Vous êtes déjà tous les deux sur Signal, avec des {signal}\u00a0: un message suffit.",
           "Quelqu'un d'autre lit la messagerie où part le lien\u00a0: il peut l'ouvrir le premier. Vous le saurez, mais trop tard. Seule une phrase de passe, donnée par téléphone, l'en empêche.",
           "L'un des deux appareils est infecté\u00a0: un logiciel espion voit ce qui s'affiche.",
           "Quelqu'un vous réclame un mot de passe sans que vous l'attendiez\u00a0: n'envoyez rien, par aucun moyen. Aucune organisation sérieuse ne vous le demandera, rappelle {scams}.",
         ],
+        signal: { label: "messages qui s'effacent tout seuls", href: "https://support.signal.org/hc/fr/articles/360007320771" },
         scams: { label: "Cybermalveillance.gouv.fr", href: "https://www.cybermalveillance.gouv.fr/tous-nos-contenus/bonnes-pratiques/mots-de-passe" },
       },
     },
@@ -172,8 +173,9 @@ export function guidesFr() {
         body: [
           "Tout cela parle d'une visite passée. À la suivante, un site peut envoyer un autre code. Un attaquant prudent saurait même reconnaître la machine qui contrôle, lui donner la bonne version, et une version piégée aux autres.",
           "On ne voit pas non plus ce que fait le serveur. S'il ne reçoit que du chiffré, il ne peut pas lire le secret. Mais il pourrait en garder une copie, ou le donner deux fois.",
-          "Aucun navigateur ne sait encore vérifier seul le code d'un site. Une extension pour Firefox, {webcat}, commence à le permettre\u00a0; ce site n'y est pas inscrit.",
+          "Fin 2026, votre navigateur ne vérifie pas à votre place le code d'un site. Mozilla {mozilla}, et une extension expérimentale, {webcat}, le fait pour les sites inscrits. Le nôtre ne l'est pas.",
         ],
+        mozilla: { label: "l'essaie dans une version de test de Firefox", href: "https://hacks.mozilla.org/2026/05/trustworthy-javascript-for-the-open-web/" },
         webcat: { label: "WEBCAT", href: "https://addons.mozilla.org/firefox/addon/webcat/" },
       },
       promises: {
@@ -181,8 +183,9 @@ export function guidesFr() {
         items: [
           "Que notre code sera toujours le bon. Il vous est envoyé à chaque visite\u00a0: nous, l'hébergeur ou un pirate pourrions en envoyer un autre, et lire les secrets qui passent par lui.",
           "Que des experts ont tout contrôlé. Personne d'indépendant n'a audité ce site.",
-          "Que l'hébergeur ne voit rien. Cloudflare voit les adresses IP et les heures de connexion, et garde les secrets chiffrés dans l'Union européenne. C'est une entreprise américaine\u00a0: la justice de son pays peut lui demander tout cela, mais il n'a pas la clé.",
+          "Que l'hébergeur ne voit rien. Cloudflare voit les adresses IP et les heures de connexion, et garde les secrets chiffrés dans l'Union européenne. C'est une entreprise américaine, qui {requests}. Elle pourrait leur remettre tout cela, mais pas la clé\u00a0: elle ne l'a pas.",
         ],
+        requests: { label: "reçoit des demandes de gouvernements et de tribunaux", href: "https://www.cloudflare.com/fr-fr/transparency/" },
       },
       otherwise: {
         title: "Si ces limites vous gênent",
