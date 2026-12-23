@@ -15,7 +15,7 @@ import { pageTitle, projectConfig, publicPages } from "../../src/project/config"
 import { built, builtFiles } from "./support/built";
 import { strings } from "./support/texts";
 
-const { domain, pages, locales, fallbackLocale, preview, creation } = projectConfig;
+const { domain, name: service, pages, locales, fallbackLocale, preview, creation } = projectConfig;
 const address = (path: string) => `https://${domain}${path}`;
 const formatFor = (locale: Locale) => createFormat(locale, regionalTag(locale, []));
 
@@ -60,7 +60,8 @@ describe.each(publicPages())("page $path, sans script", ({ name, locale, path, d
   it("n'a en ligne ni style, ni script, ni réaction à un clic : la CSP les bloquerait", () => {
     expect(html).not.toMatch(/<style\b|<[^>]*\s(?:style|on\w+)=/i);
     const scripts = [...html.matchAll(/<script\b([^>]*)>/g)].map(([, attributes = ""]) => attributes.trim());
-    expect(scripts).toEqual([expect.stringMatching(/^type="module" src="\/assets\/app-[0-9a-f]{16}\.js"$/)]);
+    const program = scripts.filter((attributes) => attributes !== 'type="application/ld+json"');
+    expect(program).toEqual([expect.stringMatching(/^type="module" src="\/assets\/app-[0-9a-f]{16}\.js"$/)]);
   });
 });
 
@@ -118,6 +119,18 @@ describe("ce que lisent les moteurs de recherche", () => {
     for (const [index, { path }] of publicPages().entries()) {
       const languages = [...(entries[index] ?? "").matchAll(/hreflang="([^"]+)" href="([^"]+)"/g)].map(([, language = "", url = ""]) => [language, url]);
       expect(languages, path).toEqual(links(read(path), "alternate"));
+    }
+  });
+
+  it("leur dit sur l'accueil seulement le nom du site, ses langues, sa gratuité et son code", () => {
+    for (const { name, path } of publicPages()) {
+      const blocks = [...text(pageFile(path).slice(1)).matchAll(/<script type="application\/ld\+json">([^<]*)<\/script>/g)].map(([, json = ""]) => json);
+      expect(blocks, path).toHaveLength(name === "home" && preview.indexed ? 1 : 0);
+      for (const block of blocks) {
+        const { "@graph": facts } = JSON.parse(block) as { "@graph": Record<string, unknown>[] };
+        expect(facts[0]).toEqual({ "@type": "WebSite", name: service.display, url: address("/"), inLanguage: [...locales], isAccessibleForFree: creation === "public" });
+        expect(facts.slice(1).map((fact) => fact.codeRepository)).toEqual(projectConfig.sourceUrl === null ? [] : [projectConfig.sourceUrl]);
+      }
     }
   });
 });

@@ -39,6 +39,20 @@ export function fill(template, fields) {
     });
 }
 
+/**
+ * Ce que les moteurs lisent sans deviner, sur l'accueil : le nom du site, que Google affiche au-dessus
+ * de l'adresse, ses langues, qu'il est gratuit, et où est son code. Pas de fiche « application » : sans
+ * notes d'utilisateurs, Google la dirait incomplète. Un navigateur n'exécute pas ce bloc : la CSP le laisse.
+ */
+function facts() {
+  const { name, preview, creation, sourceUrl, locales, paths } = projectConfig;
+  if (!preview.indexed) return [];
+  const site = { "@type": "WebSite", name: name.display, url: address(paths.open), inLanguage: locales, isAccessibleForFree: creation === "public" };
+  const code = { "@type": "SoftwareSourceCode", name: name.display, codeRepository: sourceUrl, license: `${sourceUrl}/blob/main/LICENSE` };
+  const data = { "@context": "https://schema.org", "@graph": sourceUrl === null ? [site] : [site, code] };
+  return [`<script type="application/ld+json">${JSON.stringify(data).replaceAll("<", "\\u003c")}</script>`];
+}
+
 /** Ce que le modèle public/index.html demande sur une page. Un aperçu de lien porte le nom du service : c'est aussi celui d'un secret. */
 export function pageFields({ name, locale, path, description }) {
   const { name: service, preview } = projectConfig;
@@ -52,6 +66,7 @@ export function pageFields({ name, locale, path, description }) {
     translations: translations(name).map(({ language, url }) => `<link rel="alternate" hreflang="${language}" href="${url}" />`),
     image: address(preview.image),
     imageAlt: escaped(`${service.display}. ${preview.headline[projectConfig.fallbackLocale].join(" ")}`),
+    facts: name === "home" ? facts() : [],
   };
 }
 
