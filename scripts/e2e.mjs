@@ -1,7 +1,8 @@
 // Le contrôle du site en ligne, joué à chaque commit sur un Worker local : Chrome compare
 // chaque fichier à la construction, puis crée un secret, l'ouvre, et vérifie qu'un second
-// navigateur le trouve déjà ouvert. Un autre secret est effacé avant d'être lu, puis une
-// visite enregistrée en HAR passe le contrôle hors ligne (`pnpm live-check --har`). Le tableau
+// navigateur le trouve déjà ouvert. Un autre secret est effacé avant d'être lu, la page change
+// de langue et d'adresse, puis une visite enregistrée en HAR passe le contrôle hors ligne
+// (`pnpm live-check --har`). Le tableau
 // de bord privé, relié à ce Worker, doit enfin s'ouvrir avec sa passkey, que Chrome simule, et
 // avoir compté ces deux secrets. Lancé par la CI (.github/workflows/ci.yml) ; en local,
 // `pnpm e2e` demande Google Chrome.
@@ -12,6 +13,7 @@ import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { unstable_startWorker } from "wrangler";
 import { GITHUB_API } from "../src/dashboard/protocol.ts";
+import { pageTitle, projectConfig, publicPages } from "../src/project/config/index.ts";
 import { say } from "./language.mjs";
 import { checkHar, checkLiveSite, sendSecret, stage, visitor } from "./live-check.mjs";
 import { newPasskeyLink, SETTING } from "./passkey.mjs";
@@ -23,6 +25,9 @@ const SCREEN = {
   erased: /^The link no longer works\./,
   withdrawn: /^This secret was withdrawn\./,
 };
+
+/** Le bouton qui change la langue de la page. */
+const LANGUAGE_BUTTON = { fr: "Français", en: "English" };
 
 /** L'entrée du tableau de bord : la passkey se crée avec un lien, qui ne sert qu'une fois, puis elle seule l'ouvre. */
 const DOOR = { create: "Create my passkey", enter: "Open with my passkey", leave: "Sign out", left: /^Session closed\./, linkOver: /^This link has already been used/ };
@@ -87,7 +92,37 @@ async function withdrawalProblem(origin) {
   }
 }
 
-/** Une visite de l'accueil, enregistrée comme l'onglet Réseau l'exporte : le contrôle hors ligne doit la trouver conforme. */
+/** L'adresse en français le reste pour un navigateur anglais ; le bouton change la langue, l'adresse et le titre, et le choix tient au rechargement. */
+async function switchLanguage(browser, origin) {
+  const { fr, en } = projectConfig.pages.home;
+  const page = await visitor(browser);
+  const settled = async (locale, path) => {
+    await page.waitForURL(origin + path);
+    await page.waitForFunction(({ lang, title }) => document.documentElement.lang === lang && document.title === title, { lang: locale, title: pageTitle("home", locale) });
+    const reference = await page.locator('link[rel="canonical"]').getAttribute("href");
+    if (!reference.endsWith(path)) throw new Error(say(`adresse de référence : ${reference}`, `reference address: ${reference}`));
+  };
+  await page.goto(origin + fr.path);
+  await settled("fr", fr.path);
+  await page.getByRole("link", { name: LANGUAGE_BUTTON.en }).click();
+  await settled("en", en.path);
+  await page.reload();
+  await settled("en", en.path);
+  await page.getByRole("link", { name: LANGUAGE_BUTTON.fr }).click();
+  await settled("fr", fr.path);
+}
+
+/** Le bouton de langue, sur une page publique. */
+async function languageProblem(origin) {
+  const browser = await chromium.launch({ channel: "chrome" });
+  try {
+    return await stage(say("langue de la page", "page language"), () => switchLanguage(browser, origin));
+  } finally {
+    await browser.close();
+  }
+}
+
+/** Une visite de chaque page publique, enregistrée comme l'onglet Réseau l'exporte : le contrôle hors ligne doit la trouver conforme. */
 async function recordedVisitProblems(origin) {
   const folder = await mkdtemp(join(tmpdir(), "visite-"));
   const har = join(folder, "visite.har");
@@ -95,7 +130,7 @@ async function recordedVisitProblems(origin) {
   try {
     const context = await browser.newContext({ recordHar: { path: har, content: "embed" } });
     const page = await context.newPage();
-    await page.goto(new URL("/", origin).href, { waitUntil: "networkidle" });
+    for (const { path } of publicPages()) await page.goto(origin + path, { waitUntil: "networkidle" });
     await context.close();
     const manifest = JSON.parse(await readFile(new URL("../dist/manifest.json", import.meta.url), "utf8"));
     const { problems, checked } = await checkHar(await readFile(har, "utf8"), manifest, origin);
@@ -192,8 +227,8 @@ const service = await startWorker("wrangler.jsonc", { ...LOCAL, DEV_SKIP_ACCESS:
 let problems;
 try {
   const { origin } = await service.url;
-  const erasing = await withdrawalProblem(origin);
-  problems = [...(await checkLiveSite(origin)), ...(erasing === null ? [] : [erasing]), ...(await recordedVisitProblems(origin))];
+  const journeys = [await withdrawalProblem(origin), await languageProblem(origin)].filter((problem) => problem !== null);
+  problems = [...(await checkLiveSite(origin)), ...journeys, ...(await recordedVisitProblems(origin))];
   // Si le parcours a échoué, ses comptes ne veulent plus rien dire.
   const board = problems.length === 0 ? await dashboardProblem(origin) : null;
   if (board !== null) problems.push(board);

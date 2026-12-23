@@ -14,16 +14,18 @@ function metas(): Map<string, string> {
 }
 
 describe("aperçu du lien", () => {
-  const { name, domain, fallbackLocale, description, preview } = projectConfig;
+  const { name, domain, fallbackLocale, pages, preview } = projectConfig;
+  // Un lien de secret s'ouvre à l'adresse de l'accueil : son aperçu est donc celui-ci.
+  const { description } = pages.home[fallbackLocale];
 
   it("présente le service dans une seule langue, avec son image", () => {
     const found = metas();
-    expect(found.get("description")).toBe(description[fallbackLocale]);
+    expect(found.get("description")).toBe(description);
     expect(Object.fromEntries([...found].filter(([key]) => key.startsWith("og:") || key.startsWith("twitter:")))).toEqual({
       "og:type": "website",
       "og:site_name": name.display,
       "og:title": name.display,
-      "og:description": description[fallbackLocale],
+      "og:description": description,
       "og:url": `https://${domain}/`,
       "og:image": `https://${domain}${preview.image}`,
       "og:image:width": "1200",

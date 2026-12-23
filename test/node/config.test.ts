@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { NETWORK_PROBE_PATH } from "../../src/client/core/http";
 import { SEND_ATTEMPTS } from "../../src/client/features/create/adapters/http-uploader";
-import { dashboardConfig, deployConfig, projectConfig } from "../../src/project/config";
+import { dashboardConfig, deployConfig, pageTitle, projectConfig, publicPages } from "../../src/project/config";
 import { apiPaths } from "../../src/shared/protocol";
 import {
   FILE_CIPHERTEXT_MAX_BYTES,
@@ -47,9 +47,23 @@ describe("configuration", () => {
     }
     // Pendant une coupure, la page sonde le réseau avec un fichier servi sans le Worker : gratuit.
     expect(existsSync(new URL(`../../public${NETWORK_PROBE_PATH}`, import.meta.url))).toBe(true);
-    const probe: string = NETWORK_PROBE_PATH;
-    const viaWorker = (pattern: string) => (pattern.endsWith("*") ? probe.startsWith(pattern.slice(0, -1)) : probe === pattern);
-    expect(assets.run_worker_first.some(viaWorker)).toBe(false);
+    for (const path of [NETWORK_PROBE_PATH, ...publicPages().map((page) => page.path)]) {
+      const viaWorker = (pattern: string) => (pattern.endsWith("*") ? path.startsWith(pattern.slice(0, -1)) : path === pattern);
+      expect(assets.run_worker_first.some(viaWorker), path).toBe(false);
+    }
+  });
+
+  it("donne à chaque page publique une adresse à elle, et l'accueil à tout lien de secret", () => {
+    const paths = publicPages().map(({ path }) => path);
+    expect(new Set(paths).size).toBe(paths.length);
+    // Cloudflare enlève « / » et « .html » de la fin d'une adresse, et renvoie ailleurs qui les écrit.
+    for (const path of paths) expect(path).toMatch(/^\/$|^(?:\/[a-z0-9-]+)+$/);
+    // Un lien de secret s'ouvre dans la langue du navigateur : jamais à une adresse qui en impose une.
+    expect(projectConfig.pages.home[projectConfig.fallbackLocale].path).toBe(projectConfig.paths.open);
+  });
+
+  it("commence le titre de l'accueil par le nom du site : l'onglet d'un secret le porte avant d'avoir le sien", () => {
+    for (const locale of projectConfig.locales) expect(pageTitle("home", locale)).toMatch(new RegExp(`^${projectConfig.name.display} `));
   });
 
   it("laisse un quart d'heure pour recevoir un secret, et davantage à un gros fichier", () => {

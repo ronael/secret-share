@@ -21,10 +21,11 @@ import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
-import { projectConfig } from "../src/project/config/index.ts";
+import { projectConfig, publicPages } from "../src/project/config/index.ts";
 import { HTTPS_ONLY_HEADERS, PAGE_CACHE_CONTROL, SECURITY_HEADERS } from "../src/shared/security-headers.ts";
 import { commitOf } from "./commit.mjs";
 import { say } from "./language.mjs";
+import { pageFile } from "./pages.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
@@ -55,6 +56,12 @@ async function readManifest() {
 
 const firstLine = (error) => String(error?.message ?? error).split("\n")[0];
 
+/** Le fichier que sert l'adresse de chaque page. La création réservée reprend celui de l'accueil : son script montre un autre écran. */
+const PAGE_FILES = new Map([...publicPages().map(({ path }) => [path, pageFile(path)]), [projectConfig.paths.create, pageFile(projectConfig.paths.open)]]);
+
+/** L'adresse où se lit un fichier de la construction : la sienne, sauf pour une page. */
+const addressOf = (file) => publicPages().find(({ path }) => pageFile(path) === file)?.path ?? file;
+
 /** En clair, une page se modifie en route : le site ne doit que renvoyer vers `secure`. Null si c'est le cas. */
 export async function plainHttpProblem(url, secure) {
   let response;
@@ -76,15 +83,14 @@ export async function plainHttpProblem(url, secure) {
  * @param {(path: string) => Promise<Received>} get  ce que le navigateur reçoit à cette adresse
  * @param {Record<string, string>} manifest
  * @param {boolean} secure
- * @param {string} pagePath  l'adresse où lire la page (index.html)
+ * @param {readonly string[]} paths  les adresses à comparer ; par défaut, toute la construction
  */
-export async function compareToBuild(get, manifest, secure, pagePath = "/") {
+export async function compareToBuild(get, manifest, secure, paths = Object.keys(manifest).map(addressOf)) {
   const everywhere = Object.entries({ ...SECURITY_HEADERS, ...(secure ? HTTPS_ONLY_HEADERS : {}) });
   const wrongHeaders = new Set();
   const problems = [];
-  for (const [file, expected] of Object.entries(manifest)) {
-    const isPage = file === "/index.html";
-    const path = isPage ? pagePath : file;
+  for (const path of paths) {
+    const page = PAGE_FILES.get(path);
     let response;
     try {
       response = await get(path);
@@ -99,10 +105,10 @@ export async function compareToBuild(get, manifest, secure, pagePath = "/") {
     const actual = createHash("sha256")
       .update(await response.bytes())
       .digest("hex");
-    if (actual !== expected) problems.push(say(`${path} : contenu différent de la construction`, `${path}: content differs from the build`));
+    if (actual !== manifest[page ?? path]) problems.push(say(`${path} : contenu différent de la construction`, `${path}: content differs from the build`));
 
     // Un en-tête faux l'est le plus souvent partout : on le signale une fois.
-    for (const [name, value] of isPage ? [...everywhere, ["Cache-Control", PAGE_CACHE_CONTROL]] : everywhere) {
+    for (const [name, value] of page === undefined ? everywhere : [...everywhere, ["Cache-Control", PAGE_CACHE_CONTROL]]) {
       if (response.headers.get(name) === value || wrongHeaders.has(name)) continue;
       wrongHeaders.add(name);
       problems.push(say(`${path} : en-tête ${name} absent ou différent de celui du code`, `${path}: ${name} header missing or different from the code's`));
@@ -118,9 +124,6 @@ export async function compareToBuild(get, manifest, secure, pagePath = "/") {
 
 /** Ce que la page demande à son site sans que ce soit un fichier de la construction. */
 const API_PREFIX = "/api/";
-
-/** Les adresses qui servent la page elle-même (index.html) : l'accueil, la création, les mentions légales. */
-const PAGE_PATHS = new Set(Object.values(projectConfig.paths));
 
 /** Après « # », le lien d'un secret porte sa clé, et son lien de suivi de quoi l'effacer : un export qui en contient un ne doit pas circuler. */
 const PRIVATE_LINK = /#[vs]\d+\./;
@@ -172,8 +175,7 @@ function sortReceived(received, manifest) {
   const compared = [];
   const problems = [];
   for (const [path, entry] of received) {
-    const file = PAGE_PATHS.has(path) ? "/index.html" : path;
-    if (!(file in manifest)) {
+    if (!((PAGE_FILES.get(path) ?? path) in manifest)) {
       if (isOk(entry) && !path.startsWith(API_PREFIX)) problems.push(say(`${path} : reçu, mais absent de la construction`, `${path}: received, but not part of the build`));
     } else if (harBody(entry) === null) {
       problems.push(
@@ -212,7 +214,7 @@ export async function checkHar(text, manifest, origin) {
     );
   }
   const received = harResponses(har, origin);
-  if (![...received.keys()].some((path) => PAGE_PATHS.has(path))) {
+  if (![...received.keys()].some((path) => PAGE_FILES.has(path))) {
     problems.push(say(`aucune page de ${origin} dans l'export : ouvrez l'onglet Réseau avant de saisir l'adresse`, `no page from ${origin} in the export: open the Network tab before typing the address`));
     return { problems, checked: 0 };
   }
@@ -224,13 +226,7 @@ export async function checkHar(text, manifest, origin) {
     const entry = received.get(path);
     return { status: entry.response.status, headers: harHeaders(entry), bytes: async () => harBody(entry) };
   };
-  const secure = origin.startsWith("https:");
-  const page = { "/index.html": manifest["/index.html"] };
-  const assets = Object.fromEntries(sorted.compared.filter((path) => !PAGE_PATHS.has(path)).map((path) => [path, manifest[path]]));
-  // Les fichiers une fois, avec la première page ; chaque autre page gardée par l'export, à son tour.
-  const [first, ...others] = sorted.compared.filter((path) => PAGE_PATHS.has(path));
-  problems.push(...(await compareToBuild(get, first === undefined ? assets : { ...page, ...assets }, secure, first)));
-  for (const other of others) problems.push(...(await compareToBuild(get, page, secure, other)));
+  problems.push(...(await compareToBuild(get, manifest, origin.startsWith("https:"), sorted.compared)));
   return { problems, checked: sorted.compared.length };
 }
 

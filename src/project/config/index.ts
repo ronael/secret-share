@@ -23,12 +23,41 @@ export const projectConfig = {
   locales: ["fr", "en"] as const,
   fallbackLocale: "en" as "fr" | "en",
   /**
-   * Résumé de la page pour les moteurs et les aperçus de lien. Seul celui de `fallbackLocale`
-   * est publié : une messagerie l'affiche tel quel, et deux langues à la suite s'y lisent mal.
+   * Les pages publiques, celles que gardent les moteurs de recherche. Dans chaque langue, une page a
+   * une adresse, un titre (complété du nom du site par `pageTitle`) et une phrase qui la résume. La
+   * construction, les routes et le contrôle en ligne partent de cette liste : une page de plus est une
+   * entrée ici, et un composant dans src/client/app/text-pages.tsx.
+   *
+   * L'adresse en `fallbackLocale` s'ouvre dans la langue du navigateur ; toute autre garde la sienne.
+   * L'anglais n'a donc pas d'adresse où il soit sûr de rester : `/en` répéterait `/`, que les moteurs
+   * lisent déjà en anglais et qui doit exister, puisque tout lien de secret y mène.
    */
-  description: {
-    fr: "Partagez un mot de passe ou un fichier par un lien qui ne s'ouvre qu'une fois, chiffré dans votre navigateur.",
-    en: "Share a password or a file through a link that opens only once, encrypted in your browser.",
+  pages: {
+    home: {
+      fr: {
+        path: "/fr",
+        title: "Envoyer un mot de passe par un lien à usage unique",
+        description: "Partagez un mot de passe ou un fichier par un lien qui ne s'ouvre qu'une fois, chiffré dans votre navigateur.",
+      },
+      en: {
+        path: "/",
+        title: "Share a password with a one-time link",
+        description: "Share a password or a file through a link that opens only once, encrypted in your browser.",
+      },
+    },
+    /** L'éditeur, un particulier, n'y est pas nommé : voir `legal`. */
+    legal: {
+      fr: {
+        path: "/fr/mentions-legales",
+        title: "Mentions légales",
+        description: "Qui édite et héberge le service, ce qui y est interdit, comment signaler un lien, et ce qui est gardé.",
+      },
+      en: {
+        path: "/legal",
+        title: "Legal notice",
+        description: "Who publishes and hosts the service, what it forbids, how to report a link, and what it keeps.",
+      },
+    },
   },
 
   /**
@@ -89,14 +118,14 @@ export const projectConfig = {
    */
   creation: "public" as "private" | "public",
 
+  /** Où s'ouvre tout lien de secret, et où l'on crée si la création est réservée. Les autres adresses sont dans `pages`. */
   paths: {
     open: "/",
     create: "/new",
-    legal: "/legal",
   },
 
   /**
-   * Mentions légales (`paths.legal`). L'éditeur, un particulier, garde l'anonymat que la loi
+   * Mentions légales (`pages.legal`). L'éditeur, un particulier, garde l'anonymat que la loi
    * pour la confiance dans l'économie numérique permet à qui édite à titre non professionnel :
    * il a donné son identité à l'hébergeur, et la page ne publie que celle de l'hébergeur.
    */
@@ -201,6 +230,33 @@ export const projectConfig = {
 } as const;
 
 export type ProjectConfig = typeof projectConfig;
+export type PageName = keyof ProjectConfig["pages"];
+
+/** Une page publique, dans une langue. */
+export interface PublicPage {
+  readonly name: PageName;
+  readonly locale: ProjectConfig["locales"][number];
+  readonly path: string;
+  readonly title: string;
+  readonly description: string;
+}
+
+/**
+ * Le titre entier d'une page publique, le même dans son fichier et dans l'onglet. À l'accueil, le nom
+ * d'abord : un lien de secret s'ouvre à la même adresse, et son onglet commence ainsi par le nom du
+ * site, le temps que le script y mette le sien.
+ */
+export function pageTitle(page: PageName, locale: PublicPage["locale"]): string {
+  const name = projectConfig.name.display;
+  const { title } = projectConfig.pages[page][locale];
+  return page === "home" ? `${name} · ${title}` : `${title} · ${name}`;
+}
+
+/** Les pages publiques à plat, une par adresse. Le typage refuse une page à qui il manque une langue. */
+export function publicPages(): readonly PublicPage[] {
+  const pages: Record<PageName, Record<PublicPage["locale"], Omit<PublicPage, "name" | "locale">>> = projectConfig.pages;
+  return (Object.keys(pages) as PageName[]).flatMap((name) => projectConfig.locales.map((locale) => ({ name, locale, ...pages[name][locale] })));
+}
 
 /**
  * Le tableau de bord privé (src/dashboard) : un autre Worker, à sa propre adresse, qu'ouvre une

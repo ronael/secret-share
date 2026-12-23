@@ -6,7 +6,7 @@ import { domAnimation, LazyMotion, MotionConfig } from "motion/react";
 import { StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { isFollowFragment, LINK_FORMAT, linkFormatOf, parseFollowFragment, parseLinkFragment } from "../crypto";
-import { projectConfig } from "../project/config/index";
+import { projectConfig, publicPages } from "../project/config/index";
 import { isToken, newReaderToken } from "../shared/protocol";
 import { App, type Route } from "./app/App";
 import { createStore } from "./core/store";
@@ -24,7 +24,7 @@ import { createOpenStore } from "./features/open/store";
 import { createUnsealer, peekSecret } from "./features/open/usecases/open-secret";
 import { I18nProvider } from "./i18n/context";
 import { createFormat } from "./i18n/format";
-import { detectLocale, isLocale, type Locale, regionalTag } from "./i18n/locale";
+import { arrivalLocale, isLocale, type Locale, regionalTag } from "./i18n/locale";
 
 /**
  * Ce que l'onglet garde d'un lien en cours d'ouverture, dans son propre état, jusqu'à ce que
@@ -76,8 +76,12 @@ if (exposedKey) window.history.replaceState(null, "", "/");
 // (Aucun lien interne de ce site n'utilise de fragment.)
 window.addEventListener("hashchange", () => window.location.reload());
 
-// La langue : celle choisie sur ce site la dernière fois, sinon la première que
-// préfère le navigateur. Seul un choix explicite est retenu, sur cet appareil.
+/** La page publique de cette adresse ; null à une adresse inconnue, ou sur /new. */
+const here = publicPages().find(({ path }) => path === window.location.pathname) ?? null;
+
+// La langue : celle de l'adresse si elle en a une à elle, puis celle choisie sur ce site la
+// dernière fois, puis la première que préfère le navigateur. Seul un choix explicite est
+// retenu, sur cet appareil.
 const LOCALE_KEY = `${projectConfig.id}.locale`;
 const preferred = navigator.languages.length > 0 ? navigator.languages : [navigator.language];
 
@@ -90,7 +94,7 @@ function savedLocale(): Locale | null {
   }
 }
 
-const locale = createStore<Locale>(savedLocale() ?? detectLocale(preferred));
+const locale = createStore<Locale>(arrivalLocale(here, savedLocale(), preferred));
 document.documentElement.lang = locale.get();
 locale.subscribe((next) => {
   try {
@@ -152,11 +156,9 @@ function chooseRoute(): Route {
     void store.check();
     return { name: "open", store };
   }
-  if (window.location.pathname === projectConfig.paths.legal) return { name: "legal" };
-  // À une adresse inconnue, le Worker sert cette même page, avec le statut 404.
-  if (window.location.pathname !== projectConfig.paths.open) {
-    return { name: "open", store: createOpenStore({ name: "gone", reason: "unknown" }, false) };
-  }
+  // À une adresse inconnue, le Worker sert la page d'accueil, avec le statut 404.
+  if (here === null) return { name: "open", store: createOpenStore({ name: "gone", reason: "unknown" }, false) };
+  if (here.name !== "home") return { name: "text", page: here.name };
   // Les essais de la page d'accueil chiffrent sur place, avec une clé tirée pour cette visite.
   const seal = createSealPreview(origin);
   const trial = createDemoStore(seal, []);
@@ -165,6 +167,21 @@ function chooseRoute(): Route {
 }
 
 const route = chooseRoute();
+
+// Une page publique a une adresse par langue : elle suit le bouton, et rechargée ou envoyée à
+// quelqu'un, la page garde sa langue. Celle d'un secret ou d'un suivi, elle, ne bouge pas. Un
+// téléphone partage l'adresse de référence plutôt que celle de la barre : la bonne, ou aucune.
+const reference = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+if (here !== null && (route.name === "home" || route.name === "text")) {
+  locale.subscribe((next) => {
+    const { path } = projectConfig.pages[here.name][next];
+    window.history.replaceState(null, "", path);
+    if (reference !== null) reference.href = path;
+  });
+} else {
+  reference?.remove();
+}
+
 let root: Root;
 let rebuildsLeft = 3;
 
