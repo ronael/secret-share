@@ -2,8 +2,10 @@
  * Les cas de base64url, joués sous Node (sans les fonctions natives) et dans le runtime de
  * Cloudflare (avec) : les deux chemins doivent accepter et refuser exactement les mêmes écritures.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, inject, it } from "vitest";
 import { fromBase64Url, toBase64Url } from "../../src/shared/base64url";
+import { damagedText } from "./damage";
+import { eachSeed, UNHURRIED } from "./dice";
 
 export function base64UrlCases(): void {
   describe("base64url", () => {
@@ -26,5 +28,28 @@ export function base64UrlCases(): void {
     it.each(["a", "ab=c", "AA==", "a+b/", "abc$", " AAAA", "AA\nAA", "AB", "AAF"])("refuse %j", (text) => {
       expect(() => fromBase64Url(text)).toThrow(TypeError);
     });
+
+    it("n'accepte un texte abîmé au hasard que s'il est l'écriture exacte d'autres octets", UNHURRIED, async () => {
+      await eachSeed(inject("seed"), 10 * inject("draws"), (dice) => {
+        const text = damagedText(dice, toBase64Url(dice.bytes(dice.below(80))));
+        expect(rewritten(text), JSON.stringify(text.slice(0, 200))).toBe(isCanonical(text) ? text : null);
+      });
+    });
   });
+}
+
+/** Ce texte, décodé puis réécrit ; null s'il est refusé comme il faut. */
+function rewritten(text: string): string | null {
+  try {
+    return toBase64Url(fromBase64Url(text));
+  } catch (error) {
+    if (error instanceof TypeError) return null;
+    throw error;
+  }
+}
+
+/** La règle, sans passer par le code : l'alphabet, puis des bits de reste nuls, donc un dernier caractère parmi quelques-uns. */
+export function isCanonical(text: string): boolean {
+  if (!/^[\w-]*$/.test(text)) return false;
+  return [true, false, /[AQgw]$/.test(text), /[AEIMQUYcgkosw048]$/.test(text)][text.length % 4] ?? false;
 }
