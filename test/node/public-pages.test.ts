@@ -1,19 +1,39 @@
-/** Les pages publiques telles qu'elles sont servies : ce test lit la dernière construction, comme served-headers.test.ts. */
+/**
+ * Les pages publiques telles que les lit un robot, un navigateur texte, ou qui a coupé JavaScript :
+ * ce test lit la dernière construction, comme served-headers.test.ts.
+ */
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { commitOf } from "../../scripts/commit.mjs";
 import { pageFile } from "../../scripts/pages.mjs";
+import { plainMessages } from "../../src/client/app/plain-messages";
+import { landingMessages } from "../../src/client/features/landing/messages";
+import { legalMessages } from "../../src/client/features/legal/messages";
+import { createFormat } from "../../src/client/i18n/format";
+import { type Locale, regionalTag } from "../../src/client/i18n/locale";
 import { pageTitle, projectConfig, publicPages } from "../../src/project/config";
 import { built } from "./support/built";
+import { strings } from "./support/texts";
 
-const { domain, pages, locales, fallbackLocale } = projectConfig;
+const { domain, pages, locales, fallbackLocale, creation } = projectConfig;
 const address = (path: string) => `https://${domain}${path}`;
+const formatFor = (locale: Locale) => createFormat(locale, regionalTag(locale, []));
+
+/** Le HTML d'une page, ses caractères échappés rendus à eux-mêmes. */
+function read(path: string): string {
+  const entities: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#x27": "'" };
+  return built(`client${pageFile(path)}`)
+    .toString("utf8")
+    .replace(/&(amp|lt|gt|quot|#x27);/g, (_, code: string) => entities[code] ?? "");
+}
 
 /** Les adresses que la page donne pour une relation : la sienne (canonical), ou celle de chaque langue (alternate). */
 function links(html: string, rel: string): [language: string, url: string][] {
   return [...html.matchAll(new RegExp(`<link rel="${rel}"(?: hreflang="([^"]+)")? href="(https:[^"]+)" />`, "g"))].map(([, language = "", url = ""]) => [language, url]);
 }
 
-describe.each(publicPages())("page $path", ({ name, locale, path, description }) => {
-  const html = built(`client${pageFile(path)}`).toString("utf8");
+describe.each(publicPages())("page $path, sans script", ({ name, locale, path, description }) => {
+  const html = read(path);
 
   it("dit sa langue, son titre et ce qu'elle contient", () => {
     expect(html).toContain(`<html lang="${locale}">`);
@@ -28,5 +48,60 @@ describe.each(publicPages())("page $path", ({ name, locale, path, description })
       ...Object.fromEntries(locales.map((each) => [each, address(pages[name][each].path)])),
       "x-default": address(pages[name][fallbackLocale].path),
     });
+  });
+
+  it("met son texte dans de vrais éléments, sous un seul titre", () => {
+    const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
+    expect(main.match(/<h1\b/g)).toHaveLength(1);
+    expect(main.match(/<h2\b/g)?.length).toBeGreaterThan(1);
+    expect(main.replace(/<noscript>[\s\S]*?<\/noscript>/g, "").match(/<(?:p|li|dd|td)\b/g)?.length).toBeGreaterThan(5);
+  });
+
+  it("n'a en ligne ni style, ni script, ni réaction à un clic : la CSP les bloquerait", () => {
+    expect(html).not.toMatch(/<style\b|<[^>]*\s(?:style|on\w+)=/i);
+    const scripts = [...html.matchAll(/<script\b([^>]*)>/g)].map(([, attributes = ""]) => attributes.trim());
+    expect(scripts).toEqual([expect.stringMatching(/^type="module" src="\/assets\/app-[0-9a-f]{16}\.js"$/)]);
+  });
+});
+
+/** Ce que l'accueil ne dit qu'avec son script : les essais, les scènes animées, et le renvoi au formulaire. */
+const NEEDS_SCRIPT = ["demo", "scene", "closing", "hero.learnMore", "proof.label", "proof.placeholder", "proof.examples", "proof.code", "proof.message", "proof.page", "files.rounded"];
+/** Ce qui dépend de qui peut créer un secret, ou d'un commit connu ; et une phrase à trous, dont le texte entier n'est nulle part. */
+const ELSEWHERE = [
+  ...(creation === "private" ? ["footer.create"] : ["footer.createPrivate", "openSource.private"]),
+  ...(commitOf(fileURLToPath(new URL("../..", import.meta.url))) === null ? ["footer.checked"] : []),
+  "footer.version",
+];
+const skipped = (path: string) => [...NEEDS_SCRIPT, ...ELSEWHERE].some((part) => new RegExp(`^${part.replace(".", "\\.")}(?:[.[]|$)`).test(path));
+
+describe("texte des pages sans script", () => {
+  it.each(locales)("dit tout ce que dit l'accueil, dans les mêmes mots (%s)", (locale) => {
+    const html = read(pages.home[locale].path);
+    const landing = landingMessages[locale](formatFor(locale));
+    const texts = [...Object.entries(landing).flatMap(([part, value]) => strings(value, part)), ["files.chunks", landing.files.chunks(40)] as const];
+    expect(texts.length).toBeGreaterThan(60);
+    expect(texts.filter(([path, text]) => !skipped(path) && !html.includes(text))).toEqual([]);
+  });
+
+  it.each(locales)("dit toutes les mentions légales (%s)", (locale) => {
+    const html = read(pages.legal[locale].path);
+    // Une adresse posée au milieu d'une phrase la coupe en deux.
+    const texts = strings(legalMessages[locale](formatFor(locale)), "legal").flatMap(([path, text]) => text.split(/\{\w+\}/).map((part) => [path, part] as const));
+    expect(texts.length).toBeGreaterThan(20);
+    expect(texts.filter(([, text]) => !html.includes(text))).toEqual([]);
+  });
+
+  it.each(publicPages())("se lit aussi sans mise en page : ni mots collés, ni panne annoncée ($path)", ({ path }) => {
+    const html = read(path);
+    expect(html).not.toMatch(/<\/(?:a|span)><(?:a|span)\b/);
+    const text = html.replace(/<[^>]*>/g, " ");
+    for (const { late } of Object.values(plainMessages)) expect(text).not.toContain(late.title);
+  });
+
+  it("explique que la page a besoin de JavaScript, dans chaque langue à l'adresse que tous reçoivent", () => {
+    const notice = (path: string) => [...read(path).matchAll(/<noscript>[\s\S]*?<\/noscript>/g)].join("");
+    const speaks = (path: string) => locales.filter((locale) => new RegExp(`<div lang="${locale}"[^>]*><h2`).test(notice(path)));
+    expect(speaks(pages.home[fallbackLocale].path)).toEqual([...locales]);
+    for (const locale of locales.filter((each) => each !== fallbackLocale)) expect(speaks(pages.home[locale].path)).toEqual([locale]);
   });
 });

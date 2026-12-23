@@ -8,7 +8,7 @@ import { useMessages } from "../../../i18n/context";
 import { landingMessages } from "../messages";
 import { Reveal } from "./Reveal";
 
-const CHUNKS = 40;
+export const CHUNKS = 40;
 
 /** Un fichier qui se découpe et se chiffre morceau par morceau, en boucle tant qu'il est visible. */
 function ChunkVisual() {

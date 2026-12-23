@@ -13,7 +13,7 @@ import { appMessages } from "./messages";
  * d'écran, lui, lit toujours le nom entier.
  *
  * Une page publique (`page`) a une adresse par langue : le bouton en est alors le lien, qu'on
- * peut ouvrir à part.
+ * peut ouvrir à part, et qui marche aussi sans JavaScript.
  */
 export function LanguageSwitch({ page }: { page?: PageName | undefined }) {
   const locale = useLocale();

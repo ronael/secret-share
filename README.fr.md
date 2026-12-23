@@ -80,6 +80,8 @@ Chaque feature range ses textes dans `messages/fr.ts` et `messages/en.ts`, côte
 
 `test/node/architecture.test.ts` fait respecter ces frontières : une feature n'en importe pas une autre, seuls les adaptateurs parlent au réseau, aucun HTML n'est inséré par chaîne de caractères, l'aléa et le chiffrement passent par WebCrypto. La politique de sécurité du contenu (CSP) interdit tout script ou style venu d'ailleurs.
 
+Les pages publiques, l'accueil et les mentions légales, se lisent aussi sans JavaScript : un moteur de recherche, un assistant ou un navigateur texte y trouve les mêmes textes, à une adresse par langue. La construction les écrit en HTML (`src/client/plain.tsx`), et la feuille de style les cache tant que le script peut démarrer, parce qu'un lien de secret s'ouvre à la même adresse que l'accueil. Pour ajouter une page, écrivez son adresse, son titre et son résumé dans `projectConfig.pages`, son composant dans une feature, et la ligne qui les relie dans `src/client/app/text-pages.tsx` : la construction et `pnpm live-check` la prennent d'eux-mêmes.
+
 Tout ce qui définit l'application (nom, langues, durées, limites, réglages du chiffrement) tient dans `src/project/config/index.ts`. Un test vérifie que les domaines y concordent avec ceux de `wrangler.jsonc` et de `wrangler.dashboard.jsonc`.
 
 ## Héberger votre instance

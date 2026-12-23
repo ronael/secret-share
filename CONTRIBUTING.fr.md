@@ -36,7 +36,7 @@ Le format du lien (`v1`) ne change pas en place : un lien déjà envoyé doit p
 
 `test/node/architecture.test.ts` fait respecter les frontières du code. S'il refuse un de vos imports, c'est que le code est au mauvais endroit : le README explique où va quoi.
 
-La politique de sécurité du contenu (CSP) interdit le HTML inséré par chaîne et les styles en ligne : pas de `dangerouslySetInnerHTML`, pas de `setAttribute("style", …)`. Les propriétés `style` de React restent possibles.
+La politique de sécurité du contenu (CSP) interdit le HTML inséré par chaîne et les styles en ligne : pas de `dangerouslySetInnerHTML`, pas de `setAttribute("style", …)`. Les propriétés `style` de React restent possibles, sauf dans une page qui se lit sans JavaScript : là, elles finiraient dans le HTML.
 
 Tout ce qui définit l'application (nom, langues, durées, limites, réglages) vient de `src/project/config/index.ts`, jamais d'une valeur écrite en dur ailleurs.
 
@@ -44,7 +44,7 @@ Les commentaires du code et les noms des tests sont en français pour l'instant.
 
 ## L'interface
 
-L'interface existe en français et en anglais. Chaque feature range ses textes dans `messages/fr.ts` et `messages/en.ts` : un texte ajouté ou modifié dans une langue l'est aussi dans l'autre, dans la même modification. Le design system ne porte aucun texte, chaque écran lui passe les siens.
+L'interface existe en français et en anglais. Chaque feature range ses textes dans `messages/fr.ts` et `messages/en.ts` : un texte ajouté ou modifié dans une langue l'est aussi dans l'autre, dans la même modification. Le design system ne porte aucun texte, chaque écran lui passe les siens. L'accueil se lit aussi sans JavaScript (`src/client/features/landing/components/PlainHome.tsx`) : un texte ajouté à l'un l'est à l'autre, et un test le vérifie.
 
 Les textes s'adressent à quelqu'un qui n'a jamais vu le code : des phrases courtes, des mots de tous les jours, aucun terme technique comme « fragment » ou « jeton ». En français, mettez une espace insécable (` `) avant « : ; ! ? » et entre un nombre et son unité ; en anglais, entre un nombre et son unité. Un titre qui change sur place (les étapes de l'écran d'ouverture) tient en deux lignes sur un ordinateur, dans les deux langues.
 

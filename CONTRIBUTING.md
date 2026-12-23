@@ -36,7 +36,7 @@ The link format (`v1`) does not change in place: a link already sent must open u
 
 `test/node/architecture.test.ts` enforces the code's boundaries. If it refuses one of your imports, the code is in the wrong place: the README explains what goes where.
 
-The Content Security Policy forbids HTML inserted from strings and inline styles: no `dangerouslySetInnerHTML`, no `setAttribute("style", …)`. React `style` properties remain possible.
+The Content Security Policy forbids HTML inserted from strings and inline styles: no `dangerouslySetInnerHTML`, no `setAttribute("style", …)`. React `style` properties remain possible, except in a page that can be read without JavaScript: there, they would end up in the HTML.
 
 Everything that defines the application (name, languages, durations, limits, settings) comes from `src/project/config/index.ts`, never from a value written out elsewhere.
 
@@ -44,7 +44,7 @@ Code comments and test names are in French for now. The scripts speak the system
 
 ## The interface
 
-The interface exists in English and French. Each feature keeps its texts in `messages/fr.ts` and `messages/en.ts`: a text added or changed in one language is added or changed in the other, in the same change. The design system holds no text; each screen passes it its own.
+The interface exists in English and French. Each feature keeps its texts in `messages/fr.ts` and `messages/en.ts`: a text added or changed in one language is added or changed in the other, in the same change. The design system holds no text; each screen passes it its own. The home page can also be read without JavaScript (`src/client/features/landing/components/PlainHome.tsx`): a text added to one is added to the other, and a test checks it.
 
 Texts speak to someone who has never seen the code: short sentences, everyday words, no technical terms such as “fragment” or “token”. Put a non-breaking space (` `) between a number and its unit, and in French also before « : ; ! ? ». A title that changes in place (the steps of the opening screen) stays within two lines on a computer, in both languages.
 

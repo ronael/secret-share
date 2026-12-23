@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { appMessages } from "../../src/client/app/messages";
+import { plainMessages } from "../../src/client/app/plain-messages";
 import { createMessages } from "../../src/client/features/create/messages";
 import type { CreateMode, CreateProblem } from "../../src/client/features/create/store";
 import { type FollowEnd, followMessages } from "../../src/client/features/follow/messages";
@@ -148,6 +149,7 @@ function everyText(locale: Locale): Texts {
     ...strings(follow, "follow"),
     ...strings(landing, "landing"),
     ...strings(build(legalMessages, locale), "legal"),
+    ...strings(plainMessages[locale], "plain"),
     ...publicPages()
       .filter((page) => page.locale === locale)
       .flatMap(({ name, title, description }) => strings({ title, description }, `pages.${name}`)),

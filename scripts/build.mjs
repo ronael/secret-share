@@ -109,13 +109,17 @@ function securityTxtContent() {
 /** Le nom des fichiers que charge une page. */
 const loaded = (script, style) => ({ script: `/assets/${script}`, style: `/assets/${style}` });
 
-/** Écrit chaque page publique du site, dans sa langue. */
-async function writePages(script, style) {
+/**
+ * Écrit chaque page publique du site, dans sa langue, avec un contenu qui se lit sans script :
+ * `code` est src/client/plain.tsx, compilé, qu'on exécute ici.
+ */
+async function writePages(code, script, style) {
   const template = await readFile(join(root, site.page), "utf8");
+  const { renderPage } = await import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
   for (const page of publicPages()) {
     const file = join(site.out, pageFile(page.path));
     await mkdir(dirname(file), { recursive: true });
-    await writeFile(file, fill(template, { ...pageFields(page), ...loaded(script, style) }));
+    await writeFile(file, fill(template, { ...pageFields(page), ...loaded(script, style), content: renderPage(page.name, page.locale) }));
   }
 }
 
@@ -157,6 +161,9 @@ const scriptOptions = ({ assets }, script, out) => ({
   charset: "utf8",
   logLevel: "warning",
 });
+
+/** De quoi écrire les pages sans script : du code pour ce programme, qui n'est pas servi. */
+const plainOptions = { ...scriptOptions(site, "src/client/plain.tsx", "plain"), write: false, minify: false, legalComments: "none" };
 
 /** Tailwind compile une feuille de style à partir des classes trouvées dans les dossiers qu'elle nomme. */
 function tailwind({ style, assets }, extraArgs) {
@@ -217,12 +224,21 @@ async function buildOnce(target) {
 }
 
 async function buildSite() {
-  await writePages(...(await buildOnce(site)));
+  const [names, plain] = await Promise.all([buildOnce(site), build(plainOptions)]);
+  await writePages(plain.outputFiles[0].contents, ...names);
 }
 
 async function buildDashboard() {
   await writeDashboard(...(await buildOnce(dashboard)));
 }
+
+/** En continu, les pages sans script s'écrivent à chaque fois que leur code est recompilé. */
+const rewritePages = {
+  name: "pages",
+  setup({ onEnd }) {
+    onEnd(({ outputFiles = [] }) => (outputFiles[0] === undefined ? undefined : writePages(outputFiles[0].contents, "app.js", "app.css")));
+  },
+};
 
 /** Reconstruit une page à chaque modification ; rend de quoi arrêter. */
 async function keepBuilding(target) {
@@ -232,7 +248,7 @@ async function keepBuilding(target) {
     await writeDashboard("example.js", "app.css", EXAMPLE.page);
     entries.push(scriptOptions(target, EXAMPLE.script, "example"));
   } else {
-    await writePages("app.js", "app.css");
+    entries.push({ ...plainOptions, plugins: [rewritePages] });
   }
   const scripts = await Promise.all(entries.map((options) => context(options)));
   for (const script of scripts) await script.rebuild();

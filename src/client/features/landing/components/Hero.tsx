@@ -28,12 +28,12 @@ const rise = (delay: number) => ({
  */
 export type HeroStart = { kind: "tool"; tool: ReactNode; pulse: Pulse; onCreate: () => void } | { kind: "demo"; demo: DemoStore };
 
-function Title() {
+export function Title() {
   const { hero } = useMessages(landingMessages);
   return <Heading level={1} size="display" lead={hero.lead} soft={hero.soft} />;
 }
 
-function Facts({ className }: { className?: string }) {
+export function Facts({ className }: { className?: string }) {
   const { facts } = useMessages(landingMessages).hero;
   return (
     <ul className={className}>
@@ -48,7 +48,7 @@ function Facts({ className }: { className?: string }) {
 }
 
 /** La colonne du titre est un conteneur : la taille du titre s'y plafonne (voir text-display). */
-const TITLE_FIT = "@container [--display-cap:16.2cqi]";
+export const TITLE_FIT = "@container [--display-cap:16.2cqi]";
 
 /**
  * La zone de fond : le bruit s'éclaire autour du formulaire (ou de l'essai) et s'éteint avant
