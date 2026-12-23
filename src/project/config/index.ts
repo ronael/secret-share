@@ -25,8 +25,8 @@ export const projectConfig = {
   /**
    * Les pages publiques, celles que gardent les moteurs de recherche. Dans chaque langue, une page a
    * une adresse, un titre (complété du nom du site par `pageTitle`) et une phrase qui la résume. La
-   * construction, les routes et le contrôle en ligne partent de cette liste : une page de plus est une
-   * entrée ici, et un composant dans src/client/app/text-pages.tsx.
+   * construction, le plan du site, les routes et le contrôle en ligne partent de cette liste : une page
+   * de plus est une entrée ici, et un composant dans src/client/app/text-pages.tsx.
    *
    * L'adresse en `fallbackLocale` s'ouvre dans la langue du navigateur ; toute autre garde la sienne.
    * L'anglais n'a donc pas d'adresse où il soit sûr de rester : `/en` répéterait `/`, que les moteurs

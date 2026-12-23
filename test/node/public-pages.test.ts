@@ -12,10 +12,10 @@ import { legalMessages } from "../../src/client/features/legal/messages";
 import { createFormat } from "../../src/client/i18n/format";
 import { type Locale, regionalTag } from "../../src/client/i18n/locale";
 import { pageTitle, projectConfig, publicPages } from "../../src/project/config";
-import { built } from "./support/built";
+import { built, builtFiles } from "./support/built";
 import { strings } from "./support/texts";
 
-const { domain, pages, locales, fallbackLocale, creation } = projectConfig;
+const { domain, pages, locales, fallbackLocale, preview, creation } = projectConfig;
 const address = (path: string) => `https://${domain}${path}`;
 const formatFor = (locale: Locale) => createFormat(locale, regionalTag(locale, []));
 
@@ -103,5 +103,21 @@ describe("texte des pages sans script", () => {
     const speaks = (path: string) => locales.filter((locale) => new RegExp(`<div lang="${locale}"[^>]*><h2`).test(notice(path)));
     expect(speaks(pages.home[fallbackLocale].path)).toEqual([...locales]);
     for (const locale of locales.filter((each) => each !== fallbackLocale)) expect(speaks(pages.home[locale].path)).toEqual([locale]);
+  });
+});
+
+describe("ce que lisent les moteurs de recherche", () => {
+  const text = (path: string) => built(`client/${path}`).toString("utf8");
+
+  it("leur donne le plan des pages publiques, avec leurs langues, dès qu'ils peuvent les garder", () => {
+    expect(builtFiles("client").includes("sitemap.xml")).toBe(preview.indexed);
+    expect(text("robots.txt").includes(`\nSitemap: ${address("/sitemap.xml")}\n`)).toBe(preview.indexed);
+    if (!preview.indexed) return;
+    const entries = [...text("sitemap.xml").matchAll(/<url>([\s\S]*?)<\/url>/g)].map(([, entry = ""]) => entry);
+    expect(entries.map((entry) => /<loc>([^<]+)<\/loc>/.exec(entry)?.[1])).toEqual(publicPages().map(({ path }) => address(path)));
+    for (const [index, { path }] of publicPages().entries()) {
+      const languages = [...(entries[index] ?? "").matchAll(/hreflang="([^"]+)" href="([^"]+)"/g)].map(([, language = "", url = ""]) => [language, url]);
+      expect(languages, path).toEqual(links(read(path), "alternate"));
+    }
   });
 });

@@ -1,6 +1,6 @@
-// Les pages publiques vues de la construction : leur fichier, et ce que leur <head> dit aux moteurs
-// de recherche et aux aperçus de lien. Tout part de `projectConfig.pages`.
-import { pageTitle, projectConfig } from "../src/project/config/index.ts";
+// Les pages publiques vues de la construction : leur fichier, ce que leur <head> dit aux moteurs de
+// recherche et aux aperçus de lien, et le plan du site. Tout part de `projectConfig.pages`.
+import { pageTitle, projectConfig, publicPages } from "../src/project/config/index.ts";
 import { say } from "./language.mjs";
 
 /**
@@ -54,3 +54,23 @@ export function pageFields({ name, locale, path, description }) {
     imageAlt: escaped(`${service.display}. ${preview.headline[projectConfig.fallbackLocale].join(" ")}`),
   };
 }
+
+/** Le plan du site : chaque page publique, avec l'adresse de ses autres langues. */
+export function sitemap() {
+  const urls = publicPages().flatMap(({ name, path }) => [
+    "  <url>",
+    `    <loc>${address(path)}</loc>`,
+    ...translations(name).map(({ language, url }) => `    <xhtml:link rel="alternate" hreflang="${language}" href="${url}" />`),
+    "  </url>",
+  ]);
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
+    ...urls,
+    "</urlset>",
+    "",
+  ].join("\n");
+}
+
+/** La ligne de robots.txt qui mène au plan du site. */
+export const sitemapLine = `Sitemap: ${address("/sitemap.xml")}`;

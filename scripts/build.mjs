@@ -10,7 +10,7 @@
 // `--dashboard`, le tableau de bord aussi, et sa page d'exemple (src/dashboard/client/example).
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFile, cp, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { appendFile, copyFile, cp, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join, parse, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,7 +20,7 @@ import { projectConfig, publicPages } from "../src/project/config/index.ts";
 import { assetCacheControl, HTTPS_ONLY_HEADERS, PAGE_CACHE_CONTROL, SECURITY_HEADERS } from "../src/shared/security-headers.ts";
 import { commitOf } from "./commit.mjs";
 import { say } from "./language.mjs";
-import { fill, pageFields, pageFile } from "./pages.mjs";
+import { fill, pageFields, pageFile, sitemap, sitemapLine } from "./pages.mjs";
 
 const watch = process.argv.includes("--watch");
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -66,6 +66,10 @@ async function sha256(file) {
 
 async function copySite() {
   await cp(join(root, "public"), site.out, { recursive: true });
+  if (projectConfig.preview.indexed) {
+    await writeFile(join(site.out, "sitemap.xml"), sitemap());
+    await appendFile(join(site.out, "robots.txt"), `\n${sitemapLine}\n`);
+  }
   const securityTxt = securityTxtContent();
   if (securityTxt !== null) {
     await mkdir(join(site.out, ".well-known"), { recursive: true });
