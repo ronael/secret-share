@@ -46,15 +46,16 @@ export function AutoHeight({ children, step }: AutoHeightProps) {
       const previous = known.current;
       known.current = next;
       if (previous === next) return;
-      const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      const kept = following.current && !still ? `${next}px` : "";
+      const kept = following.current ? `${next}px` : "";
       if (previous === null || kept === "") {
         outer.style.minHeight = kept;
         return;
       }
+      // Mouvement réduit : la hauteur change d'un coup, mais l'ancien contenu s'efface sans déborder sur la suite.
+      const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       const from = move === null ? previous : Number.parseFloat(getComputedStyle(outer).height);
       move?.cancel();
-      const started = outer.animate([{ height: `${from}px` }, { height: `${next}px` }], MOVE);
+      const started = outer.animate([{ height: `${still ? next : from}px` }, { height: `${next}px` }], MOVE);
       move = started;
       outer.style.overflowY = "clip";
       outer.style.minHeight = "";
