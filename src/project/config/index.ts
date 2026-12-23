@@ -45,11 +45,11 @@ export const projectConfig = {
       en: ["One link, one read.", "The server reads nothing."],
     } as Record<"fr" | "en", readonly [string, string]>,
     /**
-     * Les moteurs de recherche peuvent-ils garder la page ? Non tant que le service n'est
-     * pas lancé : la page le leur demande. robots.txt les laisse quand même la lire, sans
-     * quoi ils ne verraient pas cette consigne, ni Slack ou LinkedIn l'aperçu.
+     * Les moteurs de recherche peuvent-ils garder la page ? Oui : le service est lancé. À
+     * `false`, la page leur demande de l'ignorer. robots.txt les laisse la lire dans les deux
+     * cas, sans quoi ils ne verraient pas cette consigne, ni Slack ou LinkedIn l'aperçu.
      */
-    indexed: false as boolean,
+    indexed: true as boolean,
   },
 
   /** Domaine dédié. Reste en `.invalid` tant qu'il n'est pas acheté : le déploiement le refuse. */
