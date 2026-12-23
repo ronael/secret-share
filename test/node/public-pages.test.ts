@@ -70,9 +70,10 @@ describe.each(publicPages())("page $path, sans script", ({ name, locale, path, d
 
 /** Ce que l'accueil ne dit qu'avec son script : les essais, les scènes animées, et ce qui accompagne le formulaire. */
 const NEEDS_SCRIPT = ["demo", "scene", "closing", "hero.learnMore", "hero.receive", "proof.label", "proof.placeholder", "proof.examples", "proof.code", "proof.message", "proof.page", "received.trial", "ask.sample", "files.rounded"];
-/** Ce qui dépend de qui peut créer un secret, ou d'un commit connu. */
+/** Ce qui dépend de qui peut créer un secret, de ce que cette instance publie, ou d'un commit connu. */
 const ELSEWHERE = [
   ...(creation === "private" ? ["ask", "footer.create", "footer.request"] : ["footer.createPrivate", "openSource.private"]),
+  ...(isPublished("compare") ? [] : ["compare"]),
   ...(commitOf(fileURLToPath(new URL("../..", import.meta.url))) === null ? ["footer.checked", "footer.version"] : []),
 ];
 /** Un lien ou une date posés au milieu d'une phrase la coupent en morceaux. */
@@ -146,6 +147,19 @@ describe.runIf(isPublished("compare"))("comparaison avec les autres services, sa
   it.each(locales)("cite sous le tableau les services qu'il ne détaille pas, avec leurs sources (%s)", (locale) => {
     const sources = [...read(pages.compare[locale].path).matchAll(/<a href="([^"]+)" target="_blank"[^>]*>([^<]+)<\/a>/g)].map(([, url, text]) => [text, url]);
     expect(sources).toEqual(expect.arrayContaining(OTHER_SERVICES.flatMap(({ name, url, facts }) => [[name, url], ...facts.map((fact) => [fact[locale], fact.source])])));
+  });
+
+  it.each(locales)("montre sur l'accueil les mêmes réponses, en moins, et le chemin vers toutes les autres (%s)", (locale) => {
+    const shown = SERVICES.filter(({ home }) => home);
+    const path = pages.home[locale].path;
+    expect(table(path).map((row) => row.map(({ text }) => text))).toEqual([
+      [compareMessages[locale](formatFor(locale)).table.corner, ...shown.map(({ name }) => name)],
+      ...questions
+        .filter((id) => QUESTIONS[id].home)
+        .map((id) => [(QUESTIONS[id].short ?? QUESTIONS[id])[locale], ...shown.map(({ name, answers }) => `${name} ${(answers[id].short ?? answers[id])[locale]}`)]),
+    ]);
+    expect(read(path)).toMatch(new RegExp(`<a [^>]*href="${pages.compare[locale].path}"`));
+    for (const { name } of OTHER_SERVICES) expect(read(path)).toContain(name);
   });
 });
 

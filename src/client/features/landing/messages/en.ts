@@ -175,6 +175,16 @@ export function landingEn(f: Format): LandingMessages {
       terminal: "Check the live version",
       expected: "Expected result: a match; every file carries the build's fingerprint, and a secret opens there once.",
     },
+    compare: {
+      lead: "Other services exist.",
+      soft: "Compare before you choose.",
+      body: "The same questions for everyone, including the ones we lose.",
+      caption: "We are the ones comparing, from what each service publishes. Answers read on {date}.",
+      corner: "Question",
+      action: "See the full comparison",
+      more: "More questions, more services, and the source of every answer.",
+      elsewhere: "Also worth knowing: {names}.",
+    },
     closing: {
       lead: "Got a secret to send?",
       soft: "The link is ready in seconds.",

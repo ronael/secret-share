@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { projectConfig } from "../../../../project/config/index";
+import { isPublished, projectConfig } from "../../../../project/config/index";
 import { TEXT_CIPHERTEXT_BYTES } from "../../../../shared/layout";
 import { IN_PLACE, NEW_TAB } from "../../../core/links";
 import { ButtonLink } from "../../../design-system/Button";
@@ -9,6 +9,7 @@ import { Icon } from "../../../design-system/Icon";
 import { useFormat, useLocale, useMessages } from "../../../i18n/context";
 import { landingMessages } from "../messages";
 import { REQUEST_LINKS } from "./AskSection";
+import { FullComparison, ShortTable } from "./CompareSection";
 import { CHUNKS } from "./FilesSection";
 import { Facts, Title, TITLE_FIT } from "./Hero";
 import { verifyCommands, Words } from "./OpenSourceSection";
@@ -34,8 +35,9 @@ export function PlainHome({ notice }: { notice: ReactNode }) {
       <Received />
       <Storage />
       <Files />
-      {projectConfig.creation === "public" ? <Asking /> : null}
+      {isPublished("request") ? <Asking /> : null}
       <OpenSource />
+      {isPublished("compare") ? <Comparing /> : null}
     </>
   );
 }
@@ -266,6 +268,18 @@ function OpenSource() {
           </div>
         </div>
       </div>
+    </section>
+  );
+}
+
+function Comparing() {
+  const { compare } = useMessages(landingMessages);
+  return (
+    <section aria-labelledby="comparer-titre" className={cn(WIDTH, "pt-14 pb-24 lg:pt-20 lg:pb-32")}>
+      <Heading id="comparer-titre" level={2} size="heading" lead={compare.lead} soft={compare.soft} className="max-w-[44rem]" />
+      <p className="mt-6 mb-10 max-w-[36rem] text-lead text-muted-foreground lg:mb-14">{compare.body}</p>
+      <ShortTable />
+      <FullComparison />
     </section>
   );
 }

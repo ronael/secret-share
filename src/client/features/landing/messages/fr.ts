@@ -186,6 +186,19 @@ export function landingFr(f: Format) {
       terminal: "Vérifier la version en ligne",
       expected: "Réponse attendue\u00a0: conforme, chaque fichier a l'empreinte de la construction, et un secret s'y ouvre une fois.",
     },
+    /** Le tableau court. Ses réponses sont dans src/project/comparison.ts. */
+    compare: {
+      lead: "D'autres services existent.",
+      soft: "Comparez avant de choisir.",
+      body: "Les mêmes questions pour tous, y compris celles où nous perdons.",
+      /** `{date}` : le jour de la lecture. */
+      caption: "C'est nous qui comparons, d'après ce que chaque service publie. Réponses lues le {date}.",
+      corner: "Question",
+      action: "Voir toute la comparaison",
+      more: "D'autres questions, d'autres services, et la source de chaque réponse.",
+      /** `{names}` : des services que la comparaison cite sans les détailler. */
+      elsewhere: "À connaître aussi\u00a0: {names}.",
+    },
     closing: {
       lead: "Un secret à transmettre\u00a0?",
       soft: "Le lien est prêt en quelques secondes.",

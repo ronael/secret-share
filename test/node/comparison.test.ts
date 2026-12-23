@@ -6,6 +6,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { compareMessages } from "../../src/client/features/compare/messages";
+import { landingMessages } from "../../src/client/features/landing/messages";
 import { createFormat } from "../../src/client/i18n/format";
 import { type Locale, regionalTag } from "../../src/client/i18n/locale";
 import { CHECKED_ON, ELSEWHERE, type Fact, QUESTIONS, type QuestionId, SERVICES } from "../../src/project/comparison";
@@ -34,6 +35,7 @@ function everyText(locale: Locale): Texts {
     ...ELSEWHERE.flatMap(({ name, facts: known }) => strings(known.map((fact) => fact[locale]), name)),
     ...Object.entries(QUESTIONS).flatMap(([id, { short, ...question }]) => strings([question[locale], short?.[locale]], id)),
     ...strings(compareMessages[locale](format), "compare"),
+    ...strings(landingMessages[locale](format).compare, "landing"),
     ...strings(pages.compare[locale], "page"),
   ];
 }
