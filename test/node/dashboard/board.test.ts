@@ -17,7 +17,7 @@ const MINUTE_MS = 60 * 1000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
 const NOW = Date.UTC(2026, 11, 23, 12);
 const NETWORK: Problem = { name: "network" };
-/** Une demande échouée aujourd'hui : à surveiller, sans que ce soit une panne. */
+/** Une erreur aujourd'hui : à surveiller, sans que ce soit une panne. */
 const HICCUP: BoardCheck = { name: "failures", state: "notice", failures: { ...NO_FAILURES, open: 1 }, when: "today" };
 
 beforeEach(() => vi.useFakeTimers({ now: NOW }));
@@ -203,7 +203,7 @@ describe("tableau assemblé", () => {
     tests: { at: ONLINE_SINCE, passed: true, url: "" },
   };
 
-  /** Un tableau dont on peut couper le réseau, arrêter le site, et faire échouer des demandes. */
+  /** Un tableau dont on peut couper le réseau, arrêter le site, et lui faire compter des erreurs. */
   function board() {
     const world: { problem: Problem | null; answers: boolean; failures: Failures } = { problem: null, answers: true, failures: NO_FAILURES };
     const answer = <T>(value: T): Promise<T> => (world.problem === null ? Promise.resolve(value) : Promise.reject(new SourceError(world.problem)));

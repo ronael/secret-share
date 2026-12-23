@@ -16,7 +16,7 @@ export function Meter({ label, text, share, className }: MeterProps) {
     <div className={className}>
       <div className="flex items-baseline justify-between gap-4 text-sm">
         <span className="text-ink-muted">{label}</span>
-        <span className="tabular-nums">{text}</span>
+        <span className="whitespace-nowrap tabular-nums">{text}</span>
       </div>
       <div
         role="meter"

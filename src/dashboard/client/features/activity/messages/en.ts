@@ -1,5 +1,5 @@
 import { projectConfig } from "../../../../../project/config/index";
-import { failedRequests, type Failures } from "../../../../../shared/daily-totals";
+import { failedActions, type Failures } from "../../../../../shared/daily-totals";
 import { nextUtcDay, utcDay } from "../../../../../shared/day";
 import type { CheckLine } from "../../../core/check";
 import type { BoardFormat } from "../../../i18n/format";
@@ -15,6 +15,7 @@ type Words = Pick<CheckLine, "label" | "detail" | "explain"> & { readonly link?:
 export function activityEn(format: BoardFormat): ActivityMessages {
   const { count, size } = format;
   const many = (value: number, one: string, more: string) => `${count(value)}\u00a0${value === 1 ? one : more}`;
+  const requests = (asked: number) => many(asked, "request", "requests");
   const reset = () => format.time(nextUtcDay(Date.now()));
 
   function wanted({ create, open, download, other }: Failures): string {
@@ -24,13 +25,14 @@ export function activityEn(format: BoardFormat): ActivityMessages {
       download > 0 ? many(download, "download", "downloads") : null,
     ].filter((part) => part !== null);
     if (other === 0) return format.list(named);
-    return format.list([...named, named.length === 0 ? many(other, "request", "requests") : many(other, "other request", "other requests")]);
+    if (named.length > 0) return format.list([...named, many(other, "other action", "other actions")]);
+    return `${many(other, "action", "actions")} (checking on a link, erasing it or showing a page)`;
   }
 
   function failure(asked: FailureCheck): Words {
     if (asked.state === "fine") return { label: "No errors today" };
     if (!("failures" in asked)) return { label: "Service errors", detail: asked.state === "later" ? "not counted yet" : undefined };
-    const failed = failedRequests(asked.failures);
+    const failed = failedActions(asked.failures);
     const have = failed === 1 ? "has" : "have";
     const since = asked.when === "today" ? `${have} failed since ${format.time(Date.parse(utcDay(Date.now())))}` : "failed yesterday";
     const what = `${failed >= countedFailures ? "At least " : ""}${wanted(asked.failures)} ${since}.`;
@@ -40,7 +42,7 @@ export function activityEn(format: BoardFormat): ActivityMessages {
       const label = failed === 1 ? "One error today" : `${count(failed)}\u00a0errors today`;
       return { label, explain: `${what} It is probably a passing hiccup, unless it keeps happening. ${where}`, link };
     }
-    return { label: asked.when === "today" ? "The service is returning errors" : "The service returned errors yesterday", explain: `${what} ${where}`, link };
+    return { label: `The service returned errors ${asked.when}`, explain: `${what} ${where}`, link };
   }
 
   function problem(found: Problem): Words {
@@ -71,7 +73,7 @@ export function activityEn(format: BoardFormat): ActivityMessages {
     }
     return files
       ? { label: "The file limit is almost reached", explain: `${size(found.used)} received out of ${size(daily.bytes)}. Once the limit is reached, large files will be refused until ${reset()}.` }
-      : { label: "The daily limit is almost reached", explain: `${count(found.used)} secrets created out of ${count(daily.creations)}. Once the limit is reached, creation will close until ${reset()}.` };
+      : { label: "The daily limit is almost reached", explain: `${count(found.used)} secrets and requests out of ${count(daily.creations)}. Once the limit is reached, creation will close until ${reset()}.` };
   }
 
   function check(asked: ActivityCheck): Words {
@@ -90,9 +92,10 @@ export function activityEn(format: BoardFormat): ActivityMessages {
       title: "Today",
       created: (value) => (value === 1 ? "secret created" : "secrets created"),
       opened: (value) => many(value, "opened", "opened"),
+      requests,
       yesterday: (value) => `${many(value, "created", "created")} yesterday`,
       budgets: "Daily limits",
-      creations: "Secrets",
+      creations: "Secrets and requests",
       files: "Files",
       of: (used, limit) => `${used} of ${limit}`,
       reset: () => `The counters start again from zero at ${reset()}.`,
@@ -105,6 +108,11 @@ export function activityEn(format: BoardFormat): ActivityMessages {
       measures: { creations: "Secrets created", opened: "Secrets opened", bytes: "Files received" },
       chart: { creations: "Secrets created, day by day", opened: "Secrets opened, day by day", bytes: "File volume received, day by day" },
       short: { creations: "Created", opened: "Opened", bytes: "Files" },
+      requests: {
+        short: "Requests",
+        said: requests,
+        period: (asked, length) => `${many(asked, "secret request", "secret requests")} in ${length}\u00a0days, counted separately from the secrets created.`,
+      },
       failures: {
         short: "Errors",
         count: (failed) => `${failed >= countedFailures ? "at least " : ""}${count(failed)}`,

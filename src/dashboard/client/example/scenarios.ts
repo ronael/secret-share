@@ -51,7 +51,7 @@ function sequence(seed: number): () => number {
   };
 }
 
-/** Une journée ordinaire : moins de monde le week-end, un peu plus chaque semaine. */
+/** Une journée ordinaire : moins de monde le week-end, un peu plus chaque semaine, et une demande de secret pour huit envois. */
 function ordinary(day: string, progress: number, next: () => number): DayTotals {
   const weekend = [0, 6].includes(new Date(day).getUTCDay());
   const creations = Math.round((weekend ? 30 : 58) * (0.75 + 0.5 * next()) * (1 + progress * 0.6));
@@ -60,6 +60,7 @@ function ordinary(day: string, progress: number, next: () => number): DayTotals 
   const attempts = next() > 0.8 ? 1 : 0;
   return {
     creations,
+    requests: Math.round(creations / 8),
     bytes: Math.round(creations * (0.6 + 1.2 * next()) * 2_400_000),
     endings: { opened: Math.max(creations - expired - withdrawn - attempts - Math.round(3 * next()), 0), expired, withdrawn, attempts },
     failures: NO_FAILURES,
@@ -78,16 +79,16 @@ function days(since: number, today: DayTotals): readonly CountedDay[] {
   });
 }
 
-/** Les mêmes jours, où des demandes ont échoué : il y a combien de jours, et ce qu'elles voulaient. */
+/** Les mêmes jours, avec des erreurs du service : il y a combien de jours, et ce que voulaient les visiteurs. */
 function withFailures(all: readonly CountedDay[], daysAgo: Readonly<Record<number, Partial<Failures>>>): readonly CountedDay[] {
   return all.map(({ day, totals }, index) => ({ day, totals: totals === null ? null : { ...totals, failures: { ...NO_FAILURES, ...daysAgo[all.length - 1 - index] } } }));
 }
 
 const reading = (all: readonly CountedDay[]): TotalsReader["read"] => (count) => answer(all.slice(-count));
 
-const QUIET_DAY: DayTotals = { creations: 42, bytes: 148_000_000, endings: { opened: 29, expired: 5, withdrawn: 1, attempts: 0 }, failures: NO_FAILURES };
-const BUSY_DAY: DayTotals = { creations: 2_540, bytes: 1_920_000_000, endings: { opened: 310, expired: 6, withdrawn: 2, attempts: 12 }, failures: NO_FAILURES };
-const FIRST_DAYS: DayTotals = { creations: 7, bytes: 12_400_000, endings: { ...NO_ENDINGS, opened: 4, withdrawn: 1 }, failures: NO_FAILURES };
+const QUIET_DAY: DayTotals = { creations: 42, requests: 5, bytes: 148_000_000, endings: { opened: 29, expired: 5, withdrawn: 1, attempts: 0 }, failures: NO_FAILURES };
+const BUSY_DAY: DayTotals = { creations: 2_230, requests: 310, bytes: 1_920_000_000, endings: { opened: 310, expired: 6, withdrawn: 2, attempts: 12 }, failures: NO_FAILURES };
+const FIRST_DAYS: DayTotals = { creations: 7, requests: 0, bytes: 12_400_000, endings: { ...NO_ENDINGS, opened: 4, withdrawn: 1 }, failures: NO_FAILURES };
 
 const SOURCE = projectConfig.sourceUrl ?? "";
 const run = (daysAgo: number, passed = true): Run => ({ at: Date.now() - daysAgo * DAY_MS - 4 * HOUR_MS, passed, url: `${SOURCE}/actions` });
@@ -116,7 +117,7 @@ const CALM = { totals: reading(CALM_DAYS), site: answering, repository: () => an
 export const SCENARIOS = {
   calme: CALM,
   alerte: { totals: reading(days(COUNTED, BUSY_DAY)), site: answering, repository: () => answer(online(47, 12, 0, runs(47, [0]))) },
-  // Une seule demande manquée, puis une vraie panne, qui avait eu des signes avant-coureurs.
+  // Une seule erreur, puis une vraie panne, qui avait eu des signes avant-coureurs.
   accroc: { ...CALM, totals: reading(withFailures(CALM_DAYS, { 0: { open: 1 } })) },
   erreurs: { ...CALM, totals: reading(withFailures(CALM_DAYS, { 0: { create: 14, open: 6, download: 1 }, 1: { create: 2 }, 11: { create: 3, other: 1 } })) },
   nouveau: { totals: reading(days(3, FIRST_DAYS)), site: answering, repository: () => answer(online(3, 3, 0, runs(3))) },

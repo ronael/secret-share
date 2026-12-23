@@ -97,13 +97,14 @@ function everyText(locale: Locale): Texts {
     problems: PROBLEMS.map(build(problemMessages, locale)),
     activity: ACTIVITY_CHECKS.map(activity.check),
     health: HEALTH_CHECKS.map(health.check),
-    counts: [0, 1, 2, 1_500].flatMap((value) => [today.created(value), today.opened(value), today.yesterday(value), endings.total(value, 7), health.waiting.count(value)]),
+    counts: [0, 1, 2, 1_500].flatMap((value) => [today.created(value), today.opened(value), today.requests(value), today.yesterday(value), endings.total(value, 7), health.waiting.count(value)]),
     usage: [today.of("1", "2"), usage.days(30), usage.comparison(7, false), usage.comparison(7, true)],
     failures: [1, 3, projectConfig.limits.countedFailures].flatMap((failed) => [
       usage.failures.count(failed),
       usage.failures.said(failed),
       ...[failed, failed + 4].map((total) => usage.failures.period(total, { day: "2026-12-23", failed }, 7)),
     ]),
+    requests: [1, 5].map((total) => usage.requests.period(total, 7)),
     strips: [0, 1, 4].flatMap((some) => [0, 1, 4].map((failed) => health.strip.summary({ passed: some, failed, absent: some }))),
     outcomes: (["secret", "request"] as const).flatMap((kind) => ERASURES.map((erasure) => report.outcome(kind, erasure))),
   };
@@ -134,7 +135,7 @@ describe("textes du tableau de bord", () => {
     }
   });
 
-  it("disent ce que voulaient les demandes échouées, combien il y en a, et depuis quand", () => {
+  it("disent ce que voulaient faire les visiteurs, combien n'y sont pas arrivés, et depuis quand", () => {
     vi.useFakeTimers({ now: Date.UTC(2026, 11, 23, 12) });
     const explain = (locale: Locale, failures: Partial<Failures>, when: "today" | "yesterday" = "today") =>
       build(activityMessages, locale).check({ name: "failures", state: "problem", failures: { ...NO_FAILURES, ...failures }, when }).explain?.split(". ")[0]?.replaceAll(NBSP, " ");
@@ -144,11 +145,30 @@ describe("textes du tableau de bord", () => {
     expect(explain("en", { create: 8, open: 3, download: 1 })).toBe(`8 creations, 3 openings and 1 download have failed since ${midnight}`);
     expect(explain("fr", { open: 1 })).toBe(`1 ouverture a échoué depuis ${midnight}`);
     expect(explain("en", { open: 1 })).toBe(`1 opening has failed since ${midnight}`);
-    expect(explain("fr", { create: 6, other: 1 }, "yesterday")).toBe("6 créations et 1 autre demande ont échoué hier");
-    expect(explain("fr", { other: 7 }, "yesterday")).toBe("7 demandes ont échoué hier");
-    expect(explain("en", { other: 7 }, "yesterday")).toBe("7 requests failed yesterday");
+    expect(explain("fr", { create: 6, other: 1 }, "yesterday")).toBe("6 créations et 1 autre action ont échoué hier");
+    expect(explain("en", { create: 6, other: 2 }, "yesterday")).toBe("6 creations and 2 other actions failed yesterday");
+    expect(explain("fr", { other: 7 }, "yesterday")).toBe("7 actions (voir où en est un lien, l'effacer ou afficher une page) ont échoué hier");
+    expect(explain("en", { other: 1 }, "yesterday")).toBe("1 action (checking on a link, erasing it or showing a page) failed yesterday");
     // Au-delà, le service ne compte plus.
     expect(explain("fr", { create: 990, open: 10 }, "yesterday")).toBe("Au moins 990 créations et 10 ouvertures ont échoué hier");
+  });
+
+  it("ne disent pas que les erreurs du jour durent encore : le compte n'en sait rien", () => {
+    const label = (locale: Locale, when: "today" | "yesterday") => build(activityMessages, locale).check({ name: "failures", state: "problem", failures: { ...NO_FAILURES, create: 9 }, when }).label;
+    expect([label("fr", "today"), label("fr", "yesterday")]).toEqual(["Le service a renvoyé des erreurs aujourd'hui", "Le service a renvoyé des erreurs hier"]);
+    expect([label("en", "today"), label("en", "yesterday")]).toEqual(["The service returned errors today", "The service returned errors yesterday"]);
+  });
+
+  it("disent qu'une réponse déjà envoyée s'ouvre encore, demande effacée ou non, et quoi faire", () => {
+    for (const [locale, still, advice] of [["fr", "encore s'ouvrir", /lien de suivi.*changer/], ["en", "still be opened", /status link.*change/]] as const) {
+      const { warning, outcome } = build(reportMessages, locale);
+      expect(warning.request).toContain(still);
+      for (const erased of [true, false]) {
+        const { body } = outcome("request", { erased, reason: "cancelled" });
+        expect(body).toContain(still);
+        expect(body).toMatch(advice);
+      }
+    }
   });
 
   it("résument les erreurs d'une période en une phrase, sans nommer un jour qui ne se distingue pas", () => {
@@ -161,6 +181,26 @@ describe("textes du tableau de bord", () => {
     expect(said("en", 14, 11)).toBe("14 errors in 30 days, 11 of them on Saturday 12 December.");
     expect(said("fr", 3, 1)).toBe("3 erreurs en 30 jours.");
     expect(said("en", 1_004, 1_000)).toBe("At least 1,004 errors in 30 days, 1,000 of them on Saturday 12 December.");
+  });
+
+  it("disent que le plafond du jour compte les demandes de secret, et que le graphique ne les compte pas", () => {
+    const said = (locale: Locale) => {
+      const { check, today, usage } = build(activityMessages, locale);
+      const near = check({ name: "budget", state: "problem", kind: "near", budget: "creations", used: 2_500, when: "today" }).explain?.split(". ")[0];
+      return [today.creations, near, usage.requests.period(1, 7), usage.requests.period(14, 30)].map((text) => text?.replace(/[\u00a0\u202f]/g, " "));
+    };
+    expect(said("fr")).toEqual([
+      "Secrets et demandes",
+      "2 500 secrets et demandes sur 3 000",
+      "1 demande de secret en 7 jours, comptée à part des secrets créés.",
+      "14 demandes de secret en 30 jours, comptées à part des secrets créés.",
+    ]);
+    expect(said("en")).toEqual([
+      "Secrets and requests",
+      "2,500 secrets and requests out of 3,000",
+      "1 secret request in 7 days, counted separately from the secrets created.",
+      "14 secret requests in 30 days, counted separately from the secrets created.",
+    ]);
   });
 
   it("accordent les nombres comme chaque langue le fait", () => {

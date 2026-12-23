@@ -1,6 +1,6 @@
 /** Ce que les chiffres du service signalent d'eux-mêmes : des erreurs, un plafond proche, une journée qui sort de l'ordinaire. */
 import { dashboardConfig, projectConfig } from "../../../../../project/config/index";
-import { type DayTotals, failedRequests, type Failures } from "../../../../../shared/daily-totals";
+import { type DayTotals, failedActions, type Failures, secretsAndRequests } from "../../../../../shared/daily-totals";
 import type { Unanswered } from "../../../core/check";
 import { type Day, NOTHING } from "./history";
 
@@ -35,11 +35,11 @@ interface Recent {
   readonly totals: DayTotals;
 }
 
-/** Les demandes que le service a manquées. Quelques-unes hier n'appellent plus rien : le graphique les montre. */
+/** Les erreurs du service. Quelques-unes hier n'appellent plus rien : le graphique les montre. */
 function failureChecks(history: readonly Day[], recent: readonly Recent[]): ActivityCheck[] {
   const found = recent.flatMap(({ when, totals: { failures } }): ActivityCheck[] => {
     if (failures === undefined) return [];
-    const failed = failedRequests(failures);
+    const failed = failedActions(failures);
     if (failed >= alerts.failures) return [{ name: "failures", state: "problem", failures, when }];
     return failed > 0 && when === "today" ? [{ name: "failures", state: "notice", failures, when }] : [];
   });
@@ -50,7 +50,9 @@ function failureChecks(history: readonly Day[], recent: readonly Recent[]): Acti
   return [{ name: "failures", state: counted ? "fine" : "later" }];
 }
 
-const shareOf = (totals: DayTotals, budget: Budget) => totals[budget] / daily[budget];
+/** Ce que mesure un plafond : celui des créations compte aussi les demandes de secret. */
+const usedOf = (totals: DayTotals, budget: Budget) => (budget === "creations" ? secretsAndRequests(totals) : totals.bytes);
+const shareOf = (totals: DayTotals, budget: Budget) => usedOf(totals, budget) / daily[budget];
 
 /**
  * Un fichier qui ferait dépasser le volume du jour est refusé d'avance : le plafond joue donc un
@@ -58,14 +60,14 @@ const shareOf = (totals: DayTotals, budget: Budget) => totals[budget] / daily[bu
  */
 function isReached(totals: DayTotals, budget: Budget): boolean {
   const room = budget === "bytes" ? projectConfig.limits.fileMaxBytes : 1;
-  return totals[budget] + room > daily[budget];
+  return usedOf(totals, budget) + room > daily[budget];
 }
 
 /** Un texte ne pèse rien dans le volume : les deux plafonds se surveillent chacun pour soi. */
 function budgetChecks(today: DayTotals, yesterday: DayTotals | null): ActivityCheck[] {
   const problems = (["creations", "bytes"] as const).flatMap((budget): ActivityCheck[] => {
     const about = (kind: "near" | "reached", when: When, totals: DayTotals): ActivityCheck[] => [
-      { name: "budget", state: "problem", kind, budget, used: totals[budget], when },
+      { name: "budget", state: "problem", kind, budget, used: usedOf(totals, budget), when },
     ];
     if (isReached(today, budget)) return about("reached", "today", today);
     if (shareOf(today, budget) >= alerts.budgetShare) return about("near", "today", today);
@@ -83,7 +85,7 @@ function median(values: readonly number[]): number {
   return sorted.length % 2 === 1 ? high : ((sorted[middle - 1] ?? high) + high) / 2;
 }
 
-/** Le nombre de secrets d'une journée ordinaire : la médiane, qu'une journée folle ne déplace pas. */
+/** Le nombre de secrets d'une journée ordinaire, sans les demandes : la médiane, qu'une journée folle ne déplace pas. */
 function ordinaryDay(history: readonly Day[]): number | null {
   const complete = history.filter((day) => day.complete);
   return complete.length < DAYS_TO_COMPARE ? null : median(complete.map(({ totals }) => totals?.creations ?? 0));

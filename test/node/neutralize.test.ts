@@ -6,15 +6,18 @@
 import { describe, expect, it } from "vitest";
 import { API, neutralize, outcome, refusal, target } from "../../scripts/neutralize.mjs";
 import { projectConfig } from "../../src/project/config";
-import { apiPaths, GONE_REASONS, newSecretId, SECRET_ID_HEADER } from "../../src/shared/protocol";
+import { apiPaths, GONE_REASONS, newSecretId, REQUEST_GONE_REASONS, type RequestStatusResponse, SECRET_ID_HEADER } from "../../src/shared/protocol";
 
 const ORIGIN = "https://secret.example";
 const KEY = "k".repeat(43);
 
 type Call = { url: string; init: RequestInit };
 
-/** Comme le vrai serveur : un secret scellé s'efface au dernier jeton faux. `stubborn` : il ne s'efface jamais. */
-function fakeServer(start: { sealed: boolean; reason?: string }, stubborn = false) {
+/**
+ * Comme le vrai serveur : un secret scellé s'efface au dernier jeton faux, et une demande ne se
+ * voit qu'à sa propre adresse. `stubborn` : le secret ne s'efface jamais.
+ */
+function fakeServer(start: { sealed: boolean; reason?: string; asked?: RequestStatusResponse }, stubborn = false) {
   let { sealed } = start;
   let reason = start.reason;
   let attemptsLeft: number = projectConfig.limits.openAttempts;
@@ -22,6 +25,7 @@ function fakeServer(start: { sealed: boolean; reason?: string }, stubborn = fals
   const request = async (input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> => {
     const url = String(input);
     calls.push({ url, init });
+    if (url.endsWith(apiPaths.requestStatus)) return Response.json(start.asked ?? { state: "gone" });
     if (url.endsWith(apiPaths.status)) {
       return Response.json(sealed ? { state: "sealed", kind: "text", expiresAt: 1, size: null } : { state: "gone", ...(reason === undefined ? {} : { reason }) });
     }
@@ -63,7 +67,7 @@ describe("lien visé", () => {
   });
 
   it("parle à l'API comme la page", () => {
-    expect(API).toEqual({ status: apiPaths.status, open: apiPaths.open, header: SECRET_ID_HEADER });
+    expect(API).toEqual({ status: apiPaths.status, open: apiPaths.open, requestStatus: apiPaths.requestStatus, header: SECRET_ID_HEADER });
   });
 });
 
@@ -86,10 +90,24 @@ describe("neutralisation", () => {
     for (const reason of [...GONE_REASONS, undefined]) {
       const { request, calls } = fakeServer(reason === undefined ? { sealed: false } : { sealed: false, reason });
       const result = await neutralize(ORIGIN, newSecretId(), request);
-      expect(calls.map(({ url }) => url)).toEqual([ORIGIN + apiPaths.status]);
+      expect(calls.map(({ url }) => url)).toEqual([apiPaths.status, ...(reason === undefined ? [apiPaths.requestStatus] : [])].map((path) => ORIGIN + path));
       expect(outcome(result).ok).toBe(true);
       // Chaque raison a sa phrase ; « jamais existé » ne vaut que si le serveur n'en sait rien.
       expect(outcome(result).text.includes("jamais existé") || outcome(result).text.includes("never existed"), reason).toBe(reason === undefined);
+    }
+  });
+
+  it("reconnaît une demande à son seul identifiant : ce n'est pas réglé tant qu'elle est là", async () => {
+    const states: RequestStatusResponse[] = [{ state: "waiting", expiresAt: 1, invitation: "" }, { state: "answered" }, ...REQUEST_GONE_REASONS.map((reason) => ({ state: "gone" as const, reason }))];
+    for (const asked of states) {
+      const id = newSecretId();
+      const { request, calls } = fakeServer({ sealed: false, asked });
+      const { ok, text } = outcome(await neutralize(ORIGIN, id, request));
+      expect(ok, asked.state).toBe(asked.state === "gone");
+      expect(text).toMatch(/demande de secret|request for a secret/);
+      expect(/tableau de bord|dashboard/.test(text), asked.state).toBe(!ok);
+      // Aucun jeton faux n'est parti : ils n'effaceraient pas la demande.
+      for (const { init } of calls) expect([init.method, new Headers(init.headers).get(SECRET_ID_HEADER)]).toEqual([undefined, id]);
     }
   });
 

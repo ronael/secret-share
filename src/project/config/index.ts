@@ -175,10 +175,10 @@ export const projectConfig = {
      */
     creationsPerMinute: 10,
     /**
-     * Plafond de tout le service, par jour UTC : secrets créés, et volume chiffré des
-     * fichiers. Un abus réparti sur beaucoup d'adresses IP bute dessus, et la facture
-     * reste bornée : jamais plus de neuf journées de dépôts à la fois. Le nombre de
-     * secrets tient dans l'offre gratuite de Cloudflare, ce que vérifie
+     * Plafond de tout le service, par jour UTC : secrets et demandes de secret créés, et
+     * volume chiffré des fichiers. Un abus réparti sur beaucoup d'adresses IP bute dessus,
+     * et la facture reste bornée : jamais plus de neuf journées de dépôts à la fois. Le
+     * nombre de créations tient dans l'offre gratuite de Cloudflare, ce que vérifie
      * test/node/config.test.ts.
      */
     daily: {
@@ -216,14 +216,14 @@ export const projectConfig = {
      */
     tombstoneSeconds: 30 * 24 * HOUR,
     /**
-     * Jours pendant lesquels le service garde ses totaux (secrets créés, volume, façon dont ils
-     * se terminent, demandes échouées), sans rien qui désigne un secret ou une personne : de quoi
-     * comparer les trente derniers jours aux trente d'avant, sur le tableau de bord. Les mentions
-     * légales l'annoncent.
+     * Jours pendant lesquels le service garde ses totaux (secrets créés, demandes de secret,
+     * volume, façon dont les secrets se terminent, erreurs du service), sans rien qui désigne un
+     * secret ou une personne : de quoi comparer les trente derniers jours aux trente d'avant, sur
+     * le tableau de bord. Les mentions légales l'annoncent.
      */
     totalsDays: 60,
     /**
-     * Demandes échouées que le service compte au plus en un jour. Chacune coûte une écriture : une
+     * Erreurs que le service compte au plus en un jour. Chacune coûte une écriture : une
      * panne qui dure n'épuise pas celles dont le reste a besoin, et à ce nombre, le tableau de bord
      * en sait assez.
      */
@@ -306,7 +306,7 @@ export const dashboardConfig = {
   testsWorkflow: "ci.yml",
   /** À partir de quand le tableau de bord demande qu'on regarde. */
   alerts: {
-    /** Part du plafond du jour déjà prise, en secrets ou en volume. */
+    /** Part du plafond du jour déjà prise, en créations ou en volume. */
     budgetShare: 0.8,
     /** Sans contrôle quotidien depuis tout ce temps : GitHub les lance avec des heures de retard, mais chaque jour. */
     checkHours: 36,
@@ -317,7 +317,7 @@ export const dashboardConfig = {
     /** Secrets détruits en un jour après trop d'essais : quelqu'un essaie peut-être des phrases de passe. */
     attempts: 5,
     /**
-     * Demandes échouées en un jour par la faute du service. En deçà, un point à surveiller, pas une
+     * Erreurs du service en un jour, une par action qu'un visiteur n'a pas pu faire. En deçà, un point à surveiller, pas une
      * alerte : une erreur isolée n'est pas une panne, et comme un navigateur essaie trois fois
      * d'envoyer un morceau de fichier, une seule personne, au mauvais moment, en compte déjà trois.
      */

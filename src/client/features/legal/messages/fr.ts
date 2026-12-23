@@ -49,7 +49,7 @@ export function legalFr() {
         },
         {
           term: "Des totaux par jour",
-          text: `Combien de secrets sont créés, comment ils se terminent (ouverts, expirés, effacés), le volume des fichiers, et combien de demandes ont échoué par la faute du service. Ce ne sont que des nombres, gardés ${limits.totalsDays}\u00a0jours\u00a0: aucun ne désigne un secret, ni une personne.`,
+          text: `Combien de secrets et de demandes de secret sont créés, comment les secrets se terminent (ouverts, expirés, effacés), le volume des fichiers, et le nombre d'erreurs du service. Ce ne sont que des nombres, gardés ${limits.totalsDays}\u00a0jours\u00a0: aucun ne désigne un secret, ni une personne.`,
         },
         {
           term: "Votre adresse IP",
