@@ -107,7 +107,11 @@ The command confirms that this repository's CI built that page from `main`. It d
 
 ## From a terminal
 
-The command line tool (`src/cli`) encrypts with the same code as the page, but that code is already on your disk: the site cannot serve another one at the moment you send a secret. The page's main limit is therefore gone (see “The limits”). Another takes its place: installing it. A tampered package, in the first version or in an update, would see everything. `readonce --version` gives the commit it comes from, and `pnpm build` on that commit gives back the same bytes, whose hashes are listed in `dist/cli-manifest.json`: compare them with the installed package, and look at what changed before you update.
+The command line tool (`src/cli`) encrypts with the same code as the page, but that code is already on your disk: the site cannot serve another one at the moment you send a secret. The page's main limit is therefore gone (see “The limits”). Another takes its place: installing it. A tampered package, in the first version or in an update, would see everything. `readonce --version` gives the commit it comes from, and `pnpm build` on that commit gives back the same bytes, whose hashes are listed in `dist/cli-manifest.json`: compare them with the installed package, and look at what changed before you update. GitHub signs them like the site's (see “Check your own visit”): one command is therefore enough to know whether the installed file comes from this repository's CI.
+
+```bash
+gh attestation verify "$(npm root -g)/readonce/readonce.mjs" --repo ronael/secret-share --source-ref refs/heads/main
+```
 
 A secret given as an argument would stay in the terminal's history, and any program on the computer could read it while the command runs. The tool refuses it, without repeating what was typed. A link can be an argument, since it is of no use once opened. Until then, however, the history is enough to open the secret: if others can read it, run `readonce open` on its own, which asks for the link without showing it. An opened text stays in the lines the terminal window keeps; `--output` writes it to a file instead, which only you can read if it is new.
 

@@ -107,7 +107,11 @@ La commande confirme que la CI de ce dépôt a construit cette page à partir de
 
 ## Depuis un terminal
 
-L'outil en ligne de commande (`src/cli`) chiffre avec le même code que la page, mais ce code est déjà sur votre disque : le site ne peut pas en servir un autre au moment où vous envoyez un secret. La principale limite de la page tombe donc (voir « Les limites »). Une autre la remplace : l'installation. Un paquet piégé, à la première version ou à une mise à jour, verrait tout. `readonce --version` donne le commit d'où il vient, et `pnpm build` sur ce commit redonne les mêmes octets, dont `dist/cli-manifest.json` liste les empreintes : comparez-les au paquet installé, et regardez ce qui a changé avant de mettre à jour.
+L'outil en ligne de commande (`src/cli`) chiffre avec le même code que la page, mais ce code est déjà sur votre disque : le site ne peut pas en servir un autre au moment où vous envoyez un secret. La principale limite de la page tombe donc (voir « Les limites »). Une autre la remplace : l'installation. Un paquet piégé, à la première version ou à une mise à jour, verrait tout. `readonce --version` donne le commit d'où il vient, et `pnpm build` sur ce commit redonne les mêmes octets, dont `dist/cli-manifest.json` liste les empreintes : comparez-les au paquet installé, et regardez ce qui a changé avant de mettre à jour. GitHub les signe comme celles du site (voir « Vérifier sa visite ») : une commande suffit donc pour savoir si le fichier installé vient de la CI de ce dépôt.
+
+```bash
+gh attestation verify "$(npm root -g)/readonce/readonce.mjs" --repo ronael/secret-share --source-ref refs/heads/main
+```
 
 Un secret donné en argument resterait dans l'historique du terminal, et tout programme de l'ordinateur pourrait le lire pendant que la commande tourne. L'outil le refuse, sans répéter ce qu'on a tapé. Un lien peut être un argument, puisqu'il ne sert plus une fois ouvert. Tant qu'il n'a pas servi, l'historique suffit pourtant à ouvrir le secret : si d'autres le lisent, lancez `readonce open` seul, qui demande le lien sans l'afficher. Un texte ouvert reste dans les lignes que garde la fenêtre du terminal ; `--output` l'écrit plutôt dans un fichier, que vous seul pouvez lire s'il est nouveau.
 
