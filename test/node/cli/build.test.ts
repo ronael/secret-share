@@ -2,13 +2,15 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { statSync } from "node:fs";
+import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { type AddressInfo, createServer, type Socket } from "node:net";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import project from "../../../package.json" with { type: "json" };
 import { commitOf } from "../../../scripts/commit.mjs";
+import { EXIT } from "../../../src/cli/exit";
 import { buildLink, newMasterSecret } from "../../../src/crypto";
 import { cliConfig, projectConfig } from "../../../src/project/config";
 import { newSecretId } from "../../../src/shared/protocol";
@@ -55,6 +57,18 @@ describe("paquet de l'outil", () => {
   it("n'écrit pas les caractères invisibles des textes du site", () => {
     const { stderr } = spawnSync(process.execPath, [tool, "answer", "https://pli.exemple/#d1.abc"], { encoding: "utf8", env: { LANG: "fr_FR.UTF-8" } });
     expect(stderr).toContain("puis ouvrez-le.");
+  });
+
+  it.skipIf(process.platform === "win32")("ne dit pas que tout va bien quand la fin ne tient pas dans le fichier où l'on envoie sa sortie", () => {
+    const folder = mkdtempSync(join(tmpdir(), "outil-"));
+    // Comme un disque presque plein : le système écrit ce qui tient, un ou deux blocs, sans erreur.
+    const command = `ulimit -f 2; "$1" "$2" --help > "$3"`;
+    const { status, stderr } = spawnSync("/bin/sh", ["-c", command, "sh", process.execPath, tool, join(folder, "aide.txt")], { encoding: "utf8", env: { LANG: "en" } });
+    const written = statSync(join(folder, "aide.txt")).size;
+    rmSync(folder, { recursive: true });
+    expect(written).toBeLessThan(Buffer.byteLength(execFileSync(process.execPath, [tool, "--help"], { env: { LANG: "en" } })));
+    expect(stderr).toContain("EFBIG");
+    expect(status).toBe(EXIT.file);
   });
 
   it.skipIf(process.platform === "win32")("ne laisse pas le lien dans la liste des programmes de l'ordinateur, que tous peuvent lire", async () => {
