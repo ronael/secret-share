@@ -203,13 +203,18 @@ export const projectConfig = {
 export type ProjectConfig = typeof projectConfig;
 
 /**
- * Le tableau de bord privé (src/dashboard) : un autre Worker, à sa propre adresse, réservé par
- * Cloudflare Access. Le site public n'importe pas cet objet.
+ * Le tableau de bord privé (src/dashboard) : un autre Worker, à sa propre adresse, qu'ouvre une
+ * seule passkey. Le site public n'importe pas cet objet, et rien n'en reste dans ses fichiers, tant
+ * qu'il ne contient aucun calcul : d'où ses durées écrites en clair.
  */
 export const dashboardConfig = {
   /** Nom du Worker et adresse, les mêmes que dans wrangler.dashboard.jsonc. */
   id: "secret-share-dashboard",
   domain: "dashboard.readoncesecret.com",
+  /** Une fois la passkey montrée, le temps que ce navigateur reste admis : 7 jours. */
+  sessionSeconds: 604_800,
+  /** Durée de vie du lien qui crée la passkey (`pnpm passkey`) : 1 heure. Il ne sert qu'une fois. */
+  setupLinkSeconds: 3_600,
   /** Le workflow des tests, à côté de `projectConfig.evidence.dailyCheck`. */
   testsWorkflow: "ci.yml",
   /** À partir de quand le tableau de bord demande qu'on regarde. */

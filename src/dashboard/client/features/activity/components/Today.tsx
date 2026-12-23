@@ -2,7 +2,6 @@ import { type ReactNode, useId } from "react";
 import { projectConfig } from "../../../../../project/config/index";
 import type { DayTotals } from "../../../../../shared/daily-totals";
 import { useStore } from "../../../../../client/core/use-store";
-import { Slab } from "../../../../../client/design-system/Slab";
 import { canRetry } from "../../../core/problem";
 import { problemMessages } from "../../../core/problem-messages";
 import { Meter } from "../../../design-system/Meter";
@@ -47,7 +46,7 @@ function Figures({ today }: { today: TodayFigures | undefined }) {
 }
 
 /**
- * La journée en cours, sur l'encre : combien de secrets, et ce qu'il reste avant le plafond. Quand
+ * La journée en cours, à poser sur un pli : combien de secrets, et ce qu'il reste avant le plafond. Quand
  * les chiffres ne sont jamais arrivés, c'est elle qui le dit, pour toutes les parties qui les montrent.
  */
 export function Today({ store }: { store: ActivityStore }) {
@@ -73,15 +72,13 @@ export function Today({ store }: { store: ActivityStore }) {
 
   return (
     <section aria-labelledby={id} aria-busy={today === undefined && answer.problem === null}>
-      <Slab>
-        <div className="flex items-baseline justify-between gap-4 px-6 pt-5 text-sm text-ink-muted sm:px-8 sm:pt-6">
-          <h2 id={id} className="font-medium text-ink-foreground">
-            {messages.today.title}
-          </h2>
-          {today === undefined ? null : <p>{format.day(today.day)}</p>}
-        </div>
-        {body()}
-      </Slab>
+      <div className="flex items-baseline justify-between gap-4 px-6 pt-5 text-sm text-ink-muted sm:px-8 sm:pt-6">
+        <h2 id={id} className="font-medium text-ink-foreground">
+          {messages.today.title}
+        </h2>
+        {today === undefined ? null : <p>{format.day(today.day)}</p>}
+      </div>
+      {body()}
     </section>
   );
 }

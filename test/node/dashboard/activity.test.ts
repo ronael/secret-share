@@ -1,5 +1,6 @@
 /** Les chiffres du tableau de bord : ce qu'on en garde, ce qui se compare, et ce qui mérite une alerte. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { askWorker } from "../../../src/dashboard/client/core/http";
 import { HttpTotals } from "../../../src/dashboard/client/features/activity/adapters/http-totals";
 import { createActivityStore } from "../../../src/dashboard/client/features/activity/store";
 import { activityChecks } from "../../../src/dashboard/client/features/activity/usecases/activity-checks";
@@ -81,7 +82,7 @@ describe("relecture des journées", () => {
       return Promise.resolve(Response.json({ days: days.map((day) => ({ day, totals: null })) }));
     });
     vi.stubGlobal("fetch", served);
-    const days = (await new HttpTotals().read(KEPT)).map(({ day }) => day);
+    const days = (await new HttpTotals(askWorker).read(KEPT)).map(({ day }) => day);
     vi.unstubAllGlobals();
     // Le plus ancien jour a expiré à minuit : il manque, et rien d'autre.
     expect(days).toEqual(lastUtcDays(NOW, KEPT).slice(1));

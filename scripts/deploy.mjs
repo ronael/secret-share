@@ -11,8 +11,8 @@
 // verte et ait construit les mêmes fichiers, signe une étiquette deploy-… avec la
 // clé épinglée, déploie avec le jeton du trousseau macOS, contrôle le site en ligne
 // dans Chrome (scripts/live-check.mjs) et pousse l'étiquette. Si le contrôle échoue,
-// il propose de revenir à la version précédente. Le tableau de bord privé part en dernier,
-// si ses réglages sont renseignés (README, « Le tableau de bord »).
+// il propose de revenir à la version précédente. Le tableau de bord privé part en dernier ;
+// la première fois, le script donne le lien qui crée sa passkey (scripts/passkey.mjs).
 //
 // Usage : pnpm deploy:dry-run   toutes les vérifications, rien n'est signé ni déployé
 //         pnpm deploy:prod      la mise en ligne
@@ -22,20 +22,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { setTimeout as sleep } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
 import { dashboardConfig, deployConfig, projectConfig } from "../src/project/config/index.ts";
+import { capture, cloudflareEnv, DASHBOARD_FILE, readWranglerConfig, Refusal, root, SITE_FILE, wranglerSucceeds } from "./cloudflare.mjs";
 import { say } from "./language.mjs";
 import { checkLiveSite } from "./live-check.mjs";
+import { givePasskeyLink, hadPasskeyLink } from "./passkey.mjs";
 
-const root = fileURLToPath(new URL("..", import.meta.url));
 const dryRun = process.argv.includes("--dry-run");
 
-const SITE_FILE = "wrangler.jsonc";
-const DASHBOARD_FILE = "wrangler.dashboard.jsonc";
-
-/** Rien n'est parti. */
-class Refusal extends Error {}
-/** Le site est en ligne, mais quelque chose reste à régler. */
+/** Le site est en ligne, mais quelque chose reste à régler. Avant cela, un `Refusal` : rien n'est parti. */
 class Incident extends Error {}
 
 /** Lance une commande et rend sa sortie ; échoue avec son message d'erreur. */
@@ -44,17 +39,6 @@ function run(command, args) {
   if (result.error) throw new Refusal(say(`${command} introuvable (${result.error.message})`, `${command} not found (${result.error.message})`));
   if (result.status !== 0) throw new Refusal(say(`${command} ${args[0]} a échoué :\n${result.stderr.trim()}`, `${command} ${args[0]} failed:\n${result.stderr.trim()}`));
   return result.stdout.trim();
-}
-
-/** Lance une commande et rend son code et ses deux sorties, sans échouer. */
-function capture(command, args) {
-  const result = spawnSync(command, args, { cwd: root, encoding: "utf8" });
-  return { status: result.error ? -1 : result.status, stdout: (result.stdout ?? "").trim(), stderr: (result.stderr ?? "").trim() };
-}
-
-/** Lance le wrangler du projet, dont la sortie s'affiche ; vrai s'il a réussi. */
-function wranglerSucceeds(args, env) {
-  return spawnSync(join(root, "node_modules", ".bin", "wrangler"), args, { cwd: root, stdio: "inherit", env }).status === 0;
 }
 
 function step(message) {
@@ -73,33 +57,6 @@ function isSigned(tag) {
   return status === 0 && validSig?.trim().split(" ").at(-1) === deployConfig.signingKeyFingerprint;
 }
 
-/** Une configuration de wrangler sans ses commentaires de ligne (aucune de ses chaînes ne contient « // »). */
-async function readWranglerConfig(file) {
-  const source = await readFile(join(root, file), "utf8");
-  const json = source
-    .split("\n")
-    .map((line) => (line.trimStart().startsWith("//") ? "" : line))
-    .join("\n");
-  return JSON.parse(json);
-}
-
-/** Ce qui manque à un Worker pour vérifier lui-même le jeton de Cloudflare Access : l'équipe, l'audience, ou les deux. */
-function missingAccess(file, vars) {
-  const missing = [];
-  if (!/^[a-z0-9-]+\.cloudflareaccess\.com$/.test(vars.ACCESS_TEAM_DOMAIN ?? "") || vars.ACCESS_TEAM_DOMAIN.startsWith("a-renseigner")) {
-    missing.push(say(`ACCESS_TEAM_DOMAIN dans ${file} : le domaine de l'équipe Zero Trust`, `ACCESS_TEAM_DOMAIN in ${file}: the Zero Trust team domain`));
-  }
-  if (!/^[0-9a-f]{32,}$/.test(vars.ACCESS_AUD ?? "")) {
-    missing.push(
-      say(
-        `ACCESS_AUD dans ${file} : l'« Application Audience (AUD) Tag » de l'application Access`,
-        `ACCESS_AUD in ${file}: the Access application's "Application Audience (AUD) Tag"`,
-      ),
-    );
-  }
-  return missing;
-}
-
 async function checkConfiguration() {
   const wrangler = await readWranglerConfig(SITE_FILE);
   const vars = wrangler.vars ?? {};
@@ -115,8 +72,20 @@ async function checkConfiguration() {
       ),
     );
   }
-  // Création réservée : seul Access dit qui peut créer un secret.
-  if (projectConfig.creation === "private") missing.push(...missingAccess(SITE_FILE, vars));
+  // Création réservée : le Worker vérifie lui-même le jeton d'Access, il lui faut l'équipe et l'audience.
+  if (projectConfig.creation === "private") {
+    if (!/^[a-z0-9-]+\.cloudflareaccess\.com$/.test(vars.ACCESS_TEAM_DOMAIN ?? "") || vars.ACCESS_TEAM_DOMAIN.startsWith("a-renseigner")) {
+      missing.push(say("ACCESS_TEAM_DOMAIN dans wrangler.jsonc : le domaine de l'équipe Zero Trust", "ACCESS_TEAM_DOMAIN in wrangler.jsonc: the Zero Trust team domain"));
+    }
+    if (!/^[0-9a-f]{32,}$/.test(vars.ACCESS_AUD ?? "")) {
+      missing.push(
+        say(
+          "ACCESS_AUD dans wrangler.jsonc : l'« Application Audience (AUD) Tag » de l'application Access",
+          'ACCESS_AUD in wrangler.jsonc: the Access application\'s "Application Audience (AUD) Tag"',
+        ),
+      );
+    }
+  }
   // Création ouverte : personne ne peut lire ce qui est déposé, seul un signalement permet d'agir.
   if (projectConfig.creation === "public" && !/^[^@\s]+@[^@\s.]+(?:\.[^@\s.]+)+$/.test(projectConfig.contact.abuse ?? "")) {
     missing.push(
@@ -140,24 +109,6 @@ async function checkConfiguration() {
     );
   }
   return wrangler;
-}
-
-/**
- * Vrai si le tableau de bord part avec le site. Il est facultatif : sans aucun de ses deux
- * réglages d'Access, il reste hors ligne. Un seul des deux est un oubli.
- */
-async function includesDashboard() {
-  const { vars } = await readWranglerConfig(DASHBOARD_FILE);
-  const missing = missingAccess(DASHBOARD_FILE, vars);
-  if (missing.length === 1) throw new Refusal(`${say("valeur à renseigner :", "value to fill in:")}\n  ${missing[0]}`);
-  if (missing.length === 0) return true;
-  console.log(
-    say(
-      "  Le tableau de bord reste hors ligne : ses réglages ne sont pas renseignés (README, « Le tableau de bord »).",
-      '  The dashboard stays offline: its settings are not filled in (README, "The dashboard").',
-    ),
-  );
-  return false;
 }
 
 /** La commande qui exporte la clé publique, avec sa seule identité sans adresse. */
@@ -311,43 +262,34 @@ function signTag(head) {
   return tag;
 }
 
-/** Le jeton ne quitte le trousseau que pour l'environnement de wrangler ; il n'est jamais affiché. */
-function readToken() {
-  // Par son chemin complet : un faux « security » placé plus tôt dans le PATH recevrait le jeton.
-  // macOS le livre là, dans un dossier que seul le système peut modifier.
-  const token = capture("/usr/bin/security", ["find-generic-password", "-s", deployConfig.keychainService, "-w"]);
-  if (token.status !== 0 || token.stdout === "") {
-    throw new Refusal(
-      say(
-        `jeton Cloudflare absent du trousseau (service « ${deployConfig.keychainService} »)`,
-        `no Cloudflare token in the keychain (service "${deployConfig.keychainService}")`,
-      ),
-    );
-  }
-  return token.stdout;
-}
-
 /** Le tableau de bord, une fois le site en ligne et contrôlé : un échec ici ne le touche pas. */
-function deployDashboard(env) {
+async function deployDashboard(env) {
   step(say("8. Tableau de bord", "8. Dashboard"));
   const args = ["deploy", "--config", DASHBOARD_FILE];
   if (!wranglerSucceeds(args, env)) {
     const again = `CLOUDFLARE_API_TOKEN="$(security find-generic-password -s ${deployConfig.keychainService} -w)" pnpm exec wrangler ${args.join(" ")}`;
     throw new Incident(
       say(
-        `Le site est en ligne et vérifié, mais pas le tableau de bord. À relancer :\n  ${again}`,
-        `The site is live and checked, but not the dashboard. Run again:\n  ${again}`,
+        `Le site est en ligne et vérifié, mais pas le tableau de bord. À relancer :\n  ${again}\nPuis, si sa passkey n'existe pas encore :\n  pnpm passkey`,
+        `The site is live and checked, but not the dashboard. Run again:\n  ${again}\nThen, if its passkey does not exist yet:\n  pnpm passkey`,
       ),
     );
   }
-  const url = `https://${dashboardConfig.domain}/`;
-  console.log(say(`\nTableau de bord : ${url} (Cloudflare Access doit vous y demander de vous connecter).`, `\nDashboard: ${url} (Cloudflare Access must ask you to sign in there).`));
+  console.log(say(`\nTableau de bord : https://${dashboardConfig.domain}/`, `\nDashboard: https://${dashboardConfig.domain}/`));
+  // Un tableau tout neuf attend la passkey qui l'ouvrira. Si Cloudflare n'en dit rien, on ne sait pas s'il en a une.
+  const hadLink = hadPasskeyLink(env);
+  if (hadLink || (hadLink === false && (await givePasskeyLink(env)))) return;
+  throw new Incident(
+    say(
+      "Le site et le tableau de bord sont en ligne, mais le lien qui crée la passkey du tableau n'a pas pu être préparé. Si elle n'existe pas encore :\n  pnpm passkey",
+      "The site and the dashboard are live, but the link that creates the dashboard's passkey could not be prepared. If it does not exist yet:\n  pnpm passkey",
+    ),
+  );
 }
 
 async function main() {
   step("1. Configuration");
   const wrangler = await checkConfiguration();
-  const withDashboard = await includesDashboard();
   await checkPublishedKey();
   step(say("2. Dépôt", "2. Repository"));
   const head = checkGit();
@@ -368,7 +310,7 @@ async function main() {
 
   step("5. Signature");
   // Le jeton d'abord : s'il manque, rien n'est encore signé.
-  const env = { ...process.env, CLOUDFLARE_API_TOKEN: readToken(), CLOUDFLARE_ACCOUNT_ID: wrangler.account_id, WRANGLER_SEND_METRICS: "false" };
+  const env = cloudflareEnv(wrangler.account_id);
   const tag = signTag(head);
   console.log(say(`  ${tag} signée par la clé ${deployConfig.signingKeyFingerprint}.`, `  ${tag} signed with key ${deployConfig.signingKeyFingerprint}.`));
   step(say("6. Déploiement", "6. Deployment"));
@@ -420,7 +362,7 @@ async function main() {
     );
   }
   console.log(say(`\nEn ligne : https://${projectConfig.domain}/ (${tag}).`, `\nLive: https://${projectConfig.domain}/ (${tag}).`));
-  if (withDashboard) deployDashboard(env);
+  await deployDashboard(env);
 }
 
 try {

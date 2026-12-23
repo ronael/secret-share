@@ -44,7 +44,7 @@ pnpm dev
 
 The site opens at <http://localhost:8787>, with the creation form at the top of the home page. If you restrict creation (see “Host your own instance”), it moves to <http://localhost:8787/new>; locally only, `.dev.vars` then lifts the Cloudflare Access check, and the Worker accepts that only for a localhost address.
 
-`pnpm dev:dashboard` also opens the private dashboard of whoever runs the service, at <http://localhost:8788>. To see it filled without waiting for real figures, <http://localhost:8788/example> shows invented ones; the end of the address picks the situation (`#alerte`, `#nouveau`, `#panne`…).
+`pnpm dev:dashboard` also opens the private dashboard of whoever runs the service, at <http://localhost:8788>. To see it filled without waiting for real figures, <http://localhost:8788/example> shows invented ones; the end of the address picks the situation (`#alerte`, `#nouveau`, `#panne`…). The real one asks for a passkey, even locally: the terminal prints the link that creates a test one.
 
 ## Verify
 
@@ -84,7 +84,7 @@ Everything that defines the application (name, languages, durations, limits, enc
 
 ## Host your own instance
 
-Deployment starts from your own machine, and its script speaks your system's language, English or French. No secret is in the repository: the Cloudflare token lives in the macOS keychain. On another platform, adapt `readToken` in `scripts/deploy.mjs` to your secret manager.
+Deployment starts from your own machine, and its script speaks your system's language, English or French. No secret is in the repository: the Cloudflare token lives in the macOS keychain. On another platform, adapt `cloudflareEnv` in `scripts/cloudflare.mjs` to your secret manager.
 
 1. Create a Cloudflare account dedicated to the service, with an email address used only for it, a passkey and two-factor authentication. The free plan is enough to start: [docs/security.md](docs/security.md#open-to-everyone) says what it allows.
 2. Buy the domain in that account, or add its zone. In the zone's settings, turn off everything that rewrites pages or adds something to them: Email Address Obfuscation, Automatic HTTPS Rewrites, Rocket Loader, Web Analytics, Zaraz, Bot Fight Mode, Speed Brain, and Network Error Logging, which makes the visitors' browser send reports to Cloudflare. The integrity check would fail otherwise, and that is on purpose. Turn on Always Use HTTPS: Cloudflare serves the page without going through the Worker, and this option is what redirects it when it is requested in plain HTTP. Require at least TLS 1.2, turn on DNSSEC and, since the domain sends no email, publish a DMARC policy of `p=reject`: nobody will be able to write in its name. So that `www.<domain>` leads to the site, add a proxied `www` DNS record (an AAAA to `100::` is enough) and a 301 redirect rule to `https://<domain>` (template “Redirect from WWW to root”). Finally, turn on Certificate Transparency Monitoring: Cloudflare then warns you of every certificate issued for the domain, and a fake certificate would allow a perfect copy of the site.
@@ -138,13 +138,15 @@ If Cloudflare refuses the European jurisdiction for Durable Objects on your plan
 
 ### The dashboard
 
-`https://dashboard.<domain>` first says, in one sentence, whether anything needs your attention: the site no longer answers, the daily check failed or stopped, the daily limit is close, usage is out of the ordinary. It then shows the usage of the last thirty days, in numbers only, and erases a reported link without opening it. It is optional: `pnpm deploy:prod` does not put it online until its settings are filled in.
+`https://dashboard.<domain>` first says, in one sentence, whether anything needs your attention: the site no longer answers, the daily check failed or stopped, the daily limit is close, usage is out of the ordinary. It then shows the usage of the last thirty days, in numbers only, and erases a reported link without opening it. Its page asks GitHub without an account, which requires a public repository.
 
-1. In Zero Trust, create the team if you have not yet, then a “Self-hosted” application on `dashboard.<domain>`, with no path, and a rule that admits only you.
-2. In `wrangler.dashboard.jsonc`, fill in `account_id`, the address (the same as `dashboardConfig.domain` in `src/project/config/index.ts`), the team's domain in `ACCESS_TEAM_DOMAIN`, and the “Application Audience (AUD) Tag” in `ACCESS_AUD`.
-3. Commit, push, wait for a green CI, then run `pnpm deploy:prod`: the dashboard goes last, once the site is live and checked.
+It opens with a passkey and nothing else: no password, no email, no account to create. You create it once, and your password manager or your device keeps it.
 
-The dashboard's Worker checks the Access token itself: a configuration mistake closes it to everyone, it opens it to nobody. Its page asks GitHub without an account, which requires a public repository.
+1. In `wrangler.dashboard.jsonc`, fill in `account_id` and the address, the same as `dashboardConfig.domain` in `src/project/config/index.ts`.
+2. Commit, push, wait for a green CI, then run `pnpm deploy:prod`: the dashboard goes last, once the site is live and checked.
+3. The first time, the script then prints a link. Open it in the browser where you want to create the passkey: it works once, within the hour.
+
+If you lose the passkey, or want to change it, `pnpm passkey` gives a new link, using the Cloudflare token in the keychain. The new one replaces the old one and closes the open sessions.
 
 ### Later versions
 

@@ -6,8 +6,10 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   plugins: [
     cloudflareTest({
+      main: "./test/worker/main.ts",
       wrangler: { configPath: "./wrangler.jsonc" },
       miniflare: {
+        durableObjects: { DOORKEEPER: { className: "Doorkeeper", useSQLite: true } },
         bindings: {
           ACCESS_TEAM_DOMAIN: "test-team.cloudflareaccess.com",
           ACCESS_AUD: "test-audience",

@@ -71,9 +71,9 @@ describe("frontières", () => {
       // Il ne sait rien déchiffrer, et ne reprend du site que ses pièces, jamais ses écrans.
       for (const target of imports(file.code)) expect(target, file.path).not.toMatch(/crypto|\.\.\/client\/(features|app)\//);
     }
-    // De l'autre Worker, seulement de quoi vérifier qui entre et répondre : le stockage passe par `Operations`.
+    // De l'autre Worker, seulement de quoi répondre et tenir ses propres sessions : les secrets passent par `Operations`.
     const borrowed = where((path) => path.startsWith("dashboard/")).flatMap((file) => imports(file.code).filter((target) => target.includes("../worker/")));
-    expect(borrowed.toSorted()).toEqual(["../../worker/admission", "../../worker/http"]);
+    expect(new Set(borrowed)).toEqual(new Set(["../../worker/http", "../../worker/objects"]));
   });
 
   it("réserve le réseau aux adaptateurs", () => {
@@ -137,7 +137,7 @@ describe("frontières", () => {
 
   it("n'assemble les adaptateurs et les stores qu'au point d'entrée", () => {
     // « createStore », lui, est la brique dont chaque store est fait.
-    const assembly = /new (?:Http|Github)\w+\(|(?<!function )\bcreate(?:\w+Store|SealPreview)\(/;
+    const assembly = /new (?:Http|Github|Browser)\w+\(|(?<!function )\bcreate(?:\w+Store|SealPreview)\(/;
     for (const file of where((path) => inPage(path) && !ENTRIES.includes(path))) {
       expect(file.code, file.path).not.toMatch(assembly);
     }
@@ -156,8 +156,8 @@ describe("frontières", () => {
     expect(links.length).toBeGreaterThan(5);
     for (const { tag, path } of links) {
       if (tag.includes("mailto:")) continue; // Ouvre la messagerie : la page reste.
-      // Une adresse d'ici vient toujours de `projectConfig.paths`, sauf celle où Access déconnecte du tableau ; toute autre mène à un autre site.
-      expect(tag, path).toContain(/\bpaths\.|\bsignOut\b/.test(tag) ? "{...IN_PLACE}" : "{...NEW_TAB}");
+      // Une adresse d'ici vient toujours de `projectConfig.paths` ; toute autre mène à un autre site.
+      expect(tag, path).toContain(/\bpaths\./.test(tag) ? "{...IN_PLACE}" : "{...NEW_TAB}");
     }
   });
 

@@ -8,6 +8,7 @@ import { problemMessages } from "../../../src/dashboard/client/core/problem-mess
 import { roundTicks } from "../../../src/dashboard/client/design-system/scale";
 import { activityMessages } from "../../../src/dashboard/client/features/activity/messages";
 import type { ActivityCheck } from "../../../src/dashboard/client/features/activity/usecases/activity-checks";
+import { entranceMessages } from "../../../src/dashboard/client/features/entrance/messages";
 import { healthMessages } from "../../../src/dashboard/client/features/health/messages";
 import type { HealthCheck } from "../../../src/dashboard/client/features/health/usecases/health-checks";
 import { reportMessages } from "../../../src/dashboard/client/features/report/messages";
@@ -59,11 +60,11 @@ const HEALTH_CHECKS: HealthCheck[] = [
 
 const WORST = { name: "tests", state: "problem", url: "" } as const;
 const VERDICTS: Verdict[] = [
-  ...(["checking", "session", "unreachable", "offline", "partial", "fine"] as const).map((name) => ({ name })),
+  ...(["checking", "unreachable", "offline", "partial", "fine"] as const).map((name) => ({ name })),
   ...(["fine", "pending", "unknown"] as const).flatMap((rest) => [0, 1, 3].map((others) => ({ name: "problem" as const, worst: WORST, others, rest }))),
 ];
 
-const PROBLEMS: Problem[] = [{ name: "network" }, { name: "session" }, { name: "limited", until: AT }, { name: "refused", status: 0 }, { name: "refused", status: 500 }];
+const PROBLEMS: Problem[] = [{ name: "network" }, { name: "limited", until: AT }, { name: "refused", status: 0 }, { name: "refused", status: 500 }];
 const ERASURES = [{ erased: true, reason: null }, ...[...GONE_REASONS, null].map((reason) => ({ erased: false, reason }))];
 
 function build<M>(dictionary: BoardDictionary<M>, locale: Locale): M {
@@ -73,6 +74,7 @@ function build<M>(dictionary: BoardDictionary<M>, locale: Locale): M {
 /** Tous les textes du tableau, ceux qui dépendent d'un nombre ou d'une date compris. */
 function everyText(locale: Locale): Texts {
   const app = build(appMessages, locale);
+  const entrance = build(entranceMessages, locale);
   const activity = build(activityMessages, locale);
   const health = build(healthMessages, locale);
   const report = build(reportMessages, locale);
@@ -88,7 +90,7 @@ function everyText(locale: Locale): Texts {
     strips: [0, 1, 4].flatMap((some) => [0, 1, 4].map((failed) => health.strip.summary({ passed: some, failed, absent: some }))),
     outcomes: ERASURES.map(report.outcome),
   };
-  return [...strings(app, "app"), ...strings(activity, "activity"), ...strings(health, "health"), ...strings(report, "report"), ...strings(calls, "calls")];
+  return [...strings(app, "app"), ...strings(entrance, "entrance"), ...strings(activity, "activity"), ...strings(health, "health"), ...strings(report, "report"), ...strings(calls, "calls")];
 }
 
 describe("textes du tableau de bord", () => {

@@ -18,8 +18,6 @@ export function appFr(format: BoardFormat) {
     switch (said.name) {
       case "checking":
         return { lead: "Vérification en cours.", soft: "Un instant." };
-      case "session":
-        return { lead: "Votre session a expiré.", soft: "Reconnectez-vous pour voir les chiffres." };
       case "unreachable":
         return { lead: "Impossible de vérifier.", soft: "Rien n'a répondu pour l'instant." };
       case "problem":
@@ -40,7 +38,6 @@ export function appFr(format: BoardFormat) {
     /** Dit par les lecteurs d'écran à la place des icônes. */
     states: { pending: "en cours", unknown: "sans réponse", later: "plus tard", fine: "bon", problem: "à regarder" } satisfies Record<CheckState, string>,
     unanswered: "pas de réponse",
-    signIn: "Se reconnecter",
     updated: (at: number) => `Mis à jour à ${format.time(at)}`,
     stale: (at: number) => `Sans réponse depuis ${format.time(at)}`,
     refresh: { idle: "Actualiser", busy: "Actualisation en cours", done: "À jour" },

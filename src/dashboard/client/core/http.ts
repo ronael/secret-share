@@ -3,7 +3,7 @@
  * l'API publique de GitHub. Un échec devient une `SourceError`, qui dit lequel.
  */
 import { GITHUB_API } from "../../protocol";
-import { SourceError } from "./problem";
+import { refusedWith, SourceError } from "./problem";
 
 /** Au-delà, mieux vaut dire que rien n'arrive. */
 const TIMEOUT_MS = 15_000;
@@ -18,6 +18,8 @@ async function ask(url: string, init: RequestInit): Promise<Response> {
 
 async function jsonOf<T>(response: Response): Promise<T> {
   if (!response.ok) throw new SourceError({ name: "refused", status: response.status });
+  // C'est fait, et il n'y a rien à en dire.
+  if (response.status === 204) return undefined as T;
   try {
     return (await response.json()) as T;
   } catch {
@@ -26,18 +28,24 @@ async function jsonOf<T>(response: Response): Promise<T> {
   }
 }
 
-/** Le Worker du tableau ; `payload` présent : la demande change quelque chose (POST). */
-export async function askWorker<T>(path: string, payload?: unknown): Promise<T> {
-  const response = await ask(path, {
-    credentials: "same-origin",
-    // Session expirée, Cloudflare Access redirige vers sa page de connexion, ou répond 401 à qui
-    // porte cet en-tête : dans les deux cas, on le sait sans suivre la redirection.
-    redirect: "manual",
-    headers: { "X-Requested-With": "XMLHttpRequest", ...(payload === undefined ? {} : { "Content-Type": "application/json" }) },
-    ...(payload === undefined ? {} : { method: "POST", body: JSON.stringify(payload) }),
-  });
-  if (response.type === "opaqueredirect" || response.status === 401) throw new SourceError({ name: "session" });
-  return jsonOf(response);
+/** Une demande au Worker du tableau ; `payload` présent : elle change quelque chose (POST). */
+export type WorkerClient = <T>(path: string, payload?: unknown) => Promise<T>;
+
+export const askWorker: WorkerClient = async (path, payload) => {
+  const change = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) };
+  return jsonOf(await ask(path, { credentials: "same-origin", ...(payload === undefined ? {} : change) }));
+};
+
+/** La même, pour le tableau ouvert : là, un 401 dit que la session est finie. */
+export function createWorkerClient(onSessionOver: () => void): WorkerClient {
+  return async (path, payload) => {
+    try {
+      return await askWorker(path, payload);
+    } catch (error) {
+      if (refusedWith(error) === 401) onSessionOver();
+      throw error;
+    }
+  };
 }
 
 /** L'API publique de GitHub, sans jeton ni cookie. */

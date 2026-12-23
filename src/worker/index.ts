@@ -26,16 +26,19 @@ import {
   type StatusResponse,
 } from "../shared/protocol";
 import { assetCacheControl, PAGE_CACHE_CONTROL } from "../shared/security-headers";
-import { type AccessEnv, isAdmitted, isLocal, skipsAccess } from "./admission";
+import { AccessKeyCache, verifyAccessJwt } from "./access";
 import type { DailyLimits } from "./daily-budget";
-import { errorResponse, HttpError, inHttps, isSameOrigin, jsonResponse, readJson, secured, withHeaders } from "./http";
+import { errorResponse, HttpError, inHttps, isLocal, isSameOrigin, jsonResponse, readJson, secured, withHeaders } from "./http";
 import { box, dailyBudget } from "./objects";
 
 export { DailyBudget } from "./daily-budget";
 export { Operations } from "./operations";
 export { SecretBox } from "./secret-box";
 
-type WorkerEnv = Env & AccessEnv;
+/** Variable locale seulement (.dev.vars), jamais dans wrangler.jsonc. */
+type WorkerEnv = Env & { DEV_SKIP_ACCESS?: string };
+
+const accessKeys = new AccessKeyCache();
 
 /** Script et feuille de style : l'empreinte de leur contenu est dans leur nom (scripts/build.mjs). */
 
@@ -52,6 +55,19 @@ export interface WorkerOptions {
 /** Compte la création dans le plafond du jour (`fileBytes` : 0 pour un texte), ou la refuse s'il est atteint. */
 async function withinDailyBudget(env: Env, fileBytes: number, limits: DailyLimits): Promise<void> {
   if (!(await dailyBudget(env).reserve(fileBytes, limits))) throw new HttpError("daily-limit");
+}
+
+/** Création réservée : jeton Access valide, sauf en développement local explicite. */
+async function isCreator(request: Request, url: URL, env: WorkerEnv): Promise<boolean> {
+  if (env.DEV_SKIP_ACCESS === "1" && isLocal(url)) return true;
+  const token = request.headers.get("Cf-Access-Jwt-Assertion");
+  if (token === null) return false;
+  const identity = await verifyAccessJwt(
+    token,
+    { teamDomain: env.ACCESS_TEAM_DOMAIN, audience: env.ACCESS_AUD },
+    accessKeys,
+  );
+  return identity !== null;
 }
 
 /**
@@ -233,7 +249,7 @@ async function withdrawSecret(request: Request, env: Env, id: string): Promise<R
 async function create(request: Request, url: URL, env: WorkerEnv, options: WorkerOptions): Promise<Response> {
   const asked = `${request.method} ${url.pathname}`;
   if (options.creation === "private") {
-    if (!(await isAdmitted(request, url, env))) throw new HttpError("unauthorized");
+    if (!(await isCreator(request, url, env))) throw new HttpError("unauthorized");
   } else if (asked === `POST ${apiPaths.newText}` || asked === `POST ${apiPaths.newFile}`) {
     // Seul le début d'une création compte : les morceaux d'un fichier suivent sans limite.
     await withinCreationLimit(request, env);
@@ -279,7 +295,7 @@ async function route(request: Request, url: URL, env: WorkerEnv, options: Worker
   if (pathname === projectConfig.paths.create) {
     // Création ouverte : elle se fait sur la page d'accueil.
     if (options.creation === "public") return Response.redirect(new URL(projectConfig.paths.open, url).toString(), 302);
-    if (!(await isAdmitted(request, url, env))) throw new HttpError("unauthorized");
+    if (!(await isCreator(request, url, env))) throw new HttpError("unauthorized");
     return serveApp(url, env);
   }
   // En ligne, Cloudflare sert la page et les fichiers sans appeler le Worker (wrangler.jsonc,
@@ -304,8 +320,9 @@ export function createWorker(options: WorkerOptions) {
       } catch (error) {
         if (error instanceof HttpError) return secured(errorResponse(error.code, error.extra), url);
         // En production, seul le type d'erreur est journalisé : un message peut contenir un identifiant.
+        const local = env.DEV_SKIP_ACCESS === "1" && isLocal(url);
         const kind = error instanceof Error ? error.name : "inconnue";
-        console.error("Erreur inattendue", skipsAccess(url, env) ? error : kind);
+        console.error("Erreur inattendue", local ? error : kind);
         return secured(errorResponse("unavailable"), url);
       }
     },

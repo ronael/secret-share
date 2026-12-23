@@ -1,0 +1,244 @@
+/**
+ * L'entrée du tableau de bord : une passkey, et rien d'autre. Un lien la crée, une fois ; elle seule
+ * ouvre ensuite, et ce qu'elle a signé ne resservira pas à qui l'aurait vu passer.
+ */
+import { runInDurableObject } from "cloudflare:test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { dashboardPaths, totalsPath } from "../../src/dashboard/protocol";
+import { dashboardConfig } from "../../src/project/config";
+import { Operations } from "../../src/worker/operations";
+import { ask, type Asked, cookieOf, creationOf, door, files, forgetEverything, type Link, movedIn, newLink, post, signatureOf } from "./dashboard-support";
+import { SoftPasskey } from "./soft-passkey";
+import { footprint, LOCAL, NOTHING, randomToken, REMOTE } from "./support";
+
+const MINUTE = 60_000;
+
+const statusOf = async (response: Promise<Response>) => (await response).status;
+
+/** La porte telle que la page la trouve, et si les chiffres suivent. */
+async function view(asked: Asked = {}): Promise<string> {
+  const written = /data-door="(\w+)"/.exec(await (await ask("/", asked)).text())?.[1];
+  const totals = await statusOf(ask(totalsPath(1), asked));
+  return `${written} ${totals}`;
+}
+const OPEN = "open 200";
+const CLOSED = "closed 401";
+
+const askToCreate = ({ code, setup }: Link) => statusOf(post(dashboardPaths.challenge, { code }, { setup }));
+
+beforeEach(async () => {
+  await forgetEverything();
+  vi.useFakeTimers({ toFake: ["Date"] });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+const wait = (ms: number) => vi.setSystemTime(Date.now() + ms);
+
+/** Lance `slow`, l'arrête au moment de vérifier une signature, laisse finir `fast`, puis le reprend. */
+async function overtake<T>(slow: () => Promise<T>, fast: () => Promise<unknown>): Promise<T> {
+  const verify = crypto.subtle.verify.bind(crypto.subtle);
+  let resume = () => {};
+  const resumed = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  const stopped = new Promise<void>((resolve) => {
+    vi.spyOn(crypto.subtle, "verify").mockImplementationOnce(async (...asked) => {
+      resolve();
+      await resumed;
+      return verify(...asked);
+    });
+  });
+  const result = slow();
+  await stopped;
+  await fast();
+  resume();
+  return result;
+}
+
+describe("sans passkey", () => {
+  it("ne montre que la porte close : aucun chiffre, et rien d'écrit", async () => {
+    const totals = vi.spyOn(Operations.prototype, "dailyTotals");
+    const stranger = { base: REMOTE, setup: (await newLink()).setup };
+    const signature = { id: "AAAA", authenticatorData: "AAAA", clientData: "AAAA", signature: "AAAA" };
+    for (const cookie of [undefined, "dashboard=", `dashboard=${randomToken()}`, `__Host-dashboard=${randomToken()}; autre=1`]) {
+      expect(await view({ ...stranger, ...(cookie && { cookie }) }), cookie).toBe(CLOSED);
+      for (const path of [dashboardPaths.site, "/api/inconnu", dashboardPaths.enter]) expect(await statusOf(ask(path, { ...stranger, ...(cookie && { cookie }) })), path).toBe(401);
+      expect(await statusOf(post(dashboardPaths.neutralize, { id: "AAAAAAAAAAAAAAAAAAAAAA" }, { ...stranger, ...(cookie && { cookie }) }))).toBe(401);
+    }
+    expect(await statusOf(post(dashboardPaths.challenge, {}, stranger))).toBe(404);
+    expect(await statusOf(post(dashboardPaths.challenge, { code: randomToken() }, stranger))).toBe(404);
+    expect(await statusOf(post(dashboardPaths.enter, signature, stranger))).toBe(404);
+    expect(await statusOf(post(dashboardPaths.passkey, { code: randomToken(), attestation: "AAAA", clientData: "AAAA" }, stranger))).toBe(404);
+    expect(await statusOf(ask(dashboardPaths.leave, { ...stranger, method: "POST", cookie: `__Host-dashboard=${randomToken()}` }))).toBe(204);
+    expect(totals).not.toHaveBeenCalled();
+    expect(await footprint(door())).toEqual(NOTHING);
+  });
+
+  it("ne dit pas à une adresse inconnue ce que contient le tableau, mais sert sa page et ses scripts", async () => {
+    expect(await statusOf(ask("/assets/app-0123456789abcdef.js"))).toBe(200);
+    expect(await statusOf(ask("/inconnu"))).toBe(404);
+    expect(await statusOf(ask("/", { method: "DELETE" }))).toBe(404);
+    expect(files).toHaveBeenCalled();
+  });
+});
+
+describe("création de la passkey", () => {
+  it("ouvre le tableau à qui la crée avec le lien, puis à la passkey seule", async () => {
+    const { soft, cookie } = await movedIn();
+    expect(await view({ cookie })).toBe(OPEN);
+    expect(await view()).toBe(CLOSED);
+    const entered = await post(dashboardPaths.enter, await signatureOf(soft));
+    expect(entered.status).toBe(204);
+    expect(cookieOf(entered)).not.toBe(cookie);
+    expect(await view({ cookie: cookieOf(entered) })).toBe(OPEN);
+  });
+
+  it("n'accepte un lien qu'une fois", async () => {
+    const [soft, link] = [await SoftPasskey.make(), await newLink()];
+    const creation = await creationOf(soft, link);
+    expect(await statusOf(post(dashboardPaths.passkey, creation, link))).toBe(204);
+    expect(await statusOf(post(dashboardPaths.passkey, creation, link))).toBe(404);
+    expect(await askToCreate(link)).toBe(404);
+  });
+
+  it("ne crée qu'une passkey avec un lien ouvert deux fois au même moment", async () => {
+    const link = await newLink();
+    const [slow, fast] = [await creationOf(await SoftPasskey.make(), link), await creationOf(await SoftPasskey.make(), link)];
+    const overtaken = await overtake(
+      () => statusOf(post(dashboardPaths.passkey, slow, link)),
+      async () => expect(await statusOf(post(dashboardPaths.passkey, fast, link))).toBe(204),
+    );
+    expect(overtaken).toBe(404);
+  });
+
+  it("refuse un lien trop vieux, inconnu, ou que le tableau n'attend pas", async () => {
+    const [soft, link] = [await SoftPasskey.make(), await newLink()];
+    expect(await askToCreate(link)).toBe(200);
+    const creation = await creationOf(soft, link);
+    for (const setup of [undefined, "", "illisible", `${randomToken()}.123`, (await newLink()).setup]) {
+      expect(await statusOf(post(dashboardPaths.challenge, { code: link.code }, { ...(setup !== undefined && { setup }) })), setup).toBe(404);
+      expect(await statusOf(post(dashboardPaths.passkey, creation, { ...(setup !== undefined && { setup }) })), setup).toBe(404);
+    }
+    wait(dashboardConfig.setupLinkSeconds * 1000 + 1);
+    expect(await askToCreate(link)).toBe(404);
+    expect(await statusOf(post(dashboardPaths.passkey, creation, link))).toBe(404);
+  });
+
+  it("refuse une passkey qui ne répond pas à notre défi, ou trop tard", async () => {
+    const [soft, link] = [await SoftPasskey.make(), await newLink()];
+    const place = { rpId: "localhost", origin: LOCAL };
+    const invented = { code: link.code, ...(await soft.create(randomToken(), place)) };
+    expect(await statusOf(post(dashboardPaths.passkey, invented, link))).toBe(403);
+    const late = await creationOf(soft, link);
+    wait(6 * MINUTE);
+    expect(await statusOf(post(dashboardPaths.passkey, late, link))).toBe(403);
+    // Le lien, lui, vaut encore : on recommence.
+    expect(await statusOf(post(dashboardPaths.passkey, await creationOf(soft, link), link))).toBe(204);
+  });
+
+  it("remplace la passkey perdue, et ferme ce qu'elle avait ouvert", async () => {
+    const lost = await movedIn();
+    const kept = await signatureOf(lost.soft);
+    const found = await movedIn();
+    expect(await view({ cookie: lost.cookie })).toBe(CLOSED);
+    expect(await statusOf(post(dashboardPaths.enter, kept))).toBe(404);
+    expect(await statusOf(post(dashboardPaths.enter, await signatureOf(lost.soft)))).toBe(404);
+    expect(await view({ cookie: found.cookie })).toBe(OPEN);
+    expect(await statusOf(post(dashboardPaths.enter, await signatureOf(found.soft)))).toBe(204);
+  });
+});
+
+describe("entrée avec la passkey", () => {
+  it("ne rouvre pas avec une signature qui a déjà servi, ni avec une plus ancienne", async () => {
+    const { soft } = await movedIn();
+    const older = await signatureOf(soft);
+    wait(1);
+    const signature = await signatureOf(soft);
+    expect(await statusOf(post(dashboardPaths.enter, signature))).toBe(204);
+    expect(await statusOf(post(dashboardPaths.enter, signature))).toBe(403);
+    expect(await statusOf(post(dashboardPaths.enter, older))).toBe(403);
+  });
+
+  it("n'ouvre qu'une fois quand une demande en double la même, ou quand la passkey change entre-temps", async () => {
+    const { soft } = await movedIn();
+    const enter = (signature: unknown) => statusOf(post(dashboardPaths.enter, signature));
+    const twice = await signatureOf(soft);
+    expect(await overtake(() => enter(twice), async () => expect(await enter(twice)).toBe(204))).toBe(403);
+    wait(1);
+    const lost = await signatureOf(soft);
+    expect(await overtake(() => enter(lost), movedIn)).toBe(403);
+  });
+
+  it("refuse un défi qui a trop attendu, ou qui n'est pas de nous", async () => {
+    const { soft } = await movedIn();
+    const late = await signatureOf(soft);
+    wait(5 * MINUTE + 1);
+    expect(await statusOf(post(dashboardPaths.enter, late))).toBe(403);
+    const invented = await soft.sign(randomToken(), { rpId: "localhost", origin: LOCAL });
+    expect(await statusOf(post(dashboardPaths.enter, invented))).toBe(403);
+  });
+
+  it("refuse une autre passkey, même sous le nom de la bonne", async () => {
+    const { soft } = await movedIn();
+    expect(await statusOf(post(dashboardPaths.enter, await signatureOf(await SoftPasskey.make())))).toBe(404);
+    expect(await statusOf(post(dashboardPaths.enter, await signatureOf(await soft.forged())))).toBe(403);
+    expect(await statusOf(post(dashboardPaths.enter, await signatureOf(soft)))).toBe(204);
+  });
+
+  it("refuse une demande venue d'un autre site, ou mal formée", async () => {
+    const [{ soft }, link] = [await movedIn(), await newLink()];
+    const signature = await signatureOf(soft);
+    for (const origin of [null, "https://ailleurs.example", "http://localhost:8788"]) {
+      for (const path of [dashboardPaths.challenge, dashboardPaths.enter, dashboardPaths.leave]) expect(await statusOf(post(path, signature, { origin })), `${origin} ${path}`).toBe(403);
+    }
+    for (const changed of [{ id: 1 }, { signature: undefined }, { clientData: "é" }, { authenticatorData: "A" }]) {
+      expect(await statusOf(post(dashboardPaths.enter, { ...signature, ...changed })), JSON.stringify(changed)).toBe(400);
+    }
+    for (const body of [null, [], { code: 1 }, { ...(await creationOf(soft, link)), attestation: "é" }]) expect(await statusOf(post(dashboardPaths.passkey, body, link)), JSON.stringify(body)).toBe(400);
+    expect(await statusOf(post(dashboardPaths.challenge, { code: 1 }, link))).toBe(400);
+  });
+});
+
+describe("session du tableau de bord", () => {
+  it("se ferme au bout d'une semaine", async () => {
+    const { cookie } = await movedIn();
+    wait(dashboardConfig.sessionSeconds * 1000 - 1);
+    expect(await view({ cookie })).toBe(OPEN);
+    wait(1);
+    expect(await view({ cookie })).toBe(CLOSED);
+  });
+
+  it("se ferme des deux côtés quand on se déconnecte, sans fermer celle d'un autre appareil", async () => {
+    const { soft, cookie: phone } = await movedIn();
+    const laptop = cookieOf(await post(dashboardPaths.enter, await signatureOf(soft)));
+    expect(await view({ cookie: phone })).toBe(OPEN);
+    const left = await ask(dashboardPaths.leave, { method: "POST", cookie: phone });
+    expect(left.status).toBe(204);
+    expect(left.headers.get("Set-Cookie")).toBe("dashboard=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax");
+    expect(await view({ cookie: phone })).toBe(CLOSED);
+    expect(await view({ cookie: laptop })).toBe(OPEN);
+  });
+
+  it("tient dans un cookie que la page ne lit pas et que le site public ne reçoit pas", async () => {
+    const link = await newLink();
+    const response = await post(dashboardPaths.passkey, await creationOf(await SoftPasskey.make(), link, REMOTE), { base: REMOTE, ...link });
+    const [cookie = "", ...rules] = (response.headers.get("Set-Cookie") ?? "").split("; ");
+    expect(cookie).toMatch(/^__Host-dashboard=[\w-]{43}$/);
+    expect(rules).toEqual(["Path=/", `Max-Age=${dashboardConfig.sessionSeconds}`, "HttpOnly", "SameSite=Lax", "Secure"]);
+    expect(await view({ base: REMOTE, cookie: `autre=1; ${cookie}` })).toBe(OPEN);
+    // Sans son préfixe, un cookie a pu être posé par un autre sous-domaine : il ne compte pas.
+    expect(await view({ base: REMOTE, cookie: cookie.replace("__Host-", "") })).toBe(CLOSED);
+  });
+
+  it("ne garde que des empreintes : ni le jeton de la session, ni le code du lien", async () => {
+    const [soft, link] = [await SoftPasskey.make(), await newLink()];
+    const token = cookieOf(await post(dashboardPaths.passkey, await creationOf(soft, link), link)).split("=")[1] ?? "";
+    const kept = await runInDurableObject(door(), (_instance, { storage }) => Object.fromEntries(storage.kv.list()));
+    expect(Object.keys(kept).toSorted()).toEqual(["challenge-key", "passkey", "sessions", "used-code"]);
+    for (const secret of [token, link.code]) expect(JSON.stringify(kept)).not.toContain(secret);
+  });
+});

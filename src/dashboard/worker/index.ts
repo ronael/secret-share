@@ -1,27 +1,26 @@
 /**
- * Le Worker du tableau de bord, à sa propre adresse. Cloudflare Access en garde l'entrée, et il
- * revérifie le jeton d'Access pour tout ce qu'il sert, fichiers compris. Il ne tient aucune
- * donnée : il demande les totaux au service, par le point d'entrée prévu pour lui.
+ * Le Worker du tableau de bord, à sa propre adresse. Sa page et ses fichiers se servent à tous : ils
+ * viennent d'un dépôt public et ne contiennent aucun chiffre. Les chiffres, et l'effacement d'un
+ * lien, demandent une session, que seule la passkey ouvre (./entrance.ts). Il ne tient aucune donnée
+ * du service : il les lui demande, par le point d'entrée prévu pour lui.
  */
 import { projectConfig } from "../../project/config/index";
 import { isSecretId } from "../../shared/protocol";
 import { assetCacheControl, contentSecurityPolicy, PAGE_CACHE_CONTROL, SECURITY_HEADERS } from "../../shared/security-headers";
-import { type AccessEnv, isAdmitted, isLocal, skipsAccess } from "../../worker/admission";
-import { errorResponse, HttpError, inHttps, isSameOrigin, jsonResponse, readJson, secured, withHeaders } from "../../worker/http";
-import { dashboardPaths, GITHUB_API, type NeutralizeResponse, type SiteResponse, type TotalsResponse } from "../protocol";
+import { errorResponse, HttpError, inHttps, isLocal, isSameOrigin, jsonResponse, readJson, secured, withHeaders } from "../../worker/http";
+import { dashboardPaths, type Door, DOOR_ATTRIBUTE, GITHUB_API, type NeutralizeResponse, type SiteResponse, type TotalsResponse } from "../protocol";
+import { type EntranceEnv, entrance, isAdmitted } from "./entrance";
+
+export { Doorkeeper } from "./doorkeeper";
 
 /** `SITE_ORIGIN` : le site à contrôler en développement local (scripts/dev.mjs) ; en ligne, c'est le domaine. */
-type WorkerEnv = Pick<DashboardEnv, "ASSETS" | "SERVICE"> & AccessEnv & { readonly SITE_ORIGIN?: string };
+type WorkerEnv = Pick<DashboardEnv, "ASSETS" | "SERVICE"> & EntranceEnv & { readonly SITE_ORIGIN?: string };
 
 /** Les en-têtes du site, plus le droit d'interroger GitHub. */
 export const DASHBOARD_HEADERS = { ...SECURITY_HEADERS, "Content-Security-Policy": contentSecurityPolicy([GITHUB_API]) };
 
 /** Au-delà, un visiteur serait déjà parti. */
 const SITE_TIMEOUT_MS = 8_000;
-
-const REFUSED = `Accès réservé : Cloudflare Access n'a pas reconnu cette session.
-Restricted: Cloudflare Access did not recognize this session.
-`;
 
 /** Demande la page d'accueil du site, comme un visiteur. */
 async function siteAnswer(origin: string): Promise<SiteResponse> {
@@ -41,7 +40,9 @@ async function neutralize(request: Request, url: URL, env: WorkerEnv): Promise<R
   return jsonResponse((await env.SERVICE.neutralize(body.id)) satisfies NeutralizeResponse);
 }
 
-async function route(request: Request, url: URL, env: WorkerEnv): Promise<Response> {
+/** Ce que demande le tableau ouvert. */
+async function api(request: Request, url: URL, env: WorkerEnv): Promise<Response> {
+  if (!(await isAdmitted(request, url, env))) throw new HttpError("unauthorized");
   switch (`${request.method} ${url.pathname}`) {
     case `GET ${dashboardPaths.totals}`: {
       const [count, before] = [Number(url.searchParams.get("days")), url.searchParams.get("before") ?? undefined];
@@ -52,16 +53,27 @@ async function route(request: Request, url: URL, env: WorkerEnv): Promise<Respon
     case `POST ${dashboardPaths.neutralize}`:
       return neutralize(request, url, env);
   }
-  if (url.pathname.startsWith("/api/") || (request.method !== "GET" && request.method !== "HEAD")) throw new HttpError("not-found");
-  const asset = await env.ASSETS.fetch(request);
-  if (!asset.ok && asset.status !== 304) return asset;
-  return withHeaders(asset, { "Cache-Control": url.pathname === "/" ? PAGE_CACHE_CONTROL : assetCacheControl(url.pathname) });
+  throw new HttpError("not-found");
 }
 
-/** Ce que voit qui n'est pas admis : rien du tableau, pas même ses fichiers. */
-function refusal(url: URL): Response {
-  if (url.pathname.startsWith("/api/")) return errorResponse("unauthorized");
-  return new Response(REFUSED, { status: 401, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+/** La page, qui sait en arrivant si la porte est ouverte : elle n'a pas à le demander, ni à montrer un tableau vide. */
+async function page(request: Request, url: URL, env: WorkerEnv): Promise<Response> {
+  const door: Door = (await isAdmitted(request, url, env)) ? "open" : "closed";
+  const written = new HTMLRewriter().on("html", { element: (html) => void html.setAttribute(DOOR_ATTRIBUTE, door) }).transform(await env.ASSETS.fetch(new URL("/", url)));
+  return withHeaders(written, { "Cache-Control": PAGE_CACHE_CONTROL });
+}
+
+async function file(request: Request, url: URL, env: WorkerEnv): Promise<Response> {
+  const asset = await env.ASSETS.fetch(request);
+  return asset.ok || asset.status === 304 ? withHeaders(asset, { "Cache-Control": assetCacheControl(url.pathname) }) : asset;
+}
+
+async function route(request: Request, url: URL, env: WorkerEnv): Promise<Response> {
+  const entering = await entrance(request, url, env);
+  if (entering !== null) return entering;
+  if (url.pathname.startsWith("/api/")) return api(request, url, env);
+  if (request.method !== "GET" && request.method !== "HEAD") throw new HttpError("not-found");
+  return url.pathname === "/" ? page(request, url, env) : file(request, url, env);
 }
 
 export default {
@@ -70,12 +82,12 @@ export default {
     const secure = (response: Response) => secured(response, url, DASHBOARD_HEADERS);
     if (url.protocol === "http:" && !isLocal(url)) return secure(inHttps(url));
     try {
-      return secure((await isAdmitted(request, url, env)) ? await route(request, url, env) : refusal(url));
+      return secure(await route(request, url, env));
     } catch (error) {
       if (error instanceof HttpError) return secure(errorResponse(error.code, error.extra));
-      // En production, seul le type d'erreur est journalisé : un message peut contenir un identifiant.
+      // En ligne, seul le type d'erreur est journalisé : un message peut contenir un identifiant.
       const kind = error instanceof Error ? error.name : "inconnue";
-      console.error("Erreur inattendue", skipsAccess(url, env) ? error : kind);
+      console.error("Erreur inattendue", isLocal(url) ? error : kind);
       return secure(errorResponse("unavailable"));
     }
   },

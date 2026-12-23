@@ -44,7 +44,7 @@ pnpm dev
 
 Le site s'ouvre sur <http://localhost:8787>, avec le formulaire de création en haut de la page d'accueil. Si vous réservez la création (voir « Héberger votre instance »), elle passe sur <http://localhost:8787/new> ; en local seulement, `.dev.vars` lève alors la vérification Cloudflare Access, et le Worker ne l'accepte que pour une adresse localhost.
 
-`pnpm dev:dashboard` ouvre en plus le tableau de bord privé de la personne qui tient le service, sur <http://localhost:8788>. Pour le voir rempli sans attendre de vrais chiffres, <http://localhost:8788/example> en montre d'inventés ; la fin de l'adresse choisit la situation (`#alerte`, `#nouveau`, `#panne`…).
+`pnpm dev:dashboard` ouvre en plus le tableau de bord privé de la personne qui tient le service, sur <http://localhost:8788>. Pour le voir rempli sans attendre de vrais chiffres, <http://localhost:8788/example> en montre d'inventés ; la fin de l'adresse choisit la situation (`#alerte`, `#nouveau`, `#panne`…). Le vrai demande une passkey, même en local : le terminal affiche le lien qui en crée une d'essai.
 
 ## Vérifier
 
@@ -84,7 +84,7 @@ Tout ce qui définit l'application (nom, langues, durées, limites, réglages du
 
 ## Héberger votre instance
 
-La mise en ligne part de votre poste, et son script parle la langue du système, français ou anglais. Aucun secret n'est dans le dépôt : le jeton Cloudflare vit dans le trousseau macOS. Sur une autre plateforme, adaptez `readToken` dans `scripts/deploy.mjs` à votre gestionnaire de secrets.
+La mise en ligne part de votre poste, et son script parle la langue du système, français ou anglais. Aucun secret n'est dans le dépôt : le jeton Cloudflare vit dans le trousseau macOS. Sur une autre plateforme, adaptez `cloudflareEnv` dans `scripts/cloudflare.mjs` à votre gestionnaire de secrets.
 
 1. Créez un compte Cloudflare réservé au service, avec une adresse qui ne sert qu'à lui, une clé d'accès (passkey) et la double authentification. L'offre gratuite suffit pour commencer : [docs/security.fr.md](docs/security.fr.md#création-ouverte-à-tous) dit ce qu'elle permet.
 2. Achetez le domaine dans ce compte, ou ajoutez sa zone. Dans les options de la zone, désactivez tout ce qui réécrit les pages ou y ajoute quelque chose : Email Address Obfuscation, Automatic HTTPS Rewrites, Rocket Loader, Web Analytics, Zaraz, Bot Fight Mode, Speed Brain, et Network Error Logging, qui fait envoyer à Cloudflare des rapports par le navigateur des visiteurs. Le contrôle d'intégrité échouerait sinon, et c'est voulu. Activez Always Use HTTPS : Cloudflare sert la page sans passer par le Worker, et c'est cette option qui la redirige quand on la demande en clair. Exigez au moins TLS 1.2, activez DNSSEC et, comme le domaine n'envoie aucun courriel, publiez une règle DMARC `p=reject` : personne ne pourra écrire en son nom. Pour que `www.<domaine>` mène au site, ajoutez un enregistrement DNS `www` proxifié (un AAAA vers `100::` suffit) et une règle de redirection 301 vers `https://<domaine>` (modèle « Redirect from WWW to root »). Activez enfin Certificate Transparency Monitoring : Cloudflare prévient alors à chaque certificat émis pour le domaine, et un faux certificat permettrait une copie parfaite du site.
@@ -138,13 +138,15 @@ Si Cloudflare refuse la juridiction européenne des Durable Objects sur votre of
 
 ### Le tableau de bord
 
-`https://dashboard.<domaine>` dit d'abord, en une phrase, si quelque chose demande votre attention : le site ne répond plus, le contrôle quotidien a échoué ou s'est arrêté, la limite du jour approche, l'usage sort de l'ordinaire. Il montre ensuite l'usage des trente derniers jours, en nombres seulement, et efface un lien signalé sans l'ouvrir. Il est facultatif : `pnpm deploy:prod` ne le met pas en ligne tant que ses réglages ne sont pas renseignés.
+`https://dashboard.<domaine>` dit d'abord, en une phrase, si quelque chose demande votre attention : le site ne répond plus, le contrôle quotidien a échoué ou s'est arrêté, la limite du jour approche, l'usage sort de l'ordinaire. Il montre ensuite l'usage des trente derniers jours, en nombres seulement, et efface un lien signalé sans l'ouvrir. Sa page interroge GitHub sans compte, ce qui demande un dépôt public.
 
-1. Dans Zero Trust, créez l'équipe si ce n'est pas déjà fait, puis une application « Self-hosted » sur `dashboard.<domaine>`, sans chemin, avec une règle qui n'admet que vous.
-2. Dans `wrangler.dashboard.jsonc`, renseignez `account_id`, l'adresse (la même que `dashboardConfig.domain` dans `src/project/config/index.ts`), le domaine de l'équipe dans `ACCESS_TEAM_DOMAIN`, et l'« Application Audience (AUD) Tag » dans `ACCESS_AUD`.
-3. Commitez, poussez, attendez la CI verte, puis lancez `pnpm deploy:prod` : le tableau de bord part en dernier, une fois le site en ligne et contrôlé.
+Il s'ouvre avec une passkey, et rien d'autre : ni mot de passe, ni courriel, ni compte à créer. Vous la créez une fois, et votre gestionnaire de mots de passe ou votre appareil la garde.
 
-Le Worker du tableau de bord vérifie lui-même le jeton d'Access : une erreur de réglage le ferme à tout le monde, elle ne l'ouvre à personne. Sa page interroge GitHub sans compte, ce qui demande un dépôt public.
+1. Dans `wrangler.dashboard.jsonc`, renseignez `account_id` et l'adresse, la même que `dashboardConfig.domain` dans `src/project/config/index.ts`.
+2. Commitez, poussez, attendez la CI verte, puis lancez `pnpm deploy:prod` : le tableau de bord part en dernier, une fois le site en ligne et contrôlé.
+3. La première fois, le script affiche ensuite un lien. Ouvrez-le dans le navigateur où vous voulez créer la passkey : il ne sert qu'une fois, dans l'heure.
+
+Si vous perdez la passkey, ou pour en changer, `pnpm passkey` donne un nouveau lien, avec le jeton Cloudflare du trousseau. La nouvelle remplace l'ancienne et ferme les sessions ouvertes.
 
 ### Les versions suivantes
 

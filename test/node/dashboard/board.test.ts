@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type CheckWords, checkLine } from "../../../src/dashboard/client/app/check-lines";
 import { createBoardStore } from "../../../src/dashboard/client/app/store";
 import { type BoardCheck, orderChecks, verdictOf } from "../../../src/dashboard/client/app/verdict";
-import { askGithub, askWorker } from "../../../src/dashboard/client/core/http";
+import { askGithub, askWorker, createWorkerClient } from "../../../src/dashboard/client/core/http";
 import { canRetry, type Problem, SourceError } from "../../../src/dashboard/client/core/problem";
 import { createSource } from "../../../src/dashboard/client/core/source";
 import { createActivityStore } from "../../../src/dashboard/client/features/activity/store";
@@ -34,14 +34,14 @@ describe("verdict", () => {
   ];
   /** Tout va bien, sauf ces points-là. */
   const except = (...others: BoardCheck[]) => [...FINE.filter(({ name }) => !others.some((other) => other.name === name)), ...others];
-  const said = (...others: BoardCheck[]) => verdictOf(except(...others), false).name;
+  const said = (...others: BoardCheck[]) => verdictOf(except(...others)).name;
 
   it("dit que tout va bien seulement quand tout a répondu", () => {
     expect(said()).toBe("fine");
     expect(said({ name: "usage", state: "later" })).toBe("fine");
     expect(said({ name: "tests", state: "unknown" })).toBe("partial");
     expect(said({ name: "tests", state: "pending" }, { name: "site", state: "unknown" })).toBe("checking");
-    expect(verdictOf([{ name: "site", state: "unknown" }, { name: "budget", state: "unknown" }], false).name).toBe("unreachable");
+    expect(verdictOf([{ name: "site", state: "unknown" }, { name: "budget", state: "unknown" }]).name).toBe("unreachable");
   });
 
   it("ne s'inquiète pas d'un site jamais mis en ligne", () => {
@@ -55,19 +55,15 @@ describe("verdict", () => {
     const full: BoardCheck = { name: "budget", state: "problem", kind: "reached", budget: "creations", used: 1, when: "today" };
     const late: BoardCheck = { name: "integrity", state: "problem", kind: "late", at: null };
     const checks = except({ name: "tests", state: "pending" }, full, altered, down);
-    expect(verdictOf(checks, false)).toEqual({ name: "problem", worst: down, others: 2, rest: "pending" });
+    expect(verdictOf(checks)).toEqual({ name: "problem", worst: down, others: 2, rest: "pending" });
     expect(orderChecks(checks).slice(0, 3)).toEqual([down, altered, full]);
     expect(orderChecks(except(late, full)).slice(0, 2)).toEqual([full, late]);
   });
 
   it("ne dit que le reste va bien qu'après l'avoir vérifié", () => {
     const down: BoardCheck = { name: "site", state: "problem", status: null };
-    expect(verdictOf(except(down), false)).toMatchObject({ others: 0, rest: "fine" });
-    expect(verdictOf(except(down, { name: "usage", state: "unknown" }), false)).toMatchObject({ others: 0, rest: "unknown" });
-  });
-
-  it("demande d'abord de se reconnecter quand la session a expiré", () => {
-    expect(verdictOf(except({ name: "site", state: "problem", status: null }), true).name).toBe("session");
+    expect(verdictOf(except(down))).toMatchObject({ others: 0, rest: "fine" });
+    expect(verdictOf(except(down, { name: "usage", state: "unknown" }))).toMatchObject({ others: 0, rest: "unknown" });
   });
 });
 
@@ -149,12 +145,15 @@ describe("réponses refusées", () => {
       (error: unknown) => (error instanceof SourceError ? error.problem : error),
     );
 
-  it("reconnaissent une session expirée, qu'Access réponde 401 ou redirige", async () => {
-    const requests = answering(Response.json({}, { status: 401 }));
-    expect(await problemWith(askWorker("/api/totals"))).toEqual({ name: "session" });
-    expect(requests[0]).toMatchObject({ redirect: "manual", credentials: "same-origin", headers: { "X-Requested-With": "XMLHttpRequest" } });
-    answering({ type: "opaqueredirect", status: 0, ok: false } as Response);
-    expect(await problemWith(askWorker("/api/totals"))).toEqual({ name: "session" });
+  it("ferment le tableau quand la session est finie, et seulement alors", async () => {
+    const onSessionOver = vi.fn<() => void>();
+    const ask = createWorkerClient(onSessionOver);
+    answering(Response.json({}, { status: 503 }));
+    expect(await problemWith(ask("/api/totals"))).toEqual({ name: "refused", status: 503 });
+    expect(onSessionOver).not.toHaveBeenCalled();
+    answering(Response.json({}, { status: 401 }));
+    expect(await problemWith(ask("/api/totals"))).toEqual({ name: "refused", status: 401 });
+    expect(onSessionOver).toHaveBeenCalledOnce();
   });
 
   it("distinguent un réseau coupé, une erreur et une page à la place du JSON", async () => {
@@ -179,7 +178,6 @@ describe("réponses refusées", () => {
   it("ne proposent de réessayer que si cela peut servir", () => {
     expect(canRetry(NETWORK)).toBe(true);
     expect(canRetry({ name: "refused", status: 500 })).toBe(true);
-    expect(canRetry({ name: "session" })).toBe(false);
     expect(canRetry({ name: "limited", until: 0 })).toBe(false);
   });
 });
@@ -235,13 +233,6 @@ describe("tableau assemblé", () => {
     vi.setSystemTime(NOW + 30 * MINUTE_MS);
     await store.refresh();
     expect(store.get().verdict).toMatchObject({ name: "problem", worst: { name: "site" } });
-  });
-
-  it("dit que la session a expiré, chiffres affichés ou non", async () => {
-    const { world, store } = board();
-    world.problem = { name: "session" };
-    await store.refresh();
-    expect(store.get()).toMatchObject({ verdict: { name: "session" }, updatedAt: null });
   });
 
   it("ne redemande de lui-même que ce qui a vieilli", async () => {

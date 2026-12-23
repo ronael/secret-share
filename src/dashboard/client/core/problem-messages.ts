@@ -7,8 +7,6 @@ export const problemMessages: BoardDictionary<(problem: Problem) => string> = {
     switch (problem.name) {
       case "network":
         return "Aucune réponse. Vérifiez votre connexion.";
-      case "session":
-        return "Votre session a expiré.";
       case "limited":
         return `Trop de demandes depuis cette connexion. Nouvel essai à partir de ${format.time(problem.until)}.`;
       case "refused":
@@ -19,8 +17,6 @@ export const problemMessages: BoardDictionary<(problem: Problem) => string> = {
     switch (problem.name) {
       case "network":
         return "No answer. Check your connection.";
-      case "session":
-        return "Your session has expired.";
       case "limited":
         return `Too many requests from this connection. It will try again from ${format.time(problem.until)}.`;
       case "refused":

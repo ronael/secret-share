@@ -1,5 +1,4 @@
 import { useStore } from "../../../../client/core/use-store";
-import { Button } from "../../../../client/design-system/Button";
 import { cn } from "../../../../client/design-system/cn";
 import { Crossfade } from "../../../../client/design-system/Crossfade";
 import { DrawnCheck } from "../../../../client/design-system/DrawnCheck";
@@ -90,11 +89,6 @@ export function VerdictPanel({ store }: { store: BoardStore }) {
           </p>
         )}
       </div>
-      {verdict.name === "session" ? (
-        <Button className="mt-7" onClick={() => window.location.reload()}>
-          {t.signIn}
-        </Button>
-      ) : null}
       <ul className="mt-7 max-w-[38rem] sm:mt-9">
         {lines
           .filter((line) => line !== worst)

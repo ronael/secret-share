@@ -23,7 +23,6 @@ export interface BoardStore extends Readable<BoardState> {
 
 export function createBoardStore(activity: ActivityStore, health: HealthStore): BoardStore {
   const sources: readonly Source<unknown>[] = [activity.history, health.site, health.repository];
-  const problems = () => sources.map(({ state }) => state.get().problem).filter((problem) => problem !== null);
   /** D'où vient ce que dit chaque point. */
   const origins = { site: health.site, integrity: health.repository, tests: health.repository, budget: activity.history, usage: activity.history };
 
@@ -37,10 +36,7 @@ export function createBoardStore(activity: ActivityStore, health: HealthStore): 
     const checks = [...health.get().checks, ...activity.get().checks].map(dated);
     const { answer } = activity.get();
     return {
-      verdict: verdictOf(
-        checks,
-        problems().some(({ name }) => name === "session"),
-      ),
+      verdict: verdictOf(checks),
       checks: orderChecks(checks),
       updatedAt: answer.at,
       stale: answer.at !== null && answer.problem !== null,
@@ -51,7 +47,7 @@ export function createBoardStore(activity: ActivityStore, health: HealthStore): 
     ...derive([activity, health], compute),
     async refresh() {
       await Promise.all(sources.map((source) => source.refresh()));
-      return problems().length === 0;
+      return sources.every(({ state }) => state.get().problem === null);
     },
     refreshDue() {
       for (const source of sources) if (source.isDue()) void source.refresh();

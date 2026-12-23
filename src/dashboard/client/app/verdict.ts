@@ -9,8 +9,6 @@ export type BoardProblem = Extract<BoardCheck, { state: "problem" }>;
 export type Verdict =
   /** On attend encore des réponses, et rien d'inquiétant n'est arrivé. */
   | { readonly name: "checking" }
-  /** Cloudflare Access redemande de se connecter : plus rien n'arrivera d'ici là. */
-  | { readonly name: "session" }
   /** Rien n'a jamais répondu. */
   | { readonly name: "unreachable" }
   /** `others` : combien d'autres points sont à regarder ; `rest` : ce qu'on sait de tous ceux qui restent. */
@@ -50,8 +48,7 @@ export function orderChecks(checks: readonly BoardCheck[]): readonly BoardCheck[
   return [...problems, ...checks.filter((check) => !isProblem(check))];
 }
 
-export function verdictOf(checks: readonly BoardCheck[], sessionExpired: boolean): Verdict {
-  if (sessionExpired) return { name: "session" };
+export function verdictOf(checks: readonly BoardCheck[]): Verdict {
   const all = (state: CheckState) => checks.every((check) => check.state === state);
   const some = (state: CheckState) => checks.some((check) => check.state === state);
   const missing = (["pending", "unknown"] as const).find(some);

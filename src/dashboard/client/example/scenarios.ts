@@ -5,6 +5,7 @@
 import { type CountedDay, type DayTotals, NO_ENDINGS } from "../../../shared/daily-totals";
 import { lastUtcDays } from "../../../shared/day";
 import type { TotalsReader } from "../features/activity/ports";
+import type { Refusal } from "../features/entrance/ports";
 import type { RepositoryReader, RepositoryState, Run, SiteProbe } from "../features/health/ports";
 import { type Problem, SourceError } from "../core/problem";
 import { projectConfig } from "../../../project/config/index";
@@ -13,6 +14,13 @@ export interface Scenario {
   readonly totals: TotalsReader["read"];
   readonly site: SiteProbe["probe"];
   readonly repository: RepositoryReader["read"];
+  /** La porte ; sans elle, le tableau est déjà ouvert. */
+  readonly door?: {
+    /** Fermée, ouverte avec un lien de création, ou ouverte pour ce nombre de millisecondes. */
+    readonly state: "closed" | "creating" | { readonly openForMs: number };
+    /** Ce que répondent les premiers essais, dans l'ordre ; les suivants réussissent. */
+    readonly refusals?: readonly (Refusal | Problem)[];
+  };
 }
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -93,19 +101,25 @@ function online(sinceDays: number, latestDays: number, waiting: number, checks: 
 
 const NEVER_ONLINE: RepositoryState = { deployment: null, onlineSince: null, checks: [], tests: run(0) };
 const NETWORK = failing({ name: "network" });
-const SESSION = failing({ name: "session" });
 const answering = () => answer({ answers: true, status: 200 });
+
+const CALM = { totals: reading(days(COUNTED, QUIET_DAY)), site: answering, repository: () => answer(online(47, 12, 3, runs(47, [9], [21, 20]))) };
 
 /** Le nom de chaque scénario se met à la fin de l'adresse : `/example#alerte`. */
 export const SCENARIOS = {
-  calme: { totals: reading(days(COUNTED, QUIET_DAY)), site: answering, repository: () => answer(online(47, 12, 3, runs(47, [9], [21, 20]))) },
+  calme: CALM,
   alerte: { totals: reading(days(COUNTED, BUSY_DAY)), site: answering, repository: () => answer(online(47, 12, 0, runs(47, [0]))) },
   nouveau: { totals: reading(days(3, FIRST_DAYS)), site: answering, repository: () => answer(online(3, 3, 0, runs(3))) },
   vide: { totals: reading(days(0, QUIET_DAY)), site: () => answer({ answers: false, status: null }), repository: () => answer(NEVER_ONLINE) },
   partiel: { totals: reading(days(COUNTED, QUIET_DAY)), site: answering, repository: () => failing({ name: "limited", until: Date.now() + 25 * 60 * 1000 })() },
   panne: { totals: NETWORK, site: NETWORK, repository: NETWORK },
-  session: { totals: SESSION, site: SESSION, repository: () => answer(online(47, 12, 3, runs(47))) },
   attente: { totals: silent, site: silent, repository: silent },
+  entree: { ...CALM, door: { state: "closed" } },
+  creation: { ...CALM, door: { state: "creating" } },
+  session: { ...CALM, door: { state: { openForMs: 3000 } } },
+  // Un essai après l'autre, chaque refus que la porte sait dire.
+  refus: { ...CALM, door: { state: "closed", refusals: ["cancelled", "no-passkey", "unknown-passkey", "not-accepted", "unsupported", { name: "network" }] } },
+  lien: { ...CALM, door: { state: "creating", refusals: ["cancelled", "link-over"] } },
 } satisfies Record<string, Scenario>;
 
 export type ScenarioName = keyof typeof SCENARIOS;

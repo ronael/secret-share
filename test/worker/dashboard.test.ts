@@ -1,68 +1,33 @@
-/**
- * Le Worker du tableau de bord ne sert rien, pas même une image, à qui Cloudflare Access n'a pas
- * admis : une règle Access mal réglée doit fermer cette adresse, jamais l'ouvrir.
- */
-import { createExecutionContext } from "cloudflare:test";
-import { env } from "cloudflare:workers";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { projectConfig } from "../../src/project/config";
+/** Ce que sert le Worker du tableau de bord à qui est entré (./entrance.test.ts dit comment). */
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { dashboardPaths, totalsPath, type TotalsResponse } from "../../src/dashboard/protocol";
-import dashboard, { DASHBOARD_HEADERS } from "../../src/dashboard/worker/index";
+import { DASHBOARD_HEADERS } from "../../src/dashboard/worker/index";
+import { projectConfig } from "../../src/project/config";
 import { SECURITY_HEADERS } from "../../src/shared/security-headers";
-import { Operations } from "../../src/worker/operations";
-import { createTextSecret, JSON_HEADERS, LOCAL, openSecret, REMOTE } from "./support";
+import { ask as askStranger, files, movedIn } from "./dashboard-support";
+import { createTextSecret, JSON_HEADERS, LOCAL, openSecret } from "./support";
 
-/** Les fichiers du tableau, réduits à sa page et à un script, et qui s'en sert. */
-const assets = vi.fn<(request: Request) => Promise<Response>>(async (request) => {
-  const { pathname } = new URL(request.url);
-  return new Response(pathname, { status: pathname === "/" || pathname.startsWith("/assets/") ? 200 : 404 });
+let cookie: string;
+beforeAll(async () => {
+  ({ cookie } = await movedIn());
 });
 
-const dashboardEnv = {
-  ASSETS: { fetch: assets },
-  SERVICE: new Operations(createExecutionContext(), env),
-  ACCESS_TEAM_DOMAIN: env.ACCESS_TEAM_DOMAIN,
-  ACCESS_AUD: env.ACCESS_AUD,
-  DEV_SKIP_ACCESS: "1",
-} as unknown as Parameters<typeof dashboard.fetch>[1];
-
-function ask(path: string, init: RequestInit = {}, base = LOCAL): Promise<Response> {
-  return dashboard.fetch(new Request(base + path, { ...init, redirect: "manual" }), dashboardEnv);
-}
+const ask = (path: string, init: RequestInit = {}) => askStranger(path, { cookie, ...init });
 
 const neutralize = (id: unknown, origin: string | null = LOCAL) =>
-  ask(dashboardPaths.neutralize, {
-    method: "POST",
-    headers: { ...JSON_HEADERS, ...(origin === null ? {} : { Origin: origin }) },
-    body: JSON.stringify({ id }),
-  });
+  askStranger(dashboardPaths.neutralize, { cookie, method: "POST", origin, headers: JSON_HEADERS, body: JSON.stringify({ id }) });
 
 afterEach(() => {
-  assets.mockClear();
+  files.mockClear();
   vi.restoreAllMocks();
 });
 
-describe("entrée du tableau de bord", () => {
-  it("ne laisse rien passer sans jeton Access valide, ni page, ni fichier, ni chiffre", async () => {
-    const totals = vi.spyOn(Operations.prototype, "dailyTotals");
-    for (const headers of [{}, { "Cf-Access-Jwt-Assertion": "a.b.c" }]) {
-      for (const path of ["/", "/assets/app-0123456789abcdef.js", totalsPath(60), dashboardPaths.site, "/n'importe-quoi"]) {
-        const response = await ask(path, { headers }, REMOTE);
-        expect(response.status, path).toBe(401);
-        expect(response.headers.get("Cache-Control"), path).toBe("no-store");
-      }
-    }
-    const reported = await ask(dashboardPaths.neutralize, { method: "POST", headers: { ...JSON_HEADERS, Origin: REMOTE }, body: "{}" }, REMOTE);
-    expect(reported.status).toBe(401);
-    expect(assets).not.toHaveBeenCalled();
-    expect(totals).not.toHaveBeenCalled();
-  });
-
+describe("page du tableau de bord", () => {
   it("renvoie en HTTPS ce qui arrive en clair, sans rien servir", async () => {
-    const response = await ask("/", {}, "http://tableau.example");
+    const response = await askStranger("/", { base: "http://tableau.example" });
     expect(response.status).toBe(301);
     expect(response.headers.get("Location")).toBe("https://tableau.example/");
-    expect(assets).not.toHaveBeenCalled();
+    expect(files).not.toHaveBeenCalled();
   });
 
   it("garde les protections du site, et n'ajoute que le droit d'interroger GitHub", async () => {

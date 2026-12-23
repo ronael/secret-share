@@ -15,8 +15,6 @@ export function appEn(format: BoardFormat): AppMessages {
     switch (said.name) {
       case "checking":
         return { lead: "Checking.", soft: "One moment." };
-      case "session":
-        return { lead: "Your session has expired.", soft: "Sign in again to see the figures." };
       case "unreachable":
         return { lead: "Unable to check.", soft: "Nothing has answered yet." };
       case "problem":
@@ -36,7 +34,6 @@ export function appEn(format: BoardFormat): AppMessages {
     checks: "What is watched",
     states: { pending: "in progress", unknown: "no answer", later: "later", fine: "good", problem: "needs a look" },
     unanswered: "no answer",
-    signIn: "Sign in again",
     updated: (at) => `Updated at ${format.time(at)}`,
     stale: (at) => `No answer since ${format.time(at)}`,
     refresh: { idle: "Refresh", busy: "Refreshing", done: "Up to date" },

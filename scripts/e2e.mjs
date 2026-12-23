@@ -2,8 +2,9 @@
 // chaque fichier à la construction, puis crée un secret, l'ouvre, et vérifie qu'un second
 // navigateur le trouve déjà ouvert. Un autre secret est effacé avant d'être lu, puis une
 // visite enregistrée en HAR passe le contrôle hors ligne (`pnpm live-check --har`). Le tableau
-// de bord privé, relié à ce Worker, doit enfin avoir compté ces deux secrets. Lancé par la CI
-// (.github/workflows/ci.yml) ; en local, `pnpm e2e` demande Google Chrome.
+// de bord privé, relié à ce Worker, doit enfin s'ouvrir avec sa passkey, que Chrome simule, et
+// avoir compté ces deux secrets. Lancé par la CI (.github/workflows/ci.yml) ; en local,
+// `pnpm e2e` demande Google Chrome.
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -13,6 +14,7 @@ import { unstable_startWorker } from "wrangler";
 import { GITHUB_API } from "../src/dashboard/protocol.ts";
 import { say } from "./language.mjs";
 import { checkHar, checkLiveSite, sendSecret, stage, visitor } from "./live-check.mjs";
+import { newPasskeyLink, SETTING } from "./passkey.mjs";
 
 /** Ce que voit un visiteur anglophone quand il efface le secret qu'il a envoyé, puis quand le destinataire l'ouvre. */
 const SCREEN = {
@@ -22,7 +24,10 @@ const SCREEN = {
   withdrawn: /^This secret was withdrawn\./,
 };
 
-/** Ce que dit alors le tableau de bord : deux secrets créés, un ouvert, un effacé, et un site que GitHub n'a jamais vu en ligne. */
+/** L'entrée du tableau de bord : la passkey se crée avec un lien, qui ne sert qu'une fois, puis elle seule l'ouvre. */
+const DOOR = { create: "Create my passkey", enter: "Open with my passkey", leave: "Sign out", left: /^Session closed\./, linkOver: /^This link has already been used/ };
+
+/** Ce que dit alors le tableau : deux secrets créés, un ouvert, un effacé, et un site que GitHub n'a jamais vu en ligne. */
 const BOARD = { today: "Today", created: "2 of 3,000", opened: "1 opened", verdict: /^Not online yet\./ };
 
 /**
@@ -111,6 +116,9 @@ function freePort() {
   });
 }
 
+/** Comme dans .dev.vars.example : le runtime local ne gère pas les juridictions. */
+const LOCAL = { DO_JURISDICTION: "none" };
+
 /** Où les Workers de ce parcours se trouvent l'un l'autre, sans voir ceux d'un `pnpm dev` ouvert à côté. */
 const registry = await mkdtemp(join(tmpdir(), "workers-"));
 
@@ -127,9 +135,27 @@ async function startWorker(config, vars) {
   return worker;
 }
 
-/** Le tableau de bord, à la suite des deux secrets du parcours : il les a comptés, et rien n'échoue dans sa page. */
+/** Donne à la page de quoi garder une passkey : Chrome simule un appareil, qui reconnaît la personne sans rien demander. */
+async function addPasskeyKeeper(page) {
+  const devtools = await page.context().newCDPSession(page);
+  await devtools.send("WebAuthn.enable");
+  await devtools.send("WebAuthn.addVirtualAuthenticator", {
+    options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
+  });
+}
+
+/** Le tableau s'est ouvert, et il a compté les deux secrets du parcours. */
+async function readBoard(page) {
+  const today = page.getByRole("region", { name: BOARD.today });
+  await today.getByText(BOARD.created, { exact: true }).waitFor();
+  await today.getByText(BOARD.opened, { exact: true }).waitFor();
+  await page.getByRole("heading", { name: BOARD.verdict }).waitFor();
+}
+
+/** Le tableau de bord, à la suite de ces deux secrets : une passkey se crée et l'ouvre, on en sort, elle l'ouvre encore, et rien n'échoue dans sa page. */
 async function dashboardProblem(site) {
-  const worker = await startWorker("wrangler.dashboard.jsonc", { DEV_SKIP_ACCESS: "1", SITE_ORIGIN: site });
+  const { fragment, setting } = newPasskeyLink();
+  const worker = await startWorker("wrangler.dashboard.jsonc", { ...LOCAL, SITE_ORIGIN: site, [SETTING]: setting });
   const browser = await chromium.launch({ channel: "chrome" });
   try {
     return await stage(say("tableau de bord", "dashboard"), async () => {
@@ -141,12 +167,20 @@ async function dashboardProblem(site) {
       await page.route(`${GITHUB_API}/**`, (route) =>
         route.fulfill({ json: route.request().url().includes("/runs") ? { workflow_runs: [] } : [], headers: { "Access-Control-Allow-Origin": "*" } }),
       );
-      await page.goto((await worker.url).href);
-      const today = page.getByRole("region", { name: BOARD.today });
-      await today.getByText(BOARD.created, { exact: true }).waitFor();
-      await today.getByText(BOARD.opened, { exact: true }).waitFor();
-      await page.getByRole("heading", { name: BOARD.verdict }).waitFor();
+      await addPasskeyKeeper(page);
+      const link = new URL(fragment, await worker.url).href;
+      await page.goto(link);
+      await page.getByRole("button", { name: DOOR.create }).click();
+      await readBoard(page);
+      await page.getByRole("button", { name: DOOR.leave }).click();
+      await page.getByRole("heading", { name: DOOR.left }).waitFor();
+      await page.getByRole("button", { name: DOOR.enter }).click();
+      await readBoard(page);
       if (errors.length > 0) throw new Error(errors.join(" ; "));
+      const late = await visitor(browser);
+      await late.goto(link);
+      await late.getByRole("button", { name: DOOR.create }).click();
+      await late.getByText(DOOR.linkOver).waitFor();
     });
   } finally {
     await browser.close();
@@ -154,8 +188,7 @@ async function dashboardProblem(site) {
   }
 }
 
-// Ceux de .dev.vars.example : le runtime local ne gère pas les juridictions.
-const service = await startWorker("wrangler.jsonc", { DEV_SKIP_ACCESS: "1", DO_JURISDICTION: "none" });
+const service = await startWorker("wrangler.jsonc", { ...LOCAL, DEV_SKIP_ACCESS: "1" });
 let problems;
 try {
   const { origin } = await service.url;
@@ -174,7 +207,7 @@ if (problems.length > 0) {
 }
 console.log(
   say(
-    "Parcours réussi : fichiers conformes, secret ouvert une fois, puis refusé, un autre effacé avant d'être lu, visite enregistrée conforme, et tableau de bord juste.",
-    "Run passed: files match, the secret opened once, then was refused, another was erased before being read, the recorded visit matches, and the dashboard counted right.",
+    "Parcours réussi : fichiers conformes, secret ouvert une fois, puis refusé, un autre effacé avant d'être lu, visite enregistrée conforme, et tableau de bord juste, ouvert par sa seule passkey.",
+    "Run passed: files match, the secret opened once, then was refused, another was erased before being read, the recorded visit matches, and the dashboard, opened by its passkey alone, counted right.",
   ),
 );

@@ -8,7 +8,7 @@ import type { SecretBox } from "./secret-box";
  * le runtime local ne gère pas les juridictions, d'où « none » en développement et en test.
  * Toute autre valeur bloque le service plutôt que de changer de lieu sans le dire.
  */
-function inJurisdiction<T extends Rpc.DurableObjectBranded | undefined>(env: Env, namespace: DurableObjectNamespace<T>): DurableObjectNamespace<T> {
+export function inJurisdiction<T extends Rpc.DurableObjectBranded | undefined>(env: Pick<Env, "DO_JURISDICTION">, namespace: DurableObjectNamespace<T>): DurableObjectNamespace<T> {
   const jurisdiction: string = env.DO_JURISDICTION;
   if (jurisdiction === "eu") return namespace.jurisdiction("eu");
   if (jurisdiction === "none") return namespace;

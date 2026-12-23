@@ -22,6 +22,12 @@ export function secured(response: Response, url: URL, security: Readonly<Record<
   });
 }
 
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+export function isLocal(url: URL): boolean {
+  return LOCAL_HOSTS.has(url.hostname);
+}
+
 /**
  * En clair, la page et ses scripts pourraient être modifiés en route, et le
  * chiffrement avec : rien n'est servi ni accepté en HTTP, sauf en local. Pour les

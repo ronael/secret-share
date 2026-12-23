@@ -94,7 +94,7 @@ describe("configuration", () => {
     expect(config.name).toBe(projectConfig.id);
   });
 
-  it("garde le tableau de bord à part du site, derrière Access, relié au seul point d'entrée prévu", () => {
+  it("garde le tableau de bord à part du site, relié au seul point d'entrée prévu", () => {
     const site = readWranglerConfig();
     const dashboard = readWranglerConfig("wrangler.dashboard.jsonc");
     expect(dashboard.name).toBe(dashboardConfig.id);
@@ -102,13 +102,14 @@ describe("configuration", () => {
     expect(dashboard.workers_dev).toBe(false);
     expect(dashboard.preview_urls).toBe(false);
     for (const same of ["account_id", "compatibility_date", "observability"]) expect(dashboard[same], same).toEqual(site[same]);
-    // Tout passe par le Worker, qui vérifie le jeton d'Access avant de servir le moindre fichier.
+    // Tout passe par le Worker, qui dit à la page si la porte est ouverte et pose les protections de chaque fichier.
     expect(dashboard.assets).toEqual({ directory: "./dist/dashboard", binding: "ASSETS", run_worker_first: true });
     expect(dashboard.services).toEqual([{ binding: "SERVICE", service: projectConfig.id, entrypoint: "Operations" }]);
-    expect(Object.keys(dashboard.vars as object)).toEqual(["ACCESS_TEAM_DOMAIN", "ACCESS_AUD"]);
-    // Il n'accède directement ni au stockage ni aux secrets.
+    // L'empreinte d'un lien de création ne s'écrit jamais ici : `pnpm passkey` la donne au Worker.
+    expect(dashboard.vars).toEqual({ DO_JURISDICTION: "eu" });
+    // Il ne touche directement ni aux fichiers ni aux secrets : il ne garde que sa passkey et ses sessions.
     expect(dashboard).not.toHaveProperty("r2_buckets");
-    expect(dashboard).not.toHaveProperty("durable_objects");
+    expect(dashboard.durable_objects).toEqual({ bindings: [{ name: "DOORKEEPER", class_name: "Doorkeeper" }] });
   });
 
   it("montre sur le tableau de bord des workflows qui existent", () => {
