@@ -2,8 +2,9 @@
 //
 // Aucun déploiement ne part de GitHub : un accès volé au dépôt ne suffit pas à
 // changer le code servi. Le script refuse tant que la configuration contient des
-// valeurs à renseigner, que la clé publique publiée n'est pas celle qui signe,
-// ou que l'arbre n'est pas propre sur main à jour avec origin/main. Il montre
+// valeurs à renseigner (dans une copie, celles de l'instance d'origine aussi), que
+// la clé publique publiée n'est pas celle qui signe, ou que l'arbre n'est pas propre
+// sur main à jour avec origin/main. Il montre
 // ensuite ce qui change depuis le dernier déploiement signé et demande « oui »
 // (« yes » si le système est en anglais : le script parle la langue du système) :
 // rien de ce qui a été récupéré ne tourne sur ce Mac avant cette relecture, à part
@@ -31,6 +32,7 @@ import { capture, cloudflareEnv, DASHBOARD_FILE, readWranglerConfig, Refusal, ro
 import { say } from "./language.mjs";
 import { checkLiveSite } from "./live-check.mjs";
 import { publishedAddress } from "./new-address.mjs";
+import { originalValues } from "./original.mjs";
 import { givePasskeyLink, hadPasskeyLink } from "./passkey.mjs";
 import { ensureAccountName } from "./workers-dev.mjs";
 
@@ -104,6 +106,7 @@ async function checkConfiguration() {
   if (deployConfig.githubRepo === null) {
     missing.push(say("githubRepo dans src/project/config/index.ts : le dépôt GitHub « propriétaire/nom »", 'githubRepo in src/project/config/index.ts: the GitHub repository, "owner/name"'));
   }
+  for (const place of originalValues()) missing.push(say(`${place} : encore la valeur de l'instance d'origine`, `${place}: still the original instance's value`));
   if (missing.length > 0) throw new Refusal(`${say("valeurs à renseigner :", "values to fill in:")}\n  ${missing.join("\n  ")}`);
   if (!["eu", "none"].includes(vars.DO_JURISDICTION)) throw new Refusal(say("DO_JURISDICTION doit valoir « eu » (ou « none »)", 'DO_JURISDICTION must be "eu" (or "none")'));
   if (vars.DO_JURISDICTION === "none") {

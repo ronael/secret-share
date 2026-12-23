@@ -1,12 +1,18 @@
 /**
- * Ce que la première mise en ligne règle avant les autres : le nom que Cloudflare exige du compte,
- * et une adresse que personne n'a encore le droit de demander au réseau d'ici.
+ * Ce que la première mise en ligne règle avant les autres : les valeurs de l'instance d'origine
+ * qu'une copie aurait gardées, le nom que Cloudflare exige du compte, et une adresse que personne
+ * n'a encore le droit de demander au réseau d'ici.
  */
 import { Resolver, resolve4, resolveNs } from "node:dns/promises";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Refusal } from "../../scripts/cloudflare.mjs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { capture, readWranglerConfig, Refusal, SITE_FILE } from "../../scripts/cloudflare.mjs";
 import { publishedAddress } from "../../scripts/new-address.mjs";
+import { MARKS, originalValues } from "../../scripts/original.mjs";
 import { ensureAccountName, SUGGESTED_NAME } from "../../scripts/workers-dev.mjs";
+import { deployConfig, isPublished, projectConfig } from "../../src/project/config";
 
 vi.mock("node:dns/promises");
 
@@ -14,6 +20,63 @@ beforeEach(() => void vi.spyOn(console, "log").mockReturnValue());
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.resetAllMocks();
+});
+
+describe("valeurs de l'instance d'origine", () => {
+  // Les marques, sans ce qui les cache à un remplacement dans tout le dépôt.
+  const values = MARKS.map((mark) => mark.replace(/[[\]\\]/g, ""));
+  const [repository = "", name, domain, account, key] = values;
+  const files = {
+    "src/project/config/index.ts": `display: ${name}\n  // ${domain}\n   * ${domain}\ndomain: "coffre.example"\nabuse: "abuse@${domain}"`,
+    "wrangler.jsonc": `"account_id": "${account}"`,
+    ".github/workflows/integrity.yml": `# ${key}\nSIGNING_KEY: ${key}`,
+    "src/project/comparison.ts": `https://github.com/${repository}/blob/main`,
+    "docs/deploy.md": repository,
+  };
+  const kept = [
+    ".github/workflows/integrity.yml:2",
+    ...(isPublished("compare") ? ["src/project/comparison.ts:1"] : []),
+    "src/project/config/index.ts:1",
+    "src/project/config/index.ts:5",
+    "wrangler.jsonc:1",
+  ];
+
+  const folder = mkdtempSync(join(tmpdir(), "copie-"));
+  const git = (...args: string[]) => capture("git", ["-C", folder, ...args]);
+  beforeAll(() => {
+    for (const [file, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(folder, file)), { recursive: true });
+      writeFileSync(join(folder, file), text);
+    }
+    git("init", "--quiet");
+    git("add", ".");
+    git("remote", "add", "origin", "/un/disque");
+  });
+  afterAll(() => rmSync(folder, { recursive: true, force: true }));
+
+  /** Ce que ce dépôt a gardé de l'original, s'il est cloné de cette adresse. */
+  function keptFrom(origin: string, githubRepo?: string): string[] {
+    git("remote", "set-url", "origin", origin);
+    return originalValues(folder, githubRepo);
+  }
+
+  it("sont nommées dans une copie qui les a gardées, sauf dans un commentaire ou la documentation", () => {
+    expect(keptFrom("/un/disque", "exemple/coffre")).toEqual(kept);
+    // Une copie qui oublie aussi ce réglage se reconnaît à l'adresse de son clone.
+    expect(keptFrom("https://github.com/exemple/coffre.git", repository)).toEqual(kept);
+  });
+
+  it("sont chez elles dans le dépôt d'origine, d'où qu'il soit cloné", () => {
+    for (const origin of [`https://github.com/${repository}`, `git@github.com:${repository}.git`, "/un/disque"]) {
+      expect(keptFrom(origin, repository), origin).toEqual([]);
+    }
+  });
+
+  // Une copie qui échoue ici a gardé le dépôt d'origine dans `deployConfig.githubRepo`.
+  it.runIf(deployConfig.githubRepo === repository)("sont celles des réglages d'aujourd'hui", async () => {
+    const { account_id: used } = await readWranglerConfig(SITE_FILE);
+    expect(values).toEqual([repository, JSON.stringify(projectConfig.name.display), projectConfig.domain, used, deployConfig.signingKeyFingerprint]);
+  });
 });
 
 describe("nom workers.dev du compte", () => {
