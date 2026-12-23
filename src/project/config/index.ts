@@ -45,7 +45,7 @@ export const projectConfig = {
         description: "Share a password or a file through a link that opens only once, encrypted in your browser.",
       },
     },
-    /** Demander un secret : obtenir un lien par lequel quelqu'un d'autre en envoie un. Seulement si la création est ouverte à tous (`publicPages`). */
+    /** Demander un secret : obtenir un lien par lequel quelqu'un d'autre en envoie un. Seulement si la création est ouverte à tous (`isPublished`). */
     request: {
       fr: {
         path: "/fr/demande",
@@ -56,6 +56,19 @@ export const projectConfig = {
         path: "/request",
         title: "Ask a client for a password",
         description: "Send your client a link: they leave a password or a file there, which only you can open. Free, with no account.",
+      },
+    },
+    /** Les mêmes questions posées à d'autres services. Publiée ou non : voir `comparison`. */
+    compare: {
+      fr: {
+        path: "/fr/comparaison",
+        title: "Liens à usage unique\u00a0: les services comparés",
+        description: "Les mêmes questions à 1time.io, Onetime Secret, Password Pusher, Bitwarden Send et d'autres. Une source par réponse, même là où nous perdons.",
+      },
+      en: {
+        path: "/compare",
+        title: "One-time secret links: the services compared",
+        description: "The same questions to 1time.io, Onetime Secret, Password Pusher, Bitwarden Send and others. A source for every answer, even where we lose.",
       },
     },
     /** L'éditeur, un particulier, n'y est pas nommé : voir `legal`. */
@@ -69,6 +82,32 @@ export const projectConfig = {
         path: "/legal",
         title: "Legal notice",
         description: "Who publishes and hosts the service, what it forbids, how to report a link, and what it keeps.",
+      },
+    },
+    /** Ce que devient un mot de passe envoyé par une messagerie, et que faire à la place. */
+    sentPassword: {
+      fr: {
+        path: "/fr/mot-de-passe-envoye",
+        title: "Où reste un mot de passe envoyé par mail, SMS ou WhatsApp\u00a0?",
+        description: "Gmail, Outlook, SMS, WhatsApp, Slack, Teams\u00a0: où reste le message, combien de temps, comment l'effacer, et que faire à la place.",
+      },
+      en: {
+        path: "/sent-password",
+        title: "Where does a password sent by email, SMS or WhatsApp stay?",
+        description: "Gmail, Outlook, SMS, WhatsApp, Slack, Teams: where the message stays, for how long, how to delete it, and what to do instead.",
+      },
+    },
+    /** Comment vérifier soi-même un site de liens à usage unique, celui-ci compris, et ce qu'on ne peut pas vérifier. */
+    trust: {
+      fr: {
+        path: "/fr/confiance",
+        title: "Peut-on faire confiance à un site de liens à usage unique\u00a0?",
+        description: "Ce qu'on peut vérifier soi-même, sur ce site ou un autre\u00a0: ce qui part avec le lien, le code publié, et ce que personne ne peut promettre.",
+      },
+      en: {
+        path: "/trust",
+        title: "Can you trust a one-time link site?",
+        description: "What you can check yourself, on this site or any other: what leaves with the link, the published code, and what nobody can promise.",
       },
     },
   },
@@ -100,12 +139,14 @@ export const projectConfig = {
   /** Adresse publique du code source, affichée sur la page une fois le dépôt publié. */
   sourceUrl: "https://github.com/ronael/secret-share" as string | null,
 
-  /** Ce que la page d'accueil donne à vérifier dans ce dépôt ; un test s'assure que chaque fichier existe. */
+  /** Ce que les pages donnent à vérifier dans ce dépôt ; un test s'assure que chaque fichier existe. */
   evidence: {
     /** Le test où plusieurs visiteurs ouvrent le même lien au même instant. */
     singleReadTest: "test/worker/single-read.test.ts",
     /** Le contrôle quotidien du site en ligne : GitHub montre à tous chacun de ses passages. */
     dailyCheck: "integrity.yml",
+    /** Le mode d'emploi pour comparer sa propre visite au code publié, dans chaque langue. */
+    visitCheck: { fr: "docs/security.fr.md#vérifier-sa-visite", en: "docs/security.md#check-your-own-visit" },
   },
 
   /**
@@ -130,6 +171,13 @@ export const projectConfig = {
    * d'accueil propose alors l'essai local et le code source.
    */
   creation: "public" as "private" | "public",
+
+  /**
+   * Publier la comparaison avec d'autres services (src/project/comparison.ts) : la page
+   * `pages.compare`, et le tableau court de l'accueil. Elle parle de readoncesecret.com : une autre
+   * instance la retire en écrivant `false`. Une création réservée la retire aussi (`isPublished`).
+   */
+  comparison: true as boolean,
 
   /** Où s'ouvre tout lien de secret, et où l'on crée si la création est réservée. Les autres adresses sont dans `pages`. */
   paths: {
@@ -291,14 +339,20 @@ export function pageTitle(page: PageName, locale: PublicPage["locale"]): string 
   return page === "home" ? `${name} · ${title}` : `${title} · ${name}`;
 }
 
-/** Sans création ouverte à tous, personne ne pourrait répondre à une demande. */
-const NEEDS_OPEN_CREATION: ReadonlySet<PageName> = new Set(["request"]);
+/**
+ * Cette page est-elle servie ? Quand la création est réservée, personne ne pourrait répondre à une
+ * demande, et la comparaison dirait à tort qu'on envoie d'ici sans compte.
+ */
+export function isPublished(name: PageName): boolean {
+  const { creation, comparison } = projectConfig;
+  if (name === "compare") return comparison && creation === "public";
+  return name !== "request" || creation === "public";
+}
 
 /** Les pages publiques à plat, une par adresse. Le typage refuse une page à qui il manque une langue. */
 export function publicPages(): readonly PublicPage[] {
   const pages: Record<PageName, Record<PublicPage["locale"], Omit<PublicPage, "name" | "locale">>> = projectConfig.pages;
-  const open = projectConfig.creation === "public";
-  const names = (Object.keys(pages) as PageName[]).filter((name) => open || !NEEDS_OPEN_CREATION.has(name));
+  const names = (Object.keys(pages) as PageName[]).filter(isPublished);
   return names.flatMap((name) => projectConfig.locales.map((locale) => ({ name, locale, ...pages[name][locale] })));
 }
 

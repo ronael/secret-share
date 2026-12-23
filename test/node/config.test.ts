@@ -31,12 +31,18 @@ describe("configuration", () => {
     expect(routes).toEqual([{ pattern: projectConfig.domain, custom_domain: true }]);
   });
 
-  it("ne renvoie depuis l'accueil qu'à des preuves qui existent", () => {
-    const { singleReadTest, dailyCheck } = projectConfig.evidence;
+  it("ne renvoie qu'à des preuves qui existent", () => {
+    const { singleReadTest, dailyCheck, visitCheck } = projectConfig.evidence;
     expect(existsSync(new URL(`../../${singleReadTest}`, import.meta.url))).toBe(true);
     const workflow = readFileSync(new URL(`../../.github/workflows/${dailyCheck}`, import.meta.url), "utf8");
     expect(workflow).toMatch(/schedule:\s+- cron:/);
     expect(workflow).toContain("pnpm live-check");
+    for (const guide of Object.values(visitCheck)) {
+      const [file, heading] = guide.split("#");
+      const titles = readFileSync(new URL(`../../${file}`, import.meta.url), "utf8").matchAll(/^## (.+)$/gm);
+      // GitHub fait d'un titre une ancre : en minuscules, un tiret à la place de chaque espace.
+      expect([...titles].map(([, title = ""]) => title.toLowerCase().replaceAll(" ", "-")), guide).toContain(heading);
+    }
   });
 
   it("n'appelle le Worker que pour l'API et la page de création, pas pour une adresse inconnue", () => {
@@ -63,6 +69,22 @@ describe("configuration", () => {
     for (const path of paths) expect(path).toMatch(/^\/$|^(?:\/[a-z0-9-]+)+$/);
     // Un lien de secret s'ouvre dans la langue du navigateur : jamais à une adresse qui en impose une.
     expect(projectConfig.pages.home[projectConfig.fallbackLocale].path).toBe(projectConfig.paths.open);
+  });
+
+  it("ne sert ni la comparaison ni les demandes là où elles diraient faux", () => {
+    const settings = projectConfig as { creation: string; comparison: boolean };
+    const { creation, comparison } = settings;
+    const served = (own: Partial<typeof settings>) => {
+      Object.assign(settings, { creation: "public", comparison: true, ...own });
+      return [...new Set(publicPages().map(({ name }) => name))].toSorted();
+    };
+    try {
+      expect(served({})).toEqual(["compare", "home", "legal", "request", "sentPassword", "trust"]);
+      expect(served({ comparison: false })).toEqual(["home", "legal", "request", "sentPassword", "trust"]);
+      expect(served({ creation: "private" })).toEqual(["home", "legal", "sentPassword", "trust"]);
+    } finally {
+      Object.assign(settings, { creation, comparison });
+    }
   });
 
   it("commence le titre de l'accueil par le nom du site : l'onglet d'un secret le porte avant d'avoir le sien", () => {

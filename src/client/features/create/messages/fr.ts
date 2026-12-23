@@ -56,7 +56,8 @@ export function createFr(f: Format) {
       passphraseHint: "Une protection en plus du lien.",
       passphraseApart: "Donnez-\u2060la autrement que par le lien\u00a0: de vive voix, par exemple.",
       passphraseShort: `Courte, elle se devine vite\u00a0: visez au moins ${projectConfig.crypto.passphraseAdvisedLength}\u00a0caractères.`,
-      passphrasePlaceholder: "Choisissez-en une",
+      /** Il partage le champ avec « Proposer », jusque sur le plus petit téléphone : très court. */
+      passphrasePlaceholder: "À choisir",
       /** Dans le champ vide : une phrase tirée au hasard. */
       passphraseSuggest: "Proposer",
       passphraseSuggested: "Notez-\u2060la ou copiez-\u2060la avant de créer le lien\u00a0: elle ne s'affichera plus.",

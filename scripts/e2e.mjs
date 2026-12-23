@@ -4,16 +4,17 @@
 // les pages publiques se lisent sans JavaScript et ne montrent rien avant leur script, puis une
 // visite enregistrée en HAR passe le contrôle hors ligne (`pnpm live-check --har`). Le tableau
 // de bord privé, relié à ce Worker, doit ensuite s'ouvrir avec sa passkey, que Chrome simule, et
-// avoir compté ces trois secrets. Enfin, trois fichiers envoyés par un seul lien doivent arriver
-// tels quels, dans une archive. Lancé par la CI (.github/workflows/ci.yml) ; en local,
-// `pnpm e2e` demande Google Chrome.
+// avoir compté ces trois secrets. Trois fichiers envoyés par un seul lien doivent arriver tels
+// quels, dans une archive. Enfin, quelqu'un répond à une demande de secret, et la personne qui l'a
+// faite lit la réponse en revenant par le lien envoyé, avec une passkey. Lancé par la CI
+// (.github/workflows/ci.yml) ; en local, `pnpm e2e` demande Google Chrome.
 import { randomBytes } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { GITHUB_API } from "../src/dashboard/protocol.ts";
-import { pageTitle, projectConfig, publicPages } from "../src/project/config/index.ts";
+import { isPublished, pageTitle, projectConfig, publicPages } from "../src/project/config/index.ts";
 import { readZip } from "../test/node/support/zip-reader.ts";
 import { say } from "./language.mjs";
 import { checkHar, checkLiveSite, sendSecret, stage, UNKNOWN_ADDRESS, visitor } from "./live-check.mjs";
@@ -50,6 +51,20 @@ const FILES = {
   create: "Create the link",
   open: "Open the secret",
   save: "Save the file",
+};
+
+/** Ce que voient, en anglais, la personne qui demande un secret, celle qui lui répond, et une troisième, arrivée après. */
+const REQUEST = {
+  create: "Create the request",
+  addPasskey: "Add",
+  added: "Added",
+  write: "Secret to send",
+  send: "Send the secret",
+  sent: /^It is sent\./,
+  own: "With my passkey",
+  arrived: /^The answer is here\./,
+  open: "Open the secret",
+  answered: /^Already answered\./,
 };
 
 /**
@@ -202,6 +217,20 @@ async function switchLanguage(browser, origin) {
   await settled("fr", fr.path);
 }
 
+/** Le tableau court de l'accueil mène à la comparaison entière, qui pose plus de questions. */
+async function openComparison(browser, origin) {
+  if (!isPublished("compare")) return;
+  const { home, compare } = projectConfig.pages;
+  const page = await visitor(browser);
+  const questions = page.getByRole("table").getByRole("rowheader");
+  await page.goto(origin + home.fr.path);
+  await questions.first().waitFor();
+  const few = await questions.count();
+  await page.locator(`main a[href="${compare.fr.path}"]`).click();
+  await page.waitForURL(origin + compare.fr.path);
+  await questions.nth(few).waitFor();
+}
+
 /** Les pages publiques, avec et sans leur script. */
 async function publicPagesProblem(origin) {
   const browser = await chromium.launch({ channel: "chrome" });
@@ -216,7 +245,8 @@ async function publicPagesProblem(origin) {
         // Un téléphone partage l'adresse de référence : celle de l'accueil n'a rien à faire sur un secret.
         if ((await page.locator('link[rel="canonical"]').count()) > 0) throw new Error(say("un lien de secret garde l'adresse de l'accueil", "a secret link keeps the home address"));
       })) ??
-      (await stage(say("langue de la page", "page language"), () => switchLanguage(browser, origin)))
+      (await stage(say("langue de la page", "page language"), () => switchLanguage(browser, origin))) ??
+      (await stage(say("comparaison", "comparison"), () => openComparison(browser, origin)))
     );
   } finally {
     await browser.close();
@@ -347,6 +377,45 @@ async function severalFilesProblem(origin) {
   }
 }
 
+/**
+ * Une demande de secret, de la création à la réponse. La personne qui demande n'a gardé qu'une
+ * passkey : elle revient par le lien qu'elle a envoyé, où la page la reconnaît et lui ouvre la réponse.
+ */
+async function requestProblem(origin) {
+  const secret = `e2e ${randomBytes(8).toString("hex")}`;
+  const press = (page, name) => page.getByRole("button", { name, exact: true }).click();
+  const browser = await chromium.launch({ channel: "chrome" });
+  try {
+    return await stage(say("demande de secret", "asking for a secret"), async () => {
+      const asker = await visitor(browser);
+      await addPasskeyKeeper(asker);
+      await asker.goto(new URL(projectConfig.pages.request.en.path, origin).href);
+      await press(asker, REQUEST.create);
+      const link = ((await asker.getByText(/#d\d+\./).textContent()) ?? "").trim();
+      await press(asker, REQUEST.addPasskey);
+      await asker.getByText(REQUEST.added, { exact: true }).waitFor();
+
+      const helper = await visitor(browser);
+      await helper.goto(link);
+      await helper.getByLabel(REQUEST.write, { exact: true }).fill(secret);
+      await press(helper, REQUEST.send);
+      await helper.getByRole("heading", { name: REQUEST.sent }).waitFor();
+
+      await asker.goto(link);
+      await press(asker, REQUEST.own);
+      await asker.getByRole("heading", { name: REQUEST.arrived }).waitFor();
+      await press(asker, REQUEST.open);
+      await asker.getByText(secret, { exact: true }).waitFor();
+
+      const late = await visitor(browser);
+      await late.goto(link);
+      await late.getByRole("heading", { name: REQUEST.answered }).waitFor();
+    });
+  } finally {
+    await browser.close();
+  }
+}
+
 const service = await startWorker("wrangler.jsonc", { ...LOCAL, DEV_SKIP_ACCESS: "1" });
 let problems;
 try {
@@ -356,9 +425,8 @@ try {
   // Si le parcours a échoué, ses comptes ne veulent plus rien dire.
   const board = problems.length === 0 ? await dashboardProblem(origin) : null;
   if (board !== null) problems.push(board);
-  // Après le tableau, qui n'attend pas ce secret-là dans ses comptes.
-  const files = await severalFilesProblem(origin);
-  if (files !== null) problems.push(files);
+  // Après le tableau, qui n'attend pas ces secrets-là dans ses comptes.
+  problems.push(...[await severalFilesProblem(origin), await requestProblem(origin)].filter((problem) => problem !== null));
 } finally {
   await service.dispose();
   await rm(registry, { recursive: true, force: true });
@@ -369,7 +437,7 @@ if (problems.length > 0) {
 }
 console.log(
   say(
-    "Parcours réussi : fichiers conformes, un texte et un fichier ouverts une fois, puis refusés, un autre secret effacé avant d'être lu, pages lisibles sans JavaScript et muettes avant leur script, visite enregistrée conforme, tableau de bord juste, ouvert par sa seule passkey, et trois fichiers arrivés tels quels dans une archive.",
-    "Run passed: files match, a text and a file opened once, then were refused, another secret was erased before being read, pages read without JavaScript and stay blank until their script, the recorded visit matches, the dashboard, opened by its passkey alone, counted right, and three files arrived intact in one archive.",
+    "Parcours réussi : fichiers conformes, un texte et un fichier ouverts une fois, puis refusés, un autre secret effacé avant d'être lu, pages lisibles sans JavaScript et muettes avant leur script, visite enregistrée conforme, tableau de bord juste, ouvert par sa seule passkey, trois fichiers arrivés tels quels dans une archive, et une réponse lue par la personne qui l'avait demandée.",
+    "Run passed: files match, a text and a file opened once, then were refused, another secret was erased before being read, pages read without JavaScript and stay blank until their script, the recorded visit matches, the dashboard, opened by its passkey alone, counted right, three files arrived intact in one archive, and an answer was read by the person who had asked for it.",
   ),
 );

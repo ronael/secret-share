@@ -141,7 +141,7 @@ export function landingEn(f: Format): LandingMessages {
         },
         traces: {
           title: "Connection traces",
-          body: "Like any host, Cloudflare sees IP addresses and times. The service keeps no log of them, and the content stays unreadable to everyone.",
+          body: "Like any host, Cloudflare sees IP addresses and times. The service keeps no log of them, and neither it nor Cloudflare can read the content.",
         },
       },
     },
@@ -175,6 +175,16 @@ export function landingEn(f: Format): LandingMessages {
       terminal: "Check the live version",
       expected: "Expected result: a match; every file carries the build's fingerprint, and a secret opens there once.",
     },
+    compare: {
+      lead: "Other services exist.",
+      soft: "Compare before you choose.",
+      body: "The same questions for everyone, including the ones we lose.",
+      caption: "We are the ones comparing, from what each service publishes. Answers read on {date}.",
+      corner: "Question",
+      action: "See the full comparison",
+      more: "More questions, more services, and the source of every answer.",
+      elsewhere: "Also worth knowing: {names}.",
+    },
     closing: {
       lead: "Got a secret to send?",
       soft: "The link is ready in seconds.",
@@ -185,6 +195,7 @@ export function landingEn(f: Format): LandingMessages {
       version: "Version {commit}, {checked}",
       checked: "checked every day",
       nav: "Site links",
+      groups: { service: "The service", project: "The project", reading: "To read" },
       source: "Source code",
       security: "Report a vulnerability",
       abuse: "Report an abusive link",
@@ -192,6 +203,9 @@ export function landingEn(f: Format): LandingMessages {
       create: "Create a secret",
       request: "Ask for a secret",
       createPrivate: "Create a secret (restricted access)",
+      compare: "The services compared",
+      sentPassword: "Where a sent password stays",
+      trust: "Can you trust a site like this?",
     },
   };
 }

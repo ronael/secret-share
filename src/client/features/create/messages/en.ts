@@ -43,7 +43,7 @@ export function createEn(f: Format): CreateMessages {
       passphraseHint: "Extra protection for the link.",
       passphraseApart: "Don't send it with the link: say it out loud, for example.",
       passphraseShort: `Short phrases are easy to guess: aim for at least ${projectConfig.crypto.passphraseAdvisedLength} characters.`,
-      passphrasePlaceholder: "Choose one",
+      passphrasePlaceholder: "Pick one",
       passphraseSuggest: "Suggest",
       passphraseSuggested: "Note it down or copy it before creating the link: it won't be shown again.",
       passphraseSuggestedAnnouncement: "Passphrase suggested, shown in the field.",
