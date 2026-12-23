@@ -65,7 +65,7 @@ At most 64,000 bytes. It is framed, then padded with zeros up to 65,536 bytes, s
 SEAL(textKey, "secret-share/v1/text", u32(length) ‖ text ‖ zeros)
 ```
 
-A reader must refuse any other size, a length that goes past the frame, and invalid UTF-8.
+A reader must refuse any other size, a length that goes past the frame, and invalid UTF-8. A leading U+FEFF is part of the text and must be kept.
 
 ### File
 
