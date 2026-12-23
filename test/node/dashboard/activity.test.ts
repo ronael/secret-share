@@ -7,7 +7,7 @@ import { activityChecks } from "../../../src/dashboard/client/features/activity/
 import { mergeDays, readDays } from "../../../src/dashboard/client/features/activity/usecases/history";
 import { periodOf } from "../../../src/dashboard/client/features/activity/usecases/period";
 import { dashboardConfig, projectConfig } from "../../../src/project/config";
-import { type CountedDay, type DayTotals, NO_ENDINGS } from "../../../src/shared/daily-totals";
+import { type CountedDay, type DayTotals, type Failures, NO_ENDINGS, NO_FAILURES } from "../../../src/shared/daily-totals";
 import { lastUtcDays } from "../../../src/shared/day";
 
 const { totalsDays: KEPT, daily, fileMaxBytes } = projectConfig.limits;
@@ -15,7 +15,9 @@ const { alerts } = dashboardConfig;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 11, 23, 12);
 
+/** Sans rien de plus, ce que rend une version du service qui ne compte pas encore ses erreurs. */
 const made = (creations: number, rest: Partial<DayTotals> = {}): DayTotals => ({ creations, bytes: 0, endings: NO_ENDINGS, ...rest });
+const failing = (failures: Partial<Failures>) => made(10, { failures: { ...NO_FAILURES, ...failures } });
 const destroyed = (attempts: number) => made(10, { endings: { ...NO_ENDINGS, attempts } });
 
 /** Tout ce que garde le service, en finissant par ces jours-là ; les précédents n'étaient pas comptés. */
@@ -124,6 +126,15 @@ describe("périodes", () => {
     expect(change(13)).toBeNull();
   });
 
+  it("retiennent les erreurs de la période et son pire jour, le plus récent s'il y en a deux", () => {
+    const history = after(30, failing({ create: 9 }), ...Array<DayTotals>(3).fill(made(5)), failing({ open: 2, other: 1 }), failing({ create: 3 }), made(5), failing({}));
+    const period = periodOf(history, 7);
+    expect(period.days.map(({ failed }) => failed)).toEqual([0, 0, 0, 3, 3, 0, 0]);
+    expect(period.failures).toMatchObject({ total: 6, worst: { day: "2026-12-21", failed: 3 } });
+    expect(periodOf(history, 30).failures).toMatchObject({ total: 15, worst: { day: "2026-12-16", failed: 9 } });
+    expect(periodOf(after(30, failing({})), 7).failures).toBeNull();
+  });
+
   it("disent « rien de compté » plutôt que zéro avant le premier jour", () => {
     const period = periodOf(readDays(kept()), 7);
     expect(period.measures.creations.sum).toBeNull();
@@ -135,7 +146,8 @@ describe("alertes d'usage", () => {
   const problems = (history: ReturnType<typeof after>) => activityChecks(history).filter(({ state }) => state === "problem");
 
   it("se taisent un jour ordinaire", () => {
-    expect(activityChecks(after(30, made(12)))).toEqual([
+    expect(activityChecks(after(30, made(12, { failures: NO_FAILURES })))).toEqual([
+      { name: "failures", state: "fine" },
       { name: "budget", state: "fine", share: 12 / daily.creations },
       { name: "usage", state: "fine" },
     ]);
@@ -178,5 +190,34 @@ describe("alertes d'usage", () => {
     expect(problems(after(30, destroyed(alerts.attempts - 1)))).toEqual([]);
     // Avant-hier : il n'y a plus rien à faire.
     expect(problems(after(30, destroyed(alerts.attempts), made(10), made(10)))).toEqual([]);
+  });
+});
+
+describe("erreurs du service", () => {
+  const found = (history: ReturnType<typeof after>) => activityChecks(history).filter(({ name }) => name === "failures");
+  const outage = failing({ create: alerts.failures - 1, download: 1 });
+
+  it("se signalent dès la première, et n'alertent que si elles se répètent", () => {
+    const one = failing({ open: 1 });
+    expect(found(after(3, one))).toEqual([{ name: "failures", state: "notice", failures: one.failures, when: "today" }]);
+    expect(found(after(3, failing({ create: alerts.failures - 2, other: 1 })))).toMatchObject([{ state: "notice" }]);
+    expect(found(after(3, outage))).toEqual([{ name: "failures", state: "problem", failures: outage.failures, when: "today" }]);
+  });
+
+  it("ne reparlent d'hier que si c'était une panne, même quand aujourd'hui commence mal", () => {
+    expect(found(after(3, outage, failing({})))).toMatchObject([{ state: "problem", when: "yesterday" }]);
+    expect(found(after(3, outage, failing({ open: 1 })))).toMatchObject([{ state: "notice", when: "today" }, { state: "problem", when: "yesterday" }]);
+    expect(found(after(3, outage, outage))).toMatchObject([{ state: "problem", when: "today" }]);
+    expect(found(after(3, failing({ open: 1 }), failing({})))).toEqual([{ name: "failures", state: "fine" }]);
+    // Avant-hier : il n'y a plus rien à faire.
+    expect(found(after(3, outage, failing({}), failing({})))).toEqual([{ name: "failures", state: "fine" }]);
+  });
+
+  it("ne promettent pas « aucune erreur » tant que le service en ligne ne les compte pas", () => {
+    const later = [{ name: "failures", state: "later" }];
+    expect(found(after(30, made(12)))).toEqual(later);
+    expect(found(readDays(kept()))).toEqual(later);
+    // Rien encore aujourd'hui, mais hier dit que ce service compte.
+    expect(found(readDays(kept(failing({}), null)))).toEqual([{ name: "failures", state: "fine" }]);
   });
 });

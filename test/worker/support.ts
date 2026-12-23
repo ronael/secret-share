@@ -1,4 +1,4 @@
-import { runInDurableObject } from "cloudflare:test";
+import { createExecutionContext, runInDurableObject, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { expect } from "vitest";
 import { deriveSecretKeys, encryptText, newFollowToken, newMasterSecret, type SecretKeys } from "../../src/crypto";
@@ -23,6 +23,8 @@ export interface CallInit extends RequestInit {
   worker?: Handler;
   /** Le secret visé, que la page désigne par un en-tête. */
   id?: string;
+  /** Ce qui remplace, pour cet appel, les services auxquels le Worker est relié : un R2 en panne, par exemple. */
+  bindings?: object;
 }
 
 /**
@@ -39,16 +41,18 @@ export interface CallResult {
   json: () => unknown;
 }
 
-/** Appelle le Worker comme le ferait Cloudflare. */
+/** Appelle le Worker comme le ferait Cloudflare, et attend ce qu'il finit après avoir répondu. */
 export async function call(path: string, init: CallInit = {}): Promise<CallResult> {
-  const { base = LOCAL, origin, worker: handler = worker, id, ...requestInit } = init;
+  const { base = LOCAL, origin, worker: handler = worker, id, bindings = {}, ...requestInit } = init;
   const headers = new Headers(requestInit.headers);
   if (id !== undefined) headers.set(SECRET_ID_HEADER, id);
   if (origin !== null && !headers.has("Origin")) headers.set("Origin", origin ?? base);
   if (!headers.has("CF-Connecting-IP")) headers.set("CF-Connecting-IP", randomAddress());
   const request = new Request(base + path, { ...requestInit, headers, redirect: "manual" });
-  const response = await handler.fetch(request, env);
+  const context = createExecutionContext();
+  const response = await handler.fetch(request, { ...env, ...bindings }, context);
   const body = new Uint8Array(await response.arrayBuffer());
+  await waitOnExecutionContext(context);
   return { response, body, json: () => JSON.parse(new TextDecoder().decode(body)) as unknown };
 }
 

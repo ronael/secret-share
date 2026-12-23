@@ -129,12 +129,14 @@ describe("configuration", () => {
   });
 
   it("tient dans l'offre gratuite des Durable Objects, même au plafond du jour", () => {
-    const { creations, bytes } = projectConfig.limits.daily;
+    const { daily, countedFailures } = projectConfig.limits;
+    const { creations, bytes } = daily;
     // Au plus une vingtaine d'écritures par secret, de sa création à la fin de sa trace,
-    // essais ratés compris, une pour compter cette fin dans les totaux du jour, et 3 par morceau
-    // de fichier, dont son volume au compteur du jour : l'offre en permet 100 000 par jour.
+    // essais ratés compris, une pour compter cette fin dans les totaux du jour, 3 par morceau
+    // de fichier, dont son volume au compteur du jour, et une par erreur que le service compte
+    // encore : l'offre en permet 100 000 par jour.
     const parts = creations + Math.ceil(bytes / PART_BYTES);
-    expect(creations * 21 + parts * 3).toBeLessThan(100_000);
+    expect(creations * 21 + parts * 3 + countedFailures).toBeLessThan(100_000);
     // Environ 12 Ko pendant tout ce temps, un jour de plus pour l'arrondi, pour 5 Go en tout.
     const seconds = Math.max(...projectConfig.ttl.optionsSeconds) + projectConfig.limits.tombstoneSeconds + 24 * 3600;
     expect(creations * (seconds / (24 * 3600)) * 12 * 1024).toBeLessThan(5_000_000_000);

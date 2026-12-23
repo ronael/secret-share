@@ -27,8 +27,8 @@ const SCREEN = {
 /** L'entrée du tableau de bord : la passkey se crée avec un lien, qui ne sert qu'une fois, puis elle seule l'ouvre. */
 const DOOR = { create: "Create my passkey", enter: "Open with my passkey", leave: "Sign out", left: /^Session closed\./, linkOver: /^This link has already been used/ };
 
-/** Ce que dit alors le tableau : deux secrets créés, un ouvert, un effacé, et un site que GitHub n'a jamais vu en ligne. */
-const BOARD = { today: "Today", created: "2 of 3,000", opened: "1 opened", verdict: /^Not online yet\./ };
+/** Ce que dit alors le tableau : deux secrets créés, un ouvert, un effacé, aucune erreur, et un site que GitHub n'a jamais vu en ligne. */
+const BOARD = { today: "Today", created: "2 of 3,000", opened: "1 opened", errors: /^No errors today/, verdict: /^Not online yet\./ };
 
 /**
  * La page ne prend pas pour un oui un clic trop proche du premier (CONFIRM_AFTER_MS,
@@ -144,11 +144,12 @@ async function addPasskeyKeeper(page) {
   });
 }
 
-/** Le tableau s'est ouvert, et il a compté les deux secrets du parcours. */
+/** Le tableau s'est ouvert, et il a compté les deux secrets du parcours, sans une erreur. */
 async function readBoard(page) {
   const today = page.getByRole("region", { name: BOARD.today });
   await today.getByText(BOARD.created, { exact: true }).waitFor();
   await today.getByText(BOARD.opened, { exact: true }).waitFor();
+  await page.getByText(BOARD.errors).waitFor();
   await page.getByRole("heading", { name: BOARD.verdict }).waitFor();
 }
 

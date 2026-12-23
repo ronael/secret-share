@@ -11,6 +11,8 @@ export interface BoardFormat extends Format {
   percent(share: number): string;
   /** Une évolution, toujours signée : « +12 % », « −4 % ». En deçà d'un demi pour cent : « stable ». */
   change(ratio: number): string;
+  /** « 8 créations, 3 ouvertures et 1 téléchargement ». */
+  list(parts: readonly string[]): string;
   /** « 11:42 ». */
   time(timestamp: number): string;
   /** Un instant passé, dit comme on le dirait : « aujourd'hui à 08:20 », « hier à 08:20 », sinon la date. */
@@ -42,6 +44,7 @@ export function createBoardFormat(locale: Locale, tag: string): BoardFormat {
   const format = createFormat(locale, tag);
   const count = new Intl.NumberFormat(tag);
   const change = new Intl.NumberFormat(tag, { style: "percent", maximumFractionDigits: 0, signDisplay: "exceptZero" });
+  const list = new Intl.ListFormat(tag);
   const time = new Intl.DateTimeFormat(tag, { hour: "2-digit", minute: "2-digit" });
   const shortDate = new Intl.DateTimeFormat(tag, { day: "numeric", month: "short" });
   // Un jour UTC reste ce jour-là, où que soit la personne qui lit.
@@ -55,6 +58,7 @@ export function createBoardFormat(locale: Locale, tag: string): BoardFormat {
     count: (value) => count.format(value),
     percent: (share) => (share > 0 && share < HALF_PERCENT ? `<\u00a0${format.percent(0.01)}` : format.percent(share)),
     change: (ratio) => (Math.abs(ratio) < HALF_PERCENT ? WORDS[locale].steady : change.format(ratio)),
+    list: (parts) => list.format(parts),
     time: (timestamp) => time.format(timestamp),
     moment(timestamp, now = Date.now()) {
       const days = Math.round((dayStart(now) - dayStart(timestamp)) / 86_400_000);

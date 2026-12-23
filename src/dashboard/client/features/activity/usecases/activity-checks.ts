@@ -1,6 +1,6 @@
-/** Ce que les chiffres du service signalent d'eux-mêmes : un plafond proche, une journée qui sort de l'ordinaire. */
+/** Ce que les chiffres du service signalent d'eux-mêmes : des erreurs, un plafond proche, une journée qui sort de l'ordinaire. */
 import { dashboardConfig, projectConfig } from "../../../../../project/config/index";
-import type { DayTotals } from "../../../../../shared/daily-totals";
+import { type DayTotals, failedRequests, type Failures } from "../../../../../shared/daily-totals";
 import type { Unanswered } from "../../../core/check";
 import { type Day, NOTHING } from "./history";
 
@@ -9,7 +9,11 @@ export type Budget = "creations" | "bytes";
 export type When = "today" | "yesterday";
 
 export type ActivityCheck =
-  | Unanswered<"budget" | "usage">
+  | Unanswered<"failures" | "budget" | "usage">
+  | { readonly name: "failures"; readonly state: "fine" }
+  /** Le service en ligne ne compte pas encore ses erreurs. */
+  | { readonly name: "failures"; readonly state: "later" }
+  | { readonly name: "failures"; readonly state: "notice" | "problem"; readonly failures: Failures; readonly when: When }
   /** `share` : la part du plafond le plus entamé. */
   | { readonly name: "budget"; readonly state: "fine"; readonly share: number }
   | { readonly name: "budget"; readonly state: "problem"; readonly kind: "near" | "reached"; readonly budget: Budget; readonly used: number; readonly when: When }
@@ -24,6 +28,27 @@ export const DAYS_TO_COMPARE = 7;
 
 const { alerts } = dashboardConfig;
 const { daily } = projectConfig.limits;
+
+/** Une journée récente, et comment la nommer. */
+interface Recent {
+  readonly when: When;
+  readonly totals: DayTotals;
+}
+
+/** Les demandes que le service a manquées. Quelques-unes hier n'appellent plus rien : le graphique les montre. */
+function failureChecks(history: readonly Day[], recent: readonly Recent[]): ActivityCheck[] {
+  const found = recent.flatMap(({ when, totals: { failures } }): ActivityCheck[] => {
+    if (failures === undefined) return [];
+    const failed = failedRequests(failures);
+    if (failed >= alerts.failures) return [{ name: "failures", state: "problem", failures, when }];
+    return failed > 0 && when === "today" ? [{ name: "failures", state: "notice", failures, when }] : [];
+  });
+  const [latest] = found;
+  // Une panne aujourd'hui suffit à alerter ; quelques erreurs aujourd'hui n'effacent pas la panne d'hier.
+  if (latest !== undefined) return latest.state === "problem" ? [latest] : found;
+  const counted = history.some(({ totals }) => totals?.failures !== undefined);
+  return [{ name: "failures", state: counted ? "fine" : "later" }];
+}
 
 const shareOf = (totals: DayTotals, budget: Budget) => totals[budget] / daily[budget];
 
@@ -73,7 +98,7 @@ export function isTodayUnusual(history: readonly Day[]): boolean {
   return ordinary !== null && isUnusual(history.at(-1)?.totals ?? NOTHING, ordinary);
 }
 
-function usageChecks(history: readonly Day[], recent: readonly { when: When; totals: DayTotals }[]): ActivityCheck[] {
+function usageChecks(history: readonly Day[], recent: readonly Recent[]): ActivityCheck[] {
   const attempts = recent
     .filter(({ totals }) => totals.endings.attempts >= alerts.attempts)
     .map(({ when, totals }): ActivityCheck => ({ name: "usage", state: "problem", kind: "attempts", destroyed: totals.endings.attempts, when }));
@@ -91,6 +116,6 @@ function usageChecks(history: readonly Day[], recent: readonly { when: When; tot
 export function activityChecks(history: readonly Day[]): readonly ActivityCheck[] {
   const today = history.at(-1)?.totals ?? NOTHING;
   const yesterday = history.at(-2)?.totals ?? null;
-  const recent = [{ when: "today" as const, totals: today }, ...(yesterday === null ? [] : [{ when: "yesterday" as const, totals: yesterday }])];
-  return [...budgetChecks(today, yesterday), ...usageChecks(history, recent)];
+  const recent: readonly Recent[] = [{ when: "today", totals: today }, ...(yesterday === null ? [] : [{ when: "yesterday" as const, totals: yesterday }])];
+  return [...failureChecks(history, recent), ...budgetChecks(today, yesterday), ...usageChecks(history, recent)];
 }
