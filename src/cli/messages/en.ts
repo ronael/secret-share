@@ -162,6 +162,7 @@ export function terminalEn(f: Format): TerminalMessages {
       renamed: (original) => `Its original name: "${original}".`,
       notSaved: (code) => `The secret could not be saved there (${code}).`,
       askFolder: "Which folder should it be saved in?",
+      kept: (path) => `The secret itself is saved: "${path}".`,
       lost: "The secret was already opened: it is lost. Ask the person to send it to you again.",
       maybeLost: "The secret may have been opened: if the link no longer works, ask the person to send it to you again.",
     },

@@ -172,6 +172,7 @@ export function terminalFr(f: Format) {
       renamed: (original: string) => `Son nom d'origine\u00a0: «\u00a0${original}\u00a0».`,
       notSaved: (code: string) => `Impossible d'enregistrer le secret à cet endroit (${code}).`,
       askFolder: "Dans quel dossier l'enregistrer\u00a0?",
+      kept: (path: string) => `Le secret, lui, est bien enregistré\u00a0: «\u00a0${path}\u00a0».`,
       lost: "Le secret était déjà ouvert\u00a0: il est perdu. Demandez à la personne de vous l'envoyer de nouveau.",
       maybeLost: "Le secret a pu être ouvert\u00a0: si le lien ne marche plus, demandez à la personne de vous l'envoyer de nouveau.",
     },

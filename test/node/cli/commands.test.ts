@@ -427,6 +427,17 @@ describe("ouvrir un fichier", () => {
     expect(said).toBe(`${texts.open.notSaved("EPERM")}\n${texts.open.lost}`);
   });
 
+  it("dit où est le fichier, et non qu'il est perdu, si personne ne lit plus la sortie", async () => {
+    for (const { link } of [await sendFile("reçu", "a.txt"), await send("reçu")]) {
+      const path = join(folder, "reçu");
+      const { exit, said } = await type(["open", link, "-o", path], { closed: true });
+      expect(exit).toBe(EXIT.file);
+      expect(said).toBe(`${texts.fileProblem("EPIPE")}\n${texts.open.kept(path)}`);
+      expect(readFileSync(path, "utf8")).toBe("reçu");
+      rmSync(path);
+    }
+  });
+
   it("prévient d'un type de fichier qui peut être dangereux, même caché dans une archive", async () => {
     expect((await type(["open", (await sendFile("x", "facture.command")).link, "-o", folder])).said).toBe(texts.site.open.file.risky);
     const { link } = await sendFiles(new File(["x"], "a.txt"), new File(["x"], "facture.command"));

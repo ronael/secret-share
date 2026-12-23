@@ -170,9 +170,16 @@ async function showText(text: string, { terminal, texts }: Tools): Promise<void>
   if (visible !== text) terminal.say(texts.open.controls);
 }
 
-async function announceFile(path: string, bytes: number, { terminal, texts }: Tools): Promise<void> {
+/** Un échec venu une fois le secret enregistré : rien n'est perdu, et il dit où. */
+class SavedFailure extends Failure {}
+
+async function announceFile(path: string, bytes: number, tools: Tools): Promise<void> {
+  const { terminal, texts } = tools;
   if (terminal.showsResult) terminal.note(texts.open.saved(bytes));
-  await terminal.result(`${path}\n`);
+  await terminal.result(`${path}\n`).catch((error: unknown) => {
+    const { exit, message } = explain(error, tools);
+    throw new SavedFailure(exit, `${message}\n${texts.open.kept(path)}`);
+  });
 }
 
 /** Rend le secret à la personne ; vrai si le serveur a confirmé avoir effacé sa copie. */
@@ -205,6 +212,7 @@ async function deliver({ secret, destination }: Opened, tools: Tools): Promise<b
 
 /** L'échec, et ce qu'est devenu le secret, sauf si l'échec le dit déjà. */
 function withFate(error: unknown, fate: string, tools: Tools): Failure {
+  if (error instanceof SavedFailure) return error;
   const failure = explain(error, tools);
   const told = failure.exit === EXIT.interrupted ? false : error instanceof CryptoError || (error instanceof ApiError && error.code === "gone");
   return told ? failure : new Failure(failure.exit, `${failure.message}\n${fate}`);
