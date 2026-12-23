@@ -192,8 +192,13 @@ export class RequestDesk {
     return this.storage.kv.get<RequestRecord>(REQUEST_KEY) ?? null;
   }
 
+  /**
+   * L'alarme ne se remet que si l'échéance change : la remettre compte comme une écriture. Un script
+   * qui redépose des doubles sans fin viderait sinon les écritures du jour deux fois plus vite.
+   */
   private async save(record: RequestRecord): Promise<void> {
+    const before = this.load()?.deadline;
     this.storage.kv.put(REQUEST_KEY, record);
-    await this.storage.setAlarm(record.deadline);
+    if (record.deadline !== before) await this.storage.setAlarm(record.deadline);
   }
 }

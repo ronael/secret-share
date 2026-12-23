@@ -4,7 +4,7 @@
  */
 import { createExecutionContext, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { acceptInvitation, answerToken, newMasterSecret, openAnswer, openKeyring, ownerToken, type SecretLink, sealAnswer } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
 import { fromBase64Url, toBase64Url } from "../../src/shared/base64url";
@@ -294,6 +294,21 @@ describe("demande de secret", () => {
     const left = { state: "waiting", expiresAt: request.expiresAt, passkey: forPasskey, passphrase: false };
     expect(await status(request.id)).toEqual({ ...left, invitation: request.sealed.invitation });
     expect((await collect(request)).json()).toEqual({ ...left, keyring: request.sealed.keyring });
+    expect((await contents(request.id)).alarm).toBe(alarm);
+  });
+
+  it("n'écrit qu'une fois par double déposé et par jeton faux, sans remettre l'alarme à la même heure", async () => {
+    const request = await createRequest();
+    const { token } = await ownerToken(request.ownerKey);
+    const { alarm } = await contents(request.id);
+    await runInDurableObject(stubFor(request.id), async (box: SecretBox, { storage }) => {
+      const setAlarm = vi.spyOn(storage, "setAlarm");
+      await box.keepSpareKey(token, { kind: "passkey", spareKey: random(SPARE_KEY_BYTES) });
+      await box.keepSpareKey(token, { kind: "passphrase", spareKey: random(SPARE_KEY_BYTES), tokenHash: await hashOf(randomToken()) });
+      await box.unlockRequest(randomToken());
+      // Chaque remise compterait comme une écriture : un script viderait celles du jour deux fois plus vite.
+      expect(setAlarm).not.toHaveBeenCalled();
+    });
     expect((await contents(request.id)).alarm).toBe(alarm);
   });
 
