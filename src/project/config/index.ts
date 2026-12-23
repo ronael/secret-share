@@ -71,6 +71,32 @@ export const projectConfig = {
         description: "Who publishes and hosts the service, what it forbids, how to report a link, and what it keeps.",
       },
     },
+    /** Ce que devient un mot de passe envoyé par une messagerie, et que faire à la place. */
+    sentPassword: {
+      fr: {
+        path: "/fr/mot-de-passe-envoye",
+        title: "Où reste un mot de passe envoyé par mail, SMS ou WhatsApp\u00a0?",
+        description: "Gmail, Outlook, SMS, WhatsApp, Slack, Teams\u00a0: où reste le message, combien de temps, comment l'effacer, et que faire à la place.",
+      },
+      en: {
+        path: "/sent-password",
+        title: "Where does a password sent by email, SMS or WhatsApp stay?",
+        description: "Gmail, Outlook, SMS, WhatsApp, Slack, Teams: where the message stays, for how long, how to delete it, and what to do instead.",
+      },
+    },
+    /** Comment vérifier soi-même un site de liens à usage unique, celui-ci compris, et ce qu'on ne peut pas vérifier. */
+    trust: {
+      fr: {
+        path: "/fr/confiance",
+        title: "Peut-on faire confiance à un site de liens à usage unique\u00a0?",
+        description: "Ce qu'on peut vérifier soi-même, sur ce site ou un autre\u00a0: ce qui part avec le lien, le code publié, et ce que personne ne peut promettre.",
+      },
+      en: {
+        path: "/trust",
+        title: "Can you trust a one-time link site?",
+        description: "What you can check yourself, on this site or any other: what leaves with the link, the published code, and what nobody can promise.",
+      },
+    },
   },
 
   /**
@@ -100,12 +126,14 @@ export const projectConfig = {
   /** Adresse publique du code source, affichée sur la page une fois le dépôt publié. */
   sourceUrl: "https://github.com/ronael/secret-share" as string | null,
 
-  /** Ce que la page d'accueil donne à vérifier dans ce dépôt ; un test s'assure que chaque fichier existe. */
+  /** Ce que les pages donnent à vérifier dans ce dépôt ; un test s'assure que chaque fichier existe. */
   evidence: {
     /** Le test où plusieurs visiteurs ouvrent le même lien au même instant. */
     singleReadTest: "test/worker/single-read.test.ts",
     /** Le contrôle quotidien du site en ligne : GitHub montre à tous chacun de ses passages. */
     dailyCheck: "integrity.yml",
+    /** Le mode d'emploi pour comparer sa propre visite au code publié, dans chaque langue. */
+    visitCheck: { fr: "docs/security.fr.md#vérifier-sa-visite", en: "docs/security.md#check-your-own-visit" },
   },
 
   /**
