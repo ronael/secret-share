@@ -245,7 +245,7 @@ export async function checkHar(text, manifest, origin) {
 }
 
 /** Le Google Chrome de la machine : rien à télécharger, et le même moteur réseau que les visiteurs. */
-async function openChrome(args) {
+export async function openChrome(args) {
   try {
     return await chromium.launch({ channel: "chrome", args });
   } catch (error) {

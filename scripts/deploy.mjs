@@ -2,9 +2,9 @@
 //
 // Aucun déploiement ne part de GitHub : un accès volé au dépôt ne suffit pas à
 // changer le code servi. Le script refuse tant que la configuration contient des
-// valeurs à renseigner (dans une copie, celles de l'instance d'origine aussi), que
-// la clé publique publiée n'est pas celle qui signe, ou que l'arbre n'est pas propre
-// sur main à jour avec origin/main. Il montre
+// valeurs à renseigner (dans une copie, celles de l'instance d'origine aussi), qu'il
+// manque un outil, que la clé publique publiée n'est pas celle qui signe, ou que
+// l'arbre n'est pas propre sur main à jour avec origin/main. Il montre
 // ensuite ce qui change depuis le dernier déploiement signé et demande « oui »
 // (« yes » si le système est en anglais : le script parle la langue du système) :
 // rien de ce qui a été récupéré ne tourne sur ce Mac avant cette relecture, à part
@@ -30,7 +30,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { dashboardConfig, deployConfig, projectConfig } from "../src/project/config/index.ts";
 import { capture, cloudflareEnv, DASHBOARD_FILE, readWranglerConfig, Refusal, root, SITE_FILE, wranglerSucceeds } from "./cloudflare.mjs";
 import { say } from "./language.mjs";
-import { checkLiveSite } from "./live-check.mjs";
+import { checkLiveSite, openChrome } from "./live-check.mjs";
 import { publishedAddress } from "./new-address.mjs";
 import { originalValues } from "./original.mjs";
 import { givePasskeyLink, hadPasskeyLink } from "./passkey.mjs";
@@ -120,6 +120,20 @@ async function checkConfiguration() {
   return wrangler;
 }
 
+/**
+ * Deux outils ne servent que plus loin, gh après tous les tests et Chrome une fois le site en ligne :
+ * mieux vaut apprendre tout de suite qu'il en manque un. gpg, lui, sert juste après.
+ */
+async function checkTools() {
+  // La même demande qu'à l'étape 4 : gh doit être connectée, à un compte qui voit ce dépôt.
+  run("gh", ["run", "list", "--repo", deployConfig.githubRepo, "--limit", "1", "--json", "databaseId"]);
+  try {
+    await (await openChrome([])).close();
+  } catch (error) {
+    throw new Refusal(error.message);
+  }
+}
+
 /** La commande qui exporte la clé publique, avec sa seule identité sans adresse. */
 function exportArgs(armor) {
   return [
@@ -142,6 +156,13 @@ async function checkPublishedKey() {
   const { signingKeyFingerprint: fingerprint, signingKeyIdentity: identity, publicKeyFile } = deployConfig;
   // Un filtre qui ne garde aucune identité exporterait quand même la clé, nue : on regarde d'abord si elle a la bonne.
   const listing = capture("gpg", ["--list-keys", "--with-colons", fingerprint]);
+  if (listing.status !== 0) {
+    throw new Refusal(
+      listing.status === -1
+        ? say("gpg introuvable : installez GnuPG", "gpg not found: install GnuPG")
+        : say(`la clé ${fingerprint} n'est pas dans le trousseau GPG de ce poste`, `key ${fingerprint} is not in this computer's GPG keyring`),
+    );
+  }
   const hasIdentity = listing.stdout.split("\n").some((line) => {
     const fields = line.split(":");
     return fields[0] === "uid" && fields[1] !== "r" && fields[9] === identity;
@@ -348,6 +369,7 @@ async function deployDashboard(env) {
 async function main() {
   step("1. Configuration");
   const wrangler = await checkConfiguration();
+  await checkTools();
   await checkPublishedKey();
   step(say("2. Dépôt", "2. Repository"));
   const head = checkGit();
