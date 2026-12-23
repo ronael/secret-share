@@ -1,0 +1,149 @@
+# The format: links, encryption, and the API
+
+English · [Français](format.fr.md)
+
+This page is enough to write a program that opens what the site sends, or creates what the site opens, without reading the code. Everything here is version 1. It never changes in place: links already sent must keep working, so an incompatible change would announce another version at the start of the link.
+
+[`format/vectors.json`](format/vectors.json) holds one example of everything described below, and [`test/node/format.test.ts`](../test/node/format.test.ts) checks that the site still reads them.
+
+## Notation
+
+- `‖` puts bytes one after the other. `u32(n)` and `u64(n)` are unsigned integers, most significant byte first.
+- Texts are UTF-8. Labels, in quotes, are plain ASCII with no terminating byte.
+- **base64url** is that of RFC 4648, section 5, without padding. A value has a single spelling: refuse a character outside the alphabet, a `=`, or unused bits that are not zero.
+- `HKDF(key, label, n)` is HKDF-SHA-256 (RFC 5869) with an empty salt and the label as `info`, giving `n` bytes.
+- `SEAL(key, label, plain)` is `iv ‖ AES-256-GCM(key, iv, plain)`, with 12 random bytes for `iv`, the label as additional authenticated data, and the 16-byte tag at the end.
+
+## Links
+
+A link is the address of the site, then `/#`, then a fragment, which browsers never send. There are four kinds.
+
+| Fragment | Who holds it | What it allows |
+| --- | --- | --- |
+| `v1.<id>.<M>.<check>` or `v1.<id>.<M>.p.<check>` | the recipient | open the secret; `.p` says that a passphrase is also needed |
+| `s1.<id>.<token>.<check>` | whoever sent it | know what became of the secret, or erase it before it is read |
+| `d1.<id>.<K>.<check>` | whoever is asked | answer a request for a secret |
+| `r1.<id>.<S>.<check>` | whoever asked | read the answer, or cancel the request |
+
+`id` is 16 random bytes drawn by the server (22 characters). `M`, `token`, `K` and `S` are 32 bytes (43 characters).
+
+`check` is the CRC-24 of OpenPGP (RFC 9580, section 6.1: initial value `0xB704CE`, generator `0x1864CFB`, top bit included), computed on everything before the last dot, and written as three bytes in base64url: four characters. A reader must verify it, and refuse the link, **before asking the server anything**: each wrong token counts as an attempt, and the fifth erases the secret.
+
+A reader must also refuse a version it does not know rather than guess.
+
+## A secret
+
+`M` is 32 random bytes, drawn by the browser of whoever creates the secret, and never sent. Everything comes from it.
+
+### Passphrase
+
+If there is one, it is put in Unicode normalization form C, then stripped of the white space at both ends: the characters that JavaScript's `trim` removes, namely U+0009 to U+000D, U+0020, U+00A0, U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F, U+3000 and U+FEFF. Then:
+
+```text
+salt      = HKDF(M, "secret-share/v1/passphrase-salt", 16)
+stretched = PBKDF2-HMAC-SHA-256(passphrase, salt, 600,000 iterations, 32 bytes)
+ikm       = M ‖ stretched
+```
+
+Without a passphrase, `ikm = M`.
+
+### Keys
+
+```text
+openToken = HKDF(ikm, "secret-share/v1/open-token", 32)
+textKey   = HKDF(ikm, "secret-share/v1/text-key", 32)
+fileKey   = HKDF(ikm, "secret-share/v1/file-key", 32)
+```
+
+The server receives `SHA-256(openToken)` on creation, and `openToken` only on opening. It cannot go back to `M` or to the keys.
+
+### Text
+
+At most 64,000 bytes. It is framed, then padded with zeros up to 65,536 bytes, so that every text has the same size once encrypted: 65,564 bytes.
+
+```text
+SEAL(textKey, "secret-share/v1/text", u32(length) ‖ text ‖ zeros)
+```
+
+A reader must refuse any other size, a length that goes past the frame, and invalid UTF-8.
+
+### File
+
+At most 100,000,000 bytes. The plain stream is cut into records of 65,536 bytes, the last one padded with zeros:
+
+```text
+stream = u32(header length) ‖ header ‖ content ‖ zeros
+header = {"name":"report.pdf","type":"application/pdf","size":12345}     JSON, at most 4,096 bytes
+```
+
+Each record is encrypted on its own, and the results follow one another: 65,552 bytes per record, at least one record.
+
+```text
+record i = AES-256-GCM(fileKey, nonce, plain record), additional data "secret-share/v1/file"
+nonce    = 3 zero bytes ‖ u64(i) ‖ 0x01 for the last record, 0x00 for the others
+```
+
+`i` starts at 0. The flag on the last record makes a truncated file fail. A reader must also check that the number of records is `ceil((4 + header length + size) / 65,536)`, and that `size` is what the header says. It must treat `name` as written by a stranger: no path, no control or direction characters (the site removes U+0000 to U+001F, U+007F to U+009F, U+061C, U+200B, U+200E, U+200F, U+202A to U+202E, U+2060, U+2066 to U+2069 and U+FEFF, then dots and white space at the end).
+
+## Following a secret
+
+The token of an `s1` link is 32 random bytes, unrelated to `M`. The server receives its SHA-256 on creation, and the token itself only to erase the secret.
+
+## A request for a secret
+
+Someone asks, sends a link, and gets back the link of an ordinary secret. Whoever answers creates that secret as usual, without a passphrase, then leaves its link in the request, encrypted for whoever asked.
+
+Whoever asks draws a P-256 key pair and 32 bytes, `S`. `d` is the private key (32 bytes) and `P` the public key, uncompressed (65 bytes, starting with `0x04`).
+
+```text
+K           = SHA-256("secret-share/request/v1/link-key" ‖ P)
+invitation  = SEAL(HKDF(K, "secret-share/request/v1/invitation-key", 32), "secret-share/request/v1/invitation", P)
+keyring     = SEAL(HKDF(S, "secret-share/request/v1/keyring-key", 32), "secret-share/request/v1/keyring", d ‖ P)
+answerToken = HKDF(K, "secret-share/request/v1/answer-token", 32)
+ownerToken  = HKDF(S, "secret-share/request/v1/owner-token", 32)
+```
+
+The server receives `invitation` (93 bytes), `keyring` (125 bytes) and the SHA-256 of both tokens. The `d1` link carries `K`, the `r1` link carries `S`.
+
+**To answer**, decrypt `invitation`, then check that `SHA-256("secret-share/request/v1/link-key" ‖ P)` is `K`, and stop otherwise: someone else would read the answer. Then encrypt the 74 characters of the fragment of the secret (`v1.<id>.<M>.<check>`, without `#`) with HPKE (RFC 9180), in a single message:
+
+```text
+mode    PSK (0x01)
+suite   DHKEM(P-256, HKDF-SHA256) 0x0010, HKDF-SHA256 0x0001, AES-256-GCM 0x0002
+info    "secret-share/request/v1/answer"
+psk     K
+psk_id  the id of the request, as its 22 characters
+aad     empty
+answer  = enc ‖ ciphertext                                              155 bytes
+```
+
+**To read the answer**, decrypt `keyring` with `S`, compute `K` from `P`, then open `answer`. What it holds was written by a stranger: accept nothing but a valid `v1` fragment without a passphrase.
+
+## The API
+
+JSON over HTTPS, on the site's own address. Bytes are in base64url. The secret, or the request, is named by a `Secret-Id: <id>` header, never in the address. Any method other than GET needs an `Origin` header equal to the site's address: browsers set it by themselves, a program must add it.
+
+| Request | Body | Answer |
+| --- | --- | --- |
+| `POST /api/new/text` | `{tokenHash, followHash, ttlSeconds, ciphertext}` | 201 `{id, expiresAt}` |
+| `POST /api/new/file` | `{tokenHash, followHash, ttlSeconds, size, partCount}` | 201 `{id}` |
+| `PUT /api/new/file/parts/<n>` | the encrypted bytes of part `n` | 204 |
+| `POST /api/new/file/complete` | none | 201 `{id, expiresAt}` |
+| `GET /api/status` | none | `{state: "sealed", kind, expiresAt, size}` or `{state: "gone", reason?}` |
+| `POST /api/open` | `{token, readerToken}` | `{kind: "text", ciphertext}` or `{kind: "file", size}` |
+| `GET /api/download` | none, with `Authorization: Bearer <readerToken>` | the encrypted file |
+| `POST /api/received` | `{readerToken}` | `{erased}` |
+| `POST /api/withdraw` | `{followToken}` | `{state: "gone", reason?}` |
+| `POST /api/new/request` | `{ownerHash, answerHash, invitation, keyring}` | 201 `{id, expiresAt}` |
+| `GET /api/request/status` | none | `{state: "waiting", expiresAt, invitation}`, `{state: "answered"}` or `{state: "gone", reason?}` |
+| `POST /api/request/answer` | `{token, answer}` | `{state: "answered"}` or `{state: "gone", reason?}` |
+| `POST /api/request/collect` | `{token}` | `{state: "waiting", expiresAt, keyring}`, the same with `state: "answered"` and `answer`, or `{state: "gone", reason?}` |
+| `POST /api/request/cancel` | `{token}` | `{state: "gone", reason?}`, or `{state: "answered"}` when it is too late |
+
+`tokenHash` and `followHash` are the SHA-256 of `openToken` and of the follow token. `ttlSeconds` is 3600, 86400 or 604800. Use 604800 for the secret that answers a request: it must still be there when the answer is read. `expiresAt` is in milliseconds since 1970.
+
+An encrypted file is sent in parts of 8,390,656 bytes (128 records), the last one shorter, numbered from 1, within the hour.
+
+To open a secret, draw 32 random bytes, `readerToken`: only this token can ask for the content again if the connection drops, for 15 minutes or more. Once everything is received **and decrypted**, call `received`: the server then erases the content.
+
+Errors have the status you would expect and the body `{error, attemptsLeft?, reason?}`. The codes are `gone`, `bad-token`, `invalid-request`, `unauthorized`, `forbidden`, `conflict`, `too-large`, `rate-limited`, `daily-limit`, `not-found` and `unavailable`. After `rate-limited` and `daily-limit`, wait for the time given in `Retry-After`.
