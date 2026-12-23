@@ -44,7 +44,7 @@ export function healthFr(format: BoardFormat) {
     if (found.kind === "failed") {
       return {
         label: "Le contrôle quotidien a échoué",
-        explain: `C'était ${format.moment(found.at)}. Les fichiers servis ne sont peut-être pas ceux du code publié\u00a0: n'utilisez plus le site avant de savoir pourquoi.`,
+        explain: `C'était ${format.moment(found.at)}. Un secret de test n'est pas passé, ou les fichiers servis ne sont pas ceux du code publié\u00a0: n'utilisez plus le site avant de savoir pourquoi.`,
         link: "Lire le rapport",
       };
     }

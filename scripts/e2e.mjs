@@ -1,10 +1,10 @@
 // Le contrôle du site en ligne, joué à chaque commit sur un Worker local : Chrome compare
-// chaque fichier à la construction, puis crée un secret, l'ouvre, et vérifie qu'un second
-// navigateur le trouve déjà ouvert. Un autre secret est effacé avant d'être lu, puis une
-// visite enregistrée en HAR passe le contrôle hors ligne (`pnpm live-check --har`). Le tableau
-// de bord privé, relié à ce Worker, doit enfin s'ouvrir avec sa passkey, que Chrome simule, et
-// avoir compté ces deux secrets. Lancé par la CI (.github/workflows/ci.yml) ; en local,
-// `pnpm e2e` demande Google Chrome.
+// chaque fichier à la construction, puis crée un texte et un fichier, les ouvre, et vérifie
+// qu'un second navigateur les trouve déjà ouverts. Un autre secret est effacé avant d'être lu,
+// puis une visite enregistrée en HAR passe le contrôle hors ligne (`pnpm live-check --har`). Le
+// tableau de bord privé, relié à ce Worker, doit enfin s'ouvrir avec sa passkey, que Chrome
+// simule, et avoir compté ces trois secrets. Lancé par la CI (.github/workflows/ci.yml) ; en
+// local, `pnpm e2e` demande Google Chrome.
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -27,8 +27,8 @@ const SCREEN = {
 /** L'entrée du tableau de bord : la passkey se crée avec un lien, qui ne sert qu'une fois, puis elle seule l'ouvre. */
 const DOOR = { create: "Create my passkey", enter: "Open with my passkey", leave: "Sign out", left: /^Session closed\./, linkOver: /^This link has already been used/ };
 
-/** Ce que dit alors le tableau : deux secrets créés, un ouvert, un effacé, aucune erreur, et un site que GitHub n'a jamais vu en ligne. */
-const BOARD = { today: "Today", created: "2 of 3,000", opened: "1 opened", errors: /^No errors today/, verdict: /^Not online yet\./ };
+/** Ce que dit alors le tableau : trois secrets créés, deux ouverts, un effacé, aucune erreur, et un site que GitHub n'a jamais vu en ligne. */
+const BOARD = { today: "Today", created: "3 of 3,000", opened: "2 opened", errors: /^No errors today/, verdict: /^Not online yet\./ };
 
 /**
  * La page ne prend pas pour un oui un clic trop proche du premier (CONFIRM_AFTER_MS,
@@ -144,7 +144,7 @@ async function addPasskeyKeeper(page) {
   });
 }
 
-/** Le tableau s'est ouvert, et il a compté les deux secrets du parcours, sans une erreur. */
+/** Le tableau s'est ouvert, et il a compté les trois secrets du parcours, sans une erreur. */
 async function readBoard(page) {
   const today = page.getByRole("region", { name: BOARD.today });
   await today.getByText(BOARD.created, { exact: true }).waitFor();
@@ -153,7 +153,7 @@ async function readBoard(page) {
   await page.getByRole("heading", { name: BOARD.verdict }).waitFor();
 }
 
-/** Le tableau de bord, à la suite de ces deux secrets : une passkey se crée et l'ouvre, on en sort, elle l'ouvre encore, et rien n'échoue dans sa page. */
+/** Le tableau de bord, à la suite de ces trois secrets : une passkey se crée et l'ouvre, on en sort, elle l'ouvre encore, et rien n'échoue dans sa page. */
 async function dashboardProblem(site) {
   const { fragment, setting } = newPasskeyLink();
   const worker = await startWorker("wrangler.dashboard.jsonc", { ...LOCAL, SITE_ORIGIN: site, [SETTING]: setting });
@@ -208,7 +208,7 @@ if (problems.length > 0) {
 }
 console.log(
   say(
-    "Parcours réussi : fichiers conformes, secret ouvert une fois, puis refusé, un autre effacé avant d'être lu, visite enregistrée conforme, et tableau de bord juste, ouvert par sa seule passkey.",
-    "Run passed: files match, the secret opened once, then was refused, another was erased before being read, the recorded visit matches, and the dashboard, opened by its passkey alone, counted right.",
+    "Parcours réussi : fichiers conformes, un texte et un fichier ouverts une fois, puis refusés, un autre secret effacé avant d'être lu, visite enregistrée conforme, et tableau de bord juste, ouvert par sa seule passkey.",
+    "Run passed: files match, a text and a file opened once, then were refused, another secret was erased before being read, the recorded visit matches, and the dashboard, opened by its passkey alone, counted right.",
   ),
 );

@@ -1,7 +1,8 @@
 // Contrôle le site en ligne dans un vrai navigateur, le Google Chrome de la machine :
 // chaque fichier qu'il reçoit doit avoir l'empreinte de la construction faite ici
-// (dist/manifest.json) et exactement les en-têtes de sécurité du code ; puis un secret
-// créé s'ouvre, un second navigateur le trouve déjà ouvert, et son lien de suivi le dit.
+// (dist/manifest.json) et exactement les en-têtes de sécurité du code ; puis un texte et un
+// fichier créés s'ouvrent, tels qu'envoyés, et un second navigateur les trouve déjà ouverts.
+// Le lien de suivi du texte le dit aussi.
 //
 // Il voit une erreur, une option de Cloudflare qui réécrit les pages ou une attaque
 // grossière. Pas un attaquant prudent : celui-là peut reconnaître ce navigateur, ou les
@@ -16,7 +17,7 @@
 // navigateur ordinaire, après une visite que rien ne distingue d'une autre, et compare ce
 // que ce navigateur a reçu à la construction (docs/security.fr.md, « Vérifier sa visite »).
 // Usage : node scripts/live-check.mjs [--har export.har] [origine], par défaut https://<domaine>.
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -37,10 +38,14 @@ const UNWANTED_HEADERS = ["refresh", "link", "speculation-rules", "set-cookie", 
 /** Ce que voit un visiteur anglophone. Un changement de ces textes casse scripts/e2e.mjs, donc la CI, avant toute mise en ligne. */
 const SCREEN = {
   textLabel: "Secret to send",
+  modes: "What you are sending",
+  file: "File",
+  fileLabel: "File to send",
   create: "Create the link",
   follow: "See if it was opened, or erase it",
   waiting: /^Not opened yet\./,
   open: "Open the secret",
+  save: "Save the file",
   opened: /^Already opened\./,
   checkAgain: "Check again",
   wasOpened: /^Your secret was opened\./,
@@ -48,6 +53,9 @@ const SCREEN = {
 
 /** Assez pour un site lent ; une étape qui dépasse a échoué. */
 const STEP_MS = 30_000;
+
+/** Plusieurs blocs chiffrés, dans un seul morceau : le contrôle reste rapide, et pèse peu sur le volume du jour. */
+const FILE_BYTES = 200_000;
 
 async function readManifest() {
   return JSON.parse(await readFile(join(root, "dist", "manifest.json"), "utf8"));
@@ -292,18 +300,47 @@ export async function visitor(browser, userAgent) {
   return context.newPage();
 }
 
-/** Crée un secret depuis l'accueil ; rend son lien, et la page de suivi qui s'ouvre à côté. */
-export async function sendSecret(sender, origin, secret) {
+/** Crée le lien depuis l'accueil, où `fill` met le secret, et le rend. */
+async function createLink(sender, origin, fill) {
   await sender.goto(new URL("/", origin).href);
-  await sender.getByLabel(SCREEN.textLabel, { exact: true }).fill(secret);
+  await fill();
   await sender.getByRole("button", { name: SCREEN.create, exact: true }).click();
   const link = ((await sender.getByText(/#v\d+\./).textContent()) ?? "").trim();
   if (!link.startsWith(`${origin}/#`)) throw new Error(say(`lien inattendu : ${link}`, `unexpected link: ${link}`));
+  return link;
+}
+
+/** Crée un secret depuis l'accueil, un texte ; rend son lien, et la page de suivi qui s'ouvre à côté. */
+export async function sendSecret(sender, origin, secret) {
+  const link = await createLink(sender, origin, () => sender.getByLabel(SCREEN.textLabel, { exact: true }).fill(secret));
   const opening = sender.waitForEvent("popup");
   await sender.getByRole("link", { name: SCREEN.follow }).click();
   const follow = await opening;
   await follow.getByRole("heading", { name: SCREEN.waiting }).waitFor();
   return { link, follow };
+}
+
+/** De même pour un fichier, fait de ces octets ; rend seulement son lien. */
+function sendFile(sender, origin, bytes) {
+  return createLink(sender, origin, async () => {
+    await sender.getByRole("group", { name: SCREEN.modes }).getByText(SCREEN.file, { exact: true }).click();
+    await sender.getByLabel(SCREEN.fileLabel).setInputFiles({ name: "live-check.bin", mimeType: "application/octet-stream", buffer: bytes });
+  });
+}
+
+/** Ouvre le secret d'un lien ; rend la page où il va s'afficher. */
+async function openLink(browser, userAgent, link) {
+  const reader = await visitor(browser, userAgent);
+  await reader.goto(link);
+  await reader.getByRole("button", { name: SCREEN.open, exact: true }).click();
+  return reader;
+}
+
+/** Quelqu'un arrive après : le lien a déjà servi. */
+async function arriveLate(browser, userAgent, link) {
+  const late = await visitor(browser, userAgent);
+  await late.goto(link);
+  await late.getByRole("heading", { name: SCREEN.opened }).waitFor();
 }
 
 /** Une étape du parcours ; rend le problème si elle échoue. */
@@ -317,39 +354,62 @@ export async function stage(name, action) {
 }
 
 /**
- * Le parcours d'un secret, comme deux personnes le feraient : l'une le crée, l'autre l'ouvre,
+ * Le parcours d'un texte, comme deux personnes le feraient : l'une le crée, l'autre l'ouvre,
  * une troisième, arrivée après, le trouve déjà ouvert, et la première l'apprend par le lien
  * de suivi. Rend le premier problème, ou null.
  */
-export async function roundTrip(browser, origin, userAgent) {
-  const secret = `live-check ${randomUUID()}`;
+async function textTrip(browser, origin, userAgent) {
+  const text = `live-check ${randomUUID()}`;
   let sent;
   return (
-    (await stage(say("création", "creation"), async () => {
-      sent = await sendSecret(await visitor(browser, userAgent), origin, secret);
+    (await stage(say("création d'un texte", "creating a text"), async () => {
+      sent = await sendSecret(await visitor(browser, userAgent), origin, text);
     })) ??
-    (await stage(say("ouverture", "opening"), async () => {
-      const reader = await visitor(browser, userAgent);
-      await reader.goto(sent.link);
-      await reader.getByRole("button", { name: SCREEN.open, exact: true }).click();
-      await reader.getByText(secret, { exact: true }).waitFor();
+    (await stage(say("ouverture du texte", "opening the text"), async () => {
+      const reader = await openLink(browser, userAgent, sent.link);
+      await reader.getByText(text, { exact: true }).waitFor();
       await reader.waitForLoadState("networkidle");
     })) ??
-    (await stage(say("seconde ouverture", "second opening"), async () => {
-      const late = await visitor(browser, userAgent);
-      await late.goto(sent.link);
-      await late.getByRole("heading", { name: SCREEN.opened }).waitFor();
-    })) ??
-    (await stage(say("suivi", "status"), async () => {
+    (await stage(say("seconde ouverture du texte", "opening the text again"), () => arriveLate(browser, userAgent, sent.link))) ??
+    (await stage(say("suivi du texte", "status of the text"), async () => {
       await sent.follow.getByRole("button", { name: SCREEN.checkAgain, exact: true }).click();
       await sent.follow.getByRole("heading", { name: SCREEN.wasOpened }).waitFor();
     }))
   );
 }
 
+/** Le parcours d'un fichier : celui qui l'ouvre doit enregistrer les octets envoyés, et le lien ne plus servir. */
+async function fileTrip(browser, origin, userAgent) {
+  const bytes = randomBytes(FILE_BYTES);
+  let link;
+  return (
+    (await stage(say("création d'un fichier", "creating a file"), async () => {
+      link = await sendFile(await visitor(browser, userAgent), origin, bytes);
+    })) ??
+    (await stage(say("ouverture du fichier", "opening the file"), async () => {
+      const reader = await openLink(browser, userAgent, link);
+      const [download] = await Promise.all([reader.waitForEvent("download"), reader.getByRole("button", { name: SCREEN.save }).click()]);
+      const received = await readFile(await download.path());
+      if (!received.equals(bytes)) throw new Error(say("les octets reçus ne sont pas ceux envoyés", "the bytes received are not the bytes sent"));
+      await reader.waitForLoadState("networkidle");
+    })) ??
+    (await stage(say("seconde ouverture du fichier", "opening the file again"), () => arriveLate(browser, userAgent, link)))
+  );
+}
+
+/**
+ * Les deux parcours. Un fichier part en morceaux et se télécharge à part : il peut casser quand les
+ * textes passent encore. Chacun se joue donc même si l'autre échoue, et rend au plus un problème,
+ * qui dit lequel des deux ne passe plus.
+ */
+async function roundTrip(browser, origin, userAgent) {
+  const problems = [await textTrip(browser, origin, userAgent), await fileTrip(browser, origin, userAgent)];
+  return problems.filter((problem) => problem !== null);
+}
+
 /**
  * Renvoie la liste des écarts ; vide si le site sert exactement la construction, avec
- * exactement les en-têtes du code, et si un secret s'y ouvre une fois, pas deux.
+ * exactement les en-têtes du code, et si un texte et un fichier s'y ouvrent une fois, pas deux.
  *
  * @param {string} address
  * @param {string | null} ip où joindre le site juste après sa mise en ligne, quand le réseau d'ici
@@ -370,11 +430,8 @@ export async function checkLiveSite(address = `https://${projectConfig.domain}`,
     const page = await visit(await browser.newContext({ userAgent }), origin);
     if ("problem" in page) return [...problems, page.problem];
     problems.push(...(await compareToBuild(page.get, await readManifest(), secure)));
-    // Le parcours crée un secret : seulement sur la version attendue.
-    if (problems.length === 0) {
-      const problem = await roundTrip(browser, origin, userAgent);
-      if (problem !== null) problems.push(problem);
-    }
+    // Les parcours créent des secrets : seulement sur la version attendue.
+    if (problems.length === 0) problems.push(...(await roundTrip(browser, origin, userAgent)));
   } finally {
     await browser.close();
   }
@@ -439,8 +496,8 @@ if (import.meta.main) {
   }
   console.log(
     say(
-      `Site ${origin} conforme\u00a0: chaque fichier a l'empreinte de la construction, et un secret s'y ouvre une fois.`,
-      `${origin} matches: every file carries the build's fingerprint, and a secret opens there once.`,
+      `Site ${origin} conforme\u00a0: chaque fichier servi a l'empreinte de la construction, et deux secrets de test, un texte et un fichier, s'y ouvrent une fois.`,
+      `${origin} matches: every file served carries the build's fingerprint, and two test secrets, a text and a file, open there once.`,
     ),
   );
 }

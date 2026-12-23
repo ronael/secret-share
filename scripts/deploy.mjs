@@ -391,10 +391,11 @@ async function main() {
   for (let attempt = 1; attempt <= 6; attempt++) {
     problems = await checkLiveSite(undefined, ip);
     if (problems.length === 0) break;
+    // Un essai crée jusqu'à deux secrets : cette pause les garde sous la limite par adresse (`limits.creationsPerMinute`).
     await sleep(10_000);
   }
   if (problems.length > 0) await stopAfterFailedCheck(problems, tag, last, env);
-  console.log(say("  Chaque fichier servi a l'empreinte de la construction, et un secret s'ouvre une fois.", "  Every file served carries the build's fingerprint, and a secret opens once."));
+  console.log(say("  Chaque fichier servi a l'empreinte de la construction, et deux secrets de test, un texte et un fichier, s'ouvrent une fois.", "  Every file served carries the build's fingerprint, and two test secrets, a text and a file, open once."));
   if (spawnSync("git", ["push", "origin", tag], { cwd: root, stdio: "inherit" }).status !== 0) {
     throw new Incident(
       say(
