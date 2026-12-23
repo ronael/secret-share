@@ -2,7 +2,7 @@
  * Point d'entrée du navigateur et seul lieu d'assemblage : il lit l'adresse,
  * construit les adaptateurs, relie les cas d'usage aux stores et monte l'écran.
  */
-import { LINK_FORMAT, linkFormatOf, parseFollowFragment, parseLinkFragment, parseOwnerFragment, parseRequestFragment } from "../crypto";
+import { buildOwnerLink, LINK_FORMAT, linkFormatOf, parseFollowFragment, parseLinkFragment, parseOwnerFragment, parseRequestFragment } from "../crypto";
 import { type PageName, projectConfig, publicPages } from "../project/config/index";
 import { newReaderToken } from "../shared/protocol";
 import type { Route } from "./app/App";
@@ -12,7 +12,10 @@ import { createStore } from "./core/store";
 import { HttpAnswerDesk } from "./features/answer/adapters/http-answer-desk";
 import { createAnswerStore } from "./features/answer/store";
 import { createAnswering } from "./features/answer/usecases/answer-request";
+import { createRecovering } from "./features/answer/usecases/recover-request";
+import { BrowserPasskeys } from "./features/ask/adapters/browser-passkeys";
 import { HttpRequestKeeper } from "./features/ask/adapters/http-request-keeper";
+import { askMessages } from "./features/ask/messages";
 import { createAskStore } from "./features/ask/store";
 import { createAsking } from "./features/ask/usecases/ask-secret";
 import { HttpSecretUploader } from "./features/create/adapters/http-uploader";
@@ -97,6 +100,13 @@ function archiveName(count: number): string {
   return createMessages[language](formatFor(language)).composer.file.archiveName(count);
 }
 
+/** Les passkeys qui rouvrent une demande. Le gestionnaire de mots de passe en montre une neuve sous un nom qui dit à quoi elle sert. */
+const passkeys = new BrowserPasskeys(() => {
+  const language = locale.get();
+  const format = formatFor(language);
+  return askMessages[language](format).ways.passkey.name(format.fullDate(Date.now()));
+});
+
 // --- Les écrans d'un lien ----------------------------------------------------
 
 /** Un secret à ouvrir. `state` : ce que l'onglet en savait déjà, s'il est rechargé. */
@@ -135,10 +145,12 @@ function followSecret(fragment: string, sent: boolean): Route {
   return { name: "follow", store, link: `${origin}/${fragment}`, sent };
 }
 
+type AskRoute = Extract<Route, { name: "ask" }>;
+
 /** Demander un secret. `returning` : le lien privé d'une demande déjà faite. */
-function askSecret(returning: { fragment: string; copied: boolean } | null): Route {
+function askSecret(returning: { fragment: string; copied: boolean } | null): AskRoute {
   const link = returning === null ? null : parseOwnerFragment(returning.fragment);
-  const asking = createAsking(new HttpRequestKeeper(), origin, link);
+  const asking = createAsking(new HttpRequestKeeper(), passkeys, origin, link);
   if (returning === null) return waitForAnswer(createAskStore(asking, "start"));
   if (link === null) return { name: "ask", store: createAskStore(asking, "damaged") };
   keep({ request: returning.fragment, copied: returning.copied });
@@ -148,7 +160,7 @@ function askSecret(returning: { fragment: string; copied: boolean } | null): Rou
 }
 
 /** L'onglet se souvient de la demande tant qu'on attend ; puis, à la même place, la réponse s'ouvre comme tout autre secret. */
-function waitForAnswer(store: ReturnType<typeof createAskStore>): Route {
+function waitForAnswer(store: AskRoute["store"]): AskRoute {
   store.subscribe(({ phase, kept }) => {
     if (phase.name === "waiting") keep({ request: new URL(phase.info.privateLink).hash, copied: kept });
     if (phase.name === "gone" || phase.name === "unreadable") forget();
@@ -159,10 +171,26 @@ function waitForAnswer(store: ReturnType<typeof createAskStore>): Route {
   return { name: "ask", store };
 }
 
+/** On a retrouvé sa demande : la page qui attend la réponse prend la suite, dès que le serveur lui a dit où elle en est. */
+function recognize(fragment: string): void {
+  const route = askSecret({ fragment, copied: true });
+  const stop = route.store.subscribe(({ phase }) => {
+    if (phase.name === "checking") return;
+    stop();
+    // La réponse est déjà là : `waitForAnswer` vient de l'ouvrir à la place.
+    if (phase.name !== "answered") routes.set(route);
+  });
+}
+
 /** Répondre à une demande : y déposer un secret comme un autre, que la page confie à qui l'attend ; puis suivre ce secret. */
 function answerRequest(fragment: string): Route {
   const link = parseRequestFragment(fragment);
-  const store = createAnswerStore(link === null ? null : createAnswering(new HttpAnswerDesk(), link));
+  const desk = new HttpAnswerDesk();
+  const store = createAnswerStore(link === null ? null : { answering: createAnswering(desk, link), recovering: createRecovering(desk, passkeys, link) });
+  store.subscribe(({ phase }) => {
+    if (phase.name !== "recognized" || link === null) return;
+    recognize(new URL(buildOwnerLink(origin, { id: link.id, key: phase.ownerKey })).hash);
+  });
   // La personne ne règle rien : son secret attend aussi longtemps que la demande a attendu.
   const secret = newSecret({ ttlSeconds: projectConfig.limits.requestSeconds, passphrase: null });
   secret.subscribe(({ phase }) => {
@@ -215,7 +243,7 @@ function firstRoute(): Route {
     case "exposed":
       // La clé est partie au serveur avec l'adresse : on ne s'en sert plus.
       return arrival.link === "request"
-        ? { name: "ask", store: createAskStore(createAsking(new HttpRequestKeeper(), origin, null), "exposed") }
+        ? { name: "ask", store: createAskStore(createAsking(new HttpRequestKeeper(), passkeys, origin, null), "exposed") }
         : { name: "open", store: createOpenStore({ name: "invalid-link", reason: "exposed" }, false), asked: false, alone: false };
     case "page":
       return pageRoute();

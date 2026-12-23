@@ -49,7 +49,14 @@
     "invitation": "yX8tpxgVqFrnn5rSzwlEQyj7SNIpsGBdSmDwXV8ovBsKEHLGPoI-HjNvWwcR5H4gajdl6kp1OKJPbxRbvdMBy7jZ-e5TAotZ-o3nVdJBIe4m48XkwilyBrII1uqe",
     "keyring": "8YLafvJy2w-i5GXZOyGnVpC55NCvb5NIGOTvBMf5dqygg0gMJd-95cUuvuMdz_kxCEI-uHhoyA8TDiuqj3ogLmlzQyak5hfHz7Tdq6mVYlZcq0hKJH1lEjSkI4JLMaGXNC4-nqRAlDFpg0HSmL_QwZCCI9R1M1lnBx2OMMo",
     "answer": "BJ1rVZ0UgdK3pH-lwgcHe9OlC1QhENucpRBqODcCSkNPgKQCaE-BSqPfzkqwqJy1lOgz4p8YdL4gSc9pnbP_orxez51Etbj5ziqkn9IcMglT3a8j5_UFmf5viPcoMxwBPvSwzssI39rfmvx8_r-QpvkNDnY-liSKeR-f73x1PmKRVYejeY_zU6OGgsVxl_nGvnCZ_hBR0ulvX9w",
-    "answeredLink": "v1.iT2PZKH1DiiWDQ4LCdE7mw.LxE0OofOCLeQ75K5uwVjpLw0QisHhocOg7RJUK04Kw0.hMX2"
+    "answeredLink": "v1.iT2PZKH1DiiWDQ4LCdE7mw.LxE0OofOCLeQ75K5uwVjpLw0QisHhocOg7RJUK04Kw0.hMX2",
+    "passkeyValue": "1oP11Qs9lSf6MQdbkvou60O2rArh-QICxlKJJtDSS8g",
+    "passkeySpareKey": "6c1QL_dfOm8-d95UQd-0-Vh1tCCiIZmYy7PV2sc60dtYOXi8z6mkMSG_E5VoRvzwbwSQtlBJWSpyMyEs",
+    "passphrase": " L'e\u0301te\u0301 dernier\u00a0",
+    "normalizedPassphrase": "L'été dernier",
+    "passphraseToken": "c7iJk0BNVN-Zu4WvrXwIaKb0ZxaNDTj3gL60zmz0EzU",
+    "passphraseHash": "Dz08A0opQYIvcYyoijY4dW9JArxwJnXqNJbKIBolvqA",
+    "passphraseSpareKey": "HIk_PAgkwOOKyuwu92PS2itPTt-ZM7Ue-pj3Zj4Ipj3-GUEs81kH_IPe13pfHSy77wkdPgtMyd_j0bnq"
   },
   "refusedLinks": [
     "v1.BZUg3IdIksYTuOoAnK0O5w.QRYF3vsGTMbymAxsQB9SQuetquusAaFpR_p624YSoOw.3My",

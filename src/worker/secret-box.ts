@@ -25,11 +25,20 @@ import { projectConfig } from "../project/config/index";
 import { fromBase64Url, toBase64Url } from "../shared/base64url";
 import type { Ending } from "../shared/daily-totals";
 import { expectedPartBytes } from "../shared/layout";
-import type { GoneReason, RequestGoneReason } from "../shared/protocol";
+import type { GoneReason, RequestGoneReason, SpareKey } from "../shared/protocol";
 import { receiveWindowSeconds } from "../shared/receive-window";
 import { sameBytes, sha256 } from "./digest";
 import { dailyBudget } from "./objects";
-import { type AnswerResult, type CancelResult, type CollectResult, type NewRequestInput, RequestDesk, type RequestStatusResult } from "./request-desk";
+import {
+  type AnswerResult,
+  type CancelResult,
+  type CollectResult,
+  type NewRequestInput,
+  RequestDesk,
+  type RequestStatusResult,
+  type SpareKeyResult,
+  type UnlockResult,
+} from "./request-desk";
 import { tombstoneDeadline } from "./tombstone";
 
 /** Objets R2 à effacer, et envoi multipart à abandonner s'il y en a un. */
@@ -447,6 +456,14 @@ export class SecretBox extends DurableObject<Env> {
 
   async cancelRequest(token: string): Promise<CancelResult> {
     return this.desk.cancel(token);
+  }
+
+  async keepSpareKey(token: string, spare: SpareKey): Promise<SpareKeyResult> {
+    return this.desk.keepSpareKey(token, spare);
+  }
+
+  async unlockRequest(token: string): Promise<UnlockResult> {
+    return this.desk.unlock(token);
   }
 
   // --- Signalement -----------------------------------------------------------

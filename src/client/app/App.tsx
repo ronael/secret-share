@@ -29,14 +29,14 @@ export type Route =
   | { name: "text"; page: TextPageName }
   | LinkRoute;
 
-/** Les écrans d'un lien. Deux d'entre eux passent la main à un autre, sans que la page se recharge. */
+/** Les écrans d'un lien. Certains passent la main à un autre, sans que la page se recharge. */
 type LinkRoute =
   /** `asked`, `alone` : voir OpenPage. */
   | { name: "open"; store: OpenStore; asked: boolean; alone: boolean }
   | { name: "follow"; store: FollowStore; link: string; sent: boolean }
   /** Une fois la réponse arrivée, « open » prend la suite. */
   | { name: "ask"; store: AskStore }
-  /** Une fois la réponse partie, « follow » prend la suite. `secret` : ce qu'on y dépose. */
+  /** Une fois la réponse partie, « follow » prend la suite ; « ask », si c'est sa propre demande. `secret` : ce qu'on y dépose. */
   | { name: "answer"; store: AnswerStore; secret: CreateStore; onSent: () => void };
 
 /** Choisit l'écran ; chaque écran reçoit le store que le point d'entrée a préparé pour lui. */
@@ -81,7 +81,7 @@ function LinkScreen({ route, follows }: { route: LinkRoute; follows: boolean }) 
     case "follow":
       return <FollowPage store={route.store} link={route.link} sent={route.sent} />;
     case "ask":
-      return <AskPage store={route.store} />;
+      return <AskPage store={route.store} follows={follows} />;
     case "answer":
       return <AnswerScreen route={route} />;
   }

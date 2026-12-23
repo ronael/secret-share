@@ -2,8 +2,8 @@ import { CryptoError, normalizePassphrase, textByteLength } from "../../../crypt
 import { projectConfig } from "../../../project/config/index";
 import { type CreationProblem, creationProblem } from "../../core/creation-problem";
 import { ApiError, isAbort } from "../../core/http";
+import { suggestPassphrase } from "../../core/passphrase";
 import { createStore, type Store } from "../../core/store";
-import { suggestPassphrase } from "./passphrase";
 import { FileChangedError } from "./read-file";
 import type { CreatedSecret, CreateOptions, SecretContent } from "./usecases/create-secret";
 import { zipSize } from "./zip";

@@ -20,11 +20,14 @@ import {
   normalizePassphrase,
   openAnswer,
   openKeyring,
+  openWithPasskey,
+  openWithPassphrase,
   ownerToken,
   parseFollowFragment,
   parseLinkFragment,
   parseOwnerFragment,
   parseRequestFragment,
+  passphraseLock,
   type SecretKeys,
 } from "../../src/crypto";
 import { checkCode } from "../../src/crypto/link";
@@ -38,6 +41,7 @@ import {
   INVITATION_BYTES,
   KEYRING_BYTES,
   PART_BYTES,
+  SPARE_KEY_BYTES,
   TEXT_CIPHERTEXT_BYTES,
 } from "../../src/shared/layout";
 import { apiPaths, type ErrorCode, GONE_REASONS, REQUEST_GONE_REASONS } from "../../src/shared/protocol";
@@ -197,6 +201,16 @@ describe("exemples publiés avec la documentation du format", () => {
     expect(linkFragment(answered)).toBe(request.answeredLink);
   });
 
+  it("rendent la clé du lien privé avec une passkey, ou avec une phrase de passe", async () => {
+    const { requestKey, ownerKey, passkeyValue, passkeySpareKey, passphrase, ...expected } = vectors.request;
+    const key = fromBase64Url(requestKey);
+    expect(toBase64Url(await openWithPasskey(key, fromBase64Url(passkeyValue), passkeySpareKey))).toBe(ownerKey);
+    expect(normalizePassphrase(passphrase)).toBe(expected.normalizedPassphrase);
+    const lock = await passphraseLock(key, passphrase);
+    expect(lock).toMatchObject({ token: expected.passphraseToken, tokenHash: expected.passphraseHash });
+    expect(toBase64Url(await openWithPassphrase(lock, expected.passphraseSpareKey))).toBe(ownerKey);
+  });
+
   it("refusent les liens abîmés ou d'une autre version", () => {
     expect(vectors.refusedLinks.length).toBeGreaterThan(3);
     for (const link of vectors.refusedLinks) expect(parseLinkFragment(link), link).toBeNull();
@@ -268,6 +282,7 @@ describe("documentation du format", () => {
       INVITATION_BYTES,
       KEYRING_BYTES,
       ANSWER_BYTES,
+      SPARE_KEY_BYTES,
       FILE_HEADER_MAX_BYTES,
       FILE_CIPHERTEXT_MAX_BYTES,
       limits.jsonBodyMaxBytes,

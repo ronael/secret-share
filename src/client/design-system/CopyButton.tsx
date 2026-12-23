@@ -16,6 +16,8 @@ export interface CopyButtonProps {
   onCopied?: () => void;
   /** Le navigateur a refusé : à l'appelant de le dire, et d'aider à copier à la main. */
   onRefused: () => void;
+  /** Sur un petit téléphone, l'icône seule ; le libellé reste pour les lecteurs d'écran. */
+  shrinks?: boolean;
   variant?: ButtonVariant;
   size?: ButtonSize;
   className?: string;
@@ -33,6 +35,7 @@ export function CopyButton({
   copiedAnnouncement,
   onCopied,
   onRefused,
+  shrinks = false,
   variant = "primary",
   size = "lg",
   className,
@@ -43,6 +46,7 @@ export function CopyButton({
   useEffect(() => () => clearTimeout(timer.current), []);
 
   const iconSize = size === "lg" ? "size-5" : "size-[1.125rem]";
+  const labelClass = shrinks ? "max-[24rem]:sr-only" : undefined;
   return (
     <>
       <button
@@ -68,13 +72,13 @@ export function CopyButton({
           main={
             <>
               <Icon name="copy" className={iconSize} />
-              {label}
+              <span className={labelClass}>{label}</span>
             </>
           }
           alt={
             <>
               <DrawnCheck drawn={copied} className={iconSize} />
-              {copiedLabel}
+              <span className={labelClass}>{copiedLabel}</span>
             </>
           }
         />

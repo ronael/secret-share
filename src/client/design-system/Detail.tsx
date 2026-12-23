@@ -9,7 +9,7 @@ export function Detail({ icon, term, children }: { icon: IconName; term: string;
         <Icon name={icon} className="size-[1.125rem]" />
         {term}
       </dt>
-      <dd className="min-w-0 text-right font-medium">{children}</dd>
+      <dd className="min-w-0 text-right font-medium text-balance">{children}</dd>
     </div>
   );
 }

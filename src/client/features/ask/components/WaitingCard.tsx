@@ -1,15 +1,22 @@
 import { useState } from "react";
 import { CheckBar } from "../../../design-system/CheckBar";
 import { Detail } from "../../../design-system/Detail";
-import { KeepLinkGesture } from "../../../design-system/Gesture";
 import { type LinkOutcome, LinkSlab } from "../../../design-system/LinkSlab";
 import { Notice } from "../../../design-system/Notice";
 import { useFormat, useMessages } from "../../../i18n/context";
 import { askMessages } from "../messages";
-import type { AskStore, Waiting } from "../store";
+import type { AskState, AskStore, Waiting } from "../store";
+import { WaysBack } from "./WaysBack";
 
-/** La demande attend une réponse : le lien à envoyer, celui à garder, et de quand date ce qu'on voit. */
-export function WaitingCard({ store, phase, kept }: { store: AskStore; phase: Waiting; kept: boolean }) {
+export interface WaitingCardProps {
+  store: AskStore;
+  phase: Waiting;
+  kept: boolean;
+  adding: AskState["adding"];
+}
+
+/** La demande attend une réponse : le lien à envoyer, de quoi revenir, et de quand date ce qu'on voit. */
+export function WaitingCard({ store, phase, kept, adding }: WaitingCardProps) {
   const t = useMessages(askMessages);
   const format = useFormat();
   const [outcome, setOutcome] = useState<LinkOutcome | null>(null);
@@ -30,7 +37,7 @@ export function WaitingCard({ store, phase, kept }: { store: AskStore; phase: Wa
         <Notice message={outcome === "refused" ? t.copyRefused : null} className="pt-3" />
       </div>
       <div className="divide-y divide-border px-4 sm:px-5">
-        <KeepLinkGesture link={info.privateLink} texts={t.keepLink} emphasis={!kept} onCopied={() => store.linkKept()} />
+        <WaysBack store={store} info={info} kept={kept} adding={adding} />
         <dl className="divide-y divide-border pb-1">
           <Detail icon="clock" term={t.expires}>
             {format.deadline(info.expiresAt)}

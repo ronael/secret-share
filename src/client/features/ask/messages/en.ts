@@ -1,12 +1,25 @@
 import { projectConfig } from "../../../../project/config/index";
 import { nextUtcDay } from "../../../../shared/day";
+import type { WatchProblem } from "../../../core/watch";
 import type { Format } from "../../../i18n/format";
 import type { AskMessages } from "./fr";
 
 /** Asking someone for a secret, in English. */
 export function askEn(f: Format): AskMessages {
-  const { limits } = projectConfig;
+  const { limits, crypto } = projectConfig;
   const life = f.duration(limits.requestSeconds);
+  const watched = (problem: WatchProblem): string => {
+    switch (problem) {
+      case "network":
+        return "The server is not responding. Check your connection, then try again.";
+      case "blocked":
+        return "The service refused this request. Try again in a moment, or from another connection.";
+      case "quota":
+        return `The service has reached its daily limit. Come back ${f.deadline(nextUtcDay(Date.now()))}.`;
+      case "refused":
+        return "The server does not recognize this private link.";
+    }
+  };
   return {
     start: {
       lead: "Ask for a secret.",
@@ -52,13 +65,60 @@ export function askEn(f: Format): AskMessages {
       share: "Share",
     },
     copyRefused: "Your browser refused to copy. The link is selected: copy it by hand.",
-    keepLink: {
-      title: "To come back here",
-      body: "Keep this private link to yourself: it alone opens the answer. If you lose it, nobody can read it.",
-      copy: "Copy the private link",
-      copied: "Copied",
-      copiedAnnouncement: "Private link copied.",
-      copyRefused: "Your browser refused to copy. The link is selected below: copy it by hand.",
+    ways: {
+      title: "To find the answer again",
+      needed: "Choose a way before you close this page. Without one, nobody can read the answer.",
+      ready: "All set: you can close this page.",
+      passkey: {
+        title: "Passkey",
+        text: "Reopen the link you sent: your face or fingerprint is enough.",
+        action: "Add",
+        busy: "Waiting…",
+        done: "Added",
+        doneAnnouncement: "Passkey added.",
+        name: (day) => `My requests, ${day}`,
+      },
+      passphrase: {
+        title: "Passphrase",
+        text: "Reopen the link you sent, then type it.",
+        action: "Choose",
+        change: "Change",
+        doneAnnouncement: "Passphrase saved.",
+        name: (expiry) => `Request expiring ${expiry}`,
+        label: "Your passphrase",
+        placeholder: `At least ${crypto.passphraseAdvisedLength} characters`,
+        reveal: "Show the passphrase",
+        suggest: "Suggest",
+        suggestedAnnouncement: "Passphrase suggested, shown in the field.",
+        copy: "Copy",
+        copied: "Copied",
+        copiedAnnouncement: "Passphrase copied.",
+        hint: "Only you will know it: the service cannot give it back to you.",
+        suggested: "Copy it now: it will not be shown again.",
+        copyRefused: "Your browser refused to copy. The passphrase is selected: copy it by hand.",
+        save: "Save",
+        saving: "Saving…",
+      },
+      link: {
+        title: "Private link",
+        text: "It opens the answer on its own: keep it to yourself.",
+        copy: "Copy",
+        copied: "Copied",
+        copiedAnnouncement: "Private link copied.",
+        copyRefused: "Your browser refused to copy. The link is selected below: copy it by hand.",
+      },
+      problem(problem) {
+        switch (problem) {
+          case "cancelled":
+            return "No passkey was added. Try again, or choose another way.";
+          case "unsupported":
+            return "This device does not allow it. Choose another way.";
+          case "too-short":
+            return `Too short, it could be guessed: it takes at least ${crypto.passphraseAdvisedLength} characters.`;
+          default:
+            return watched(problem);
+        }
+      },
     },
     arrived: "The answer is here.",
     expires: "Expires",
@@ -69,18 +129,7 @@ export function askEn(f: Format): AskMessages {
     again: "Check again",
     still: "Still nothing",
     unreachable: { lead: "Could not check.", soft: "For now.", retry: "Try again" },
-    problem(problem) {
-      switch (problem) {
-        case "network":
-          return "The server is not responding. Check your connection, then try again.";
-        case "blocked":
-          return "The service refused this request. Try again in a moment, or from another connection.";
-        case "quota":
-          return `The service has reached its daily limit. Come back ${f.deadline(nextUtcDay(Date.now()))}.`;
-        case "refused":
-          return "The server does not recognize this private link.";
-      }
-    },
+    problem: watched,
     cancel: {
       title: "Sent to the wrong person?",
       body: "As long as nobody has answered, you can cancel the request.",

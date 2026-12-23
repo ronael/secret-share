@@ -7,8 +7,8 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { acceptInvitation, answerToken, newMasterSecret, openAnswer, openKeyring, ownerToken, type SecretLink, sealAnswer } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
-import { toBase64Url } from "../../src/shared/base64url";
-import { ANSWER_BYTES, INVITATION_BYTES, KEYRING_BYTES } from "../../src/shared/layout";
+import { fromBase64Url, toBase64Url } from "../../src/shared/base64url";
+import { ANSWER_BYTES, INVITATION_BYTES, KEYRING_BYTES, SPARE_KEY_BYTES } from "../../src/shared/layout";
 import { type CollectResponse, newSecretId, type RequestStatusResponse } from "../../src/shared/protocol";
 import { Operations } from "../../src/worker/operations";
 import { REQUEST_KEY } from "../../src/worker/request-desk";
@@ -22,8 +22,13 @@ const random = (size: number) => toBase64Url(crypto.getRandomValues(new Uint8Arr
 const status = async (id: string) => (await call("/api/request/status", { id, origin: null })).json() as RequestStatusResponse;
 const collect = async (request: StoredRequest) => postJson("/api/request/collect", { token: (await ownerToken(request.ownerKey)).token }, { id: request.id });
 const cancel = async (request: StoredRequest) => postJson("/api/request/cancel", { token: (await ownerToken(request.ownerKey)).token }, { id: request.id });
+const keepSpare = async (request: StoredRequest, spare: object) =>
+  postJson("/api/request/spare-key", { token: (await ownerToken(request.ownerKey)).token, ...spare }, { id: request.id });
+const unlock = (request: StoredRequest, token: string) => postJson("/api/request/unlock", { token }, { id: request.id });
 const answer = async (request: StoredRequest, sealed: string) =>
   postJson("/api/request/answer", { token: (await answerToken(request.requestKey)).token, answer: sealed }, { id: request.id });
+
+const hashOf = async (token: string) => toBase64Url(new Uint8Array(await crypto.subtle.digest("SHA-256", fromBase64Url(token))));
 
 /** Tout ce que garde l'objet : ses enregistrements, et son alarme. */
 const contents = (id: string) =>
@@ -251,6 +256,68 @@ describe("demande de secret", () => {
     expect((await call("/api/request/status")).response.status).toBe(400);
     expect((await postJson("/api/request/cancel", { token: randomToken() }, { id: request.id, origin: "https://ailleurs.example" })).response.status).toBe(403);
     expect(await status(request.id)).toMatchObject({ state: "waiting" });
+  });
+
+  it("rend le double de sa clé à qui a la passkey ou la phrase, avant comme après la réponse", async () => {
+    const request = await createRequest();
+    const [forPasskey, forPhrase, phrase] = [random(SPARE_KEY_BYTES), random(SPARE_KEY_BYTES), randomToken()];
+    expect((await keepSpare(request, { kind: "passkey", spareKey: forPasskey })).json()).toEqual({ state: "kept" });
+    expect((await keepSpare(request, { kind: "passphrase", spareKey: forPhrase, tokenHash: await hashOf(phrase) })).json()).toEqual({ state: "kept" });
+    // Le double de la phrase ne se montre jamais sans son jeton : on pourrait sinon essayer des phrases chez soi.
+    const waiting = { state: "waiting", expiresAt: request.expiresAt, passkey: forPasskey, passphrase: true };
+    expect(await status(request.id)).toEqual({ ...waiting, invitation: request.sealed.invitation });
+    expect((await collect(request)).json()).toEqual({ ...waiting, keyring: request.sealed.keyring });
+    await answer(request, random(ANSWER_BYTES));
+    expect(await status(request.id)).toEqual({ state: "answered", passkey: forPasskey, passphrase: true });
+    for (let time = 0; time < 2; time++) expect((await unlock(request, phrase)).json()).toEqual({ state: "unlocked", spareKey: forPhrase });
+    // Remplacé, l'ancien double n'existe plus.
+    const other = random(SPARE_KEY_BYTES);
+    await keepSpare(request, { kind: "passkey", spareKey: other });
+    expect(await status(request.id)).toMatchObject({ passkey: other });
+  });
+
+  it("efface le double de la phrase au cinquième jeton faux, sans toucher à la demande ni au reste", async () => {
+    const request = await createRequest();
+    const phrase = randomToken();
+    const forPasskey = random(SPARE_KEY_BYTES);
+    await keepSpare(request, { kind: "passkey", spareKey: forPasskey });
+    await keepSpare(request, { kind: "passphrase", spareKey: random(SPARE_KEY_BYTES), tokenHash: await hashOf(phrase) });
+    const { alarm } = await contents(request.id);
+    for (let left = projectConfig.limits.openAttempts - 1; left >= 0; left--) {
+      const refused = await unlock(request, randomToken());
+      expect(refused.response.status).toBe(403);
+      expect(refused.json()).toEqual({ error: "bad-token", attemptsLeft: left });
+    }
+    // Trop tard, même pour la bonne phrase.
+    expect((await unlock(request, phrase)).json()).toEqual({ error: "bad-token", attemptsLeft: 0 });
+    expect(await status(request.id)).toEqual({ state: "waiting", expiresAt: request.expiresAt, invitation: request.sealed.invitation, passkey: forPasskey });
+    expect((await collect(request)).json()).toMatchObject({ state: "waiting" });
+    expect((await contents(request.id)).alarm).toBe(alarm);
+  });
+
+  it("ne garde de double que de qui a le lien privé, et n'en garde plus aucun une fois la demande finie", async () => {
+    const request = await createRequest();
+    const spare = { kind: "passkey", spareKey: random(SPARE_KEY_BYTES) };
+    const { token: answering } = await answerToken(request.requestKey);
+    expect((await postJson("/api/request/spare-key", { token: answering, ...spare }, { id: request.id })).json()).toEqual({ error: "bad-token" });
+    const wrong = [
+      { ...spare, spareKey: random(SPARE_KEY_BYTES + 1) },
+      { ...spare, kind: "autre" },
+      { kind: "passphrase", spareKey: spare.spareKey },
+      { kind: "passphrase", spareKey: spare.spareKey, tokenHash: "court" },
+    ];
+    for (const body of wrong) expect((await keepSpare(request, body)).response.status, JSON.stringify(body)).toBe(400);
+    expect(await status(request.id)).toEqual({ state: "waiting", expiresAt: request.expiresAt, invitation: request.sealed.invitation });
+
+    await keepSpare(request, spare);
+    await cancel(request);
+    const gone = { state: "gone", reason: "cancelled" };
+    expect((await keepSpare(request, spare)).json()).toEqual(gone);
+    expect((await unlock(request, randomToken())).json()).toEqual(gone);
+    expect(JSON.stringify(await contents(request.id))).not.toContain(spare.spareKey);
+    const nowhere = newSecretId();
+    expect((await postJson("/api/request/unlock", { token: randomToken() }, { id: nowhere })).json()).toEqual({ state: "gone" });
+    expect(await footprint(stubFor(nowhere))).toEqual(NOTHING);
   });
 
   it("s'efface quand on la signale, réponse comprise, et ne garde alors plus rien d'elle", async () => {

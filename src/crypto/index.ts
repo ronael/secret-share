@@ -6,7 +6,7 @@ export type { Bytes } from "./bytes";
 export { CryptoError, type CryptoErrorCode } from "./errors";
 export { clampFileName, cleanFileName, FileDecryptor, FileEncryptor, type DecryptedFile, type FileContent, type FileHeader } from "./file";
 export { buildFollowLink, type FollowLink, isFollowFragment, newFollowToken, parseFollowFragment } from "./follow-link";
-export { deriveSecretKeys, newMasterSecret, normalizePassphrase, type SecretKeys } from "./keys";
+export { deriveSecretKeys, newMasterSecret, normalizePassphrase, passphraseLength, type SecretKeys } from "./keys";
 export { buildLink, LINK_FORMAT, linkFormatOf, linkFragment, parseLinkFragment, type SecretLink } from "./link";
 export { decryptText, encryptText, textByteLength } from "./text";
 export {
@@ -28,3 +28,12 @@ export {
   sealAnswer,
   type SealedRequest,
 } from "./request";
+export {
+  openWithPasskey,
+  openWithPassphrase,
+  PASSKEY_VALUE_BYTES,
+  type PassphraseLock,
+  passphraseLock,
+  sealForPasskey,
+  sealForPassphrase,
+} from "./spare-key";

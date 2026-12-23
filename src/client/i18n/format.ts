@@ -18,6 +18,8 @@ export interface Format {
   deadline(timestamp: number, now?: number): string;
   /** La même, avec une date abrégée, là où la place manque : « sam. 26 déc., 20:19 ». */
   shortDeadline(timestamp: number, now?: number): string;
+  /** Un jour, année comprise, pour ce qu'on relira plus tard : « 19 décembre 2026 ». */
+  fullDate(timestamp: number): string;
   /** « 1 heure », « 24 heures », « 7 jours ». */
   duration(seconds: number): string;
   /** La même, en abrégé, là où la place manque : « 1 h », « 24 h », « 7 j ». */
@@ -85,6 +87,7 @@ export function createFormat(locale: Locale, tag: string): Format {
   const date = new Intl.DateTimeFormat(tag, { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
   const shortDate = new Intl.DateTimeFormat(tag, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const time = new Intl.DateTimeFormat(tag, { hour: "2-digit", minute: "2-digit" });
+  const fullDate = new Intl.DateTimeFormat(tag, { dateStyle: "long" });
   const bytes = (value: number) => `${count.format(value)}\u00a0${words.byte(value)}`;
   const near = (timestamp: number, now: number, further: Intl.DateTimeFormat) => {
     const target = new Date(timestamp);
@@ -111,6 +114,7 @@ export function createFormat(locale: Locale, tag: string): Format {
     date: (timestamp) => date.format(new Date(timestamp)),
     deadline: (timestamp, now = Date.now()) => near(timestamp, now, date),
     shortDeadline: (timestamp, now = Date.now()) => near(timestamp, now, shortDate),
+    fullDate: (timestamp) => fullDate.format(timestamp),
     duration(seconds) {
       const { value, unit } = measure(seconds);
       return `${decimal.format(value)}\u00a0${words[unit](value)}`;

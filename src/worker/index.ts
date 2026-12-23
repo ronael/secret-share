@@ -42,7 +42,7 @@ import {
   withHeaders,
 } from "./http";
 import { box, dailyBudget } from "./objects";
-import { answerRequest, cancelRequest, collectAnswer, createRequest, readNewRequest, requestStatus } from "./request-routes";
+import { answerRequest, cancelRequest, collectAnswer, createRequest, keepSpareKey, readNewRequest, requestStatus, unlockRequest } from "./request-routes";
 
 export { DailyBudget } from "./daily-budget";
 export { Operations } from "./operations";
@@ -305,6 +305,10 @@ async function route(request: Request, url: URL, env: WorkerEnv, options: Worker
         return collectAnswer(request, env, targetId(request));
       case `POST ${apiPaths.requestCancel}`:
         return cancelRequest(request, env, targetId(request));
+      case `POST ${apiPaths.requestSpareKey}`:
+        return keepSpareKey(request, env, targetId(request));
+      case `POST ${apiPaths.requestUnlock}`:
+        return unlockRequest(request, env, targetId(request));
     }
     throw new HttpError("not-found");
   }

@@ -3,15 +3,27 @@ import { nextUtcDay } from "../../../../shared/day";
 import type { CreationProblem } from "../../../core/creation-problem";
 import type { WatchProblem } from "../../../core/watch";
 import type { Format } from "../../../i18n/format";
-import type { AskEnd } from "../store";
+import type { AskEnd, SpareProblem } from "../store";
 
 /**
  * Les textes de la personne qui demande un secret, en français : la référence des autres
  * langues. Chaque titre tient en deux lignes sur un ordinateur : l'écran ne saute pas.
  */
 export function askFr(f: Format) {
-  const { limits } = projectConfig;
+  const { limits, crypto } = projectConfig;
   const life = f.duration(limits.requestSeconds);
+  const watched = (problem: WatchProblem): string => {
+    switch (problem) {
+      case "network":
+        return "Le serveur ne répond pas. Vérifiez votre connexion, puis réessayez.";
+      case "blocked":
+        return "Le service a refusé cette demande. Réessayez dans un moment, ou depuis une autre connexion.";
+      case "quota":
+        return `Le service a atteint sa limite du jour. Revenez ${f.deadline(nextUtcDay(Date.now()))}.`;
+      case "refused":
+        return "Le serveur ne reconnaît pas ce lien privé.";
+    }
+  };
   return {
     start: {
       lead: "Demandez un secret.",
@@ -59,13 +71,63 @@ export function askFr(f: Format) {
       share: "Partager",
     },
     copyRefused: "Votre navigateur a refusé la copie. Le lien est sélectionné\u00a0: copiez-\u2060le à la main.",
-    keepLink: {
-      title: "Pour revenir ici",
-      body: "Gardez ce lien privé pour vous\u00a0: lui seul ouvre la réponse. Perdu, personne ne pourra la lire.",
-      copy: "Copier le lien privé",
-      copied: "Copié",
-      copiedAnnouncement: "Lien privé copié.",
-      copyRefused: "Votre navigateur a refusé la copie. Le lien est sélectionné ci-dessous\u00a0: copiez-\u2060le à la main.",
+    /** Les moyens de rouvrir la demande, une fois cette page fermée. */
+    ways: {
+      title: "Pour retrouver la réponse",
+      needed: "Choisissez un moyen avant de fermer cette page. Sans lui, personne ne pourra lire la réponse.",
+      ready: "C'est prêt\u00a0: vous pouvez fermer cette page.",
+      passkey: {
+        title: "Passkey",
+        text: "Rouvrez le lien envoyé\u00a0: votre visage ou votre empreinte suffit.",
+        action: "Ajouter",
+        busy: "En attente…",
+        done: "Ajoutée",
+        doneAnnouncement: "Passkey ajoutée.",
+        /** Le nom sous lequel le gestionnaire de mots de passe la montre. */
+        name: (day: string) => `Mes demandes, ${day}`,
+      },
+      passphrase: {
+        title: "Phrase de passe",
+        text: "Rouvrez le lien envoyé, puis tapez-\u2060la.",
+        action: "Choisir",
+        change: "Changer",
+        doneAnnouncement: "Phrase de passe enregistrée.",
+        /** Le nom sous lequel le gestionnaire de mots de passe la retient : chaque demande a la sienne. */
+        name: (expiry: string) => `Demande qui expire ${expiry}`,
+        label: "Votre phrase de passe",
+        placeholder: `Au moins ${crypto.passphraseAdvisedLength}\u00a0caractères`,
+        reveal: "Afficher la phrase de passe",
+        suggest: "Proposer",
+        suggestedAnnouncement: "Phrase de passe proposée, visible dans le champ.",
+        copy: "Copier",
+        copied: "Copiée",
+        copiedAnnouncement: "Phrase de passe copiée.",
+        hint: "Vous seul la connaîtrez\u00a0: le service ne peut pas vous la rendre.",
+        suggested: "Copiez-\u2060la maintenant\u00a0: elle ne s'affichera plus.",
+        copyRefused: "Votre navigateur a refusé la copie. La phrase est sélectionnée\u00a0: copiez-\u2060la à la main.",
+        save: "Enregistrer",
+        saving: "Enregistrement…",
+      },
+      link: {
+        title: "Lien privé",
+        text: "Il ouvre la réponse à lui seul\u00a0: gardez-\u2060le pour vous.",
+        copy: "Copier",
+        copied: "Copié",
+        copiedAnnouncement: "Lien privé copié.",
+        copyRefused: "Votre navigateur a refusé la copie. Le lien est sélectionné ci-dessous\u00a0: copiez-\u2060le à la main.",
+      },
+      problem(problem: SpareProblem): string {
+        switch (problem) {
+          case "cancelled":
+            return "Aucune passkey n'a été ajoutée. Réessayez, ou choisissez un autre moyen.";
+          case "unsupported":
+            return "Cet appareil ne le permet pas. Choisissez un autre moyen.";
+          case "too-short":
+            return `Trop courte, elle se devinerait\u00a0: il en faut au moins ${crypto.passphraseAdvisedLength}\u00a0caractères.`;
+          default:
+            return watched(problem);
+        }
+      },
     },
     /** Le titre de l'onglet, quand elle arrive alors qu'on est ailleurs. */
     arrived: "La réponse est arrivée.",
@@ -81,18 +143,7 @@ export function askFr(f: Format) {
     still: "Toujours rien",
     /** Le serveur n'a jamais répondu : on ne sait rien de la demande. */
     unreachable: { lead: "Impossible de vérifier.", soft: "Pour le moment.", retry: "Réessayer" },
-    problem(problem: WatchProblem): string {
-      switch (problem) {
-        case "network":
-          return "Le serveur ne répond pas. Vérifiez votre connexion, puis réessayez.";
-        case "blocked":
-          return "Le service a refusé cette demande. Réessayez dans un moment, ou depuis une autre connexion.";
-        case "quota":
-          return `Le service a atteint sa limite du jour. Revenez ${f.deadline(nextUtcDay(Date.now()))}.`;
-        case "refused":
-          return "Le serveur ne reconnaît pas ce lien privé.";
-      }
-    },
+    problem: watched,
     cancel: {
       title: "Envoyée à la mauvaise personne\u00a0?",
       body: "Tant que personne n'a répondu, vous pouvez annuler la demande.",

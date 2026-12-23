@@ -12,7 +12,7 @@ import { Crossfade } from "../../../design-system/Crossfade";
 import { ServerChecking, ServerUnreachable } from "../../../design-system/ServerWait";
 import { useLocale, useMessages } from "../../../i18n/context";
 import { type AskMessages, askMessages } from "../messages";
-import type { Answered, AskPhase, AskStore } from "../store";
+import type { Answered, AskPhase, AskState, AskStore } from "../store";
 import { headingFor, RequestScreen } from "./RequestScreen";
 
 /** Ce que l'écran peut montrer : une fois la réponse arrivée, la page d'ouverture prend la suite. */
@@ -35,17 +35,23 @@ function tabTitle(phase: AskPhase, fresh: boolean, t: AskMessages, startTitle: s
   }
 }
 
+export interface AskPageProps {
+  store: AskStore;
+  /** On vient de retrouver sa demande par le lien envoyé : cette page prend la suite d'une autre. */
+  follows: boolean;
+}
+
 /** Écran de qui demande un secret : créer la demande, l'envoyer, puis attendre la réponse au même endroit. */
-export function AskPage({ store }: { store: AskStore }) {
+export function AskPage({ store, follows }: AskPageProps) {
   const state = useStore(store);
   const phase = useLast(state.phase, isShown, { name: "checking", slow: false });
   const t = useMessages(askMessages);
-  const announce = useAnnounce(phase.name !== "checking");
+  const announce = useAnnounce(phase.name !== "checking", follows);
   const startTitle = pageTitle("request", useLocale());
   useDocumentTitle(tabTitle(state.phase, state.fresh, t, startTitle)?.replace(/\.$/, "") ?? null);
 
   const waiting = state.phase.name === "waiting";
-  // Sans le lien privé, la réponse serait perdue pour de bon.
+  // Sans aucun moyen de revenir, la réponse serait perdue pour de bon.
   useLeaveWarning(waiting && !state.kept);
   useReturn(useCallback(() => void store.comeBack(), [store]));
   useRepeat(
@@ -56,7 +62,7 @@ export function AskPage({ store }: { store: AskStore }) {
   return (
     <Column>
       <Crossfade id={screenFor(phase)}>
-        <Screen store={store} phase={phase} fresh={state.fresh} kept={state.kept} announce={announce} />
+        <Screen store={store} phase={phase} fresh={state.fresh} kept={state.kept} adding={state.adding} announce={announce} />
       </Crossfade>
     </Column>
   );
@@ -73,10 +79,11 @@ interface ScreenProps {
   phase: ShownPhase;
   fresh: boolean;
   kept: boolean;
+  adding: AskState["adding"];
   announce: boolean;
 }
 
-function Screen({ store, phase, fresh, kept, announce }: ScreenProps) {
+function Screen({ store, phase, fresh, kept, adding, announce }: ScreenProps) {
   const t = useMessages(askMessages);
   switch (phase.name) {
     case "checking":
@@ -94,6 +101,6 @@ function Screen({ store, phase, fresh, kept, announce }: ScreenProps) {
         />
       );
     default:
-      return <RequestScreen store={store} phase={phase} fresh={fresh} kept={kept} announce={announce} />;
+      return <RequestScreen store={store} phase={phase} fresh={fresh} kept={kept} adding={adding} announce={announce} />;
   }
 }

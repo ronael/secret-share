@@ -10,14 +10,14 @@ import { Crossfade } from "../../../design-system/Crossfade";
 import { ServerChecking, ServerUnreachable } from "../../../design-system/ServerWait";
 import { useMessages } from "../../../i18n/context";
 import { type AnswerMessages, answerMessages } from "../messages";
-import type { AnswerPhase, AnswerStore } from "../store";
+import type { AnswerPhase, AnswerState, AnswerStore, Recognized } from "../store";
 import { ClosedRequest } from "./ClosedRequest";
 import { UndeliveredAnswer } from "./UndeliveredAnswer";
 import { Writing } from "./Writing";
 
-/** Ce que l'écran peut montrer : une fois la réponse partie, le suivi prend la suite. */
-type ShownPhase = Exclude<AnswerPhase, { name: "delivered" }>;
-const isShown = (phase: AnswerPhase): phase is ShownPhase => phase.name !== "delivered";
+/** Ce que l'écran peut montrer : une fois la réponse partie, ou la demande retrouvée par qui l'a faite, un autre prend la suite. */
+type ShownPhase = Exclude<AnswerPhase, { name: "delivered" } | Recognized>;
+const isShown = (phase: AnswerPhase): phase is ShownPhase => phase.name !== "delivered" && phase.name !== "recognized";
 
 /** Les états qui se partagent un écran : passer de l'un à l'autre ne le remplace pas. */
 const SCREENS: Record<ShownPhase["name"], string> = {
@@ -59,7 +59,8 @@ export interface AnswerPageProps {
 
 /** Écran de la personne à qui l'on demande un secret : savoir qui demande, puis répondre. */
 export function AnswerPage({ store, composer, sealed, onSent }: AnswerPageProps) {
-  const { phase: latest } = useStore(store);
+  const state = useStore(store);
+  const latest = state.phase;
   const phase = useLast(latest, isShown, { name: "checking", slow: false });
   const t = useMessages(answerMessages);
   const announce = useAnnounce(phase.name !== "checking");
@@ -77,13 +78,21 @@ export function AnswerPage({ store, composer, sealed, onSent }: AnswerPageProps)
   return (
     <Column>
       <Crossfade id={phase.name === "checking" && phase.slow ? "longue-attente" : SCREENS[phase.name]}>
-        <Screen store={store} phase={phase} announce={announce} composer={composer} />
+        <Screen store={store} state={state} phase={phase} announce={announce} composer={composer} />
       </Crossfade>
     </Column>
   );
 }
 
-function Screen({ store, phase, announce, composer }: { store: AnswerStore; phase: ShownPhase; announce: boolean; composer: ReactNode }) {
+interface ScreenProps {
+  store: AnswerStore;
+  state: AnswerState;
+  phase: ShownPhase;
+  announce: boolean;
+  composer: ReactNode;
+}
+
+function Screen({ store, state, phase, announce, composer }: ScreenProps) {
   const t = useMessages(answerMessages);
   switch (phase.name) {
     case "checking":
@@ -102,10 +111,10 @@ function Screen({ store, phase, announce, composer }: { store: AnswerStore; phas
       );
     case "waiting":
     case "delivering":
-      return <Writing composer={composer} announce={announce} />;
+      return <Writing store={store} state={state} composer={composer} announce={announce} />;
     case "undelivered":
       return <UndeliveredAnswer store={store} phase={phase} />;
     default:
-      return <ClosedRequest phase={phase} announce={announce} />;
+      return <ClosedRequest store={store} state={state} phase={phase} announce={announce} />;
   }
 }

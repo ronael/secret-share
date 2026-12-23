@@ -125,6 +125,23 @@ answer  = enc ‖ ciphertext                                              155 by
 
 **To read the answer**, decrypt `keyring` with `S`, compute `K` from `P`, then open `answer` with `d`. What it holds was written by a stranger: accept nothing but a valid `v1` fragment without a passphrase.
 
+### Coming back through the `d1` link
+
+Whoever asks may not keep their `r1` link. They then leave the server one spare copy of `S`, or two: one opens with a passkey, the other with a passphrase they choose, prepared like the one of a secret. Reopening the link they sent is then enough.
+
+```text
+with a passkey
+spareKey        = SEAL(HKDF(K ‖ V, "secret-share/request/v1/passkey-key", 32), "secret-share/request/v1/passkey-spare", S)
+
+with a passphrase
+salt            = HKDF(K, "secret-share/request/v1/passphrase-salt", 16)
+stretched       = PBKDF2-HMAC-SHA-256(passphrase, salt, 600,000 iterations, 32 bytes)
+spareKey        = SEAL(HKDF(K ‖ stretched, "secret-share/request/v1/passphrase-key", 32), "secret-share/request/v1/passphrase-spare", S)
+passphraseToken = HKDF(K ‖ stretched, "secret-share/request/v1/passphrase-token", 32)
+```
+
+Each is 60 bytes long. `V` is 32 bytes, drawn at random when the passkey is created: it is the `user.id` of WebAuthn, which the passkey manager keeps with the passkey and gives back in `userHandle`. One passkey serves for all the requests of a person. The server gives the copy for the passkey to whoever has the `id`, since nobody can guess `V`. The one for the passphrase only comes out against `passphraseToken`.
+
 ## The API
 
 JSON over HTTPS, on the site's own address. A JSON body needs `Content-Type: application/json` and is at most 262,144 bytes long. In JSON and in headers, bytes are in base64url; encrypted files travel as raw bytes. As soon as it has an `id`, the secret, or the request, is named by a `Secret-Id: <id>` header, never in the address. Any method other than GET needs an `Origin` header equal to the site's address, without a `/` at the end: browsers set it by themselves, a program must add it. Never follow a redirection: the API makes none, and it would take a token elsewhere.
@@ -145,8 +162,10 @@ JSON over HTTPS, on the site's own address. A JSON body needs `Content-Type: app
 | `POST /api/request/answer` | `{token: answerToken, answer}` | `{state: "answered"}` or `{state: "gone", reason?}` |
 | `POST /api/request/collect` | `{token: ownerToken}` | `{state: "waiting", expiresAt, keyring}`, the same with `state: "answered"` and `answer`, or `{state: "gone", reason?}` |
 | `POST /api/request/cancel` | `{token: ownerToken}` | `{state: "gone", reason?}`, or `{state: "answered"}` when it is too late |
+| `POST /api/request/spare-key` | `{token: ownerToken, kind: "passkey", spareKey}` or `{token: ownerToken, kind: "passphrase", spareKey, tokenHash}` | `{state: "kept"}` or `{state: "gone", reason?}` |
+| `POST /api/request/unlock` | `{token: passphraseToken}` | `{state: "unlocked", spareKey}` or `{state: "gone", reason?}` |
 
-`tokenHash`, `followHash`, `ownerHash` and `answerHash` are the SHA-256 of `openToken`, of the follow token, of `ownerToken` and of `answerToken`. `expiresAt` is in milliseconds since 1970. `size` is always the number of encrypted bytes, and `null` for a text.
+`tokenHash`, `followHash`, `ownerHash` and `answerHash` are the SHA-256 of `openToken`, of the follow token, of `ownerToken` and of `answerToken`; for `spare-key`, `tokenHash` is the one of `passphraseToken`. `expiresAt` is in milliseconds since 1970. `size` is always the number of encrypted bytes, and `null` for a text.
 
 ### Creating
 
@@ -170,9 +189,11 @@ A wrong `openToken` gets `bad-token` with `attemptsLeft`: 4, 3, 2, 1, then 0, wh
 
 ### Asking
 
-A request waits for an answer for 7 days, then the answer waits for 7 days to be read. A wrong token costs nothing here, nor does a wrong follow token: `bad-token` then comes without `attemptsLeft`.
+A request waits for an answer for 7 days, then the answer waits for 7 days to be read. A wrong token costs nothing here, nor does a wrong follow token: `bad-token` then comes without `attemptsLeft`. `unlock` is the only exception.
 
 Only the first answer is kept. The same one, sent again byte for byte, is accepted; another gets `conflict`, and it is best to take back the secret it announced with `withdraw`, since nobody will read it. `collect` can be called as often as needed, and erases nothing. `cancel` ends a request that is still waiting; an answer that is already there stays.
+
+`spare-key` leaves a spare copy, at any time; a new one replaces the one of the same kind. While the request is there, `status` and `collect` have two more members if there is any: `passkey`, which is that copy, and `passphrase`, which is `true`. `unlock` gives back the other one. Each wrong token counts there, as for `open`: `bad-token` comes with `attemptsLeft`, and at 0 that copy is erased, but not the request.
 
 ### Errors
 
@@ -198,7 +219,7 @@ An error that is not JSON does not come from the service but from what stands in
 
 ## The examples
 
-The members of `vectors.json` have the names used on this page, except `master` for `M`, `requestKey` for `K`, `ownerKey` for `S`, `privateKey` for `d`, `publicKey` for `P`, `requestLink` for the `d1` link and `privateLink` for the `r1` link. `ciphertext` names the file, next to it, that holds the encrypted bytes.
+The members of `vectors.json` have the names used on this page, except `master` for `M`, `requestKey` for `K`, `ownerKey` for `S`, `privateKey` for `d`, `publicKey` for `P`, `requestLink` for the `d1` link, `privateLink` for the `r1` link and `passkeyValue` for `V`; `passkeySpareKey` and `passphraseSpareKey` are the two spare copies, and `passphraseHash` the SHA-256 of `passphraseToken`. `ciphertext` names the file, next to it, that holds the encrypted bytes.
 
 `text`, `emptyText`, `windowsText`, `file`, `emptyFile`, `fullRecordFile`, `follow` and `request` are to be read. The content of a file is `content.line`, written `content.repeated` times. `windowsText` starts with U+FEFF, which some libraries drop, even from a text in a JSON file: compare bytes. Nothing in an encrypted file is random: with the same `M`, the same content and the same header, written without spaces or escapes, a program that creates must find the same bytes. `names` says what the site keeps of a name.
 

@@ -2,7 +2,7 @@ import { projectConfig } from "../../../../project/config/index";
 import { nextUtcDay } from "../../../../shared/day";
 import type { WatchProblem } from "../../../core/watch";
 import type { Format } from "../../../i18n/format";
-import type { AnswerEnd } from "../store";
+import type { AnswerEnd, ClaimProblem } from "../store";
 
 /**
  * Les textes de la personne à qui l'on demande un secret, en français : la référence des autres
@@ -12,6 +12,18 @@ import type { AnswerEnd } from "../store";
 export function answerFr(f: Format) {
   const { limits, name } = projectConfig;
   const life = f.duration(limits.requestSeconds);
+  const watched = (problem: WatchProblem): string => {
+    switch (problem) {
+      case "network":
+        return "Le serveur ne répond pas. Vérifiez votre connexion, puis réessayez.";
+      case "blocked":
+        return "Le service a refusé cette demande. Réessayez dans un moment, ou depuis une autre connexion.";
+      case "quota":
+        return `Le service a atteint sa limite du jour. Revenez ${f.deadline(nextUtcDay(Date.now()))}.`;
+      case "refused":
+        return "Le serveur ne reconnaît pas ce lien.";
+    }
+  };
   return {
     /** La réponse du serveur tarde. */
     checking: "Vérification…",
@@ -24,18 +36,7 @@ export function answerFr(f: Format) {
     },
     /** Le serveur n'a jamais répondu : on ne sait rien de la demande. */
     unreachable: { lead: "Impossible de vérifier.", soft: "Pour le moment.", retry: "Réessayer" },
-    problem(problem: WatchProblem): string {
-      switch (problem) {
-        case "network":
-          return "Le serveur ne répond pas. Vérifiez votre connexion, puis réessayez.";
-        case "blocked":
-          return "Le service a refusé cette demande. Réessayez dans un moment, ou depuis une autre connexion.";
-        case "quota":
-          return `Le service a atteint sa limite du jour. Revenez ${f.deadline(nextUtcDay(Date.now()))}.`;
-        case "refused":
-          return "Le serveur ne reconnaît pas ce lien.";
-      }
-    },
+    problem: watched,
     /** La réponse est peut-être arrivée quand même : seule la confirmation s'est perdue. */
     undelivered: {
       lead: "Envoi non confirmé.",
@@ -54,6 +55,39 @@ export function answerFr(f: Format) {
             return `Le service a atteint sa limite du jour. Gardez cette page ouverte, et réessayez ${f.deadline(nextUtcDay(Date.now()))}.`;
           case "refused":
             return "Le serveur ne reconnaît pas ce lien. Demandez-en un nouveau à la personne qui vous l'a envoyé.";
+        }
+      },
+    },
+    /** La personne qui a fait la demande rouvre le lien qu'elle a envoyé : elle peut la retrouver. */
+    own: {
+      /** Tant que personne n'a répondu : la page sert d'abord à qui l'on demande. */
+      waiting: {
+        question: "C'est vous qui demandez\u00a0?",
+        body: "Personne n'a encore répondu. Retrouvez votre demande avec ce que vous aviez choisi en la créant.",
+      },
+      answered: {
+        question: "C'est vous qui l'avez demandé\u00a0?",
+        body: "Retrouvez la réponse avec ce que vous aviez choisi en créant la demande.",
+      },
+      passkey: "Avec ma passkey",
+      busy: "En attente…",
+      passphrase: "Votre phrase de passe",
+      reveal: "Afficher la phrase de passe",
+      open: "Ouvrir",
+      opening: "Ouverture…",
+      problem(problem: ClaimProblem): string {
+        switch (problem.name) {
+          case "cancelled":
+            return "Rien n'a été ouvert. Réessayez quand vous voulez.";
+          case "unsupported":
+            return "Cet appareil ne le permet pas. Essayez depuis un autre, ou avec votre lien privé.";
+          case "other-passkey":
+            return "Cette passkey n'est pas celle de cette demande. Essayez avec une autre.";
+          case "wrong-passphrase":
+            if (problem.attemptsLeft === 0) return "Trop d'essais\u00a0: votre phrase de passe n'ouvre plus rien. Il reste votre lien privé, ou votre passkey si vous en avez ajouté une.";
+            return `Cette phrase de passe ne convient pas. Encore ${problem.attemptsLeft}\u00a0${problem.attemptsLeft > 1 ? "essais" : "essai"}, puis la vôtre n'ouvrira plus rien.`;
+          default:
+            return watched(problem.name);
         }
       },
     },

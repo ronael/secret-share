@@ -17,6 +17,10 @@ import {
   newSecretId,
   type RequestGoneReason,
   type RequestStatusResponse,
+  type SpareKeyRequest,
+  type SpareKeyResponse,
+  type SpareKeys,
+  type UnlockResponse,
 } from "../../../src/shared/protocol";
 import type { MemorySecretServer } from "./memory-server";
 
@@ -24,6 +28,13 @@ interface StoredRequest extends NewRequestRequest {
   answer: string | null;
   expiresAt: number;
   gone: RequestGoneReason | null;
+  passkey: string | null;
+  passphrase: { spareKey: string; tokenHash: string; attemptsLeft: number } | null;
+}
+
+/** Ce que tout le monde voit des moyens de revenir : le double de la phrase, lui, ne sort que contre son jeton. */
+function waysOf({ passkey, passphrase }: StoredRequest): SpareKeys {
+  return { ...(passkey === null ? {} : { passkey }), ...(passphrase === null ? {} : { passphrase: true }) };
 }
 
 async function sha256(text: string): Promise<string> {
@@ -64,7 +75,7 @@ export class MemoryRequestServer implements RequestKeeper, AnswerDesk {
     this.reached();
     const id = newSecretId();
     const expiresAt = Date.now() + projectConfig.limits.requestSeconds * 1000;
-    this.requests.set(id, { ...request, answer: null, expiresAt, gone: null });
+    this.requests.set(id, { ...request, answer: null, expiresAt, gone: null, passkey: null, passphrase: null });
     return { id, expiresAt };
   }
 
@@ -72,7 +83,8 @@ export class MemoryRequestServer implements RequestKeeper, AnswerDesk {
     this.reached();
     const request = this.found(id);
     if ("state" in request) return request;
-    return request.answer === null ? { state: "waiting", expiresAt: request.expiresAt, invitation: request.invitation } : { state: "answered" };
+    const { answer, expiresAt, invitation } = request;
+    return answer === null ? { state: "waiting", expiresAt, invitation, ...waysOf(request) } : { state: "answered", ...waysOf(request) };
   }
 
   async answer(id: string, { token, answer }: AnswerRequest): Promise<AnswerResponse | { state: "taken" }> {
@@ -90,8 +102,31 @@ export class MemoryRequestServer implements RequestKeeper, AnswerDesk {
     const request = this.found(id);
     if ("state" in request) return request;
     if ((await sha256(token)) !== request.ownerHash) throw new ApiError("bad-token", 403);
-    const { answer, expiresAt, keyring } = request;
-    return answer === null ? { state: "waiting", expiresAt, keyring } : { state: "answered", expiresAt, keyring, answer };
+    const { answer, ...common } = { answer: request.answer, expiresAt: request.expiresAt, keyring: request.keyring, ...waysOf(request) };
+    return answer === null ? { state: "waiting", ...common } : { state: "answered", ...common, answer };
+  }
+
+  async keepSpareKey(id: string, spare: SpareKeyRequest): Promise<SpareKeyResponse> {
+    this.reached();
+    const request = this.found(id);
+    if ("state" in request) return request;
+    if ((await sha256(spare.token)) !== request.ownerHash) throw new ApiError("bad-token", 403);
+    const { spareKey } = spare;
+    if (spare.kind === "passkey") request.passkey = spareKey;
+    else request.passphrase = { spareKey, tokenHash: spare.tokenHash, attemptsLeft: projectConfig.limits.openAttempts };
+    return { state: "kept" };
+  }
+
+  async unlock(id: string, token: string): Promise<UnlockResponse | { state: "wrong"; attemptsLeft: number }> {
+    this.reached();
+    const request = this.found(id);
+    if ("state" in request) return request;
+    const { passphrase } = request;
+    if (passphrase === null) return { state: "wrong", attemptsLeft: 0 };
+    if ((await sha256(token)) === passphrase.tokenHash) return { state: "unlocked", spareKey: passphrase.spareKey };
+    passphrase.attemptsLeft -= 1;
+    if (passphrase.attemptsLeft === 0) request.passphrase = null;
+    return { state: "wrong", attemptsLeft: passphrase.attemptsLeft };
   }
 
   async cancel(id: string, token: string): Promise<CancelResponse> {

@@ -1,5 +1,4 @@
-import { isShortPassphrase } from "../../client/features/create/problems";
-import { suggestPassphrase } from "../../client/features/create/passphrase";
+import { isShortPassphrase, suggestPassphrase } from "../../client/core/passphrase";
 import { type CreatedSecret, createSecret, type SecretContent } from "../../client/features/create/usecases/create-secret";
 import { ApiError } from "../../client/core/http";
 import { normalizePassphrase, textByteLength } from "../../crypto";

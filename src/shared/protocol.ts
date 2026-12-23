@@ -54,6 +54,8 @@ export const apiPaths = {
   requestAnswer: "/api/request/answer",
   requestCollect: "/api/request/collect",
   requestCancel: "/api/request/cancel",
+  requestSpareKey: "/api/request/spare-key",
+  requestUnlock: "/api/request/unlock",
 } as const;
 
 export const SECRET_ID_HEADER = "Secret-Id";
@@ -161,8 +163,21 @@ export type RequestGoneReason = (typeof REQUEST_GONE_REASONS)[number];
 /** Comme pour un secret : sans raison, le serveur n'a pas trace de cette demande. */
 type RequestGoneState = { state: "gone"; reason?: RequestGoneReason };
 
+/**
+ * Par quoi la personne qui a fait une demande peut la retrouver sans son lien privé
+ * (src/crypto/spare-key.ts). `passkey` : le double de sa clé, que seule sa passkey ouvre.
+ * `passphrase` : il en existe un autre, que le serveur ne donne que contre un jeton.
+ */
+export interface SpareKeys {
+  passkey?: string;
+  passphrase?: true;
+}
+
 /** Ce que voit qui a reçu le lien d'une demande. `invitation` : de quoi chiffrer la réponse. */
-export type RequestStatusResponse = { state: "waiting"; expiresAt: number; invitation: string } | { state: "answered" } | RequestGoneState;
+export type RequestStatusResponse =
+  | ({ state: "waiting"; expiresAt: number; invitation: string } & SpareKeys)
+  | ({ state: "answered" } & SpareKeys)
+  | RequestGoneState;
 
 export interface AnswerRequest {
   token: string;
@@ -179,12 +194,25 @@ export interface OwnerRequest {
 }
 
 export type CollectResponse =
-  | { state: "waiting"; expiresAt: number; keyring: string }
-  | { state: "answered"; expiresAt: number; keyring: string; answer: string }
+  | ({ state: "waiting"; expiresAt: number; keyring: string } & SpareKeys)
+  | ({ state: "answered"; expiresAt: number; keyring: string; answer: string } & SpareKeys)
   | RequestGoneState;
 
 /** « answered » : trop tard pour annuler, la réponse est là. */
 export type CancelResponse = { state: "answered" } | RequestGoneState;
+
+/** Un double de la clé du lien privé, et ce qui l'ouvrira. `tokenHash` : l'empreinte du jeton tiré de la phrase de passe. */
+export type SpareKey = { kind: "passkey"; spareKey: string } | { kind: "passphrase"; spareKey: string; tokenHash: string };
+
+/** Dépose ce double, avec le jeton du lien privé. Un nouveau remplace l'ancien de la même sorte. */
+export type SpareKeyRequest = OwnerRequest & SpareKey;
+export type SpareKeyResponse = { state: "kept" } | RequestGoneState;
+
+/**
+ * Le double de la clé contre le jeton tiré de la phrase de passe. Un jeton faux est compté :
+ * « bad-token », avec les essais qui restent ; zéro, cette phrase n'ouvre plus rien.
+ */
+export type UnlockResponse = { state: "unlocked"; spareKey: string } | RequestGoneState;
 
 export type ErrorCode =
   | "gone"

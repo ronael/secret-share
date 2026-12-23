@@ -125,6 +125,23 @@ answer  = enc ‖ message chiffré                                         155 o
 
 **Pour lire la réponse**, déchiffrez `keyring` avec `S`, calculez `K` à partir de `P`, puis ouvrez `answer` avec `d`. Ce qu'elle contient a été écrit par un inconnu : n'acceptez qu'un fragment `v1` valide, sans phrase de passe.
 
+### Revenir par le lien `d1`
+
+La personne qui demande peut ne pas garder son lien `r1`. Elle laisse alors au serveur un double de `S`, ou deux : l'un s'ouvre avec une passkey, l'autre avec une phrase de passe qu'elle choisit, préparée comme celle d'un secret. Il lui suffit ensuite de rouvrir le lien qu'elle a envoyé.
+
+```text
+avec une passkey
+spareKey        = SEAL(HKDF(K ‖ V, "secret-share/request/v1/passkey-key", 32), "secret-share/request/v1/passkey-spare", S)
+
+avec une phrase de passe
+sel             = HKDF(K, "secret-share/request/v1/passphrase-salt", 16)
+étirée          = PBKDF2-HMAC-SHA-256(phrase, sel, 600 000 itérations, 32 octets)
+spareKey        = SEAL(HKDF(K ‖ étirée, "secret-share/request/v1/passphrase-key", 32), "secret-share/request/v1/passphrase-spare", S)
+passphraseToken = HKDF(K ‖ étirée, "secret-share/request/v1/passphrase-token", 32)
+```
+
+Chacun fait 60 octets. `V` en fait 32, tirés au hasard à la création de la passkey : c'est le `user.id` de WebAuthn, que son gestionnaire garde avec elle et rend dans `userHandle`. Une même passkey sert à toutes les demandes d'une personne. Le serveur donne le double de la passkey à qui a l'`id`, puisque personne ne devine `V`. Celui de la phrase ne sort que contre `passphraseToken`.
+
 ## L'API
 
 Du JSON sur HTTPS, à l'adresse même du site. Un corps en JSON demande `Content-Type: application/json` et fait 262 144 octets au plus. Dans le JSON et dans les en-têtes, les octets sont en base64url ; les fichiers chiffrés voyagent en octets bruts. Dès qu'il a un `id`, le secret, ou la demande, est désigné par un en-tête `Secret-Id: <id>`, jamais dans l'adresse. Toute méthode autre que GET demande un en-tête `Origin` égal à l'adresse du site, sans `/` à la fin : un navigateur le pose de lui-même, un programme doit l'ajouter. Ne suivez jamais une redirection : l'API n'en fait aucune, et elle emporterait un jeton ailleurs.
@@ -145,8 +162,10 @@ Du JSON sur HTTPS, à l'adresse même du site. Un corps en JSON demande `Content
 | `POST /api/request/answer` | `{token: answerToken, answer}` | `{state: "answered"}` ou `{state: "gone", reason?}` |
 | `POST /api/request/collect` | `{token: ownerToken}` | `{state: "waiting", expiresAt, keyring}`, la même avec `state: "answered"` et `answer`, ou `{state: "gone", reason?}` |
 | `POST /api/request/cancel` | `{token: ownerToken}` | `{state: "gone", reason?}`, ou `{state: "answered"}` s'il est trop tard |
+| `POST /api/request/spare-key` | `{token: ownerToken, kind: "passkey", spareKey}` ou `{token: ownerToken, kind: "passphrase", spareKey, tokenHash}` | `{state: "kept"}` ou `{state: "gone", reason?}` |
+| `POST /api/request/unlock` | `{token: passphraseToken}` | `{state: "unlocked", spareKey}` ou `{state: "gone", reason?}` |
 
-`tokenHash`, `followHash`, `ownerHash` et `answerHash` sont les SHA-256 d'`openToken`, du jeton de suivi, d'`ownerToken` et d'`answerToken`. `expiresAt` est en millisecondes depuis 1970. `size` est toujours le nombre d'octets chiffrés, et `null` pour un texte.
+`tokenHash`, `followHash`, `ownerHash` et `answerHash` sont les SHA-256 d'`openToken`, du jeton de suivi, d'`ownerToken` et d'`answerToken` ; pour `spare-key`, `tokenHash` est celui de `passphraseToken`. `expiresAt` est en millisecondes depuis 1970. `size` est toujours le nombre d'octets chiffrés, et `null` pour un texte.
 
 ### Créer
 
@@ -170,9 +189,11 @@ Un `openToken` faux reçoit `bad-token` avec `attemptsLeft` : 4, 3, 2, 1, puis 
 
 ### Demander
 
-Une demande attend une réponse pendant 7 jours, puis la réponse attend 7 jours d'être lue. Un jeton faux n'y coûte rien, pas plus qu'un jeton de suivi faux : `bad-token` vient alors sans `attemptsLeft`.
+Une demande attend une réponse pendant 7 jours, puis la réponse attend 7 jours d'être lue. Un jeton faux n'y coûte rien, pas plus qu'un jeton de suivi faux : `bad-token` vient alors sans `attemptsLeft`. `unlock` est la seule exception.
 
 Seule la première réponse est gardée. La même, renvoyée à l'octet près, est acceptée ; une autre reçoit `conflict`, et mieux vaut reprendre avec `withdraw` le secret qu'elle annonçait, puisque personne ne le lira. `collect` s'appelle autant de fois qu'on veut, et n'efface rien. `cancel` met fin à une demande qui attend encore ; une réponse déjà là y reste.
+
+`spare-key` dépose un double, à tout moment ; un nouveau remplace celui de la même sorte. Tant que la demande est là, `status` et `collect` ont deux membres de plus s'il y en a : `passkey`, qui est ce double, et `passphrase`, qui vaut `true`. `unlock` rend l'autre. Chaque jeton faux y compte, comme pour `open` : `bad-token` vient avec `attemptsLeft`, et à 0 ce double est effacé, mais pas la demande.
 
 ### Erreurs
 
@@ -198,7 +219,7 @@ Une erreur qui n'est pas du JSON ne vient pas du service, mais de ce qui se trou
 
 ## Les exemples
 
-Les membres de `vectors.json` portent les noms de cette page, sauf `master` pour `M`, `requestKey` pour `K`, `ownerKey` pour `S`, `privateKey` pour `d`, `publicKey` pour `P`, `requestLink` pour le lien `d1` et `privateLink` pour le lien `r1`. `ciphertext` nomme le fichier, à côté, qui contient les octets chiffrés.
+Les membres de `vectors.json` portent les noms de cette page, sauf `master` pour `M`, `requestKey` pour `K`, `ownerKey` pour `S`, `privateKey` pour `d`, `publicKey` pour `P`, `requestLink` pour le lien `d1`, `privateLink` pour le lien `r1` et `passkeyValue` pour `V` ; `passkeySpareKey` et `passphraseSpareKey` sont les deux doubles, et `passphraseHash` le SHA-256 de `passphraseToken`. `ciphertext` nomme le fichier, à côté, qui contient les octets chiffrés.
 
 `text`, `emptyText`, `windowsText`, `file`, `emptyFile`, `fullRecordFile`, `follow` et `request` sont à lire. Le contenu d'un fichier est `content.line`, écrit `content.repeated` fois. `windowsText` commence par U+FEFF, que certaines bibliothèques retirent, même d'un texte dans un fichier JSON : comparez des octets. Rien n'est tiré au hasard dans un fichier chiffré : avec le même `M`, le même contenu et le même en-tête, écrit sans espace ni échappement, un programme qui crée doit trouver les mêmes octets. `names` dit ce que le site garde d'un nom.
 

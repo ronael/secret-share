@@ -3,7 +3,7 @@
  * biais (le tirage lui-même est vérifié avec randomIndexes).
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SUGGESTION_ALPHABET, suggestPassphrase } from "../../src/client/features/create/passphrase";
+import { SUGGESTION_ALPHABET, suggestPassphrase } from "../../src/client/core/passphrase";
 
 describe("suggestPassphrase", () => {
   afterEach(() => {

@@ -77,4 +77,6 @@ const LINK_FRAGMENT_BYTES = 74;
 /** Ce que le serveur garde d'une demande (src/crypto/request.ts). Tailles fixes : il refuse toute autre chose. */
 export const INVITATION_BYTES = GCM_IV_BYTES + PUBLIC_KEY_BYTES + GCM_TAG_BYTES;
 export const KEYRING_BYTES = GCM_IV_BYTES + KEY_PAIR_BYTES + GCM_TAG_BYTES;
+/** Un double de la clé du lien privé (src/crypto/spare-key.ts). */
+export const SPARE_KEY_BYTES = GCM_IV_BYTES + 32 + GCM_TAG_BYTES;
 export const ANSWER_BYTES = PUBLIC_KEY_BYTES + LINK_FRAGMENT_BYTES + GCM_TAG_BYTES;

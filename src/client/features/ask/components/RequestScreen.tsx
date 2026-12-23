@@ -10,7 +10,7 @@ import { Slab } from "../../../design-system/Slab";
 import { StepHeading } from "../../../design-system/StepHeading";
 import { useLocale, useMessages } from "../../../i18n/context";
 import { type AskMessages, askMessages } from "../messages";
-import type { AskEnd, AskStore, Start, Waiting } from "../store";
+import type { AskEnd, AskState, AskStore, Start, Waiting } from "../store";
 import { StartCard } from "./StartCard";
 import { WaitingCard } from "./WaitingCard";
 
@@ -34,14 +34,15 @@ export interface RequestScreenProps {
   phase: RequestPhase;
   /** La demande vient d'être créée sur cette page. */
   fresh: boolean;
-  /** Le lien privé est en lieu sûr. */
+  /** On a de quoi revenir sans cet onglet. */
   kept: boolean;
+  adding: AskState["adding"];
   /** Prendre le focus : un lecteur d'écran annonce alors le nouvel état. */
   announce: boolean;
 }
 
 /** Une demande, de sa création à sa fin : la même carte dit d'abord ce qui va se passer, puis porte le lien. */
-export function RequestScreen({ store, phase, fresh, kept, announce }: RequestScreenProps) {
+export function RequestScreen({ store, phase, fresh, kept, adding, announce }: RequestScreenProps) {
   const t = useMessages(askMessages);
   const { step, lead, soft } = headingFor(phase, fresh, t);
   const live = phase.name === "start" || phase.name === "waiting";
@@ -57,7 +58,11 @@ export function RequestScreen({ store, phase, fresh, kept, announce }: RequestSc
               <div className="rounded-card bg-card shadow-card">
                 <AutoHeight>
                   <Crossfade id={phase.name}>
-                    {phase.name === "start" ? <StartCard store={store} phase={phase} /> : <WaitingCard store={store} phase={phase} kept={kept} />}
+                    {phase.name === "start" ? (
+                      <StartCard store={store} phase={phase} />
+                    ) : (
+                      <WaitingCard store={store} phase={phase} kept={kept} adding={adding} />
+                    )}
                   </Crossfade>
                 </AutoHeight>
               </div>
