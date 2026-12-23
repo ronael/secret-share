@@ -52,7 +52,7 @@ export function App({ route }: { route: Route }) {
       return route.start.kind === "tool" ? (
         <ToolHome store={route.start.store} trial={route.trial} origin={route.origin} />
       ) : (
-        <Shell footer={<Footer />}>
+        <Shell footer={<Footer />} greet>
           <HomePage start={{ kind: "demo", demo: route.start.demo }} trial={route.trial} origin={route.origin} />
         </Shell>
       );
@@ -74,7 +74,7 @@ function ToolHome({ store, trial, origin }: { store: CreateStore; trial: DemoSto
   );
   const create = () => panel.current?.focus();
   return (
-    <Shell footer={<Footer onCreate={create} />}>
+    <Shell footer={<Footer onCreate={create} />} greet>
       <HomePage
         start={{ kind: "tool", tool: <CreatePanel ref={panel} store={store} variant="embedded" />, pulse, onCreate: create }}
         trial={trial}

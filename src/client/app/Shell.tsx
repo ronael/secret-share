@@ -1,26 +1,22 @@
 import type { ReactNode } from "react";
 import { projectConfig } from "../../project/config/index";
-import { IN_PLACE, NEW_TAB } from "../core/links";
+import { NEW_TAB } from "../core/links";
 import { ButtonLink } from "../design-system/Button";
-import { Mark } from "../design-system/Mark";
 import { useMessages } from "../i18n/context";
+import { BrandLink } from "./BrandLink";
 import { LanguageSwitch } from "./LanguageSwitch";
 import { appMessages } from "./messages";
 
-/** Cadre commun : la marque en haut, le contenu, et rien qui distraie. */
-export function Shell({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
+/**
+ * Cadre commun : la marque en haut, le contenu, et rien qui distraie.
+ * Sur l'accueil (`greet`), la marque fait un clin d'œil à l'arrivée ; ailleurs, seulement quand on la pointe.
+ */
+export function Shell({ children, footer, greet = false }: { children: ReactNode; footer?: ReactNode; greet?: boolean }) {
   const t = useMessages(appMessages);
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="gutter relative z-10 mx-auto flex w-full max-w-[76rem] items-center justify-between py-4 sm:py-5">
-        <a
-          href={projectConfig.paths.open}
-          {...IN_PLACE}
-          className="-m-1.5 flex items-center gap-2.5 rounded-full p-1.5 pr-3 text-[0.9375rem] leading-tight font-semibold tracking-[-0.02em] transition-opacity duration-150 hover:opacity-80"
-        >
-          <Mark />
-          {projectConfig.name.display}
-        </a>
+        <BrandLink greet={greet} />
         <div className="-mr-1.5 flex items-center gap-1">
           <LanguageSwitch />
           {projectConfig.sourceUrl === null ? null : (

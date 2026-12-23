@@ -1,12 +1,37 @@
+import { useReducedMotion } from "motion/react";
+import { useEffect, useRef } from "react";
 import { cn } from "./cn";
+import { EASE_OUT } from "./motion";
+
+/** Le clin d'œil : l'iris se ferme vite, reste fermé un instant, puis se rouvre et se pose. */
+const WINK: Keyframe[] = [
+  { transform: "scaleY(1)", easing: "cubic-bezier(0.55, 0, 1, 0.45)" },
+  { transform: "scaleY(0.08)", offset: 0.38 },
+  { transform: "scaleY(0.08)", offset: 0.55, easing: `cubic-bezier(${EASE_OUT.join(", ")})` },
+  { transform: "scaleY(1)" },
+];
+const WINK_MS = 280;
 
 /**
  * La marque : un œil fermé à clé, dont la pupille est un 1. Le cadenas garde le secret
  * jusqu'à son destinataire, le 1 dit qu'il ne se lit qu'une fois.
  * L'encre dessine l'anse et l'œil, l'ambre fait l'iris : seul, il serait trop pâle sur le papier.
  * public/favicon.svg en reprend le dessin, calé sur la grille de 16 pixels.
+ *
+ * Chaque hausse de `winks` fait un clin d'œil. Un clin d'œil commencé va jusqu'au bout,
+ * et en mouvement réduit l'œil reste ouvert.
  */
-export function Mark({ className }: { className?: string }) {
+export function Mark({ className, winks = 0 }: { className?: string; winks?: number }) {
+  const iris = useRef<SVGGElement>(null);
+  const played = useRef(winks);
+  const reduce = useReducedMotion() ?? false;
+  useEffect(() => {
+    if (winks === played.current) return;
+    played.current = winks;
+    const element = iris.current;
+    if (reduce || element === null || element.getAnimations().length > 0) return;
+    element.animate(WINK, { duration: WINK_MS });
+  }, [winks, reduce]);
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" className={cn("shrink-0", className ?? "size-7")}>
       <path d="M4.97 11.593V7.03A7.03 7.03 0 0 1 19.03 7.03V11.593H16.12V7.03A4.12 4.12 0 0 0 7.88 7.03V11.593Z" className="fill-foreground" />
@@ -14,11 +39,13 @@ export function Mark({ className }: { className?: string }) {
         d="M12 8.962C5.79 8.962 1.036 14.532 1.036 16.481C1.036 18.431 5.79 24 12 24C18.21 24 22.964 18.431 22.964 16.481C22.964 14.532 18.21 8.962 12 8.962Z"
         className="fill-foreground"
       />
-      <circle cx="12" cy="16.481" r="5.633" className="fill-seal" />
-      <path
-        d="M11.635 12.577A1.418 1.418 0 0 1 13.905 13.712V19.25A1.418 1.418 0 0 1 11.068 19.25V17.255A.675 .675 0 0 0 10.282 16.589A1.27 1.27 0 0 1 9.311 14.321Z"
-        className="fill-seal-foreground"
-      />
+      <g ref={iris} className="origin-center [transform-box:fill-box]">
+        <circle cx="12" cy="16.481" r="5.633" className="fill-seal" />
+        <path
+          d="M11.635 12.577A1.418 1.418 0 0 1 13.905 13.712V19.25A1.418 1.418 0 0 1 11.068 19.25V17.255A.675 .675 0 0 0 10.282 16.589A1.27 1.27 0 0 1 9.311 14.321Z"
+          className="fill-seal-foreground"
+        />
+      </g>
     </svg>
   );
 }
