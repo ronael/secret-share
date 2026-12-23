@@ -7,13 +7,15 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const CSS = readFileSync(new URL("../../src/client/styles/app.css", import.meta.url), "utf8");
+/** Le tableau de bord reprend cette feuille, et n'y ajoute que la couleur de ses graphiques. */
+const BOARD = readFileSync(new URL("../../src/dashboard/client/styles/dashboard.css", import.meta.url), "utf8");
 
 /** Les variables d'un bloc `:root { … }`, le premier qui suit `after` dans la feuille. */
-function block(after: string): Map<string, string> {
-  const start = CSS.indexOf(after);
+function block(after: string, css = CSS): Map<string, string> {
+  const start = css.indexOf(after);
   expect(start, `bloc introuvable : ${after}`).toBeGreaterThanOrEqual(0);
-  const open = CSS.indexOf(":root {", start);
-  const body = CSS.slice(open, CSS.indexOf("}", open));
+  const open = css.indexOf(":root {", start);
+  const body = css.slice(open, css.indexOf("}", open));
   return new Map([...body.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(([, name = "", value = ""]) => [name, value.trim()]));
 }
 
@@ -21,6 +23,8 @@ const LIGHT = block("/* ---- Couleurs");
 const DARK = new Map([...LIGHT, ...block("@media (prefers-color-scheme: dark)")]);
 const MORE = new Map([...LIGHT, ...block("@media (prefers-contrast: more) {")]);
 const MORE_DARK = new Map([...DARK, ...block("@media (prefers-contrast: more) and (prefers-color-scheme: dark)")]);
+const BOARD_LIGHT = new Map([...LIGHT, ...block("@source", BOARD)]);
+const BOARD_DARK = new Map([...DARK, ...block("@media (prefers-color-scheme: dark)", BOARD)]);
 
 /** Luminance relative d'une couleur oklch() opaque, par OKLab puis sRGB linéaire. */
 function luminance(value: string): number {
@@ -73,6 +77,12 @@ describe("contrastes", () => {
       expect(worst(theme, "--ink-muted", INK)).toBeGreaterThanOrEqual(4.5);
     });
   }
+
+  it("détache les barres du tableau de bord de leur carte, en clair comme en sombre", () => {
+    expect(worst(BOARD_LIGHT, "--bar", ["--card"])).toBeGreaterThanOrEqual(3);
+    expect(worst(BOARD_DARK, "--bar", ["--card"])).toBeGreaterThanOrEqual(3);
+    expect(BOARD_DARK.get("--bar")).not.toBe(BOARD_LIGHT.get("--bar"));
+  });
 
   for (const [name, theme] of [
     ["clair", MORE],

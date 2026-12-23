@@ -11,6 +11,8 @@
   },
   "include": [
     "src/client",
+    "src/dashboard/client",
+    "src/dashboard/protocol.ts",
     "src/crypto",
     "src/shared",
     "src/project"

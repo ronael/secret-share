@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="{{lang}}">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f7f6f4" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#121110" media="(prefers-color-scheme: dark)" />
+    <title>{{name}}</title>
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" href="/assets/fonts/geist.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="{{style}}" />
+    <script type="module" src="{{script}}"></script>
+  </head>
+  <body>
+    <div id="app">
+      <div class="fallback">
+        <noscript>
+          <p lang="fr"><strong>Cette page a besoin de JavaScript.</strong></p>
+          <p lang="en"><strong>This page needs JavaScript.</strong></p>
+        </noscript>
+      </div>
+    </div>
+  </body>
+</html>

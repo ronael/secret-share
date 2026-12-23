@@ -7,22 +7,25 @@
 /**
  * Politique de sécurité de toutes les pages : rien qui ne vienne du domaine,
  * pas de script en ligne, pas d'insertion de HTML par chaîne (Trusted Types),
- * pas d'intégration dans un cadre, aucun formulaire envoyé ailleurs.
+ * pas d'intégration dans un cadre, aucun formulaire envoyé ailleurs. `alsoAsked` :
+ * les seules autres adresses que la page interroge ; le site public n'en a aucune.
  */
-const CONTENT_SECURITY_POLICY = [
-  "default-src 'none'",
-  "script-src 'self'",
-  "style-src 'self'",
-  "img-src 'self'",
-  "font-src 'self'",
-  "connect-src 'self'",
-  "manifest-src 'self'",
-  "base-uri 'none'",
-  "form-action 'none'",
-  "frame-ancestors 'none'",
-  "require-trusted-types-for 'script'",
-  "trusted-types 'none'",
-].join("; ");
+export function contentSecurityPolicy(alsoAsked: readonly string[] = []): string {
+  return [
+    "default-src 'none'",
+    "script-src 'self'",
+    "style-src 'self'",
+    "img-src 'self'",
+    "font-src 'self'",
+    ["connect-src 'self'", ...alsoAsked].join(" "),
+    "manifest-src 'self'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'none'",
+    "require-trusted-types-for 'script'",
+    "trusted-types 'none'",
+  ].join("; ");
+}
 
 const PERMISSIONS_POLICY = [
   "accelerometer=()",
@@ -36,7 +39,7 @@ const PERMISSIONS_POLICY = [
 ].join(", ");
 
 export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
-  "Content-Security-Policy": CONTENT_SECURITY_POLICY,
+  "Content-Security-Policy": contentSecurityPolicy(),
   "Permissions-Policy": PERMISSIONS_POLICY,
   "Referrer-Policy": "no-referrer",
   "X-Content-Type-Options": "nosniff",

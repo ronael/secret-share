@@ -203,6 +203,31 @@ export const projectConfig = {
 export type ProjectConfig = typeof projectConfig;
 
 /**
+ * Le tableau de bord privé (src/dashboard) : un autre Worker, à sa propre adresse, réservé par
+ * Cloudflare Access. Le site public n'importe pas cet objet.
+ */
+export const dashboardConfig = {
+  /** Nom du Worker et adresse, les mêmes que dans wrangler.dashboard.jsonc. */
+  id: "secret-share-dashboard",
+  domain: "dashboard.readoncesecret.com",
+  /** Le workflow des tests, à côté de `projectConfig.evidence.dailyCheck`. */
+  testsWorkflow: "ci.yml",
+  /** À partir de quand le tableau de bord demande qu'on regarde. */
+  alerts: {
+    /** Part du plafond du jour déjà prise, en secrets ou en volume. */
+    budgetShare: 0.8,
+    /** Sans contrôle quotidien depuis tout ce temps : GitHub les lance avec des heures de retard, mais chaque jour. */
+    checkHours: 36,
+    /** Une journée compte pour inhabituelle à ce nombre de fois la journée ordinaire… */
+    unusualTimes: 3,
+    /** … et à partir de ce nombre de secrets, pour qu'un petit service ne s'alarme pas de dix envois. */
+    unusualCreations: 100,
+    /** Secrets détruits en un jour après trop d'essais : quelqu'un essaie peut-être des phrases de passe. */
+    attempts: 5,
+  },
+} as const;
+
+/**
  * Mise en production (scripts/deploy.mjs). Le navigateur n'importe pas cet
  * objet : il reste hors du code servi.
  */

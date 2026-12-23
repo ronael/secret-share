@@ -1,0 +1,181 @@
+/** Les chiffres du tableau de bord : ce qu'on en garde, ce qui se compare, et ce qui mérite une alerte. */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { HttpTotals } from "../../../src/dashboard/client/features/activity/adapters/http-totals";
+import { createActivityStore } from "../../../src/dashboard/client/features/activity/store";
+import { activityChecks } from "../../../src/dashboard/client/features/activity/usecases/activity-checks";
+import { mergeDays, readDays } from "../../../src/dashboard/client/features/activity/usecases/history";
+import { periodOf } from "../../../src/dashboard/client/features/activity/usecases/period";
+import { dashboardConfig, projectConfig } from "../../../src/project/config";
+import { type CountedDay, type DayTotals, NO_ENDINGS } from "../../../src/shared/daily-totals";
+import { lastUtcDays } from "../../../src/shared/day";
+
+const { totalsDays: KEPT, daily, fileMaxBytes } = projectConfig.limits;
+const { alerts } = dashboardConfig;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const NOW = Date.UTC(2026, 11, 23, 12);
+
+const made = (creations: number, rest: Partial<DayTotals> = {}): DayTotals => ({ creations, bytes: 0, endings: NO_ENDINGS, ...rest });
+const destroyed = (attempts: number) => made(10, { endings: { ...NO_ENDINGS, attempts } });
+
+/** Tout ce que garde le service, en finissant par ces jours-là ; les précédents n'étaient pas comptés. */
+function kept(...counted: (DayTotals | null)[]): CountedDay[] {
+  const missing = KEPT - counted.length;
+  return lastUtcDays(NOW, KEPT).map((day, index) => ({ day, totals: counted[index - missing] ?? null }));
+}
+
+/** `count` journées ordinaires, puis celles-ci. */
+const after = (count: number, ...last: DayTotals[]) => readDays(kept(...Array<DayTotals>(count).fill(made(10)), ...last));
+
+describe("journées", () => {
+  it("distinguent un jour sans rien d'un jour où le service ne comptait pas encore", () => {
+    const [before, first, empty, today] = readDays(kept(made(5), null, made(7))).slice(-4);
+    expect(before).toMatchObject({ totals: null, complete: false });
+    // Le premier jour compté a commencé en cours de route, et aujourd'hui n'est pas fini.
+    expect(first).toMatchObject({ totals: made(5), complete: false });
+    expect(empty).toMatchObject({ totals: made(0), complete: true });
+    expect(today).toMatchObject({ totals: made(7), complete: false });
+  });
+
+  it("tiennent le plus ancien jour gardé pour entier quand il est déjà compté", () => {
+    expect(readDays(kept(...Array<DayTotals>(KEPT).fill(made(1))))[0]?.complete).toBe(true);
+  });
+
+  it("se complètent sans jamais dépasser ce que garde le service", () => {
+    const known = kept(made(1), made(2));
+    const tomorrow = { day: "2026-12-24", totals: made(4) };
+    const merged = mergeDays(known, [{ day: "2026-12-23", totals: made(3) }, tomorrow]);
+    expect(merged).toHaveLength(KEPT);
+    expect(merged.slice(-3).map(({ totals }) => totals?.creations)).toEqual([1, 3, 4]);
+    expect(merged[0]?.day).toBe(known[1]?.day);
+  });
+});
+
+describe("relecture des journées", () => {
+  beforeEach(() => vi.useFakeTimers({ now: NOW }));
+  afterEach(() => vi.useRealTimers());
+
+  it("demande tout la première fois, puis seulement les jours qui ont pu changer", async () => {
+    const asked: number[] = [];
+    const store = createActivityStore({
+      read(count) {
+        asked.push(count);
+        return Promise.resolve(lastUtcDays(Date.now(), count).map((day) => ({ day, totals: made(1) })));
+      },
+    });
+    await store.history.refresh();
+    await store.history.refresh();
+    // La page a dormi cinq jours : il faut relire chacun d'eux.
+    vi.setSystemTime(NOW + 5 * DAY_MS);
+    await store.history.refresh();
+    expect(asked).toEqual([KEPT, 2, 6]);
+    expect(store.get().figures?.today).toMatchObject({ day: "2026-12-28", totals: made(1), yesterday: made(1) });
+  });
+
+  it("remonte paquet après paquet, sans trou ni doublon, même si minuit passe entre deux", async () => {
+    const PACKET = 25;
+    const served = vi.fn<(path: string) => Promise<Response>>((path) => {
+      const { searchParams } = new URL(path, "https://tableau.example");
+      const before = searchParams.get("before") ?? "9999-12-31";
+      const days = lastUtcDays(Date.now(), KEPT).filter((day) => day < before).slice(-Math.min(Number(searchParams.get("days")), PACKET));
+      vi.setSystemTime(NOW + DAY_MS / 2);
+      return Promise.resolve(Response.json({ days: days.map((day) => ({ day, totals: null })) }));
+    });
+    vi.stubGlobal("fetch", served);
+    const days = (await new HttpTotals().read(KEPT)).map(({ day }) => day);
+    vi.unstubAllGlobals();
+    // Le plus ancien jour a expiré à minuit : il manque, et rien d'autre.
+    expect(days).toEqual(lastUtcDays(NOW, KEPT).slice(1));
+    expect(served).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe("périodes", () => {
+  it("additionnent les jours, celui en cours compris", () => {
+    const days = after(10, made(3, { bytes: 500, endings: { opened: 4, expired: 2, withdrawn: 1, attempts: 0 } }));
+    const period = periodOf(days, 7);
+    expect(period.days).toHaveLength(7);
+    expect(period.measures.creations.sum).toBe(63);
+    expect(period.measures.bytes.sum).toBe(500);
+    expect(period.endings).toEqual({ opened: 4, expired: 2, withdrawn: 1, attempts: 0 });
+    expect(period.ended).toBe(7);
+  });
+
+  it("ne comparent que des jours entiers", () => {
+    // Six jours à 12 après des jours à 10 : 20 % de plus, même si aujourd'hui commence à peine.
+    const grown = after(20, ...Array<DayTotals>(6).fill(made(12)), made(1));
+    expect(periodOf(grown, 7).countsToday).toBe(false);
+    expect(periodOf(grown, 7).measures.creations.change).toBeCloseTo(0.2);
+    // Personne n'a rien envoyé avant : aucun pourcentage n'a de sens.
+    expect(periodOf(grown, 7).measures.bytes.change).toBeNull();
+    // Le premier jour compté tombe dans la période d'avant : elle n'est pas entière.
+    expect(periodOf(after(12, made(1)), 7).measures.creations.change).toBeNull();
+    expect(periodOf(after(13, made(1)), 7).measures.creations.change).toBeNull();
+    expect(periodOf(after(14, made(1)), 7).measures.creations.change).toBe(0);
+  });
+
+  it("comptent quand même une journée qui sort déjà de l'ordinaire : un afflux n'est pas « stable »", () => {
+    const change = (ordinary: number) => periodOf(after(ordinary, made(430)), 7).measures.creations.change;
+    expect(periodOf(after(30, made(430)), 7).countsToday).toBe(true);
+    // Six jours à 10 et un à 430, contre sept jours à 10 : sept fois plus.
+    expect(change(30)).toBeCloseTo(6);
+    expect(change(14)).toBeCloseTo(6);
+    // Le premier jour compté tombe dans la période d'avant : elle n'est pas entière.
+    expect(change(13)).toBeNull();
+  });
+
+  it("disent « rien de compté » plutôt que zéro avant le premier jour", () => {
+    const period = periodOf(readDays(kept()), 7);
+    expect(period.measures.creations.sum).toBeNull();
+    expect(period.days.every(({ values }) => values === null)).toBe(true);
+  });
+});
+
+describe("alertes d'usage", () => {
+  const problems = (history: ReturnType<typeof after>) => activityChecks(history).filter(({ state }) => state === "problem");
+
+  it("se taisent un jour ordinaire", () => {
+    expect(activityChecks(after(30, made(12)))).toEqual([
+      { name: "budget", state: "fine", share: 12 / daily.creations },
+      { name: "usage", state: "fine" },
+    ]);
+  });
+
+  it("préviennent avant le plafond du jour, puis quand il est atteint", () => {
+    const near = made(Math.ceil(daily.creations * alerts.budgetShare));
+    expect(problems(after(0, near))).toMatchObject([{ name: "budget", kind: "near", budget: "creations", when: "today" }]);
+    expect(problems(after(0, made(daily.creations)))).toMatchObject([{ kind: "reached", budget: "creations", used: daily.creations }]);
+    expect(problems(after(0, made(daily.creations), made(1)))).toMatchObject([{ kind: "reached", when: "yesterday" }]);
+  });
+
+  it("tiennent le volume pour atteint dès que le plus gros fichier n'y entre plus", () => {
+    const room = daily.bytes - fileMaxBytes;
+    expect(problems(after(0, made(1, { bytes: room })))).toMatchObject([{ kind: "near", budget: "bytes" }]);
+    expect(problems(after(0, made(1, { bytes: room + 1 })))).toMatchObject([{ kind: "reached", budget: "bytes" }]);
+  });
+
+  it("disent les deux plafonds quand les deux sont en cause", () => {
+    const full = made(daily.creations, { bytes: daily.bytes });
+    expect(problems(after(0, full)).map((check) => check.name === "budget" && check.state === "problem" && check.budget)).toEqual(["creations", "bytes"]);
+  });
+
+  it("remarquent une journée qui sort de l'ordinaire, sans qu'une autre journée folle la cache", () => {
+    const crowd = made(alerts.unusualCreations);
+    expect(problems(after(30, crowd))).toEqual([{ name: "usage", state: "problem", kind: "unusual", creations: crowd.creations, ordinary: 10, when: "today" }]);
+    expect(problems(after(30, crowd, made(10)))).toMatchObject([{ kind: "unusual", when: "yesterday" }]);
+    expect(problems(after(30, made(900), made(900), made(10), crowd))).toMatchObject([{ kind: "unusual", ordinary: 10, when: "today" }]);
+    // Dix fois plus que presque rien reste presque rien.
+    expect(problems(after(30, made(alerts.unusualCreations - 1)))).toEqual([]);
+  });
+
+  it("attendent une semaine avant de dire ce qui est ordinaire", () => {
+    expect(activityChecks(after(3, made(900))).at(-1)).toEqual({ name: "usage", state: "later" });
+  });
+
+  it("signalent les secrets détruits après trop d'essais, dès le premier jour", () => {
+    expect(problems(after(0, destroyed(alerts.attempts)))).toMatchObject([{ kind: "attempts", destroyed: alerts.attempts, when: "today" }]);
+    expect(problems(after(30, destroyed(alerts.attempts), made(10)))).toMatchObject([{ kind: "attempts", when: "yesterday" }]);
+    expect(problems(after(30, destroyed(alerts.attempts - 1)))).toEqual([]);
+    // Avant-hier : il n'y a plus rien à faire.
+    expect(problems(after(30, destroyed(alerts.attempts), made(10), made(10)))).toEqual([]);
+  });
+});

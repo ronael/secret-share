@@ -8,10 +8,12 @@
     "worker",
     "shared",
     "../src/worker",
+    "../src/dashboard/worker",
     "../src/shared",
     "../src/project",
     "../src/crypto",
     "../worker-configuration.d.ts",
+    "../dashboard-configuration.d.ts",
     "../vitest.worker.config.ts"
   ]
 }

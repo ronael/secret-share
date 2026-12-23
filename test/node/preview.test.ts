@@ -2,20 +2,14 @@
  * Ce que voit une messagerie, un réseau ou un moteur de recherche quand il lit la page :
  * ce test lit la dernière construction, comme served-headers.test.ts.
  */
-import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { projectConfig } from "../../src/project/config";
 import { apiPaths } from "../../src/shared/protocol";
-
-function built(path: string): Buffer {
-  const url = new URL(`../../dist/client/${path}`, import.meta.url);
-  if (!existsSync(url)) throw new Error(`dist/client/${path} manque : lancez d'abord « pnpm build » (« pnpm test » le fait).`);
-  return readFileSync(url);
-}
+import { built } from "./support/built";
 
 /** Les balises meta de la page, par nom ou propriété. */
 function metas(): Map<string, string> {
-  const page = built("index.html").toString("utf8");
+  const page = built("client/index.html").toString("utf8");
   return new Map([...page.matchAll(/<meta (?:name|property)="([^"]+)" content="([^"]*)" \/>/g)].map(([, key = "", value = ""]) => [key, value]));
 }
 
@@ -40,7 +34,7 @@ describe("aperçu du lien", () => {
   });
 
   it("sert une image de 1200 × 630, assez légère pour les messageries", () => {
-    const image = built(preview.image.slice(1));
+    const image = built(`client${preview.image}`);
     expect(image.subarray(1, 4).toString("latin1")).toBe("PNG");
     // En-tête IHDR : largeur puis hauteur, sur quatre octets chacune.
     expect([image.readUInt32BE(16), image.readUInt32BE(20)]).toEqual([1200, 630]);
@@ -53,7 +47,7 @@ describe("aperçu du lien", () => {
   });
 
   it("laisse les robots lire la page, sans quoi ils ne verraient ni cette consigne ni l'aperçu", () => {
-    const rules = built("robots.txt").toString("utf8").trim().split("\n");
+    const rules = built("client/robots.txt").toString("utf8").trim().split("\n");
     expect(rules[0]).toBe("User-agent: *");
     const closed = rules.filter((line) => line.startsWith("Disallow:")).map((line) => line.slice("Disallow:".length).trim());
     expect(closed).not.toContain("/");

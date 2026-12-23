@@ -5,6 +5,9 @@ export interface Store<S> {
   subscribe(listener: (state: S, previous: S) => void): () => void;
 }
 
+/** Un état qu'on lit et qu'on suit, sans pouvoir le changer. */
+export type Readable<S> = Pick<Store<S>, "get" | "subscribe">;
+
 export function createStore<S>(initial: S): Store<S> {
   let state = initial;
   const listeners = new Set<(state: S, previous: S) => void>();

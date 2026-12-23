@@ -1,0 +1,111 @@
+/**
+ * Des données inventées, toujours les mêmes, pour voir chaque état du tableau sans attendre
+ * qu'il arrive. Elles passent par les mêmes ports que les vraies.
+ */
+import { type CountedDay, type DayTotals, NO_ENDINGS } from "../../../shared/daily-totals";
+import { lastUtcDays } from "../../../shared/day";
+import type { TotalsReader } from "../features/activity/ports";
+import type { RepositoryReader, RepositoryState, Run, SiteProbe } from "../features/health/ports";
+import { type Problem, SourceError } from "../core/problem";
+import { projectConfig } from "../../../project/config/index";
+
+export interface Scenario {
+  readonly totals: TotalsReader["read"];
+  readonly site: SiteProbe["probe"];
+  readonly repository: RepositoryReader["read"];
+}
+
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+/** De quoi voir le tableau attendre, sans s'impatienter. */
+const LATENCY_MS = 600;
+
+const pause = () => new Promise((resolve) => setTimeout(resolve, LATENCY_MS));
+
+async function answer<T>(value: T): Promise<T> {
+  await pause();
+  return value;
+}
+
+const failing = (problem: Problem) => async (): Promise<never> => {
+  await pause();
+  throw new SourceError(problem);
+};
+
+const silent = (): Promise<never> => new Promise(() => undefined);
+
+/** Une suite qui a l'air du hasard, et toujours la même. */
+function sequence(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state * 48_271) % 2_147_483_647;
+    return state / 2_147_483_647;
+  };
+}
+
+/** Une journée ordinaire : moins de monde le week-end, un peu plus chaque semaine. */
+function ordinary(day: string, progress: number, next: () => number): DayTotals {
+  const weekend = [0, 6].includes(new Date(day).getUTCDay());
+  const creations = Math.round((weekend ? 30 : 58) * (0.75 + 0.5 * next()) * (1 + progress * 0.6));
+  const expired = Math.round(creations * (0.08 + 0.08 * next()));
+  const withdrawn = Math.round(creations * 0.06 * next());
+  const attempts = next() > 0.8 ? 1 : 0;
+  return {
+    creations,
+    bytes: Math.round(creations * (0.6 + 1.2 * next()) * 2_400_000),
+    endings: { opened: Math.max(creations - expired - withdrawn - attempts - Math.round(3 * next()), 0), expired, withdrawn, attempts },
+  };
+}
+
+const COUNTED = projectConfig.limits.totalsDays;
+
+/** Les derniers jours, comptés depuis `since` jours ; `today` remplace la journée en cours. */
+function days(since: number, today: DayTotals): readonly CountedDay[] {
+  const next = sequence(19);
+  return lastUtcDays(Date.now(), COUNTED).map((day, index) => {
+    const totals = ordinary(day, index / COUNTED, next);
+    if (index === COUNTED - 1) return { day, totals: since === 0 ? null : today };
+    return { day, totals: index >= COUNTED - since ? totals : null };
+  });
+}
+
+const reading = (all: readonly CountedDay[]): TotalsReader["read"] => (count) => answer(all.slice(-count));
+
+const QUIET_DAY: DayTotals = { creations: 42, bytes: 148_000_000, endings: { opened: 29, expired: 5, withdrawn: 1, attempts: 0 } };
+const BUSY_DAY: DayTotals = { creations: 2_540, bytes: 1_920_000_000, endings: { opened: 310, expired: 6, withdrawn: 2, attempts: 12 } };
+const FIRST_DAYS: DayTotals = { creations: 7, bytes: 12_400_000, endings: { ...NO_ENDINGS, opened: 4, withdrawn: 1 } };
+
+const SOURCE = projectConfig.sourceUrl ?? "";
+const run = (daysAgo: number, passed = true): Run => ({ at: Date.now() - daysAgo * DAY_MS - 4 * HOUR_MS, passed, url: `${SOURCE}/actions` });
+
+/** Un contrôle par jour depuis `count` jours ; `failed` et `absent` : il y a combien de jours. */
+function runs(count: number, failed: readonly number[] = [], absent: readonly number[] = []): readonly Run[] {
+  return Array.from({ length: count }, (_, ago) => ago)
+    .filter((ago) => !absent.includes(ago))
+    .map((ago) => run(ago, !failed.includes(ago)));
+}
+
+function online(sinceDays: number, latestDays: number, waiting: number, checks: readonly Run[]): RepositoryState {
+  const at = Date.now() - latestDays * DAY_MS;
+  const deployment = { at, commit: "bff1c65a0d3e4f52b7c8916e2d5f0a4c3b7e9d18", waiting, compareUrl: `${SOURCE}/compare` };
+  return { deployment, onlineSince: Date.now() - sinceDays * DAY_MS, checks, tests: run(latestDays) };
+}
+
+const NEVER_ONLINE: RepositoryState = { deployment: null, onlineSince: null, checks: [], tests: run(0) };
+const NETWORK = failing({ name: "network" });
+const SESSION = failing({ name: "session" });
+const answering = () => answer({ answers: true, status: 200 });
+
+/** Le nom de chaque scénario se met à la fin de l'adresse : `/example#alerte`. */
+export const SCENARIOS = {
+  calme: { totals: reading(days(COUNTED, QUIET_DAY)), site: answering, repository: () => answer(online(47, 12, 3, runs(47, [9], [21, 20]))) },
+  alerte: { totals: reading(days(COUNTED, BUSY_DAY)), site: answering, repository: () => answer(online(47, 12, 0, runs(47, [0]))) },
+  nouveau: { totals: reading(days(3, FIRST_DAYS)), site: answering, repository: () => answer(online(3, 3, 0, runs(3))) },
+  vide: { totals: reading(days(0, QUIET_DAY)), site: () => answer({ answers: false, status: null }), repository: () => answer(NEVER_ONLINE) },
+  partiel: { totals: reading(days(COUNTED, QUIET_DAY)), site: answering, repository: () => failing({ name: "limited", until: Date.now() + 25 * 60 * 1000 })() },
+  panne: { totals: NETWORK, site: NETWORK, repository: NETWORK },
+  session: { totals: SESSION, site: SESSION, repository: () => answer(online(47, 12, 3, runs(47))) },
+  attente: { totals: silent, site: silent, repository: silent },
+} satisfies Record<string, Scenario>;
+
+export type ScenarioName = keyof typeof SCENARIOS;

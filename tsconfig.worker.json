@@ -4,5 +4,12 @@
     "lib": ["ES2023"],
     "types": []
   },
-  "include": ["src/worker", "src/shared", "src/project", "worker-configuration.d.ts"]
+  "include": [
+    "src/worker",
+    "src/dashboard/worker",
+    "src/shared",
+    "src/project",
+    "worker-configuration.d.ts",
+    "dashboard-configuration.d.ts"
+  ]
 }

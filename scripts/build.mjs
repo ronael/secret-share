@@ -3,7 +3,11 @@
 // La sortie est déterministe : depuis le même commit, n'importe qui obtient
 // exactement les mêmes octets, et peut comparer leurs empreintes au site.
 //
-// `--watch` reconstruit à chaque modification, pour le développement.
+// Construit aussi le tableau de bord privé (dist/dashboard), que sert un autre Worker : rien
+// de lui n'entre dans les fichiers du site, ni dans leur liste d'empreintes.
+//
+// `--watch` reconstruit le site à chaque modification, pour le développement ; avec
+// `--dashboard`, le tableau de bord aussi, et sa page d'exemple (src/dashboard/client/example).
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFile, cp, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
@@ -20,9 +24,34 @@ import { say } from "./language.mjs";
 const watch = process.argv.includes("--watch");
 const root = fileURLToPath(new URL("..", import.meta.url));
 const dist = join(root, "dist");
-const client = join(dist, "client");
-const assets = join(client, "assets");
 const require = createRequire(import.meta.url);
+
+/**
+ * @typedef {{ out: string, assets: string, page: string, script: string, style: string }} Target
+ * Une page et ses fichiers : où ils vont, et de quoi ils partent.
+ */
+
+/** @type {Target} Le site public. */
+const site = {
+  out: join(dist, "client"),
+  assets: join(dist, "client", "assets"),
+  page: "public/index.html",
+  script: "src/client/main.tsx",
+  style: "src/client/styles/app.css",
+};
+
+/** @type {Target} Le tableau de bord privé (wrangler.dashboard.jsonc). */
+const dashboard = {
+  out: join(dist, "dashboard"),
+  assets: join(dist, "dashboard", "assets"),
+  page: "src/dashboard/client/index.html",
+  script: "src/dashboard/client/main.tsx",
+  style: "src/dashboard/client/styles/dashboard.css",
+};
+/** Le même, rempli de données inventées, pour en voir chaque état. En développement seulement. */
+const EXAMPLE = { page: "example.html", script: "src/dashboard/client/example/main.tsx" };
+
+const targets = !watch || process.argv.includes("--dashboard") ? [site, dashboard] : [site];
 
 /** Polices servies par le site : seul le jeu latin, qui couvre le français. */
 const FONTS = [
@@ -34,14 +63,21 @@ async function sha256(file) {
   return createHash("sha256").update(await readFile(file)).digest("hex");
 }
 
-async function copyStatic() {
-  await cp(join(root, "public"), client, { recursive: true });
+async function copySite() {
+  await cp(join(root, "public"), site.out, { recursive: true });
   const securityTxt = securityTxtContent();
   if (securityTxt !== null) {
-    await mkdir(join(client, ".well-known"), { recursive: true });
-    await writeFile(join(client, ".well-known", "security.txt"), securityTxt);
+    await mkdir(join(site.out, ".well-known"), { recursive: true });
+    await writeFile(join(site.out, ".well-known", "security.txt"), securityTxt);
   }
+}
 
+/** Le tableau de bord ne reprend du site que ses icônes. */
+async function copyIcons() {
+  for (const icon of ["favicon.ico", "favicon.svg", "apple-touch-icon.png"]) await copyFile(join(root, "public", icon), join(dashboard.out, icon));
+}
+
+async function copyFonts({ assets }) {
   const fonts = join(assets, "fonts");
   await mkdir(fonts, { recursive: true });
   for (const [source, name] of FONTS) await copyFile(require.resolve(source), join(fonts, name));
@@ -79,9 +115,9 @@ function attribute(text) {
  * langue par défaut : c'est aussi celle de la page avant le script, qui la remplace par celle
  * du visiteur.
  */
-async function writePage(script, style) {
+async function writePage(target, script, style, output = "index.html") {
   const { name, fallbackLocale, description, domain, preview } = projectConfig;
-  const page = (await readFile(join(root, "public", "index.html"), "utf8"))
+  const page = (await readFile(join(root, target.page), "utf8"))
     .replace(/^[ \t]*\{\{robots\}\}\n/m, preview.indexed ? "" : '    <meta name="robots" content="noindex, nofollow" />\n')
     .replaceAll("{{lang}}", fallbackLocale)
     .replaceAll("{{name}}", attribute(name.display))
@@ -91,8 +127,8 @@ async function writePage(script, style) {
     .replaceAll("{{imageAlt}}", attribute(`${name.display}. ${preview.headline[fallbackLocale].join(" ")}`))
     .replaceAll("{{script}}", `/assets/${script}`)
     .replaceAll("{{style}}", `/assets/${style}`);
-  if (page.includes("{{")) throw new Error(say("index.html contient un champ non remplacé", "index.html has a field left unreplaced"));
-  await writeFile(join(client, "index.html"), page);
+  if (page.includes("{{")) throw new Error(say(`${target.page} contient un champ non remplacé`, `${target.page} has a field left unreplaced`));
+  await writeFile(join(target.out, output), page);
 }
 
 /**
@@ -101,17 +137,17 @@ async function writePage(script, style) {
  * restauré, ou un second lien ouvert dans le même onglet, garderait l'ancien script après
  * une mise à jour.
  */
-async function fingerprint(file) {
+async function fingerprint({ assets }, file) {
   const { name, ext } = parse(file);
   const unique = `${name}-${(await sha256(join(assets, file))).slice(0, 16)}${ext}`;
   await rename(join(assets, file), join(assets, unique));
   return unique;
 }
 
-/** @type {import("esbuild").BuildOptions} */
-const scriptOptions = {
+/** @returns {import("esbuild").BuildOptions} */
+const scriptOptions = ({ assets }, script, out) => ({
   absWorkingDir: root,
-  entryPoints: [{ in: "src/client/main.tsx", out: "app" }],
+  entryPoints: [{ in: script, out }],
   outdir: assets,
   bundle: true,
   format: "esm",
@@ -126,12 +162,12 @@ const scriptOptions = {
   legalComments: "linked",
   charset: "utf8",
   logLevel: "warning",
-};
+});
 
-/** Tailwind compile la feuille de style à partir des classes trouvées dans src/client. */
-function tailwind(extraArgs) {
+/** Tailwind compile une feuille de style à partir des classes trouvées dans les dossiers qu'elle nomme. */
+function tailwind({ style, assets }, extraArgs) {
   const cli = join(dirname(require.resolve("@tailwindcss/cli/package.json")), "dist/index.mjs");
-  const args = [cli, "--input", "src/client/styles/app.css", "--output", join(assets, "app.css"), "--minify", ...extraArgs];
+  const args = [cli, "--input", style, "--output", join(assets, "app.css"), "--minify", ...extraArgs];
   return spawn(process.execPath, args, { cwd: root, stdio: ["ignore", "inherit", "inherit"] });
 }
 
@@ -150,16 +186,17 @@ async function listFiles(directory) {
   return nested.flat().toSorted();
 }
 
-/** Chaque fichier servi, avec son adresse. `_headers` est lu par Cloudflare, jamais servi. */
+/** Chaque fichier du site, avec son adresse. `_headers` est lu par Cloudflare, jamais servi. */
 async function servedFiles() {
-  const files = await listFiles(client);
-  return files.map((file) => ({ file, path: `/${relative(client, file).split(sep).join("/")}` })).filter(({ path }) => path !== "/_headers");
+  const files = await listFiles(site.out);
+  return files.map((file) => ({ file, path: `/${relative(site.out, file).split(sep).join("/")}` })).filter(({ path }) => path !== "/_headers");
 }
 
 /**
  * Les en-têtes des fichiers que Cloudflare sert sans appeler le Worker, tirés des mêmes
  * constantes que les siens. Chaque règle qui fixe Cache-Control commence par l'effacer :
  * sans cela, Cloudflare joindrait sa valeur à celle d'une autre règle, ou à la sienne.
+ * Le Worker du tableau de bord, lui, voit passer tous ses fichiers et pose les siens.
  */
 async function writeHeaders() {
   const security = Object.entries({ ...SECURITY_HEADERS, ...HTTPS_ONLY_HEADERS }).map(([name, value]) => `  ${name}: ${value}`);
@@ -167,7 +204,7 @@ async function writeHeaders() {
   const cache = (path, value) => rules.push(`${path}\n  ! Cache-Control\n  Cache-Control: ${value}`);
   cache("/", PAGE_CACHE_CONTROL);
   for (const { path } of await servedFiles()) if (path !== "/index.html") cache(path, assetCacheControl(path));
-  await writeFile(join(client, "_headers"), `${rules.join("\n\n")}\n`);
+  await writeFile(join(site.out, "_headers"), `${rules.join("\n\n")}\n`);
 }
 
 async function writeManifest() {
@@ -177,31 +214,56 @@ async function writeManifest() {
   return Object.keys(manifest).length;
 }
 
+/** Construit une page une fois pour toutes, sous des noms qui portent l'empreinte de leur contenu. */
+async function buildOnce(target) {
+  await Promise.all([build(scriptOptions(target, target.script, "app")), waitFor(tailwind(target, []))]);
+  await writePage(target, await fingerprint(target, "app.js"), await fingerprint(target, "app.css"));
+}
+
+/** La reconstruit à chaque modification ; rend de quoi arrêter. */
+async function keepBuilding(target) {
+  await writePage(target, "app.js", "app.css");
+  const entries = [scriptOptions(target, target.script, "app")];
+  if (target === dashboard) {
+    await writePage(target, "example.js", "app.css", EXAMPLE.page);
+    entries.push(scriptOptions(target, EXAMPLE.script, "example"));
+  }
+  const scripts = await Promise.all(entries.map((options) => context(options)));
+  for (const script of scripts) await script.rebuild();
+  for (const script of scripts) await script.watch();
+  // « always » : sans terminal (lancé par dev.mjs), Tailwind cesserait sinon de surveiller.
+  const styles = tailwind(target, ["--watch=always"]);
+  return () => {
+    styles.kill();
+    return Promise.all(scripts.map((script) => script.dispose()));
+  };
+}
+
 // En continu, les fichiers sont remplacés sur place : le serveur local continue de les servir.
 if (!watch) await rm(dist, { recursive: true, force: true });
-await mkdir(assets, { recursive: true });
-await copyStatic();
+for (const target of targets) {
+  await mkdir(target.assets, { recursive: true });
+  await copyFonts(target);
+}
+await copySite();
+if (targets.includes(dashboard)) await copyIcons();
 
 if (watch) {
-  await writePage("app.js", "app.css");
-  const scripts = await context(scriptOptions);
-  await scripts.rebuild();
+  const stops = [];
+  for (const target of targets) stops.push(await keepBuilding(target));
   await writeHeaders();
-  await scripts.watch();
-  // « always » : sans terminal (lancé par dev.mjs), Tailwind cesserait sinon de surveiller.
-  const styles = tailwind(["--watch=always"]);
   const stop = async () => {
-    styles.kill();
-    await scripts.dispose();
+    await Promise.all(stops.map((end) => end()));
     process.exit(0);
   };
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
-  console.log(say("dist/client : reconstruit à chaque modification (Ctrl+C pour arrêter)", "dist/client: rebuilt on every change (Ctrl+C to stop)"));
+  const folders = targets.map(({ out }) => relative(root, out)).join(", ");
+  console.log(say(`${folders} : reconstruit à chaque modification (Ctrl+C pour arrêter)`, `${folders}: rebuilt on every change (Ctrl+C to stop)`));
 } else {
-  await Promise.all([build(scriptOptions), waitFor(tailwind([]))]);
-  await writePage(await fingerprint("app.js"), await fingerprint("app.css"));
+  await Promise.all(targets.map((target) => buildOnce(target)));
   await writeHeaders();
   const count = await writeManifest();
   console.log(say(`dist/client : ${count} fichiers, empreintes dans dist/manifest.json`, `dist/client: ${count} files, hashes in dist/manifest.json`));
+  console.log(say("dist/dashboard : le tableau de bord privé", "dist/dashboard: the private dashboard"));
 }

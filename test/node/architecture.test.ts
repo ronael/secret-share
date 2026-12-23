@@ -36,11 +36,17 @@ function where(predicate: (path: string) => boolean) {
   return files.filter((file) => predicate(file.path));
 }
 
+/** Les deux pages : le site, et le tableau de bord privé. Les mêmes règles tiennent l'une et l'autre. */
+const PAGES = ["client", "dashboard/client"];
+const inPage = (path: string) => PAGES.some((page) => path.startsWith(`${page}/`));
+/** Là où chacune choisit ses adaptateurs ; l'exemple du tableau a les siens, en mémoire. */
+const ENTRIES = ["client/main.tsx", "dashboard/client/main.tsx", "dashboard/client/example/main.tsx"];
+
 describe("frontières", () => {
   it("garde le chiffrement et le protocole indépendants du navigateur et du Worker", () => {
     for (const file of where((path) => path.startsWith("crypto/") || path.startsWith("shared/"))) {
       for (const target of imports(file.code)) {
-        expect(target, file.path).not.toMatch(/client|worker/);
+        expect(target, file.path).not.toMatch(/client|worker|dashboard/);
       }
     }
     for (const file of where((path) => path.startsWith("shared/"))) {
@@ -49,17 +55,30 @@ describe("frontières", () => {
   });
 
   it("ne mêle pas le Worker et le code du navigateur", () => {
-    for (const file of where((path) => path.startsWith("worker/"))) {
+    for (const file of where((path) => path.startsWith("worker/") || path.startsWith("dashboard/worker/"))) {
       for (const target of imports(file.code)) expect(target, file.path).not.toMatch(/client|crypto/);
     }
-    for (const file of where((path) => path.startsWith("client/") || path.startsWith("crypto/"))) {
+    for (const file of where((path) => inPage(path) || path.startsWith("crypto/"))) {
       for (const target of imports(file.code)) expect(target, file.path).not.toMatch(/worker/);
     }
   });
 
+  it("garde le tableau de bord hors du site, et les secrets hors du tableau de bord", () => {
+    for (const file of where((path) => !path.startsWith("dashboard/"))) {
+      for (const target of imports(file.code)) expect(target, file.path).not.toMatch(/dashboard/);
+    }
+    for (const file of where((path) => path.startsWith("dashboard/"))) {
+      // Il ne sait rien déchiffrer, et ne reprend du site que ses pièces, jamais ses écrans.
+      for (const target of imports(file.code)) expect(target, file.path).not.toMatch(/crypto|\.\.\/client\/(features|app)\//);
+    }
+    // De l'autre Worker, seulement de quoi vérifier qui entre et répondre : le stockage passe par `Operations`.
+    const borrowed = where((path) => path.startsWith("dashboard/")).flatMap((file) => imports(file.code).filter((target) => target.includes("../worker/")));
+    expect(borrowed.toSorted()).toEqual(["../../worker/admission", "../../worker/http"]);
+  });
+
   it("réserve le réseau aux adaptateurs", () => {
-    for (const file of where((path) => path.startsWith("client/"))) {
-      if (file.path === "client/core/http.ts") continue;
+    for (const file of where(inPage)) {
+      if (PAGES.some((page) => file.path === `${page}/core/http.ts`)) continue;
       expect(file.code, file.path).not.toMatch(/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon/);
     }
     const reaching: string[] = [];
@@ -73,12 +92,15 @@ describe("frontières", () => {
     expect(reaching).toEqual([]);
   });
 
-  it("ne fait pas dépendre une feature d'une autre, ni de l'application qui les assemble", () => {
+  it.each([
+    ["client", "open"],
+    ["dashboard/client", "activity"],
+  ])("ne fait pas dépendre une feature d'une autre, ni de l'application qui les assemble (%s)", (page, known) => {
     // Toutes les features, y compris celles qui viendront.
-    const features = readdirSync(join(SRC, "client/features"));
-    expect(features).toContain("open");
+    const features = readdirSync(join(SRC, page, "features"));
+    expect(features).toContain(known);
     for (const feature of features) {
-      for (const file of where((path) => path.startsWith(`client/features/${feature}/`))) {
+      for (const file of where((path) => path.startsWith(`${page}/features/${feature}/`))) {
         for (const target of imports(file.code)) {
           for (const other of features.filter((name) => name !== feature)) {
             expect(target, file.path).not.toMatch(new RegExp(`features/${other}|\\.\\./${other}/`));
@@ -90,14 +112,14 @@ describe("frontières", () => {
   });
 
   it("garde le design system indépendant des écrans", () => {
-    for (const file of where((path) => path.startsWith("client/design-system/"))) {
+    for (const file of where((path) => PAGES.some((page) => path.startsWith(`${page}/design-system/`)))) {
       // Aucun texte non plus : chaque écran lui passe les siens, dans la langue de la page.
       for (const target of imports(file.code)) expect(target, file.path).not.toMatch(/features\/|\/app\/|core\/|crypto|adapters|i18n/);
     }
   });
 
   it("garde les langues indépendantes des écrans qui les emploient", () => {
-    for (const file of where((path) => path.startsWith("client/i18n/"))) {
+    for (const file of where((path) => PAGES.some((page) => path.startsWith(`${page}/i18n/`)))) {
       for (const target of imports(file.code)) expect(target, file.path).not.toMatch(/features\/|\/app\/|design-system|crypto|adapters/);
     }
   });
@@ -114,27 +136,28 @@ describe("frontières", () => {
   });
 
   it("n'assemble les adaptateurs et les stores qu'au point d'entrée", () => {
-    const assembly = /new Http\w+\(|(?<!function )\b(createCreateStore|createOpenStore|createFollowStore|createDemoStore|createSealPreview)\(/;
-    for (const file of where((path) => path.startsWith("client/") && path !== "client/main.tsx")) {
+    // « createStore », lui, est la brique dont chaque store est fait.
+    const assembly = /new (?:Http|Github)\w+\(|(?<!function )\bcreate(?:\w+Store|SealPreview)\(/;
+    for (const file of where((path) => inPage(path) && !ENTRIES.includes(path))) {
       expect(file.code, file.path).not.toMatch(assembly);
     }
   });
 
   it("n'insère jamais de HTML par chaîne de caractères", () => {
-    for (const file of where((path) => path.startsWith("client/"))) {
+    for (const file of where(inPage)) {
       expect(file.code, file.path).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|dangerouslySetInnerHTML|document\.write|\beval\(|new Function\(/);
     }
   });
 
   it("ne laisse aucun lien garder dans l'historique la page qu'on quitte", () => {
-    const links = where((path) => path.startsWith("client/")).flatMap((file) =>
+    const links = where(inPage).flatMap((file) =>
       (file.code.match(/<(?:a|ButtonLink)\s[^>]*?\bhref=[^>]*>/g) ?? []).map((tag) => ({ tag, path: file.path })),
     );
     expect(links.length).toBeGreaterThan(5);
     for (const { tag, path } of links) {
       if (tag.includes("mailto:")) continue; // Ouvre la messagerie : la page reste.
-      // Une adresse d'ici vient toujours de `projectConfig.paths` ; toute autre mène à un autre site.
-      expect(tag, path).toContain(/\bpaths\./.test(tag) ? "{...IN_PLACE}" : "{...NEW_TAB}");
+      // Une adresse d'ici vient toujours de `projectConfig.paths`, sauf celle où Access déconnecte du tableau ; toute autre mène à un autre site.
+      expect(tag, path).toContain(/\bpaths\.|\bsignOut\b/.test(tag) ? "{...IN_PLACE}" : "{...NEW_TAB}");
     }
   });
 

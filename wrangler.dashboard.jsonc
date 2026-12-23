@@ -1,0 +1,38 @@
+// Le tableau de bord : un Worker à part, à sa propre adresse, réservé par Cloudflare Access à la
+// personne qui tient le service. Rien de lui n'entre dans les fichiers du site public.
+// Aucun secret ici non plus. Le domaine et le nom doivent rester égaux à `dashboardConfig`
+// (src/project/config/index.ts), ce que vérifie test/node/config.test.ts.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "secret-share-dashboard",
+  "main": "src/dashboard/worker/index.ts",
+  // Les mêmes que wrangler.jsonc : un test vérifie l'accord.
+  "compatibility_date": "2026-12-08",
+  // Le tableau demande la page du site comme un visiteur, en passant par la porte d'entrée de Cloudflare.
+  "compatibility_flags": ["global_fetch_strictly_public"],
+  "account_id": "9c3767f30db3e7da9021e3975ff07b2e",
+
+  "routes": [{ "pattern": "dashboard.readoncesecret.com", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+
+  // Le Worker voit tout passer, fichiers compris : il ne sert rien à qui Access n'a pas admis.
+  "assets": {
+    "directory": "./dist/dashboard",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+
+  // Le service, par le seul point d'entrée prévu pour le tableau de bord (src/worker/operations.ts).
+  "services": [{ "binding": "SERVICE", "service": "secret-share", "entrypoint": "Operations" }],
+
+  "vars": {
+    // Identifiants publics de l'application Cloudflare Access qui garde cette adresse (pas des
+    // secrets). Tant qu'ils ne sont pas renseignés, `pnpm deploy:prod` ne met pas le tableau en ligne.
+    "ACCESS_TEAM_DOMAIN": "a-renseigner.cloudflareaccess.com",
+    "ACCESS_AUD": "a-renseigner"
+  },
+
+  // Pas de journal par requête, comme pour le site.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } }
+}

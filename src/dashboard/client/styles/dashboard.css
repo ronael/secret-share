@@ -1,0 +1,32 @@
+/*
+ * La feuille de style du tableau de bord : celle du site, avec ses couleurs, ses polices et ses
+ * pièces, plus les classes écrites ici. Tailwind n'y met que ce qui sert.
+ */
+@import "../../../client/styles/app.css";
+@source "../";
+
+:root {
+  /* Une barre de graphique, sur une carte : de l'encre, un ton sous le texte. L'ambre est pour aujourd'hui. */
+  --bar: oklch(0.43 0.007 84);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bar: oklch(0.68 0.006 84);
+  }
+}
+
+@theme inline {
+  --color-bar: var(--bar);
+}
+
+@layer utilities {
+  /* Couleurs forcées de Windows : les fonds s'effacent, et les graphiques avec eux. Leurs marques gardent les leurs. */
+  @media (forced-colors: active) {
+    .bg-bar,
+    .bg-seal,
+    .bg-danger {
+      forced-color-adjust: none;
+    }
+  }
+}

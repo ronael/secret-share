@@ -17,6 +17,7 @@ import { createFormat } from "../../src/client/i18n/format";
 import { detectLocale, type Locale, regionalTag } from "../../src/client/i18n/locale";
 import { projectConfig } from "../../src/project/config";
 import { GONE_REASONS } from "../../src/shared/protocol";
+import { stillFrench, strings, type Texts, untidy } from "./support/texts";
 
 const NBSP = "\u00a0";
 
@@ -71,14 +72,6 @@ describe("mises en forme", () => {
   });
 });
 
-/** Tous les textes d'un dictionnaire, appels compris, avec leur chemin. */
-function strings(value: unknown, path: string): [string, string][] {
-  if (typeof value === "string") return [[path, value]];
-  if (Array.isArray(value)) return value.flatMap((item, index) => strings(item, `${path}[${index}]`));
-  if (value !== null && typeof value === "object") return Object.entries(value).flatMap(([key, item]) => strings(item, `${path}.${key}`));
-  return [];
-}
-
 const CREATE_PROBLEMS: Record<CreateProblem, true> = {
   empty: true,
   "text-too-long": true,
@@ -106,7 +99,8 @@ function build<M>(dictionary: Dictionary<M>, locale: Locale): M {
   return dictionary[locale](createFormat(locale, regionalTag(locale, [])));
 }
 
-function everyText(locale: Locale): [string, string][] {
+/** Tous les textes du site, ceux qui dépendent d'un nombre ou d'une date compris. */
+function everyText(locale: Locale): Texts {
   const create = build(createMessages, locale);
   const open = build(openMessages, locale);
   const follow = build(followMessages, locale);
@@ -148,18 +142,11 @@ function everyText(locale: Locale): [string, string][] {
 
 describe("dictionnaires", () => {
   it.each(projectConfig.locales)("n'ont aucun texte vide ni d'espace en trop (%s)", (locale) => {
-    for (const [path, text] of everyText(locale)) {
-      expect(text.trim(), path).not.toBe("");
-      expect(text, path).toBe(text.trim());
-      expect(text, path).not.toMatch(/ {2}/);
-    }
+    expect(untidy(everyText(locale))).toEqual([]);
   });
 
   it("ne laissent pas de français dans l'anglais", () => {
-    // Le nom du service, lui, reste le même dans toutes les langues.
-    for (const [path, text] of everyText("en")) {
-      expect(text.replaceAll(projectConfig.name.display, ""), path).not.toMatch(/[àâçéèêëîïôûùüÿœ«»\u202f]/i);
-    }
+    expect(stillFrench(everyText("en"))).toEqual([]);
   });
 
   it("disent bien les essais qui restent", () => {

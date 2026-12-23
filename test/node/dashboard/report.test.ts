@@ -1,0 +1,94 @@
+/** Un lien signalé : le reconnaître où qu'il soit, n'en garder que l'identifiant, et l'effacer une fois. */
+import { describe, expect, it } from "vitest";
+import { buildFollowLink, buildLink, newFollowToken, newMasterSecret } from "../../../src/crypto";
+import { SourceError } from "../../../src/dashboard/client/core/problem";
+import type { Erasure } from "../../../src/dashboard/client/features/report/ports";
+import { createReportStore } from "../../../src/dashboard/client/features/report/store";
+import { findSecret } from "../../../src/dashboard/client/features/report/usecases/find-secret";
+import { projectConfig } from "../../../src/project/config";
+import { newSecretId } from "../../../src/shared/protocol";
+
+const ORIGIN = `https://${projectConfig.domain}`;
+const id = newSecretId();
+const link = buildLink(ORIGIN, { id, master: newMasterSecret(), hasPassphrase: false });
+
+describe("lien signalé", () => {
+  it("se reconnaît seul, dans un message, coupé ou réécrit par une messagerie", async () => {
+    const { token } = await newFollowToken();
+    for (const text of [
+      link,
+      `  ${id}  `,
+      `Bonjour, j'ai reçu ${link}, est-ce normal ?`,
+      buildLink(ORIGIN, { id, master: newMasterSecret(), hasPassphrase: true }),
+      buildFollowLink(ORIGIN, { id, token }),
+      link.slice(0, -30),
+      link.replace("#", "%23"),
+    ]) {
+      expect(findSecret(text), text).toBe(id);
+    }
+  });
+
+  it("ne se devine pas dans un texte qui n'en contient pas", () => {
+    for (const text of ["", "bonjour", ORIGIN, `${ORIGIN}/#v1.trop-court.abcd`, link.replace(id, `${id}xyz`), id.slice(1)]) {
+      expect(findSecret(text), text).toBeNull();
+    }
+  });
+});
+
+describe("effacement d'un lien signalé", () => {
+  const ERASED: Erasure = { erased: true, reason: null };
+
+  /** Un service qui répond dans cet ordre, et note ce qu'on lui a demandé. */
+  function service(...answers: (Erasure | SourceError)[]) {
+    const asked: string[] = [];
+    const store = createReportStore({
+      erase(secret) {
+        const answer = answers[asked.push(secret) - 1] ?? ERASED;
+        return answer instanceof SourceError ? Promise.reject(answer) : Promise.resolve(answer);
+      },
+    });
+    return { asked, store };
+  }
+
+  it("ne garde rien de la clé, et n'efface qu'une fois demandé", async () => {
+    const { asked, store } = service(ERASED);
+    store.read(link, true);
+    expect(store.get()).toEqual({ name: "found", id, erasing: false, problem: null });
+    expect(asked).toEqual([]);
+    await store.erase();
+    expect(asked).toEqual([id]);
+    expect(store.get()).toEqual({ name: "done", id, erasure: ERASED });
+    store.reset();
+    expect(store.get()).toEqual({ name: "waiting", unreadable: false });
+  });
+
+  it("ne se plaint d'un texte sans lien qu'une fois qu'il est fini", () => {
+    const { store } = service();
+    store.read("bonj", false);
+    expect(store.get()).toEqual({ name: "waiting", unreadable: false });
+    store.read("bonjour", true);
+    expect(store.get()).toEqual({ name: "waiting", unreadable: true });
+    store.read("  ", true);
+    expect(store.get()).toEqual({ name: "waiting", unreadable: false });
+  });
+
+  it("n'envoie qu'une demande à la fois, et ne se laisse pas interrompre", async () => {
+    const { asked, store } = service();
+    store.read(link, true);
+    const both = [store.erase(), store.erase()];
+    store.reset();
+    expect(store.get()).toMatchObject({ name: "found", erasing: true });
+    await Promise.all(both);
+    expect(asked).toHaveLength(1);
+    expect(store.get().name).toBe("done");
+  });
+
+  it("garde le secret reconnu quand la demande échoue, pour recommencer", async () => {
+    const { store } = service(new SourceError({ name: "network" }), { erased: false, reason: "opened" });
+    store.read(link, true);
+    await store.erase();
+    expect(store.get()).toEqual({ name: "found", id, erasing: false, problem: { name: "network" } });
+    await store.erase();
+    expect(store.get()).toEqual({ name: "done", id, erasure: { erased: false, reason: "opened" } });
+  });
+});

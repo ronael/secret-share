@@ -80,5 +80,5 @@ export default defineConfig({
     { files: TOO_COMPLEX, rules: { "sonarjs/cognitive-complexity": "off" } },
     { files: NESTED_CONDITIONS, rules: { "sonarjs/no-nested-conditional": "off" } },
   ],
-  ignorePatterns: ["dist/**", "worker-configuration.d.ts"],
+  ignorePatterns: ["dist/**", "worker-configuration.d.ts", "dashboard-configuration.d.ts"],
 });

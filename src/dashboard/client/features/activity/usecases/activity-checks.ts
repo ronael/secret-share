@@ -1,0 +1,96 @@
+/** Ce que les chiffres du service signalent d'eux-mêmes : un plafond proche, une journée qui sort de l'ordinaire. */
+import { dashboardConfig, projectConfig } from "../../../../../project/config/index";
+import type { DayTotals } from "../../../../../shared/daily-totals";
+import type { Unanswered } from "../../../core/check";
+import { type Day, NOTHING } from "./history";
+
+/** Les deux plafonds du jour. */
+export type Budget = "creations" | "bytes";
+export type When = "today" | "yesterday";
+
+export type ActivityCheck =
+  | Unanswered<"budget" | "usage">
+  /** `share` : la part du plafond le plus entamé. */
+  | { readonly name: "budget"; readonly state: "fine"; readonly share: number }
+  | { readonly name: "budget"; readonly state: "problem"; readonly kind: "near" | "reached"; readonly budget: Budget; readonly used: number; readonly when: When }
+  | { readonly name: "usage"; readonly state: "fine" }
+  /** Pas assez de jours pour savoir ce qui est ordinaire. */
+  | { readonly name: "usage"; readonly state: "later" }
+  | { readonly name: "usage"; readonly state: "problem"; readonly kind: "unusual"; readonly creations: number; readonly ordinary: number; readonly when: When }
+  | { readonly name: "usage"; readonly state: "problem"; readonly kind: "attempts"; readonly destroyed: number; readonly when: When };
+
+/** En deçà, une semaine n'est pas passée : on ne sait pas encore ce qui est ordinaire. */
+export const DAYS_TO_COMPARE = 7;
+
+const { alerts } = dashboardConfig;
+const { daily } = projectConfig.limits;
+
+const shareOf = (totals: DayTotals, budget: Budget) => totals[budget] / daily[budget];
+
+/**
+ * Un fichier qui ferait dépasser le volume du jour est refusé d'avance : le plafond joue donc un
+ * peu avant 100 %, dès qu'il ne reste plus la place du plus gros fichier permis.
+ */
+function isReached(totals: DayTotals, budget: Budget): boolean {
+  const room = budget === "bytes" ? projectConfig.limits.fileMaxBytes : 1;
+  return totals[budget] + room > daily[budget];
+}
+
+/** Un texte ne pèse rien dans le volume : les deux plafonds se surveillent chacun pour soi. */
+function budgetChecks(today: DayTotals, yesterday: DayTotals | null): ActivityCheck[] {
+  const problems = (["creations", "bytes"] as const).flatMap((budget): ActivityCheck[] => {
+    const about = (kind: "near" | "reached", when: When, totals: DayTotals): ActivityCheck[] => [
+      { name: "budget", state: "problem", kind, budget, used: totals[budget], when },
+    ];
+    if (isReached(today, budget)) return about("reached", "today", today);
+    if (shareOf(today, budget) >= alerts.budgetShare) return about("near", "today", today);
+    if (yesterday !== null && isReached(yesterday, budget)) return about("reached", "yesterday", yesterday);
+    return [];
+  });
+  if (problems.length > 0) return problems;
+  return [{ name: "budget", state: "fine", share: Math.max(shareOf(today, "creations"), shareOf(today, "bytes")) }];
+}
+
+function median(values: readonly number[]): number {
+  const sorted = values.toSorted((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  const high = sorted[middle] ?? 0;
+  return sorted.length % 2 === 1 ? high : ((sorted[middle - 1] ?? high) + high) / 2;
+}
+
+/** Le nombre de secrets d'une journée ordinaire : la médiane, qu'une journée folle ne déplace pas. */
+function ordinaryDay(history: readonly Day[]): number | null {
+  const complete = history.filter((day) => day.complete);
+  return complete.length < DAYS_TO_COMPARE ? null : median(complete.map(({ totals }) => totals?.creations ?? 0));
+}
+
+/** Bien au-dessus d'une journée ordinaire. */
+const isUnusual = ({ creations }: DayTotals, ordinary: number) => creations >= Math.max(alerts.unusualCreations, alerts.unusualTimes * ordinary);
+
+/** Aujourd'hui sort déjà de l'ordinaire. Faux tant qu'on ne sait pas ce qui est ordinaire. */
+export function isTodayUnusual(history: readonly Day[]): boolean {
+  const ordinary = ordinaryDay(history);
+  return ordinary !== null && isUnusual(history.at(-1)?.totals ?? NOTHING, ordinary);
+}
+
+function usageChecks(history: readonly Day[], recent: readonly { when: When; totals: DayTotals }[]): ActivityCheck[] {
+  const attempts = recent
+    .filter(({ totals }) => totals.endings.attempts >= alerts.attempts)
+    .map(({ when, totals }): ActivityCheck => ({ name: "usage", state: "problem", kind: "attempts", destroyed: totals.endings.attempts, when }));
+  const ordinary = ordinaryDay(history);
+  if (ordinary === null) return attempts.length > 0 ? attempts.slice(0, 1) : [{ name: "usage", state: "later" }];
+  const unusual = recent
+    .filter(({ totals }) => isUnusual(totals, ordinary))
+    .map(({ when, totals }): ActivityCheck => ({ name: "usage", state: "problem", kind: "unusual", creations: totals.creations, ordinary, when }));
+  // La plus récente suffit : la veille se lit sur le graphique.
+  const problems = [...unusual.slice(0, 1), ...attempts.slice(0, 1)];
+  return problems.length > 0 ? problems : [{ name: "usage", state: "fine" }];
+}
+
+/** Aujourd'hui et hier seulement : une alerte plus ancienne n'appelle plus rien à faire. */
+export function activityChecks(history: readonly Day[]): readonly ActivityCheck[] {
+  const today = history.at(-1)?.totals ?? NOTHING;
+  const yesterday = history.at(-2)?.totals ?? null;
+  const recent = [{ when: "today" as const, totals: today }, ...(yesterday === null ? [] : [{ when: "yesterday" as const, totals: yesterday }])];
+  return [...budgetChecks(today, yesterday), ...usageChecks(history, recent)];
+}

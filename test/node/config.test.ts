@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { NETWORK_PROBE_PATH } from "../../src/client/core/http";
 import { SEND_ATTEMPTS } from "../../src/client/features/create/adapters/http-uploader";
-import { deployConfig, projectConfig } from "../../src/project/config";
+import { dashboardConfig, deployConfig, projectConfig } from "../../src/project/config";
 import { apiPaths } from "../../src/shared/protocol";
 import {
   FILE_CIPHERTEXT_MAX_BYTES,
@@ -12,9 +12,9 @@ import {
 } from "../../src/shared/layout";
 import { receiveWindowSeconds } from "../../src/shared/receive-window";
 
-/** Lit wrangler.jsonc en retirant les commentaires de ligne (aucune chaîne du fichier ne contient « // »). */
-function readWranglerConfig(): Record<string, unknown> {
-  const source = readFileSync(new URL("../../wrangler.jsonc", import.meta.url), "utf8");
+/** Lit une configuration de wrangler en retirant les commentaires de ligne (aucune chaîne n'y contient « // »). */
+function readWranglerConfig(file = "wrangler.jsonc"): Record<string, unknown> {
+  const source = readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
   const withoutComments = source
     .split("\n")
     .map((line) => (line.trimStart().startsWith("//") ? "" : line))
@@ -92,6 +92,29 @@ describe("configuration", () => {
     expect(config.workers_dev).toBe(false);
     expect(config.preview_urls).toBe(false);
     expect(config.name).toBe(projectConfig.id);
+  });
+
+  it("garde le tableau de bord à part du site, derrière Access, relié au seul point d'entrée prévu", () => {
+    const site = readWranglerConfig();
+    const dashboard = readWranglerConfig("wrangler.dashboard.jsonc");
+    expect(dashboard.name).toBe(dashboardConfig.id);
+    expect(dashboard.routes).toEqual([{ pattern: dashboardConfig.domain, custom_domain: true }]);
+    expect(dashboard.workers_dev).toBe(false);
+    expect(dashboard.preview_urls).toBe(false);
+    for (const same of ["account_id", "compatibility_date", "observability"]) expect(dashboard[same], same).toEqual(site[same]);
+    // Tout passe par le Worker, qui vérifie le jeton d'Access avant de servir le moindre fichier.
+    expect(dashboard.assets).toEqual({ directory: "./dist/dashboard", binding: "ASSETS", run_worker_first: true });
+    expect(dashboard.services).toEqual([{ binding: "SERVICE", service: projectConfig.id, entrypoint: "Operations" }]);
+    expect(Object.keys(dashboard.vars as object)).toEqual(["ACCESS_TEAM_DOMAIN", "ACCESS_AUD"]);
+    // Il n'accède directement ni au stockage ni aux secrets.
+    expect(dashboard).not.toHaveProperty("r2_buckets");
+    expect(dashboard).not.toHaveProperty("durable_objects");
+  });
+
+  it("montre sur le tableau de bord des workflows qui existent", () => {
+    for (const file of [dashboardConfig.testsWorkflow, projectConfig.evidence.dailyCheck]) {
+      expect(existsSync(new URL(`../../.github/workflows/${file}`, import.meta.url)), file).toBe(true);
+    }
   });
 
   it("respecte les limites de R2 et du plan gratuit", () => {
