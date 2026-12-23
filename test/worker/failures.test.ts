@@ -1,6 +1,6 @@
 /**
- * Les demandes que le service manque par sa faute : comptées pour le tableau de bord, sans rien qui
- * dise laquelle ni de qui, et sans jamais aggraver la panne qu'elles racontent.
+ * Les erreurs du service : comptées pour le tableau de bord, selon ce que voulait le visiteur, sans
+ * rien qui dise qui, ni quel secret, et sans jamais aggraver la panne qu'elles racontent.
  */
 import { createExecutionContext, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { newRequest } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
 import { toBase64Url } from "../../src/shared/base64url";
-import { FAILED_ACTIONS, type FailedAction, failedRequests, type Failures, NO_FAILURES } from "../../src/shared/daily-totals";
+import { FAILED_ACTIONS, type FailedAction, failedActions, type Failures, NO_FAILURES } from "../../src/shared/daily-totals";
 import { ANSWER_BYTES, ENCRYPTED_RECORD_BYTES } from "../../src/shared/layout";
 import { newSecretId, SECRET_ID_HEADER, type StartedFileResponse } from "../../src/shared/protocol";
 import worker, { createWorker } from "../../src/worker/index";
@@ -40,7 +40,7 @@ async function failures(): Promise<Failures> {
   return (await dailyBudget(env).totals())?.failures ?? NO_FAILURES;
 }
 
-/** Ce que ces demandes ont ajouté au compte du jour. */
+/** Ce que ces appels ont ajouté au compte du jour. */
 async function counted(ask: () => Promise<unknown>): Promise<Partial<Record<FailedAction, number>>> {
   const before = await failures();
   await ask();
@@ -70,7 +70,7 @@ async function unavailable(asked: Promise<CallResult>): Promise<void> {
 
 afterEach(() => vi.restoreAllMocks());
 
-describe("demandes échouées", () => {
+describe("erreurs du service", () => {
   it("se comptent selon ce que voulait le visiteur, quand R2 ne répond plus", async () => {
     const id = await startFile();
     expect(await counted(() => unavailable(putPart(id, { bindings: brokenStorage() })))).toEqual({ create: 1 });
@@ -81,7 +81,7 @@ describe("demandes échouées", () => {
 
     const text = await createTextSecret("scellé");
     await breakStorage(text.id, "get");
-    // Deux clics, deux demandes : le service ne sait pas qu'il s'agit de la même personne.
+    // Deux clics, deux erreurs : le service ne sait pas qu'il s'agit de la même personne.
     expect(await counted(async () => {
       for (let click = 0; click < 2; click++) await unavailable(openSecret(text.id, text.token));
     })).toEqual({ open: 2 });
@@ -186,7 +186,7 @@ describe("demandes échouées", () => {
     await budget.countFailure("create");
     const { failures: kept = NO_FAILURES } = (await budget.totals()) ?? {};
     expect(kept).toEqual({ ...NO_FAILURES, open: countedFailures - 1, create: 1 });
-    expect(failedRequests(kept)).toBe(countedFailures);
+    expect(failedActions(kept)).toBe(countedFailures);
   });
 
   it("laissent dans les journaux ce que voulait le visiteur, sans l'identifiant du secret ni le message", async () => {

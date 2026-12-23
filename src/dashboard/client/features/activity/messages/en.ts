@@ -1,5 +1,5 @@
 import { projectConfig } from "../../../../../project/config/index";
-import { failedRequests, type Failures } from "../../../../../shared/daily-totals";
+import { failedActions, type Failures } from "../../../../../shared/daily-totals";
 import { nextUtcDay, utcDay } from "../../../../../shared/day";
 import type { CheckLine } from "../../../core/check";
 import type { BoardFormat } from "../../../i18n/format";
@@ -31,7 +31,7 @@ export function activityEn(format: BoardFormat): ActivityMessages {
   function failure(asked: FailureCheck): Words {
     if (asked.state === "fine") return { label: "No errors today" };
     if (!("failures" in asked)) return { label: "Service errors", detail: asked.state === "later" ? "not counted yet" : undefined };
-    const failed = failedRequests(asked.failures);
+    const failed = failedActions(asked.failures);
     const have = failed === 1 ? "has" : "have";
     const since = asked.when === "today" ? `${have} failed since ${format.time(Date.parse(utcDay(Date.now())))}` : "failed yesterday";
     const what = `${failed >= countedFailures ? "At least " : ""}${wanted(asked.failures)} ${since}.`;

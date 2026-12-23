@@ -1,5 +1,5 @@
 /** Ce qu'une période a donné, et comment elle se compare à la précédente. */
-import { type DayTotals, type Ending, ENDINGS, failedRequests, NO_FAILURES } from "../../../../../shared/daily-totals";
+import { type DayTotals, type Ending, ENDINGS, failedActions, NO_FAILURES } from "../../../../../shared/daily-totals";
 import type { Measure, PeriodLength } from "../choices";
 import { isTodayUnusual } from "./activity-checks";
 import type { Day } from "./history";
@@ -14,7 +14,7 @@ export interface PeriodDay {
   readonly day: string;
   /** Null : le service ne comptait pas encore. */
   readonly values: Readonly<Record<Measure, number>> | null;
-  /** Demandes échouées par la faute du service ; zéro aussi quand il ne les comptait pas. */
+  /** Erreurs du service ; zéro aussi quand il ne les comptait pas. */
   readonly failed: number;
 }
 
@@ -34,7 +34,7 @@ export interface Period {
   readonly endings: Readonly<Record<Ending, number>>;
   /** Tous les secrets qui se sont terminés pendant la période. */
   readonly ended: number;
-  /** Les demandes échouées de la période, et son pire jour ; null s'il n'y en a aucune. */
+  /** Les erreurs de la période, et son pire jour ; null s'il n'y en a aucune. */
   readonly failures: { readonly total: number; readonly worst: PeriodDay } | null;
 }
 
@@ -75,7 +75,7 @@ export function periodOf(history: readonly Day[], length: PeriodLength): Period 
   const shown = days.map(({ day, totals }): PeriodDay => ({
     day,
     values: totals === null ? null : { creations: READ.creations(totals), opened: READ.opened(totals), bytes: READ.bytes(totals) },
-    failed: failedRequests(totals?.failures ?? NO_FAILURES),
+    failed: failedActions(totals?.failures ?? NO_FAILURES),
   }));
   return {
     days: shown,

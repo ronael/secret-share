@@ -1,6 +1,6 @@
 /** Ce que les chiffres du service signalent d'eux-mêmes : des erreurs, un plafond proche, une journée qui sort de l'ordinaire. */
 import { dashboardConfig, projectConfig } from "../../../../../project/config/index";
-import { type DayTotals, failedRequests, type Failures } from "../../../../../shared/daily-totals";
+import { type DayTotals, failedActions, type Failures } from "../../../../../shared/daily-totals";
 import type { Unanswered } from "../../../core/check";
 import { type Day, NOTHING } from "./history";
 
@@ -35,11 +35,11 @@ interface Recent {
   readonly totals: DayTotals;
 }
 
-/** Les demandes que le service a manquées. Quelques-unes hier n'appellent plus rien : le graphique les montre. */
+/** Les erreurs du service. Quelques-unes hier n'appellent plus rien : le graphique les montre. */
 function failureChecks(history: readonly Day[], recent: readonly Recent[]): ActivityCheck[] {
   const found = recent.flatMap(({ when, totals: { failures } }): ActivityCheck[] => {
     if (failures === undefined) return [];
-    const failed = failedRequests(failures);
+    const failed = failedActions(failures);
     if (failed >= alerts.failures) return [{ name: "failures", state: "problem", failures, when }];
     return failed > 0 && when === "today" ? [{ name: "failures", state: "notice", failures, when }] : [];
   });

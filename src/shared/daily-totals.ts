@@ -1,7 +1,7 @@
 /**
  * Les totaux d'une journée du service : combien de secrets, quel volume, comment ils se sont
- * terminés, et combien de demandes le service a manquées. Des nombres seulement : rien n'y dit quel
- * secret, ni qui l'a envoyé ou lu.
+ * terminés, et ce que des visiteurs n'ont pas pu faire par la faute du service. Des nombres
+ * seulement : rien n'y dit quel secret, ni qui l'a envoyé ou lu.
  */
 import type { GoneReason } from "./protocol";
 
@@ -28,9 +28,9 @@ export interface DayTotals {
   /** Secrets terminés ce jour-là, quel que soit celui de leur création. */
   readonly endings: Readonly<Record<Ending, number>>;
   /**
-   * Demandes de visiteurs qui ont échoué par la faute du service, jusqu'à `limits.countedFailures`.
-   * Absentes d'une version du service qui ne les compte pas : le tableau de bord et lui se mettent
-   * en ligne l'un après l'autre.
+   * Ce que des visiteurs n'ont pas pu faire par la faute du service, jusqu'à `limits.countedFailures`.
+   * Absent d'une version du service qui ne le compte pas : le tableau de bord et lui se mettent en
+   * ligne l'un après l'autre.
    */
   readonly failures?: Failures;
 }
@@ -45,7 +45,7 @@ export interface CountedDay {
 export const NO_ENDINGS: DayTotals["endings"] = { opened: 0, expired: 0, withdrawn: 0, attempts: 0 };
 export const NO_FAILURES: Failures = { create: 0, open: 0, download: 0, other: 0 };
 
-/** Toutes les demandes manquées, quoi qu'elles aient voulu. */
-export function failedRequests(failures: Failures): number {
+/** Tout ce qui a échoué, quoi que le visiteur ait voulu faire. */
+export function failedActions(failures: Failures): number {
   return FAILED_ACTIONS.reduce((total, action) => total + failures[action], 0);
 }

@@ -1,5 +1,5 @@
 import { projectConfig } from "../../../../../project/config/index";
-import { type Ending, failedRequests, type Failures } from "../../../../../shared/daily-totals";
+import { type Ending, failedActions, type Failures } from "../../../../../shared/daily-totals";
 import { nextUtcDay, utcDay } from "../../../../../shared/day";
 import type { CheckLine } from "../../../core/check";
 import type { BoardFormat } from "../../../i18n/format";
@@ -37,7 +37,7 @@ export function activityFr(format: BoardFormat) {
   function failure(asked: FailureCheck): Words {
     if (asked.state === "fine") return { label: "Aucune erreur aujourd'hui" };
     if (!("failures" in asked)) return { label: "Erreurs du service", detail: asked.state === "later" ? "pas encore comptées" : undefined };
-    const failed = failedRequests(asked.failures);
+    const failed = failedActions(asked.failures);
     const since = asked.when === "today" ? `depuis ${format.time(Date.parse(utcDay(Date.now())))}` : "hier";
     const what = `${failed >= countedFailures ? "Au moins " : ""}${wanted(asked.failures)} ${failed > 1 ? "ont" : "a"} échoué ${since}.`;
     const where = `L'heure et le type de chaque erreur se lisent chez Cloudflare\u00a0: service ${projectConfig.id.replace("-", "-\u2060")}, onglet Observability.`;

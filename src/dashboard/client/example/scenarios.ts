@@ -78,7 +78,7 @@ function days(since: number, today: DayTotals): readonly CountedDay[] {
   });
 }
 
-/** Les mêmes jours, où des demandes ont échoué : il y a combien de jours, et ce qu'elles voulaient. */
+/** Les mêmes jours, avec des erreurs du service : il y a combien de jours, et ce que voulaient les visiteurs. */
 function withFailures(all: readonly CountedDay[], daysAgo: Readonly<Record<number, Partial<Failures>>>): readonly CountedDay[] {
   return all.map(({ day, totals }, index) => ({ day, totals: totals === null ? null : { ...totals, failures: { ...NO_FAILURES, ...daysAgo[all.length - 1 - index] } } }));
 }
@@ -116,7 +116,7 @@ const CALM = { totals: reading(CALM_DAYS), site: answering, repository: () => an
 export const SCENARIOS = {
   calme: CALM,
   alerte: { totals: reading(days(COUNTED, BUSY_DAY)), site: answering, repository: () => answer(online(47, 12, 0, runs(47, [0]))) },
-  // Une seule demande manquée, puis une vraie panne, qui avait eu des signes avant-coureurs.
+  // Une seule erreur, puis une vraie panne, qui avait eu des signes avant-coureurs.
   accroc: { ...CALM, totals: reading(withFailures(CALM_DAYS, { 0: { open: 1 } })) },
   erreurs: { ...CALM, totals: reading(withFailures(CALM_DAYS, { 0: { create: 14, open: 6, download: 1 }, 1: { create: 2 }, 11: { create: 3, other: 1 } })) },
   nouveau: { totals: reading(days(3, FIRST_DAYS)), site: answering, repository: () => answer(online(3, 3, 0, runs(3))) },

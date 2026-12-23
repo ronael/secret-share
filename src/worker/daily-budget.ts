@@ -1,18 +1,18 @@
 /**
  * Une journée du service : un Durable Object par jour UTC, qui compte les secrets créés, le
- * volume des fichiers reçus, la façon dont les secrets se terminent et les demandes que le service
+ * volume des fichiers reçus, la façon dont les secrets se terminent et les actions que le service
  * a manquées. Le lendemain, c'est un autre objet, parti de zéro.
  *
  * Il tient le plafond du jour, et garde ses totaux pour le tableau de bord pendant
- * `limits.totalsDays`, puis s'efface. Il ne reçoit que des tailles, des fins et ce que voulait une
- * demande manquée : ni identifiant de secret, ni adresse IP, ni message d'erreur.
+ * `limits.totalsDays`, puis s'efface. Il ne reçoit que des tailles, des fins et ce que voulait faire
+ * un visiteur quand le service a échoué : ni identifiant de secret, ni adresse IP, ni message d'erreur.
  *
  * Une création refusée n'écrit rien, pas même un compte des refus : un robot arrivé au plafond
  * n'aurait qu'à insister pour épuiser les écritures du jour, dont l'ouverture des secrets a besoin.
  */
 import { DurableObject } from "cloudflare:workers";
 import { projectConfig } from "../project/config/index";
-import { type DayTotals, type Ending, type FailedAction, failedRequests, type Failures, NO_ENDINGS, NO_FAILURES } from "../shared/daily-totals";
+import { type DayTotals, type Ending, type FailedAction, failedActions, type Failures, NO_ENDINGS, NO_FAILURES } from "../shared/daily-totals";
 
 export interface DailyLimits {
   /** Secrets créés par jour. */
@@ -24,7 +24,7 @@ export interface DailyLimits {
 /** Ce qui a été créé et déposé dans la journée. */
 export type DailyUsage = DailyLimits;
 
-/** Clés des trois seuls enregistrements de l'objet : ce que mesure le plafond, les fins, et les demandes manquées. */
+/** Clés des trois seuls enregistrements de l'objet : ce que mesure le plafond, les fins, et les actions manquées. */
 export const USAGE_KEY = "usage";
 const ENDINGS_KEY = "endings";
 const FAILURES_KEY = "failures";
@@ -63,10 +63,10 @@ export class DailyBudget extends DurableObject<Env> {
     await this.save(ENDINGS_KEY, { ...endings, [ending]: endings[ending] + 1 });
   }
 
-  /** Compte une demande que le service a manquée, sans savoir laquelle, jusqu'à `limits.countedFailures`. */
+  /** Compte une action que le service a manquée, sans savoir de qui, jusqu'à `limits.countedFailures`. */
   async countFailure(action: FailedAction): Promise<void> {
     const failures = this.failures();
-    if (failedRequests(failures) >= projectConfig.limits.countedFailures) return;
+    if (failedActions(failures) >= projectConfig.limits.countedFailures) return;
     await this.save(FAILURES_KEY, { ...failures, [action]: failures[action] + 1 });
   }
 
