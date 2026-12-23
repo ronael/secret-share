@@ -44,7 +44,7 @@ export function healthEn(format: BoardFormat): HealthMessages {
     if (found.kind === "failed") {
       return {
         label: "The daily check failed",
-        explain: `That was ${format.moment(found.at)}. The files served may not be those of the published code: stop using the site until you know why.`,
+        explain: `That was ${format.moment(found.at)}. A test secret did not get through, or the files served are not those of the published code: stop using the site until you know why.`,
         link: "Read the report",
       };
     }

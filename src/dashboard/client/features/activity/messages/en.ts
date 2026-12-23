@@ -121,7 +121,7 @@ export function activityEn(format: BoardFormat): ActivityMessages {
       unknown: "Not counted yet",
       comparison: (length, countsToday) => `Change from the ${length}\u00a0days before, today ${countsToday ? "included" : "left out"}.`,
       tooSoon: "Not enough days yet to show a change.",
-      robot: "The daily check creates and opens one secret a day, counted here too.",
+      robot: "The daily check creates and opens two secrets a day, a text and a file, counted here too.",
       empty: "Nothing to show yet. The figures will start with the first secret created.",
     },
     endings: {

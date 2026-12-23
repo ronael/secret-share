@@ -50,7 +50,7 @@ Le site s'ouvre sur <http://localhost:8787>, avec le formulaire de création en 
 
 `pnpm check` lance tout ce que la CI lance : les types, le linter, les tests du chiffrement et des parcours de création et d'ouverture sous Node, les tests du Worker dans le runtime de Cloudflare, et la construction.
 
-La construction est reproductible : depuis le même commit, n'importe qui obtient exactement les mêmes octets. Le bas de page donne ce commit ; partez donc d'un clone du dépôt, pas d'une archive ZIP, qui ne le connaît pas. `dist/manifest.json` liste l'empreinte de chaque fichier servi, la CI publie la sienne à chaque commit, et `pnpm live-check https://<domaine>` compare un site en ligne à votre construction dans Google Chrome, fichier par fichier, en-têtes de sécurité compris, puis y crée un secret de test, l'ouvre et regarde son suivi. `pnpm e2e` joue ce même contrôle sur un Worker local ; la CI le lance à chaque commit. Ce contrôle voit une erreur ou une modification grossière, pas un attaquant prudent : [docs/security.fr.md](docs/security.fr.md#les-limites) explique pourquoi. Pour vérifier ce que votre propre navigateur a reçu, lors d'une visite que rien ne distingue d'une autre, `pnpm live-check --har export.har` compare hors ligne l'export HAR de l'onglet Réseau à la construction ; [docs/security.fr.md](docs/security.fr.md#vérifier-sa-visite) explique comment faire l'export.
+La construction est reproductible : depuis le même commit, n'importe qui obtient exactement les mêmes octets. Le bas de page donne ce commit ; partez donc d'un clone du dépôt, pas d'une archive ZIP, qui ne le connaît pas. `dist/manifest.json` liste l'empreinte de chaque fichier servi, la CI publie la sienne à chaque commit, et `pnpm live-check https://<domaine>` compare un site en ligne à votre construction dans Google Chrome, fichier par fichier, en-têtes de sécurité compris, puis y crée deux secrets de test, un texte et un fichier, les ouvre et vérifie qu'ils ne s'ouvrent plus. `pnpm e2e` joue ce même contrôle sur un Worker local ; la CI le lance à chaque commit. Ce contrôle voit une erreur ou une modification grossière, pas un attaquant prudent : [docs/security.fr.md](docs/security.fr.md#les-limites) explique pourquoi. Pour vérifier ce que votre propre navigateur a reçu, lors d'une visite que rien ne distingue d'une autre, `pnpm live-check --har export.har` compare hors ligne l'export HAR de l'onglet Réseau à la construction ; [docs/security.fr.md](docs/security.fr.md#vérifier-sa-visite) explique comment faire l'export.
 
 Pour vérifier la version en ligne, construisez le dernier déploiement, pas `main`, qui peut avoir avancé depuis. Chaque déploiement porte une étiquette `deploy-…` signée ; la clé publique qui la vérifie est dans `.github/deploy-key.asc` :
 
@@ -156,7 +156,7 @@ Commitez, poussez sur `main`, attendez la CI verte, puis lancez `pnpm deploy:pro
 
 Le script vient lui-même du dépôt. Si quelqu'un d'autre a pu y pousser du code, regardez ce qui arrive avant de le récupérer : `git fetch`, puis `git diff HEAD origin/main`.
 
-Chaque jour, `.github/workflows/integrity.yml` vérifie la signature du dernier déploiement, le reconstruit et le compare au site en ligne. En cas d'écart, GitHub vous prévient par courriel.
+Chaque jour, `.github/workflows/integrity.yml` vérifie la signature du dernier déploiement, le reconstruit, le compare au site en ligne et y essaie deux secrets de test. En cas d'échec, GitHub vous prévient par courriel.
 
 ## Contribuer
 

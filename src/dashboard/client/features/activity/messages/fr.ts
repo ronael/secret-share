@@ -124,7 +124,7 @@ export function activityFr(format: BoardFormat) {
       unknown: "Pas encore compté",
       comparison: (length: number, countsToday: boolean) => `Évolution par rapport aux ${length}\u00a0jours d'avant, aujourd'hui ${countsToday ? "compris" : "non compris"}.`,
       tooSoon: "Pas encore assez de jours pour montrer une évolution.",
-      robot: "Le contrôle quotidien crée et ouvre un secret par jour, compté lui aussi.",
+      robot: "Le contrôle quotidien crée et ouvre deux secrets par jour, un texte et un fichier, comptés eux aussi.",
       empty: "Rien à montrer pour l'instant. Les chiffres commenceront au premier secret créé.",
     },
     endings: {
