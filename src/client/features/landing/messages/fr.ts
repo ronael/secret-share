@@ -151,7 +151,7 @@ export function landingFr(f: Format) {
         },
         traces: {
           title: "Les traces de connexion",
-          body: "Comme tout hébergeur, Cloudflare voit des adresses IP et des horaires. Le service n'en tient aucun journal, et le contenu reste illisible pour tous.",
+          body: "Comme tout hébergeur, Cloudflare voit des adresses IP et des horaires. Le service n'en tient aucun journal, et ni lui ni Cloudflare ne peuvent lire le contenu.",
         },
       },
     },

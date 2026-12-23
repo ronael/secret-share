@@ -141,7 +141,7 @@ export function landingEn(f: Format): LandingMessages {
         },
         traces: {
           title: "Connection traces",
-          body: "Like any host, Cloudflare sees IP addresses and times. The service keeps no log of them, and the content stays unreadable to everyone.",
+          body: "Like any host, Cloudflare sees IP addresses and times. The service keeps no log of them, and neither it nor Cloudflare can read the content.",
         },
       },
     },
