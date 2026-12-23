@@ -151,7 +151,7 @@ export function landingFr(f: Format) {
         },
         traces: {
           title: "Les traces de connexion",
-          body: "Comme tout hébergeur, Cloudflare voit des adresses IP et des horaires. Le service n'en tient aucun journal, et le contenu reste illisible pour tous.",
+          body: "Comme tout hébergeur, Cloudflare voit des adresses IP et des horaires. Le service n'en tient aucun journal, et ni lui ni Cloudflare ne peuvent lire le contenu.",
         },
       },
     },
@@ -186,6 +186,19 @@ export function landingFr(f: Format) {
       terminal: "Vérifier la version en ligne",
       expected: "Réponse attendue\u00a0: conforme, chaque fichier a l'empreinte de la construction, et un secret s'y ouvre une fois.",
     },
+    /** Le tableau court. Ses réponses sont dans src/project/comparison.ts. */
+    compare: {
+      lead: "D'autres services existent.",
+      soft: "Comparez avant de choisir.",
+      body: "Les mêmes questions pour tous, y compris celles où nous perdons.",
+      /** `{date}` : le jour de la lecture. */
+      caption: "C'est nous qui comparons, d'après ce que chaque service publie. Réponses lues le {date}.",
+      corner: "Question",
+      action: "Voir toute la comparaison",
+      more: "D'autres questions, d'autres services, et la source de chaque réponse.",
+      /** `{names}` : des services que la comparaison cite sans les détailler. */
+      elsewhere: "À connaître aussi\u00a0: {names}.",
+    },
     closing: {
       lead: "Un secret à transmettre\u00a0?",
       soft: "Le lien est prêt en quelques secondes.",
@@ -197,6 +210,7 @@ export function landingFr(f: Format) {
       version: "Version {commit}, {checked}",
       checked: "contrôlée chaque jour",
       nav: "Liens du site",
+      groups: { service: "Le service", project: "Le projet", reading: "À lire" },
       source: "Code source",
       security: "Signaler une faille",
       abuse: "Signaler un lien abusif",
@@ -204,6 +218,9 @@ export function landingFr(f: Format) {
       create: "Créer un secret",
       request: "Demander un secret",
       createPrivate: "Créer un secret (accès réservé)",
+      compare: "Les services comparés",
+      sentPassword: "Où reste un mot de passe envoyé",
+      trust: "Peut-on faire confiance à un tel site\u00a0?",
     },
   };
 }

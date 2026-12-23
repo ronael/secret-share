@@ -97,14 +97,15 @@ export function askFr(f: Format) {
         /** Le nom sous lequel le gestionnaire de mots de passe la retient : chaque demande a la sienne. */
         name: (expiry: string) => `Demande qui expire ${expiry}`,
         label: "Votre phrase de passe",
-        placeholder: `Au moins ${crypto.passphraseAdvisedLength}\u00a0caractères`,
+        /** Il partage le champ avec « Proposer », jusque sur le plus petit téléphone : très court. */
+        placeholder: "À choisir",
         reveal: "Afficher la phrase de passe",
         suggest: "Proposer",
         suggestedAnnouncement: "Phrase de passe proposée, visible dans le champ.",
         copy: "Copier",
         copied: "Copiée",
         copiedAnnouncement: "Phrase de passe copiée.",
-        hint: "Vous seul la connaîtrez\u00a0: le service ne peut pas vous la rendre.",
+        hint: `Au moins ${crypto.passphraseAdvisedLength}\u00a0caractères. Personne d'autre ne la connaîtra\u00a0: le service ne peut pas vous la rendre.`,
         suggested: "Copiez-\u2060la maintenant\u00a0: elle ne s'affichera plus.",
         copyRefused: "Votre navigateur a refusé la copie. La phrase est sélectionnée\u00a0: copiez-\u2060la à la main.",
         save: "Enregistrer",

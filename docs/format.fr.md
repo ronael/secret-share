@@ -78,7 +78,7 @@ flux    = u32(longueur de l'en-tête) ‖ en-tête ‖ contenu ‖ zéros
 en-tête = {"name":"rapport.pdf","type":"application/pdf","size":12345}     JSON, 4 096 octets au plus
 ```
 
-L'en-tête est un objet JSON de trois membres, chacun écrit une seule fois : deux textes, `name` et `type`, qui peuvent être vides, et `size`, le nombre d'octets du contenu, un entier de 0 à 100 000 000. Un lecteur doit refuser un en-tête de plus de 4 096 octets, ou à qui manque l'un des trois.
+L'en-tête est un objet JSON de trois membres, chacun écrit une seule fois : deux textes, `name` et `type`, qui peuvent être vides, et `size`, le nombre d'octets du contenu, un entier de 0 à 100 000 000. Un lecteur doit refuser un en-tête de plus de 4 096 octets, ou à qui manque l'un des trois. Un nom peut contenir la moitié d'un caractère, un emoji coupé par exemple : écrivez U+FFFD à sa place, sans quoi un lecteur strict refuserait tout l'en-tête.
 
 Chaque bloc est chiffré à part, et les résultats se suivent : 65 552 octets par bloc, un bloc au moins.
 
@@ -224,3 +224,5 @@ Les membres de `vectors.json` portent les noms de cette page, sauf `master` pour
 `text`, `emptyText`, `windowsText`, `file`, `emptyFile`, `fullRecordFile`, `follow` et `request` sont à lire. Le contenu d'un fichier est `content.line`, écrit `content.repeated` fois. `windowsText` commence par U+FEFF, que certaines bibliothèques retirent, même d'un texte dans un fichier JSON : comparez des octets. Rien n'est tiré au hasard dans un fichier chiffré : avec le même `M`, le même contenu et le même en-tête, écrit sans espace ni échappement, un programme qui crée doit trouver les mêmes octets. `names` dit ce que le site garde d'un nom.
 
 Les autres sont à refuser. Les liens de `refusedLinks` sont abîmés ; ceux de `refusedLinksWithGoodCheck` ont un `contrôle` juste, et manquent à une autre règle. `refusedRecords` donne les blocs de `file.bin`, le premier étant 0, dans l'ordre où les mettre. `refusedTexts` et `refusedFiles` sont à chiffrer d'abord, avec un `M` quelconque : `u32(length) ‖ bytes`, complété de zéros jusqu'à 65 536 octets, et `u32(headerLength) ‖ header`, complété de zéros pour remplir `records` blocs.
+
+[`reader.swift`](format/reader.swift) est un second lecteur, écrit d'après cette page seule, dans un autre langage et avec d'autres bibliothèques que le site. Il relit tous ces exemples et refuse ceux qui doivent l'être. Son en-tête dit ce que cela prouve, et ce que cela ne prouve pas.
