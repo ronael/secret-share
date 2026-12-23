@@ -19,7 +19,7 @@
 // absente de GitHub, elle est celle d'une mise en ligne arrêtée en route : relancé, le script la
 // reprend sans rien redemander, puisque ce commit est déjà relu et signé.
 //
-// Usage : pnpm deploy:dry-run   toutes les vérifications, rien n'est signé ni déployé
+// Usage : pnpm deploy:dry-run   toutes les vérifications faites avant de signer ; ni signature, ni jeton Cloudflare
 //         pnpm deploy:prod      la mise en ligne
 import { spawnSync } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -392,7 +392,12 @@ async function main() {
   checkClean();
   console.log(say("  CI verte, fichiers identiques à ceux de la CI.", "  CI green, files identical to the CI's."));
   if (dryRun) {
-    console.log(say("\nSimulation terminée : tout est prêt, rien n'a été signé ni déployé.", "\nDry run done: everything is ready, nothing was signed or deployed."));
+    console.log(
+      say(
+        "\nSimulation terminée : le dépôt, les tests et la CI sont bons, rien n'a été signé ni déployé. La signature et ce qui est chez Cloudflare (jeton, compte, domaine, stockage) n'ont pas été essayés.",
+        "\nDry run done: the repository, the tests and the CI are fine, nothing was signed or deployed. The signature and what lives at Cloudflare (token, account, domain, storage) were not tried.",
+      ),
+    );
     return;
   }
 
