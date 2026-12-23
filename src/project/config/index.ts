@@ -125,6 +125,8 @@ export const projectConfig = {
     textMaxBytes: 64_000,
     /** Fichier en clair : de quoi passer un document ou une archive, pas d'en faire un hébergeur de vidéos. */
     fileMaxBytes: 100 * 1000 * 1000,
+    /** Fichiers réunis dans une archive : au-delà, la page peinerait à en tenir la liste. */
+    archiveMaxFiles: 500,
     /**
      * Créations par minute et par adresse IP, quand la création est ouverte à tous.
      * Le compteur est réglé dans wrangler.jsonc ; test/node/config.test.ts vérifie l'accord.
