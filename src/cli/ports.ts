@@ -1,0 +1,43 @@
+/** Ce dont les commandes ont besoin autour d'elles : un serveur, un terminal et des fichiers. */
+import type { SecretUploader } from "../client/features/create/ports";
+import type { SecretFollower } from "../client/features/follow/ports";
+import type { SecretFetcher } from "../client/features/open/ports";
+
+/** Le serveur d'une instance : ce que lui demandent les trois écrans du site, d'un seul tenant. */
+export type SecretServer = SecretUploader & SecretFetcher & SecretFollower;
+
+export interface Terminal {
+  /** Le résultat s'affiche à l'écran, au lieu de partir dans un tube ou dans un fichier. */
+  readonly showsResult: boolean;
+  /** Le résultat, seul sur la sortie standard. */
+  result(content: string | Blob): Promise<void>;
+  /** Ce qu'il faut lire dans tous les cas, sur la sortie d'erreur : une erreur, un avertissement. */
+  say(text: string): void;
+  /** Ce qui n'aide que quelqu'un devant l'écran : un script n'en garde pas trace. */
+  note(text: string): void;
+  /** L'avancement, sur une ligne qui se remplace ; null l'efface. Pour l'écran seulement, comme `note`. */
+  progress(line: string | null): void;
+  /** Ce qu'envoie un tube ou un fichier, `maxBytes` au plus ; null si l'entrée standard est le clavier. */
+  input(maxBytes: number): Promise<Uint8Array | null>;
+  /** Pose une question ; null si personne n'est là pour répondre. */
+  ask(question: string): Promise<string | null>;
+  /** La même, sans afficher la réponse. */
+  askHidden(question: string): Promise<string | null>;
+}
+
+/** Pourquoi on ne pourrait pas écrire quelque part. */
+export type NoRoom = "missing" | "protected" | "full";
+
+export interface Files {
+  /** Ce qu'il y a à cet endroit ; « other » : un tube, un périphérique. */
+  kind(path: string): Promise<"file" | "folder" | "other" | "nothing">;
+  /** Un fichier à envoyer, lu sur le disque au fur et à mesure. */
+  read(path: string): Promise<File>;
+  /** Peut-on écrire `bytes` octets dans ce dossier, ou à la place de ce fichier ? Null si oui. */
+  noRoom(path: string, bytes: number): Promise<NoRoom | null>;
+  /**
+   * Écrit un fichier, que seule la personne peut lire s'il est nouveau. Faux si la place est
+   * prise, sauf avec `replace`. Un échec ne laisse pas derrière lui un fichier à moitié écrit.
+   */
+  save(path: string, content: Blob, replace: boolean): Promise<boolean>;
+}

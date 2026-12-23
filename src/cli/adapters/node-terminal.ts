@@ -1,0 +1,168 @@
+import { closeSync, openSync, writeSync } from "node:fs";
+import { addAbortSignal, type Writable } from "node:stream";
+import { StringDecoder } from "node:string_decoder";
+import { isatty, ReadStream } from "node:tty";
+import { HiddenLine } from "../hidden-line";
+import type { Terminal } from "../ports";
+
+/** Le terminal lui-même, quoi qu'on ait fait de l'entrée et des sorties du programme. */
+const TERMINAL = "/dev/tty";
+/** Demande au terminal d'annoncer ce qu'on y colle : voir `HiddenLine`. */
+const ANNOUNCE_PASTE = "\u001b[?2004h";
+const FORGET_PASTE = "\u001b[?2004l";
+/** Revient au début de la ligne et l'efface. */
+const REWRITE = "\r\u001b[K";
+/**
+ * Après une fin de ligne, le temps de voir si la suite d'un texte collé arrive. Sans cela, les
+ * lignes suivantes partiraient au terminal, qui les prendrait pour des commandes.
+ */
+const PASTE_PAUSE_MS = 50;
+
+function write(stream: Writable, content: string | Uint8Array): Promise<void> {
+  return new Promise((resolve, reject) => {
+    stream.write(content, (error) => (error ? reject(error) : resolve()));
+  });
+}
+
+interface Keyboard {
+  keys: ReadStream;
+  show(text: string): void;
+  close(): void;
+}
+
+/** Le clavier et l'écran de la personne, même quand un tube occupe l'entrée ; null s'il n'y a personne. */
+function openKeyboard(): Keyboard | null {
+  if (process.platform === "win32") {
+    if (!isatty(0)) return null;
+    return { keys: process.stdin, show: (text) => process.stderr.write(text), close: () => process.stdin.pause() };
+  }
+  try {
+    const keys = new ReadStream(openSync(TERMINAL, "r"));
+    const screen = openSync(TERMINAL, "w");
+    return {
+      keys,
+      show: (text) => writeSync(screen, text),
+      close() {
+        keys.destroy();
+        closeSync(screen);
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
+export interface TerminalOptions {
+  /** Ctrl+C. */
+  signal: AbortSignal;
+  /** Ctrl+C pendant une saisie cachée : le terminal ne l'envoie alors que comme une touche. */
+  interrupt: () => void;
+}
+
+export class NodeTerminal implements Terminal {
+  readonly showsResult = isatty(1);
+  /** Quelqu'un regarde l'écran. */
+  readonly #watched = isatty(2);
+  readonly #options: TerminalOptions;
+  #line: string | null = null;
+
+  constructor(options: TerminalOptions) {
+    this.#options = options;
+    // Qui lisait la suite a pu partir (« | head ») : l'écriture le dira, sans arrêter le programme.
+    for (const stream of [process.stdout, process.stderr]) stream.on("error", () => {});
+  }
+
+  async result(content: string | Blob): Promise<void> {
+    this.progress(null);
+    if (typeof content === "string") return write(process.stdout, content);
+    for await (const chunk of content.stream()) await write(process.stdout, chunk);
+  }
+
+  say(text: string): void {
+    this.progress(null);
+    process.stderr.write(`${text}\n`);
+  }
+
+  note(text: string): void {
+    if (this.#watched) this.say(text);
+  }
+
+  progress(line: string | null): void {
+    if (!this.#watched || line === this.#line) return;
+    this.#line = line;
+    process.stderr.write(REWRITE + (line ?? ""));
+  }
+
+  async input(maxBytes: number): Promise<Uint8Array | null> {
+    if (isatty(0)) return null;
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    for await (const chunk of addAbortSignal(this.#options.signal, process.stdin) as AsyncIterable<Uint8Array>) {
+      chunks.push(chunk);
+      total += chunk.length;
+      if (total >= maxBytes) break;
+    }
+    return Buffer.concat(chunks).subarray(0, maxBytes);
+  }
+
+  ask(question: string): Promise<string | null> {
+    let answer = "";
+    return this.#question(question, (typed, done) => {
+      answer += typed;
+      const end = answer.indexOf("\n");
+      if (end >= 0) done(answer.slice(0, end).trimEnd());
+    });
+  }
+
+  askHidden(question: string): Promise<string | null> {
+    const line = new HiddenLine();
+    let pause: NodeJS.Timeout | undefined;
+    return this.#question(
+      question,
+      (typed, done) => {
+        clearTimeout(pause);
+        const state = line.push(typed);
+        if (state === "interrupted") this.#options.interrupt();
+        if (state === "ended") done(line.text);
+        if (state === "entered") pause = setTimeout(() => done(line.text), PASTE_PAUSE_MS);
+      },
+      true,
+    );
+  }
+
+  /** Pose la question, et donne à `read` ce que la personne tape, jusqu'à ce qu'il appelle `done`. */
+  #question(question: string, read: (typed: string, done: (answer: string) => void) => void, hidden = false): Promise<string | null> {
+    const { signal } = this.#options;
+    const keyboard = openKeyboard();
+    if (keyboard === null) return Promise.resolve(null);
+    const { keys } = keyboard;
+    const decoder = new StringDecoder("utf8");
+    this.progress(null);
+    return new Promise<string | null>((resolve, reject) => {
+      const stop = () => {
+        signal.removeEventListener("abort", abandon);
+        keys.off("data", typed).off("end", closed).off("error", abandon);
+        if (hidden) {
+          keys.setRawMode(false);
+          keyboard.show(`${FORGET_PASTE}\n`);
+        }
+        keyboard.close();
+      };
+      const done = (answer: string) => {
+        stop();
+        resolve(answer);
+      };
+      const abandon = () => {
+        stop();
+        reject(signal.reason);
+      };
+      const typed = (data: Buffer) => read(decoder.write(data), done);
+      // Ctrl+D sur une ligne vide, ou une fenêtre qu'on ferme.
+      const closed = () => done("");
+      signal.addEventListener("abort", abandon, { once: true });
+      keys.on("data", typed).on("end", closed).on("error", abandon);
+      if (hidden) keys.setRawMode(true);
+      keyboard.show(`${hidden ? ANNOUNCE_PASTE : ""}${question} `);
+    });
+  }
+}

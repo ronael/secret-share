@@ -233,6 +233,24 @@ export const dashboardConfig = {
 } as const;
 
 /**
+ * L'outil en ligne de commande (src/cli), construit dans dist/cli comme un paquet npm prêt à
+ * publier. Le site n'importe pas cet objet non plus : il reste hors de ses fichiers.
+ */
+export const cliConfig = {
+  /** Le nom du paquet, et la commande qu'on tape. */
+  command: "readonce",
+  /** À augmenter à chaque publication : npm n'accepte jamais deux fois la même. */
+  version: "0.1.0",
+  /** Ce que npm affiche dans ses résultats de recherche. */
+  description: "Send a password, a text or a file through a link that opens only once, encrypted on your computer.",
+  /** Les variables d'environnement qu'il lit, pour les scripts et pour qui héberge son instance. */
+  env: {
+    passphrase: "READONCE_PASSPHRASE",
+    site: "READONCE_SITE",
+  },
+} as const;
+
+/**
  * Mise en production (scripts/deploy.mjs). Le navigateur n'importe pas cet
  * objet : il reste hors du code servi.
  */

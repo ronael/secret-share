@@ -143,6 +143,33 @@ describe("frontières", () => {
     }
   });
 
+  it("ne laisse personne dépendre de l'outil en ligne de commande", () => {
+    for (const file of where((path) => !path.startsWith("cli/"))) {
+      for (const target of imports(file.code)) expect(target, file.path).not.toMatch(/\/cli\//);
+    }
+  });
+
+  it("ne prend au site, pour l'outil, que ce qui ne dépend pas d'un navigateur", () => {
+    const tool = where((path) => path.startsWith("cli/"));
+    expect(tool.length).toBeGreaterThan(0);
+    for (const file of tool) {
+      for (const target of imports(file.code)) {
+        // Un seul fichier, sans dépendance : rien ne vient d'un paquet.
+        expect(target, file.path).toMatch(/^(?:node:|\.)/);
+        expect(target, file.path).not.toMatch(/worker|dashboard|design-system|\/client\/app\/|\/client\/.*(?:adapters|components|store)/);
+      }
+    }
+  });
+
+  it("réserve le réseau, le disque et le terminal aux adaptateurs de l'outil, choisis à son point d'entrée", () => {
+    const elsewhere = where((path) => path.startsWith("cli/") && !path.startsWith("cli/adapters/") && path !== "cli/main.ts");
+    for (const file of elsewhere) {
+      // Découper un chemin ou une ligne de commande ne touche à rien.
+      for (const target of imports(file.code)) expect(target, file.path).not.toMatch(/(?:^node:(?!path$|util$))|adapters\//);
+      expect(file.code, file.path).not.toMatch(/\bfetch\(|\bprocess\.|\bconsole\./);
+    }
+  });
+
   it("n'insère jamais de HTML par chaîne de caractères", () => {
     for (const file of where(inPage)) {
       expect(file.code, file.path).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|dangerouslySetInnerHTML|document\.write|\beval\(|new Function\(/);

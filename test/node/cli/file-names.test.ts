@@ -1,0 +1,50 @@
+import { basename, join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { numbered, safeFileName } from "../../../src/cli/file-names";
+
+describe("nom d'un fichier reçu", () => {
+  it.each([
+    "../../etc/passwd",
+    "..",
+    ".",
+    "...",
+    "/etc/passwd",
+    "C:\\Windows\\system.ini",
+    "..\\..\\démarrage.bat",
+    "dossier/",
+    "",
+    " ",
+  ])("ne mène jamais hors du dossier : %j", (received) => {
+    const name = safeFileName(received);
+    expect(name).not.toBe("");
+    expect(name).not.toMatch(/[/\\:]/);
+    expect(basename(name)).toBe(name);
+    expect(join("reçus", name)).toBe(`reçus/${name}`);
+  });
+
+  it("garde tel quel un nom ordinaire", () => {
+    for (const name of ["contrat signé (v2).pdf", "Rapport d'été.tar.gz", "photo", "日本語.txt"]) expect(safeFileName(name)).toBe(name);
+  });
+
+  it("ne laisse pas un fichier se cacher, se faire obéir d'un programme ou passer pour une option", () => {
+    expect(safeFileName(".zshrc")).toBe("zshrc");
+    expect(safeFileName(" .envrc")).toBe("envrc");
+    expect(safeFileName("--output=x")).toBe("output=x");
+    expect(safeFileName("NUL.txt")).toBe("_NUL.txt");
+    expect(safeFileName("console.txt")).toBe("console.txt");
+  });
+
+  it("le raccourcit pour qu'un disque l'accepte, sans perdre l'extension", () => {
+    const long = safeFileName(`${"é".repeat(255)}.tar.gz`);
+    expect(new TextEncoder().encode(numbered(long, 100)).length).toBeLessThanOrEqual(255);
+    expect(long).toMatch(/^é+\.tar\.gz$/);
+    expect(new TextEncoder().encode(safeFileName(`a.${"b".repeat(400)}`)).length).toBeLessThanOrEqual(255);
+  });
+
+  it("se numérote quand la place est prise", () => {
+    expect(numbered("rapport.pdf", 0)).toBe("rapport.pdf");
+    expect(numbered("rapport.pdf", 1)).toBe("rapport (1).pdf");
+    expect(numbered("archive.tar.gz", 2)).toBe("archive (2).tar.gz");
+    expect(numbered("photo", 3)).toBe("photo (3)");
+  });
+});

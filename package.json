@@ -10,7 +10,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "types": "wrangler types && wrangler types dashboard-configuration.d.ts --config wrangler.dashboard.jsonc --config wrangler.jsonc --env-interface DashboardEnv --include-runtime=false --include-main-module=false",
-    "typecheck": "pnpm types && tsc -p tsconfig.client.json && tsc -p tsconfig.worker.json && tsc -p test/tsconfig.node.json && tsc -p test/tsconfig.worker.json",
+    "typecheck": "pnpm types && tsc -p tsconfig.client.json && tsc -p tsconfig.cli.json && tsc -p tsconfig.worker.json && tsc -p test/tsconfig.node.json && tsc -p test/tsconfig.worker.json",
     "test": "node scripts/build.mjs && vitest run --config vitest.node.config.ts && vitest run --config vitest.worker.config.ts",
     "lint": "oxlint --deny-warnings --report-unused-disable-directives",
     "check": "pnpm typecheck && pnpm lint && pnpm test",
