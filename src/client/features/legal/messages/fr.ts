@@ -20,7 +20,7 @@ export function legalFr() {
     host: {
       label: "Hébergeur",
       country: "États-Unis",
-      storage: "Les secrets chiffrés sont gardés dans l'Union européenne.",
+      storage: "Les secrets et les demandes sont gardés, chiffrés, dans l'Union européenne.",
     },
     rules: {
       title: "Ce qui est interdit",
@@ -33,7 +33,9 @@ export function legalFr() {
       title: "Signaler un lien",
       write:
         "Écrivez à {email}, en français ou en anglais. Donnez le lien entier, ce qui vous semble illégal et pourquoi, votre nom (sauf pour un contenu pédocriminel), et dites que vous le signalez de bonne foi.",
-      how: "Chaque signalement est lu par une personne. Le lien est détruit sans être ouvert\u00a0: seul l'identifiant du secret sert, jamais sa clé. Vous recevez une réponse quand c'est fait. L'éditeur ne sait pas qui a créé le secret, et ne peut donc pas le prévenir.",
+      how: "Chaque signalement est lu par une personne. Le lien est détruit sans être ouvert\u00a0: seul son identifiant sert, jamais sa clé. Vous recevez une réponse quand c'est fait. L'éditeur ne sait pas qui a créé ce lien, et ne peut donc pas prévenir cette personne.",
+      answered:
+        "Si vous avez déjà répondu à la demande que vous signalez, l'éditeur ne peut pas retrouver votre secret\u00a0: effacez-\u2060le avec votre lien de suivi, et changez ce qu'il contenait.",
       authorities: "Les autorités écrivent à la même adresse.",
     },
     data: {
@@ -44,8 +46,12 @@ export function legalFr() {
           text: `Chiffré dans votre navigateur\u00a0: le serveur ne reçoit jamais la clé, et ne peut pas le lire. Il est effacé une fois lu, à son échéance (${Math.max(...ttl.optionsSeconds) / DAY}\u00a0jours au plus), après ${limits.openAttempts}\u00a0phrases de passe fausses, ou quand la personne qui l'a envoyé l'efface.`,
         },
         {
+          term: "Votre demande de secret",
+          text: `Elle attend une réponse ${limits.requestSeconds / DAY}\u00a0jours au plus, ou jusqu'à ce que vous l'annuliez. La réponse est un secret comme un autre, effacé une fois lu\u00a0; la demande en garde le lien, chiffré lui aussi, pendant ${limits.requestSeconds / DAY}\u00a0jours. Le serveur ne peut lire ni l'un ni l'autre, et ne sait ni qui demande, ni qui répond.`,
+        },
+        {
           term: `Une trace de ${limits.tombstoneSeconds / DAY}\u00a0jours`,
-          text: "Le serveur sait encore pourquoi le lien ne s'ouvre plus (déjà lu, expiré, effacé, trop d'essais), pour le dire à qui arrive tard. Ensuite, il n'en reste rien.",
+          text: "Le serveur sait encore pourquoi un lien ne marche plus (déjà lu, expiré, effacé, annulé, trop d'essais), pour le dire à qui arrive tard. Ensuite, il n'en reste rien.",
         },
         {
           term: "Des totaux par jour",
@@ -53,14 +59,14 @@ export function legalFr() {
         },
         {
           term: "Votre adresse IP",
-          text: `À la création seulement, elle sert de clé au compteur qui limite chacun à ${limits.creationsPerMinute}\u00a0secrets par minute. Cloudflare tient ce compteur une minute\u00a0; le service ne l'écrit nulle part.`,
+          text: `À la création d'un secret ou d'une demande seulement, elle sert de clé au compteur qui limite chacun à ${limits.creationsPerMinute}\u00a0créations par minute. Cloudflare tient ce compteur une minute\u00a0; le service ne l'écrit nulle part.`,
         },
         {
           term: "Rien d'autre",
-          text: "Aucun compte, aucun cookie, aucune mesure d'audience, aucun journal des visites. Votre navigateur garde seulement la langue que vous avez choisie.",
+          text: "Aucun compte, aucun cookie, aucune mesure d'audience, aucun journal des visites. Dans votre navigateur, le site ne garde que la langue que vous avez choisie et, le temps d'ouvrir un secret ou d'attendre une réponse, le lien et ce qu'il faut pour reprendre dans le même onglet.",
         },
       ],
-      host: "Comme tout hébergeur, Cloudflare voit les adresses qui se connectent, et les traite selon {policy}.",
+      host: "Comme tout hébergeur, Cloudflare voit les adresses qui se connectent, et les traite selon {policy}. Il garde aussi, pendant 30\u00a0jours, un historique technique qui permet de réparer le service après une panne\u00a0: ce que le service a effacé y reste donc un temps, sauf le contenu des secrets.",
       policy: "sa politique de confidentialité",
       rights:
         "Le service ne garde rien qui vous identifie\u00a0: il n'y a rien à consulter ni à effacer. Pour toute question, écrivez à {email}. Vous pouvez aussi vous adresser à la CNIL.",
@@ -69,7 +75,7 @@ export function legalFr() {
       title: "Sans garantie",
       body: "Le service est gratuit, sans compte, et fourni tel quel. Il peut refuser un secret quand la limite du jour est atteinte, et pourrait s'arrêter un jour.",
     },
-    updated: "Mis à jour le 23\u00a0décembre 2026.",
+    updated: "Mis à jour le 24\u00a0décembre 2026.",
   };
 }
 
