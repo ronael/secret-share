@@ -3,7 +3,7 @@ import { type CreationProblem, creationProblem } from "../../core/creation-probl
 import { PasskeyError, type PasskeyRefusal } from "../../core/passkey";
 import { createStore, type Store } from "../../core/store";
 import { CHECKING, type Waiting as WaitingFor, watch, type WatchPhase, type WatchProblem, watchProblem, type WatchReply } from "../../core/watch";
-import type { AskReply, Asking, OpenRequest } from "./usecases/ask-secret";
+import type { AskReply, Asking, OpenRequest, Spares } from "./usecases/ask-secret";
 import type { Prepared, Returning } from "./usecases/prepare-return";
 
 /** Personne n'a encore répondu. */
@@ -30,12 +30,13 @@ export type AskEnd =
 export interface Answered {
   name: "answered";
   secret: string;
+  spares: Spares;
 }
 
 export type AskPhase = WatchPhase<OpenRequest, Start | Answered | AskEnd>;
 
 /** Un moyen de retrouver la demande par le lien envoyé, sans avoir gardé le lien privé. */
-export type Spare = keyof OpenRequest["spares"];
+export type Spare = keyof Spares;
 export type SpareProblem = WatchProblem | PasskeyRefusal | "too-short";
 
 /** Le moyen qu'on ajoute ; `problem` : pourquoi le dernier essai n'a pas abouti. */
@@ -49,9 +50,23 @@ export interface AskState {
   phase: AskPhase;
   /** La demande vient d'être créée ici : il reste à en envoyer le lien. */
   fresh: boolean;
-  /** On a de quoi revenir : le lien privé, une passkey ou une phrase de passe. */
-  kept: boolean;
+  /** Le lien privé est copié, ou c'est par lui qu'on est arrivé. */
+  copied: boolean;
   adding: Adding | null;
+}
+
+function sparesIn(phase: AskPhase): Spares | null {
+  if (phase.name === "waiting") return phase.info.spares;
+  return phase.name === "answered" ? phase.spares : null;
+}
+
+/**
+ * On a de quoi revenir sans cet onglet : le lien privé, une passkey, ou une phrase de passe qui ouvre
+ * encore. Cela peut cesser d'être vrai : qui a le lien envoyé peut user les essais de la phrase.
+ */
+export function hasWayBack({ phase, copied }: AskState): boolean {
+  const spares = sparesIn(phase);
+  return copied || (spares !== null && (spares.passkey || spares.passphrase === true));
 }
 
 export interface AskStore extends Store<AskState> {
@@ -87,7 +102,7 @@ function reply(answer: AskReply): WatchReply<OpenRequest, Answered | AskEnd> {
     case "waiting":
       return { waiting: answer.request };
     case "answered":
-      return { ended: { name: "answered", secret: answer.secret } };
+      return { ended: { name: "answered", secret: answer.secret, spares: answer.spares } };
     case "gone":
       return { ended: { name: "gone", reason: answer.reason } };
     case "unreadable":
@@ -110,16 +125,16 @@ export interface AskActions {
 /**
  * `arrival` : ce qu'on vient faire ici. « start » : créer une demande. « return » : retrouver la
  * sienne, par son lien privé ou parce que l'onglet s'en souvient. Sinon, pourquoi ce lien ne sert à
- * rien. `kept` : on a de quoi revenir sans cet onglet.
+ * rien. `copied` : on a déjà son lien privé.
  */
-export function createAskStore({ asking, returning }: AskActions, arrival: "start" | "return" | "damaged" | "exposed", kept = arrival === "return"): AskStore {
+export function createAskStore({ asking, returning }: AskActions, arrival: "start" | "return" | "damaged" | "exposed", copied = arrival === "return"): AskStore {
   const phases: Record<typeof arrival, AskPhase> = {
     start: { name: "start", creating: false, problem: null },
     return: CHECKING,
     damaged: { name: "damaged" },
     exposed: { name: "exposed" },
   };
-  const store = createStore<AskState>({ phase: phases[arrival], fresh: false, kept, adding: null });
+  const store = createStore<AskState>({ phase: phases[arrival], fresh: false, copied, adding: null });
   const show = (phase: AskPhase) => store.set((state) => ({ ...state, phase }));
   let taken = false;
   const request = watch<OpenRequest, Start | Answered | AskEnd>(
@@ -143,7 +158,7 @@ export function createAskStore({ asking, returning }: AskActions, arrival: "star
         return false;
       }
       // Entre-temps, la réponse a pu arriver, ou l'heure affichée changer : seul ce moyen-là s'ajoute.
-      store.set((state) => ({ ...state, adding: null, kept: true, phase: withSpare(state.phase, spare) }));
+      store.set((state) => ({ ...state, adding: null, phase: withSpare(state.phase, spare) }));
       return true;
     } catch (error) {
       return say(error instanceof PasskeyError ? error.refusal : watchProblem(error));
@@ -163,7 +178,7 @@ export function createAskStore({ asking, returning }: AskActions, arrival: "star
         store.set({
           phase: { name: "waiting", info, checkedAt: Date.now(), asking: null, confirmingSince: null, failure: null },
           fresh: true,
-          kept: false,
+          copied: false,
           adding: null,
         });
       } catch (error) {
@@ -180,7 +195,7 @@ export function createAskStore({ asking, returning }: AskActions, arrival: "star
     linkTaken() {
       taken = true;
     },
-    linkKept: () => store.set((state) => (state.kept ? state : { ...state, kept: true })),
+    linkKept: () => store.set((state) => (state.copied ? state : { ...state, copied: true })),
     addPasskey: () => add("passkey", (waitingFor) => returning.withPasskey(waitingFor)),
     addPassphrase: (passphrase) => add("passphrase", (waitingFor) => returning.withPassphrase(waitingFor, passphrase)),
     forgetProblem: () => store.set((state) => (state.adding === null || state.adding.busy ? state : { ...state, adding: null })),

@@ -193,7 +193,7 @@ A request waits for an answer for 7 days, then the answer waits for 7 days to be
 
 Only the first answer is kept. The same one, sent again byte for byte, is accepted; another gets `conflict`, and it is best to take back the secret it announced with `withdraw`, since nobody will read it. `collect` can be called as often as needed, and erases nothing. `cancel` ends a request that is still waiting; an answer that is already there stays.
 
-`spare-key` leaves a spare copy, at any time; a new one replaces the one of the same kind. While the request is there, `status` and `collect` have two more members if there is any: `passkey`, which is that copy, and `passphrase`, which is `true`. `unlock` gives back the other one. Each wrong token counts there, as for `open`: `bad-token` comes with `attemptsLeft`, and at 0 that copy is erased, but not the request.
+`spare-key` leaves a spare copy, at any time; a new one replaces the one of the same kind. While the request is there, `status` and `collect` have two more members if there is any: `passkey`, which is that copy, and `passphrase`, which is `true`. `unlock` gives back the other one. Each wrong token counts there, as for `open`: `bad-token` comes with `attemptsLeft`, and at 0 that copy is erased, but not the request. `passphrase` is then `false`, until a new one is left: tell the person that their passphrase no longer opens anything.
 
 ### Errors
 

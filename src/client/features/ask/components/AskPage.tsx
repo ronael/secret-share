@@ -12,7 +12,7 @@ import { Crossfade } from "../../../design-system/Crossfade";
 import { ServerChecking, ServerUnreachable } from "../../../design-system/ServerWait";
 import { useLocale, useMessages } from "../../../i18n/context";
 import { type AskMessages, askMessages } from "../messages";
-import type { Answered, AskPhase, AskState, AskStore } from "../store";
+import { type Answered, type AskPhase, type AskState, type AskStore, hasWayBack } from "../store";
 import { headingFor, RequestScreen } from "./RequestScreen";
 
 /** Ce que l'écran peut montrer : une fois la réponse arrivée, la page d'ouverture prend la suite. */
@@ -51,8 +51,9 @@ export function AskPage({ store, follows }: AskPageProps) {
   useDocumentTitle(tabTitle(state.phase, state.fresh, t, startTitle)?.replace(/\.$/, "") ?? null);
 
   const waiting = state.phase.name === "waiting";
+  const kept = hasWayBack(state);
   // Sans aucun moyen de revenir, la réponse serait perdue pour de bon.
-  useLeaveWarning(waiting && !state.kept);
+  useLeaveWarning(waiting && !kept);
   useReturn(useCallback(() => void store.comeBack(), [store]));
   useRepeat(
     waiting,
@@ -62,7 +63,7 @@ export function AskPage({ store, follows }: AskPageProps) {
   return (
     <Column>
       <Crossfade id={screenFor(phase)}>
-        <Screen store={store} phase={phase} fresh={state.fresh} kept={state.kept} adding={state.adding} announce={announce} />
+        <Screen store={store} phase={phase} fresh={state.fresh} kept={kept} adding={state.adding} announce={announce} />
       </Crossfade>
     </Column>
   );

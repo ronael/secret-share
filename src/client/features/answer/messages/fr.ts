@@ -24,6 +24,8 @@ export function answerFr(f: Format) {
         return "Le serveur ne reconnaît pas ce lien.";
     }
   };
+  const spent =
+    "Trop d'essais\u00a0: votre phrase de passe n'ouvre plus rien. Il reste votre lien privé, ou votre passkey si vous en avez ajouté une. Sans l'un ni l'autre, créez une nouvelle demande.";
   return {
     /** La réponse du serveur tarde. */
     checking: "Vérification…",
@@ -70,6 +72,8 @@ export function answerFr(f: Format) {
         question: "C'est vous qui l'avez demandé\u00a0?",
         body: "Retrouvez la réponse avec ce que vous aviez choisi en créant la demande.",
       },
+      /** À la place de `body` : quelqu'un qui a ce lien s'est trompé de phrase trop de fois. */
+      spent,
       passkey: "Avec ma passkey",
       busy: "En attente…",
       passphrase: "Votre phrase de passe",
@@ -85,7 +89,7 @@ export function answerFr(f: Format) {
           case "other-passkey":
             return "Cette passkey n'est pas celle de cette demande. Essayez avec une autre.";
           case "wrong-passphrase":
-            if (problem.attemptsLeft === 0) return "Trop d'essais\u00a0: votre phrase de passe n'ouvre plus rien. Il reste votre lien privé, ou votre passkey si vous en avez ajouté une.";
+            if (problem.attemptsLeft === 0) return spent;
             return `Cette phrase de passe ne convient pas. Encore ${problem.attemptsLeft}\u00a0${problem.attemptsLeft > 1 ? "essais" : "essai"}, puis la vôtre n'ouvrira plus rien.`;
           default:
             return watched(problem.name);

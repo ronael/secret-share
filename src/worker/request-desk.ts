@@ -30,7 +30,8 @@ export interface NewRequestInput {
 /** Les doubles de la clé du lien privé, déposés après coup par qui a fait la demande. */
 interface SpareKeyRecords {
   readonly passkey?: string;
-  readonly passphrase?: { readonly spareKey: string; readonly tokenHash: string; readonly attemptsLeft: number };
+  /** « spent » : trop de jetons faux ont effacé ce double. Il reste à le dire à qui comptait dessus. */
+  readonly passphrase?: { readonly spareKey: string; readonly tokenHash: string; readonly attemptsLeft: number } | "spent";
 }
 
 type LiveRequest = NewRequestInput & SpareKeyRecords & { readonly deadline: number } & (
@@ -63,9 +64,9 @@ export const REQUEST_KEY = "request";
 /** Une demande attend ce temps-là ; puis sa réponse, aussi longtemps que le secret déposé. */
 const LIFE_MS = projectConfig.limits.requestSeconds * 1000;
 
-/** Par quoi on peut revenir. Le double de la phrase ne sort que contre son jeton : ici, on dit seulement qu'il existe. */
+/** Par quoi on peut revenir. Le double de la phrase ne sort que contre son jeton : ici, on dit seulement s'il est là, ou s'il n'y est plus. */
 function spareKeysOf({ passkey, passphrase }: SpareKeyRecords): SpareKeys {
-  return { ...(passkey === undefined ? {} : { passkey }), ...(passphrase === undefined ? {} : { passphrase: true }) };
+  return { ...(passkey === undefined ? {} : { passkey }), ...(passphrase === undefined ? {} : { passphrase: passphrase !== "spent" }) };
 }
 
 export class RequestDesk {
@@ -135,11 +136,11 @@ export class RequestDesk {
     const presented = await printOf(token);
     const found = this.current();
     if ("status" in found) return found;
-    const { passphrase, ...rest } = found;
-    if (passphrase === undefined) return { status: "bad-token", attemptsLeft: 0 };
+    const { passphrase } = found;
+    if (passphrase === undefined || passphrase === "spent") return { status: "bad-token", attemptsLeft: 0 };
     if (sameBytes(presented, fromBase64Url(passphrase.tokenHash))) return { status: "unlocked", spareKey: passphrase.spareKey };
     const attemptsLeft = passphrase.attemptsLeft - 1;
-    await this.save(attemptsLeft > 0 ? { ...rest, passphrase: { ...passphrase, attemptsLeft } } : rest);
+    await this.save({ ...found, passphrase: attemptsLeft > 0 ? { ...passphrase, attemptsLeft } : "spent" });
     return { status: "bad-token", attemptsLeft };
   }
 

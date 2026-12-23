@@ -10,11 +10,6 @@ import { useMessages } from "../../../i18n/context";
 import { answerMessages } from "../messages";
 import type { AnswerState, AnswerStore, Claim } from "../store";
 
-/** Qui a fait la demande a laissé de quoi la retrouver ici ; ou l'on vient d'essayer, et il reste à dire pourquoi c'est fini. */
-export function isClaimable({ ways, claim }: AnswerState): boolean {
-  return ways.passkey || ways.passphrase || claim !== null;
-}
-
 export interface OwnRequestProps {
   store: AnswerStore;
   state: AnswerState;
@@ -27,8 +22,9 @@ export interface OwnRequestProps {
 export function OwnRequest({ store, state, body, main = false }: OwnRequestProps) {
   const t = useMessages(answerMessages).own;
   const { ways, claim } = state;
+  const typing = ways.passphrase === true;
   // Sous le champ, ce qui concerne la phrase, tant qu'il est là ; ici, tout le reste.
-  const inField = claim?.way === "passphrase" && ways.passphrase;
+  const inField = claim?.way === "passphrase" && typing;
   const problem = claim === null || claim.problem === null || inField ? null : t.problem(claim.problem);
   // Au dernier essai raté, le champ s'en va : le focus passe à ce qui explique pourquoi.
   const explanation = useRef<HTMLParagraphElement>(null);
@@ -41,7 +37,7 @@ export function OwnRequest({ store, state, body, main = false }: OwnRequestProps
       <AutoHeight>
         <Crossfade id={problem ?? "texte"}>
           {problem === null ? (
-            <p className="text-muted-foreground">{body}</p>
+            <p className="text-muted-foreground">{ways.passphrase === "spent" ? t.spent : body}</p>
           ) : (
             <p ref={explanation} role="alert" tabIndex={-1} className="flex items-start gap-2 text-danger-text outline-none">
               <Icon name="alert" className="mt-0.5 size-[1.125rem]" />
@@ -65,7 +61,7 @@ export function OwnRequest({ store, state, body, main = false }: OwnRequestProps
           </Button>
         </div>
       ) : null}
-      <Collapse open={ways.passphrase}>
+      <Collapse open={typing}>
         <PassphraseForm store={store} claim={claim} main={main && !ways.passkey} />
       </Collapse>
     </div>

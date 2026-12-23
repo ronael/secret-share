@@ -290,8 +290,10 @@ describe("demande de secret", () => {
     }
     // Trop tard, même pour la bonne phrase.
     expect((await unlock(request, phrase)).json()).toEqual({ error: "bad-token", attemptsLeft: 0 });
-    expect(await status(request.id)).toEqual({ state: "waiting", expiresAt: request.expiresAt, invitation: request.sealed.invitation, passkey: forPasskey });
-    expect((await collect(request)).json()).toMatchObject({ state: "waiting" });
+    // Il n'en reste que de quoi le dire, des deux côtés : la personne comptait peut-être dessus.
+    const left = { state: "waiting", expiresAt: request.expiresAt, passkey: forPasskey, passphrase: false };
+    expect(await status(request.id)).toEqual({ ...left, invitation: request.sealed.invitation });
+    expect((await collect(request)).json()).toEqual({ ...left, keyring: request.sealed.keyring });
     expect((await contents(request.id)).alarm).toBe(alarm);
   });
 

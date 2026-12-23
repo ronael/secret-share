@@ -25,7 +25,7 @@ import { createRecovering } from "./features/answer/usecases/recover-request";
 import { BrowserPasskeys } from "./features/ask/adapters/browser-passkeys";
 import { HttpRequestKeeper } from "./features/ask/adapters/http-request-keeper";
 import { askMessages } from "./features/ask/messages";
-import { type AskActions, createAskStore } from "./features/ask/store";
+import { type AskActions, createAskStore, hasWayBack } from "./features/ask/store";
 import { createAsking } from "./features/ask/usecases/ask-secret";
 import { createReturning } from "./features/ask/usecases/prepare-return";
 import { HttpSecretUploader } from "./features/create/adapters/http-uploader";
@@ -177,19 +177,21 @@ function askSecret(returning: { fragment: string; copied: boolean } | null): Ask
 
 /** L'onglet se souvient de la demande tant qu'on attend ; puis, à la même place, la réponse s'ouvre comme tout autre secret. */
 function waitForAnswer(store: AskRoute["store"]): AskRoute {
-  store.subscribe(({ phase, kept }) => {
-    if (phase.name === "waiting") keep({ request: new URL(phase.info.privateLink).hash, copied: kept });
+  store.subscribe((state) => {
+    const { phase, copied } = state;
+    if (phase.name === "waiting") keep({ request: new URL(phase.info.privateLink).hash, copied });
     if (phase.name === "gone" || phase.name === "unreadable") forget();
     if (phase.name !== "answered") return;
     window.history.replaceState(null, "", projectConfig.paths.open);
-    routes.set(openSecret(`#${phase.secret}`, { reader: newReaderToken(), tried: false, asked: true, alone: !kept }));
+    routes.set(openSecret(`#${phase.secret}`, { reader: newReaderToken(), tried: false, asked: true, alone: !hasWayBack(state) }));
   });
   return { name: "ask", store };
 }
 
 /** On a retrouvé sa demande : la page qui attend la réponse prend la suite, dès que le serveur lui a dit où elle en est. */
 function recognize(fragment: string): void {
-  const route = askSecret({ fragment, copied: true });
+  // Revenu avec une passkey ou une phrase de passe, on n'a toujours pas son lien privé.
+  const route = askSecret({ fragment, copied: false });
   const stop = route.store.subscribe(({ phase }) => {
     if (phase.name === "checking") return;
     stop();

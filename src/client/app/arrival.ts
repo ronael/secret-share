@@ -25,7 +25,7 @@ export interface KeptLink {
   tried: boolean;
   /** C'est la réponse à une demande faite ici. */
   asked: boolean;
-  /** Et elle ne s'ouvre que depuis cet onglet : le lien privé de la demande n'a pas été copié. */
+  /** Et elle ne s'ouvre que depuis cet onglet : on n'a rien d'autre pour retrouver sa demande. */
   alone: boolean;
 }
 

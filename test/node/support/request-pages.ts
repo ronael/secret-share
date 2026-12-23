@@ -34,8 +34,9 @@ export function service() {
     return store;
   };
   const actions = (link: RequestLink | null) => ({ asking: createAsking(requests, ORIGIN, link), returning: createReturning(requests, passkeys) });
-  const askPage = async (privateLink: string): Promise<AskStore> => {
-    const store = createAskStore(actions(parsed(parseOwnerFragment(hashOf(privateLink)))), "return");
+  /** `copied` faux : l'onglet s'en souvient, mais on ne l'a pas mis de côté. */
+  const askPage = async (privateLink: string, copied = true): Promise<AskStore> => {
+    const store = createAskStore(actions(parsed(parseOwnerFragment(hashOf(privateLink)))), "return", copied);
     await store.check();
     return store;
   };

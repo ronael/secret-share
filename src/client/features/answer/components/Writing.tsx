@@ -4,8 +4,8 @@ import { Heading } from "../../../design-system/Heading";
 import { Icon } from "../../../design-system/Icon";
 import { useMessages } from "../../../i18n/context";
 import { answerMessages } from "../messages";
-import type { AnswerState, AnswerStore } from "../store";
-import { isClaimable, OwnRequest } from "./OwnRequest";
+import { type AnswerState, type AnswerStore, isClaimable } from "../store";
+import { OwnRequest } from "./OwnRequest";
 
 export interface WritingProps {
   store: AnswerStore;
