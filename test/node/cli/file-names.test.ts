@@ -41,6 +41,11 @@ describe("nom d'un fichier reçu", () => {
     expect(new TextEncoder().encode(safeFileName(`a.${"b".repeat(400)}`)).length).toBeLessThanOrEqual(255);
   });
 
+  it("ne laisse pas la coupe donner au fichier un type que son nom d'origine n'avait pas", () => {
+    // C'est d'après le nom d'origine que l'outil prévient d'un fichier dangereux, ou regarde dans une archive.
+    for (const type of [".command", ".zip"]) expect(safeFileName(`${"a".repeat(240 - type.length)}${type}${"x".repeat(130)}`)).not.toContain(".");
+  });
+
   it("se remplace par un nom que tout disque accepte, qui garde une extension ordinaire", () => {
     expect(plainFileName("plage \u0378.jpg")).toBe("secret.jpg");
     for (const name of ["photo", "a.\u0378", `a.${"b".repeat(400)}`]) expect(plainFileName(name)).toBe("secret");

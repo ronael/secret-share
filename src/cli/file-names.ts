@@ -31,8 +31,9 @@ function split(name: string): [stem: string, extension: string] {
 
 function shortened(name: string): string {
   const [stem, extension] = split(name);
-  // Une extension démesurée n'en est pas une : on coupe alors le nom entier.
-  const [head, tail] = byteLength(extension) < MAX_BYTES / 2 ? [stem, extension] : [name, ""];
+  // Une extension démesurée n'en est pas une : on coupe alors le nom entier, sans laisser de point
+  // où la coupe en ferait apparaître une autre (« ….commandxxx », coupé à « .command »).
+  const [head, tail] = byteLength(extension) < MAX_BYTES / 2 ? [stem, extension] : [name.replaceAll(".", "_"), ""];
   const characters = Array.from(head);
   while (byteLength(characters.join("")) + byteLength(tail) > MAX_BYTES) characters.pop();
   return characters.join("") + tail;
