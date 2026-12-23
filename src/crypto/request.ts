@@ -27,7 +27,7 @@ import { type Bytes, concatBytes, fromUtf8, randomBytes, utf8 } from "./bytes";
 import { buildCodedLink, isCodedFragment, parseCodedFragment } from "./coded-link";
 import { CryptoError } from "./errors";
 import { hkdfAesKey, hkdfBytes } from "./hkdf";
-import { hpkeOpen, hpkeSeal, type HpkeContext, importPrivateKey, newKeyPair, PRIVATE_KEY_BYTES } from "./hpke";
+import { hpkeOpen, hpkeSeal, type HpkeContext, importPrivateKey, isPublicKey, newKeyPair, PRIVATE_KEY_BYTES } from "./hpke";
 import { linkFragment, parseLinkFragment, type SecretLink } from "./link";
 import { openBytes, sealBytes } from "./sealed-bytes";
 import { type Token, tokenOf } from "./token";
@@ -106,7 +106,8 @@ function context(id: string, requestKey: Bytes): HpkeContext {
 
 /**
  * La clé publique de qui demande, tirée de l'invitation. Échoue si elle n'est pas celle dont le
- * lien porte l'empreinte : la réponse serait chiffrée pour quelqu'un d'autre.
+ * lien porte l'empreinte : la réponse serait chiffrée pour quelqu'un d'autre. Échoue aussi si ce
+ * n'est pas une clé : mieux vaut le savoir avant d'écrire un secret que personne ne pourrait lire.
  */
 export async function acceptInvitation(requestKey: Bytes, invitation: string): Promise<Bytes> {
   const key = await hkdfAesKey(requestKey, label("invitation-key"));
@@ -114,6 +115,7 @@ export async function acceptInvitation(requestKey: Bytes, invitation: string): P
   if (toBase64Url(await requestKeyFor(publicKey)) !== toBase64Url(requestKey)) {
     throw new CryptoError("corrupt", "Cette clé n'est pas celle de la demande");
   }
+  if (!(await isPublicKey(publicKey))) throw new CryptoError("corrupt", "Cette clé n'en est pas une");
   return publicKey;
 }
 

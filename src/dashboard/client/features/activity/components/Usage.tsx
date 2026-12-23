@@ -1,4 +1,5 @@
 import { useStore } from "../../../../../client/core/use-store";
+import { cn } from "../../../../../client/design-system/cn";
 import { Crossfade } from "../../../../../client/design-system/Crossfade";
 import { Segmented } from "../../../../../client/design-system/Segmented";
 import { BarChart, type ChartBar } from "../../../design-system/BarChart";
@@ -14,7 +15,17 @@ import { MeasureTiles, written } from "./MeasureTiles";
 /** Sur trente jours, une date par semaine suffit, comptée depuis aujourd'hui. */
 const DAYS_PER_TICK = 7;
 
-/** Les trois grandeurs du jour regardé, celle du graphique d'abord à l'œil, et ses erreurs s'il y en a eu. */
+/** Une ligne de la bulle ; en clair, celle que montre le graphique. */
+function Detail({ name, text, chosen = false }: { name: string; text: string; chosen?: boolean }) {
+  return (
+    <div className={cn("flex justify-between gap-4", !chosen && "text-ink-muted")}>
+      <dt>{name}</dt>
+      <dd>{text}</dd>
+    </div>
+  );
+}
+
+/** Les trois grandeurs du jour regardé, celle du graphique d'abord à l'œil, puis ses demandes et ses erreurs s'il y en a eu. */
 function DayDetails({ day, measure }: { day: PeriodDay | undefined; measure: Measure }) {
   const t = useMessages(activityMessages).usage;
   const format = useFormat();
@@ -28,17 +39,10 @@ function DayDetails({ day, measure }: { day: PeriodDay | undefined; measure: Mea
       ) : (
         <dl className="mt-1.5 grid gap-1 tabular-nums">
           {MEASURES.map((each) => (
-            <div key={each} className={each === measure ? "flex justify-between gap-4" : "flex justify-between gap-4 text-ink-muted"}>
-              <dt>{t.short[each]}</dt>
-              <dd>{written(format, each, values[each])}</dd>
-            </div>
+            <Detail key={each} name={t.short[each]} text={written(format, each, values[each])} chosen={each === measure} />
           ))}
-          {day.failed === 0 ? null : (
-            <div className="flex justify-between gap-4 text-ink-muted">
-              <dt>{t.failures.short}</dt>
-              <dd>{t.failures.count(day.failed)}</dd>
-            </div>
-          )}
+          {day.requests === 0 ? null : <Detail name={t.requests.short} text={format.count(day.requests)} />}
+          {day.failed === 0 ? null : <Detail name={t.failures.short} text={t.failures.count(day.failed)} />}
         </dl>
       )}
     </>
@@ -57,7 +61,7 @@ function UsageChart({ period, measure }: { period: Period; measure: Measure }) {
     return (last - index) % DAYS_PER_TICK === 0 ? format.shortDay(day) : null;
   }
 
-  const bars = period.days.map(({ day, values, failed }, index): ChartBar => {
+  const bars = period.days.map(({ day, values, requests, failed }, index): ChartBar => {
     const value = values === null ? null : values[measure];
     return {
       id: day,
@@ -65,7 +69,7 @@ function UsageChart({ period, measure }: { period: Period; measure: Measure }) {
       tick: tick(day, index),
       value,
       text: value === null ? t.unknown : written(format, measure, value),
-      note: failed === 0 ? undefined : t.failures.said(failed),
+      notes: [...(requests === 0 ? [] : [t.requests.said(requests)]), ...(failed === 0 ? [] : [t.failures.said(failed)])],
       current: index === last,
     };
   });
@@ -120,6 +124,7 @@ export function Usage({ store }: { store: ActivityStore }) {
       </div>
       <div className="mt-6 grid gap-2 text-sm text-muted-foreground">
         {period === undefined || period.failures === null ? null : <p className="text-foreground">{t.failures.period(period.failures.total, period.failures.worst, length)}</p>}
+        {period === undefined || period.requests === 0 ? null : <p>{t.requests.period(period.requests, length)}</p>}
         <p>
           <Comparison period={period} length={length} /> {t.robot}
         </p>

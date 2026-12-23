@@ -1,5 +1,5 @@
 import { projectConfig } from "../../../../../project/config/index";
-import { type Ending, failedRequests, type Failures } from "../../../../../shared/daily-totals";
+import { type Ending, failedActions, type Failures } from "../../../../../shared/daily-totals";
 import { nextUtcDay, utcDay } from "../../../../../shared/day";
 import type { CheckLine } from "../../../core/check";
 import type { BoardFormat } from "../../../i18n/format";
@@ -16,10 +16,14 @@ type Words = Pick<CheckLine, "label" | "detail" | "explain"> & { readonly link?:
 export function activityFr(format: BoardFormat) {
   const { count, size } = format;
   const many = (value: number, one: string, more: string) => `${count(value)}\u00a0${value > 1 ? more : one}`;
+  const requests = (asked: number) => many(asked, "demande", "demandes");
   const reset = () => format.time(nextUtcDay(Date.now()));
   // Le pluriel commence à deux : « 1 % utilisé », « 2 % utilisés ».
   const spent = (share: number) => `${format.percent(share)} ${Math.round(share * 100) > 1 ? "utilisés" : "utilisé"}`;
-  /** Ce que voulaient les demandes échouées : « 8 créations, 3 ouvertures et 1 téléchargement ». */
+  /**
+   * Ce que voulaient faire les visiteurs : « 8 créations, 3 ouvertures et 1 téléchargement ». Le reste
+   * est une « action » : sur ce tableau, une « demande » est celle d'un secret.
+   */
   function wanted({ create, open, download, other }: Failures): string {
     const named = [
       create > 0 ? many(create, "création", "créations") : null,
@@ -27,13 +31,14 @@ export function activityFr(format: BoardFormat) {
       download > 0 ? many(download, "téléchargement", "téléchargements") : null,
     ].filter((part) => part !== null);
     if (other === 0) return format.list(named);
-    return format.list([...named, named.length === 0 ? many(other, "demande", "demandes") : many(other, "autre demande", "autres demandes")]);
+    if (named.length > 0) return format.list([...named, many(other, "autre action", "autres actions")]);
+    return `${many(other, "action", "actions")} (voir où en est un lien, l'effacer ou afficher une page)`;
   }
 
   function failure(asked: FailureCheck): Words {
     if (asked.state === "fine") return { label: "Aucune erreur aujourd'hui" };
     if (!("failures" in asked)) return { label: "Erreurs du service", detail: asked.state === "later" ? "pas encore comptées" : undefined };
-    const failed = failedRequests(asked.failures);
+    const failed = failedActions(asked.failures);
     const since = asked.when === "today" ? `depuis ${format.time(Date.parse(utcDay(Date.now())))}` : "hier";
     const what = `${failed >= countedFailures ? "Au moins " : ""}${wanted(asked.failures)} ${failed > 1 ? "ont" : "a"} échoué ${since}.`;
     const where = `L'heure et le type de chaque erreur se lisent chez Cloudflare\u00a0: service ${projectConfig.id.replace("-", "-\u2060")}, onglet Observability.`;
@@ -42,7 +47,8 @@ export function activityFr(format: BoardFormat) {
       const label = failed > 1 ? `${count(failed)}\u00a0erreurs aujourd'hui` : "Une erreur aujourd'hui";
       return { label, explain: `${what} C'est sans doute passager, sauf si cela se répète. ${where}`, link };
     }
-    return { label: asked.when === "today" ? "Le service renvoie des erreurs" : "Le service a renvoyé des erreurs hier", explain: `${what} ${where}`, link };
+    // Au passé, même aujourd'hui : le compte du jour ne sait pas si les erreurs durent encore.
+    return { label: `Le service a renvoyé des erreurs ${asked.when === "today" ? "aujourd'hui" : "hier"}`, explain: `${what} ${where}`, link };
   }
 
   function problem(found: Problem): Words {
@@ -73,7 +79,7 @@ export function activityFr(format: BoardFormat) {
     }
     return files
       ? { label: "La limite de fichiers est presque atteinte", explain: `${size(found.used)} reçus sur ${size(daily.bytes)}. Une fois la limite atteinte, les gros fichiers seront refusés jusqu'à ${reset()}.` }
-      : { label: "La limite du jour est presque atteinte", explain: `${count(found.used)} secrets créés sur ${count(daily.creations)}. Une fois la limite atteinte, la création fermera jusqu'à ${reset()}.` };
+      : { label: "La limite du jour est presque atteinte", explain: `${count(found.used)} secrets et demandes sur ${count(daily.creations)}. Une fois la limite atteinte, la création fermera jusqu'à ${reset()}.` };
   }
 
   function check(asked: ActivityCheck): Words {
@@ -92,9 +98,10 @@ export function activityFr(format: BoardFormat) {
       title: "Aujourd'hui",
       created: (value: number): string => (value > 1 ? "secrets créés" : "secret créé"),
       opened: (value: number) => many(value, "ouvert", "ouverts"),
+      requests,
       yesterday: (value: number) => `${many(value, "créé", "créés")} hier`,
       budgets: "Limites du jour",
-      creations: "Secrets",
+      creations: "Secrets et demandes",
       files: "Fichiers",
       of: (used: string, limit: string) => `${used} sur ${limit}`,
       reset: () => `Les compteurs repartent de zéro à ${reset()}.`,
@@ -107,6 +114,13 @@ export function activityFr(format: BoardFormat) {
       measures: { creations: "Secrets créés", opened: "Secrets ouverts", bytes: "Fichiers reçus" } satisfies Record<Measure, string>,
       chart: { creations: "Secrets créés, jour par jour", opened: "Secrets ouverts, jour par jour", bytes: "Volume de fichiers reçu, jour par jour" } satisfies Record<Measure, string>,
       short: { creations: "Créés", opened: "Ouverts", bytes: "Fichiers" } satisfies Record<Measure, string>,
+      requests: {
+        short: "Demandes",
+        said: requests,
+        /** Celles de toute la période, que le graphique ne montre pas. */
+        period: (asked: number, length: number) =>
+          `${many(asked, "demande de secret", "demandes de secret")} en ${length}\u00a0jours, ${asked > 1 ? "comptées" : "comptée"} à part des secrets créés.`,
+      },
       failures: {
         short: "Erreurs",
         count: (failed: number) => `${failed >= countedFailures ? "au moins " : ""}${count(failed)}`,

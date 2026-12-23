@@ -24,6 +24,8 @@ export function openFr(f: Format) {
      */
     headings: {
       sealed: { lead: "Un secret vous attend.", soft: "Il s'effacera une fois lu." },
+      /** Le même pli, quand c'est la réponse à sa propre demande : « Pas encore de réponse. Elle arrivera ici. » vient de s'effacer. */
+      answer: { lead: "La réponse est arrivée.", soft: "Lisible une seule fois." },
       text: "Voici le secret.",
       downloading: { lead: "Le fichier se déchiffre.", soft: "Ici, sur cet appareil." },
       failed: { lead: "Connexion perdue.", soft: "Vous pouvez réessayer." },
@@ -84,6 +86,21 @@ export function openFr(f: Format) {
         {
           term: "Vérifiez l'adresse",
           text: "Elle commence par {address}. Pour lire un secret, vous n'avez jamais à vous connecter, ni à donner vos coordonnées.",
+        },
+      ],
+    },
+    /** La même place, sous la réponse à sa propre demande. */
+    answerHelp: {
+      question: "Qui a répondu\u00a0?",
+      intro: "Le service ne le sait pas. Toute personne qui avait le lien que vous avez envoyé pouvait répondre, une seule fois.",
+      points: [
+        {
+          term: "Au moindre doute, appelez",
+          text: "Demandez à la personne si c'est bien elle qui a répondu. Pour un numéro de compte bancaire, faites-\u2060le toujours, à un numéro de téléphone que vous aviez déjà.",
+        },
+        {
+          term: "Si ce n'était pas elle",
+          text: "Quelqu'un d'autre a vu passer votre lien. Il n'a rien pu lire, mais ne vous fiez pas à ce qu'il a écrit\u00a0: créez une nouvelle demande, et envoyez-\u2060la autrement.",
         },
       ],
     },

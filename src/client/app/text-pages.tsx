@@ -2,8 +2,8 @@ import type { ComponentType } from "react";
 import type { PageName } from "../../project/config/index";
 import { LegalPage } from "../features/legal/components/LegalPage";
 
-/** Une page publique qui se lit, sans rien à y faire : toutes, sauf l'accueil. */
-export type TextPageName = Exclude<PageName, "home">;
+/** Une page publique qui se lit, sans rien à y faire : toutes, sauf l'accueil et la demande d'un secret. */
+export type TextPageName = Exclude<PageName, "home" | "request">;
 
 /**
  * Le composant de chacune : le typage refuse une page de `projectConfig.pages` qui n'aurait pas le

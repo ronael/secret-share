@@ -11,7 +11,7 @@ import { projectConfig } from "../src/project/config/index.ts";
 import { say } from "./language.mjs";
 
 /** Les chemins et l'en-tête de l'API, comme dans src/shared/protocol.ts (un test le vérifie). */
-export const API = { status: "/api/status", open: "/api/open", header: "Secret-Id" };
+export const API = { status: "/api/status", open: "/api/open", requestStatus: "/api/request/status", header: "Secret-Id" };
 
 const ID = /^[A-Za-z0-9_-]{22}$/;
 /** Le secret dans un lien : `#v1.<identifiant>.…`, ou `%23v1.…` quand un outil a remplacé le `#`. */
@@ -53,15 +53,18 @@ function randomToken() {
 /**
  * Envoie des jetons faux jusqu'à l'effacement, puis demande au serveur ce qu'il en est.
  * Rend `{ before, after }` : l'état avant (« sealed » ou « gone », avec sa raison), et après.
+ * Faute de secret à cet identifiant, `asked` y ajoute l'état de la demande qu'il désigne peut-être.
  */
 export async function neutralize(origin, id, request = fetch) {
   const headers = { [API.header]: id };
-  const status = async () => {
-    const response = await request(origin + API.status, { headers, cache: "no-store" });
+  const status = async (path = API.status) => {
+    const response = await request(origin + path, { headers, cache: "no-store" });
     if (!response.ok) throw new Error(say(`le serveur répond ${response.status} à la question de l'état`, `the server answers ${response.status} when asked for the state`));
     return response.json();
   };
   const before = await status();
+  // Un identifiant seul ne dit pas ce qu'il désigne, et l'état d'un secret ne dit rien d'une demande.
+  if (before.state === "gone" && before.reason === undefined) return { before, after: before, asked: await status(API.requestStatus) };
   if (before.state !== "sealed") return { before, after: before };
   for (let sent = 0; sent < MAX_SENDS; sent++) {
     const response = await request(origin + API.open, {
@@ -81,7 +84,19 @@ export async function neutralize(origin, id, request = fetch) {
 }
 
 /** Ce que l'opérateur lit, d'après l'état final. */
-export function outcome({ before, after }) {
+export function outcome({ before, after, asked = {} }) {
+  if (asked.state === "waiting" || asked.state === "answered") {
+    return {
+      ok: false,
+      text: say(
+        "C'est une demande de secret, et elle est toujours là\u00a0: effacez-la depuis le tableau de bord, où cet identifiant suffit.",
+        "This is a request for a secret, and it is still there: erase it from the dashboard, where this id is enough.",
+      ),
+    };
+  }
+  if (asked.reason !== undefined) {
+    return { ok: true, text: say("C'était une demande de secret, déjà annulée ou expirée\u00a0: son lien ne sert plus.", "It was a request for a secret, already cancelled or expired: its link no longer works.") };
+  }
   if (before.state === "sealed" && after.state === "gone" && after.reason === "attempts") {
     return { ok: true, text: say("Effacé sans avoir été lu\u00a0: le lien ne mène plus à rien.", "Erased without being read: the link now leads nowhere.") };
   }
@@ -109,8 +124,8 @@ export function outcome({ before, after }) {
       return {
         ok: true,
         text: say(
-          "Aucun secret à cet identifiant\u00a0: il n'a jamais existé, ou il est effacé depuis plus longtemps que le serveur n'en garde la trace.",
-          "No secret with this id: it never existed, or it was erased longer ago than the server keeps a trace.",
+          "Ni secret ni demande à cet identifiant\u00a0: il n'a jamais existé, ou il est effacé depuis plus longtemps que le serveur n'en garde la trace.",
+          "No secret or request with this id: it never existed, or it was erased longer ago than the server keeps a trace.",
         ),
       };
   }
@@ -134,7 +149,7 @@ if (import.meta.main) {
     process.exit(1);
   }
   const { origin, id } = found;
-  console.log(say(`Secret ${id}, sur ${origin}.`, `Secret ${id}, on ${origin}.`));
+  console.log(say(`Identifiant ${id}, sur ${origin}.`, `Id ${id}, on ${origin}.`));
   try {
     const result = outcome(await neutralize(origin, id));
     (result.ok ? console.log : console.error)(result.text);

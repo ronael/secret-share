@@ -11,6 +11,7 @@ export function landingEn(f: Format): LandingMessages {
       intro: "Passwords, keys, files: encrypted in your browser, readable once, then erased.",
       facts: { source: "Open source", europe: "Stored in Europe", trackers: "No trackers" },
       learnMore: "How it works",
+      receive: { question: "Need to receive a password?", action: "Ask for it with a link" },
       viewSource: "View the source code",
     },
     demo: {
@@ -157,12 +158,12 @@ export function landingEn(f: Format): LandingMessages {
     ask: {
       lead: "Need to receive a password?",
       soft: "Send a link to ask for it.",
-      body: "Your client writes it on the page, with no account and no app. It is encrypted for you before it leaves: neither the service nor someone who intercepts the link can read it.",
+      body: "Your client writes it on the page, with no account and no app. It is encrypted for you before it leaves: neither the service nor someone who sees the link go by can read it.",
       action: "Ask for a secret",
       sample: "Office Wi-Fi: tulip-4821",
       links: {
-        sent: { place: "At your client's", name: "The link you send", right: "It lets them write once, and read nothing." },
-        kept: { place: "At yours", name: "The link you keep", right: "It alone opens the answer, only once." },
+        sent: { place: "On your client's side", name: "The link you send", right: "It lets them write once, and read nothing." },
+        kept: { place: "On your side", name: "The link you keep", right: "It alone opens the answer, only once." },
       },
     },
     openSource: {
@@ -189,6 +190,7 @@ export function landingEn(f: Format): LandingMessages {
       abuse: "Report an abusive link",
       legal: "Legal notice",
       create: "Create a secret",
+      request: "Ask for a secret",
       createPrivate: "Create a secret (restricted access)",
     },
   };

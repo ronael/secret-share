@@ -1,6 +1,7 @@
 import { AnimatePresence, m } from "motion/react";
-import { type RefObject, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
+import { type RefObject, useEffect, useId, useImperativeHandle, useRef } from "react";
 import { projectConfig } from "../../../../project/config/index";
+import { useLast } from "../../../core/use-last";
 import { ActionBar, BAR_ACTION } from "../../../design-system/ActionBar";
 import { AutoHeight } from "../../../design-system/AutoHeight";
 import { Button, ProgressButton } from "../../../design-system/Button";
@@ -18,7 +19,7 @@ import { TextArea } from "../../../design-system/TextArea";
 import { useFormat, useMessages } from "../../../i18n/context";
 import { createMessages } from "../messages";
 import { problemPlace } from "../problems";
-import type { CreateMode, CreateState, CreateStore } from "../store";
+import type { CreateMode, CreatePhase, CreateState, CreateStore } from "../store";
 import { filesUsage, textUsage } from "../usage";
 import { FilesAnnouncement, FilesField } from "./FilesField";
 import { PassphraseField } from "./PassphraseField";
@@ -36,6 +37,10 @@ const WRITING = "px-4 pt-3 pb-4 font-mono leading-[1.65] sm:px-5 sm:pt-4 " + FIE
 /** Trois fichiers et demi au plus : la carte tient à l'écran avec son bouton, et l'on voit que la liste continue. */
 const LIST = "max-h-[clamp(6.5rem,calc(100svh-27rem),9rem)] scroll-py-6 pointer-coarse:max-h-[clamp(7rem,calc(100svh-27rem),10rem)]";
 
+/** Tant que le lien n'existe pas, le store tient encore ce qu'on envoie. */
+type Unsent = CreateState & { phase: Exclude<CreatePhase, { name: "done" }> };
+const isUnsent = (state: CreateState): state is Unsent => state.phase.name !== "done";
+
 export interface ComposerHandle {
   /** Place le curseur dans le champ du secret (ou sur le choix du fichier). */
   focus(): void;
@@ -43,8 +48,8 @@ export interface ComposerHandle {
 
 export interface ComposerProps {
   handle?: RefObject<ComposerHandle | null>;
-  /** « page » : seul à l'écran, plus haut. « embedded » : à côté du titre de la page d'accueil. */
-  variant: "page" | "embedded";
+  /** « page » : seul à l'écran, plus haut. « embedded » : à côté du titre de la page d'accueil. « answer » : rien à régler. */
+  variant: "page" | "embedded" | "answer";
   store: CreateStore;
   state: CreateState;
   /** Texte en train de se chiffrer sous les yeux, pendant l'envoi. */
@@ -57,8 +62,11 @@ export interface ComposerProps {
 }
 
 /** Le contenu de la carte : ce qu'on transmet, ses réglages, puis le bouton. */
-export function Composer({ handle, variant, store, state, sealingText, onSealed, onFiles, onSubmit, focusOnMount }: ComposerProps) {
-  const { phase, mode } = state;
+export function Composer({ handle, variant, store, state: latest, sealingText, onSealed, onFiles, onSubmit, focusOnMount }: ComposerProps) {
+  const { phase } = latest;
+  // Une fois le lien créé, le store oublie tout ; la carte le montre encore, jusqu'à ce que l'écran suivant la remplace.
+  const state = useLast(latest, isUnsent, latest as Unsent);
+  const { mode } = state;
   // « done » ici : le lien existe, mais le texte finit de se chiffrer à l'écran.
   const working = phase.name !== "editing";
   const problem = phase.name === "editing" ? phase.problem : null;
@@ -113,11 +121,6 @@ export function Composer({ handle, variant, store, state, sealingText, onSealed,
     if (state.passphraseOn && !passphraseWasOn.current) passphraseRef.current?.focus();
     passphraseWasOn.current = state.passphraseOn;
   }, [state.passphraseOn]);
-
-  // Pendant l'envoi, le champ garde la phrase tapée, même une fois le store vidé
-  // à la fin : elle ne doit pas sembler s'effacer avant que le lien s'affiche.
-  const [shownPassphrase, setShownPassphrase] = useState(state.passphrase);
-  if (!working && shownPassphrase !== state.passphrase) setShownPassphrase(state.passphrase);
 
   const fileProgress = mode !== "file" ? null : phase.name === "working" ? phase.progress : phase.name === "done" ? 1 : null;
   const embedded = variant === "embedded";
@@ -231,49 +234,44 @@ export function Composer({ handle, variant, store, state, sealingText, onSealed,
         </div>
       </AutoHeight>
 
-      <div className="@container border-t border-border px-4 sm:px-5">
-        <div className="flex min-h-15 items-center justify-between gap-4">
-          <p className="text-[0.9375rem] font-medium">{c.ttl}</p>
-          <Segmented
-            legend={c.ttl}
-            options={ttlOptions}
-            value={String(state.ttlSeconds)}
-            onChange={(value) => store.setTtl(Number(value))}
-            disabled={working}
-          />
-        </div>
-        <div className="border-t border-border py-3">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <label htmlFor={passphraseId} className="text-[0.9375rem] font-medium">
-                {c.passphrase}
-              </label>
-              <p id={passphraseHintId} className="text-sm text-muted-foreground">
-                {c.passphraseHint}
-              </p>
-            </div>
-            <Switch
-              id={passphraseId}
-              checked={state.passphraseOn}
-              onChange={(on) => store.setPassphraseOn(on)}
+      {variant === "answer" ? null : (
+        <div className="@container border-t border-border px-4 sm:px-5">
+          <div className="flex min-h-15 items-center justify-between gap-4">
+            <p className="text-[0.9375rem] font-medium">{c.ttl}</p>
+            <Segmented
+              legend={c.ttl}
+              options={ttlOptions}
+              value={String(state.ttlSeconds)}
+              onChange={(value) => store.setTtl(Number(value))}
               disabled={working}
-              aria-describedby={passphraseHintId}
             />
           </div>
-          <Collapse open={state.passphraseOn}>
-            <div className="pt-3 pb-1">
-              <PassphraseField
-                store={store}
-                state={state}
-                working={working}
-                shownValue={shownPassphrase}
-                error={place === "passphrase" ? message : null}
-                inputRef={passphraseRef}
+          <div className="border-t border-border py-3">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <label htmlFor={passphraseId} className="text-[0.9375rem] font-medium">
+                  {c.passphrase}
+                </label>
+                <p id={passphraseHintId} className="text-sm text-muted-foreground">
+                  {c.passphraseHint}
+                </p>
+              </div>
+              <Switch
+                id={passphraseId}
+                checked={state.passphraseOn}
+                onChange={(on) => store.setPassphraseOn(on)}
+                disabled={working}
+                aria-describedby={passphraseHintId}
               />
             </div>
-          </Collapse>
+            <Collapse open={state.passphraseOn}>
+              <div className="pt-3 pb-1">
+                <PassphraseField store={store} state={state} working={working} error={place === "passphrase" ? message : null} inputRef={passphraseRef} />
+              </div>
+            </Collapse>
+          </div>
         </div>
-      </div>
+      )}
 
       <ActionBar
         note={c.local}
@@ -297,7 +295,7 @@ export function Composer({ handle, variant, store, state, sealingText, onSealed,
           progressLabel={fileProgress === null ? undefined : format.percent(fileProgress)}
           className={BAR_ACTION}
         >
-          {c.submit}
+          {variant === "answer" ? c.submitAnswer : c.submit}
         </ProgressButton>
       </ActionBar>
     </form>

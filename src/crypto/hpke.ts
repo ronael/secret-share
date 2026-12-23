@@ -91,6 +91,14 @@ function importPublic(raw: Bytes): Promise<CryptoKey> {
   return crypto.subtle.importKey("raw", raw, CURVE, true, []);
 }
 
+/** Ces octets sont-ils un point de la courbe ? À toute autre « clé », on ne pourrait rien chiffrer. */
+export function isPublicKey(raw: Bytes): Promise<boolean> {
+  return importPublic(raw).then(
+    () => true,
+    () => false,
+  );
+}
+
 async function exportPublic(key: CryptoKey): Promise<Bytes> {
   return new Uint8Array((await crypto.subtle.exportKey("raw", key)) as ArrayBuffer);
 }

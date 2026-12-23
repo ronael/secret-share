@@ -1,6 +1,7 @@
 import { AnimatePresence, m } from "motion/react";
 import { useAnnounce } from "../../../core/use-announce";
 import { useDocumentTitle } from "../../../core/use-document-title";
+import { useLeaveWarning } from "../../../core/use-leave-warning";
 import { useStore } from "../../../core/use-store";
 import { Column } from "../../../design-system/Column";
 import { EASE_EXIT, EASE_OUT, UNFILTERED } from "../../../design-system/motion";
@@ -15,23 +16,35 @@ const PAGE = {
   exit: { opacity: 0, y: -6, filter: "blur(4px)", transition: { duration: 0.22, ease: EASE_EXIT } },
 };
 
+export interface OpenPageProps {
+  store: OpenStore;
+  /** C'est la réponse à sa propre demande, et non le lien que quelqu'un a envoyé. */
+  asked: boolean;
+  /** Fermer cet onglet la perdrait : le lien privé de la demande n'a pas été copié. */
+  alone: boolean;
+  /** Cet écran prend la suite d'un autre, sans que la page se recharge. */
+  follows: boolean;
+}
+
 /** Écran d'ouverture : le pli scellé, puis son contenu, ou ce qu'il en reste. */
-export function OpenPage({ store }: { store: OpenStore }) {
+export function OpenPage({ store, asked, alone, follows }: OpenPageProps) {
   const state = useStore(store);
   const { phase } = state;
   const t = useMessages(openMessages);
   const checking = phase.name === "checking";
-  const firstView = !useAnnounce(!checking);
+  const firstView = !useAnnounce(!checking, follows);
+  const sealed = checking || phase.name === "sealed" || phase.name === "opening";
+  useLeaveWarning(alone && sealed);
 
-  const opened = phase.name === "text" || phase.name.startsWith("file-");
-  const pageTitle = opened ? t.titles.opened : t.titles.sealed;
+  const awaiting = asked ? t.headings.answer.lead.replace(/\.$/, "") : t.titles.sealed;
+  const pageTitle = sealed ? awaiting : t.titles.opened;
   useDocumentTitle(isEnd(phase) ? t.end(phase).lead.replace(/\.$/, "") : pageTitle);
   return (
     <Column>
       <AnimatePresence initial={false}>
         {checking ? null : (
           <m.div key="pli" variants={PAGE} initial="initial" animate="animate" exit="exit">
-            <Envelope store={store} state={state} firstView={firstView} />
+            <Envelope store={store} state={state} asked={asked} firstView={firstView} />
           </m.div>
         )}
       </AnimatePresence>

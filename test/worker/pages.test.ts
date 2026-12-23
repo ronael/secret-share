@@ -1,7 +1,7 @@
 import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
-import { deriveSecretKeys, encryptText, newMasterSecret } from "../../src/crypto";
+import { deriveSecretKeys, encryptText, newMasterSecret, newRequest } from "../../src/crypto";
 import { pageTitle, projectConfig, publicPages } from "../../src/project/config/index";
 import { toBase64Url } from "../../src/shared/base64url";
 import { ENCRYPTED_RECORD_BYTES } from "../../src/shared/layout";
@@ -223,23 +223,25 @@ describe("création ouverte", () => {
 
   /** Ce que le compteur du jour a déjà compté, d'autres tests compris. */
   function usedToday() {
-    return runInDurableObject(dailyBudget(env), (_budget, { storage }) => storage.kv.get<DailyUsage>(USAGE_KEY) ?? { creations: 0, bytes: 0 });
+    return runInDurableObject(dailyBudget(env), (_budget, { storage }) => storage.kv.get<DailyUsage>(USAGE_KEY) ?? { creations: 0, requests: 0, bytes: 0 });
   }
 
-  it("refuse toute création au-delà du plafond du jour, d'où qu'elle vienne", async () => {
+  it("refuse toute création au-delà du plafond du jour, d'où qu'elle vienne, demande de secret comprise", async () => {
     const before = await usedToday();
-    const capped = createWorker({ creation: "public", daily: { creations: before.creations + 2, bytes: Number.MAX_SAFE_INTEGER } });
-    for (let index = 0; index < 2; index++) {
-      expect((await postJson("/api/new/text", await textPayload(), { base: REMOTE, worker: capped })).response.status).toBe(201);
+    const capped = createWorker({ creation: "public", daily: { creations: before.creations + before.requests + 3, bytes: Number.MAX_SAFE_INTEGER } });
+    const text = async () => postJson("/api/new/text", await textPayload(), { base: REMOTE, worker: capped });
+    const request = async () => postJson("/api/new/request", (await newRequest()).sealed, { base: REMOTE, worker: capped });
+    for (const create of [text, request, text]) expect((await create()).response.status).toBe(201);
+    for (const create of [text, request]) {
+      const refused = await create();
+      expect(refused.response.status).toBe(503);
+      expect(refused.json()).toEqual({ error: "daily-limit" });
+      const retryAfter = Number(refused.response.headers.get("Retry-After"));
+      expect(retryAfter).toBeGreaterThan(0);
+      expect(retryAfter).toBeLessThanOrEqual(24 * 3600);
     }
-    const refused = await postJson("/api/new/text", await textPayload(), { base: REMOTE, worker: capped });
-    expect(refused.response.status).toBe(503);
-    expect(refused.json()).toEqual({ error: "daily-limit" });
-    const retryAfter = Number(refused.response.headers.get("Retry-After"));
-    expect(retryAfter).toBeGreaterThan(0);
-    expect(retryAfter).toBeLessThanOrEqual(24 * 3600);
     // Une création refusée ne compte pas.
-    expect((await usedToday()).creations).toBe(before.creations + 2);
+    expect(await usedToday()).toEqual({ ...before, creations: before.creations + 2, requests: before.requests + 1 });
   });
 
   it("plafonne le volume des fichiers reçus, pas annoncés, sans jamais bloquer les textes", async () => {
@@ -271,7 +273,7 @@ describe("création ouverte", () => {
     // Le volume est plein : un fichier qui n'y tient plus est refusé dès l'annonce.
     expect((await announce()).status).toBe(503);
     expect((await postJson("/api/new/text", await textPayload(), { base: REMOTE, worker: capped })).response.status).toBe(201);
-    expect(await usedToday()).toEqual({ creations: before.creations + 3, bytes: before.bytes + size });
+    expect(await usedToday()).toEqual({ ...before, creations: before.creations + 3, bytes: before.bytes + size });
   });
 
   it("annonce la reprise pour minuit UTC", () => {

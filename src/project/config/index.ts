@@ -45,6 +45,19 @@ export const projectConfig = {
         description: "Share a password or a file through a link that opens only once, encrypted in your browser.",
       },
     },
+    /** Demander un secret : obtenir un lien par lequel quelqu'un d'autre en envoie un. Seulement si la création est ouverte à tous (`publicPages`). */
+    request: {
+      fr: {
+        path: "/fr/demande",
+        title: "Demander un mot de passe à un client",
+        description: "Envoyez un lien à votre client : il y dépose son mot de passe ou son fichier, que vous seul pouvez ouvrir. Gratuit, sans compte.",
+      },
+      en: {
+        path: "/request",
+        title: "Ask a client for a password",
+        description: "Send your client a link: they leave a password or a file there, which only you can open. Free, with no account.",
+      },
+    },
     /** L'éditeur, un particulier, n'y est pas nommé : voir `legal`. */
     legal: {
       fr: {
@@ -66,9 +79,9 @@ export const projectConfig = {
    * l'aperçu montre toujours la page d'accueil.
    */
   preview: {
-    /** Image de 1200 × 630, servie à la racine. « pnpm preview-image » la redessine. */
-    image: "/og.png",
-    /** Son titre, dans la langue de `fallbackLocale` : celui de l'accueil. */
+    /** Une image de 1200 × 630 par langue, servie à la racine. « pnpm preview-image » les redessine. */
+    image: { fr: "/og-fr.png", en: "/og.png" },
+    /** Son titre : celui de l'accueil. */
     headline: {
       fr: ["Un lien, une\u00a0lecture.", "Le serveur, lui, ne lit rien."],
       en: ["One link, one read.", "The server reads nothing."],
@@ -122,8 +135,6 @@ export const projectConfig = {
   paths: {
     open: "/",
     create: "/new",
-    /** Demander un secret : obtenir un lien par lequel quelqu'un d'autre en envoie un. */
-    request: "/request",
   },
 
   /**
@@ -164,10 +175,10 @@ export const projectConfig = {
      */
     creationsPerMinute: 10,
     /**
-     * Plafond de tout le service, par jour UTC : secrets créés, et volume chiffré des
-     * fichiers. Un abus réparti sur beaucoup d'adresses IP bute dessus, et la facture
-     * reste bornée : jamais plus de neuf journées de dépôts à la fois. Le nombre de
-     * secrets tient dans l'offre gratuite de Cloudflare, ce que vérifie
+     * Plafond de tout le service, par jour UTC : secrets et demandes de secret créés, et
+     * volume chiffré des fichiers. Un abus réparti sur beaucoup d'adresses IP bute dessus,
+     * et la facture reste bornée : jamais plus de neuf journées de dépôts à la fois. Le
+     * nombre de créations tient dans l'offre gratuite de Cloudflare, ce que vérifie
      * test/node/config.test.ts.
      */
     daily: {
@@ -205,14 +216,14 @@ export const projectConfig = {
      */
     tombstoneSeconds: 30 * 24 * HOUR,
     /**
-     * Jours pendant lesquels le service garde ses totaux (secrets créés, volume, façon dont ils
-     * se terminent, demandes échouées), sans rien qui désigne un secret ou une personne : de quoi
-     * comparer les trente derniers jours aux trente d'avant, sur le tableau de bord. Les mentions
-     * légales l'annoncent.
+     * Jours pendant lesquels le service garde ses totaux (secrets créés, demandes de secret,
+     * volume, façon dont les secrets se terminent, erreurs du service), sans rien qui désigne un
+     * secret ou une personne : de quoi comparer les trente derniers jours aux trente d'avant, sur
+     * le tableau de bord. Les mentions légales l'annoncent.
      */
     totalsDays: 60,
     /**
-     * Demandes échouées que le service compte au plus en un jour. Chacune coûte une écriture : une
+     * Erreurs que le service compte au plus en un jour. Chacune coûte une écriture : une
      * panne qui dure n'épuise pas celles dont le reste a besoin, et à ce nombre, le tableau de bord
      * en sait assez.
      */
@@ -267,10 +278,15 @@ export function pageTitle(page: PageName, locale: PublicPage["locale"]): string 
   return page === "home" ? `${name} · ${title}` : `${title} · ${name}`;
 }
 
+/** Sans création ouverte à tous, personne ne pourrait répondre à une demande. */
+const NEEDS_OPEN_CREATION: ReadonlySet<PageName> = new Set(["request"]);
+
 /** Les pages publiques à plat, une par adresse. Le typage refuse une page à qui il manque une langue. */
 export function publicPages(): readonly PublicPage[] {
   const pages: Record<PageName, Record<PublicPage["locale"], Omit<PublicPage, "name" | "locale">>> = projectConfig.pages;
-  return (Object.keys(pages) as PageName[]).flatMap((name) => projectConfig.locales.map((locale) => ({ name, locale, ...pages[name][locale] })));
+  const open = projectConfig.creation === "public";
+  const names = (Object.keys(pages) as PageName[]).filter((name) => open || !NEEDS_OPEN_CREATION.has(name));
+  return names.flatMap((name) => projectConfig.locales.map((locale) => ({ name, locale, ...pages[name][locale] })));
 }
 
 /**
@@ -290,7 +306,7 @@ export const dashboardConfig = {
   testsWorkflow: "ci.yml",
   /** À partir de quand le tableau de bord demande qu'on regarde. */
   alerts: {
-    /** Part du plafond du jour déjà prise, en secrets ou en volume. */
+    /** Part du plafond du jour déjà prise, en créations ou en volume. */
     budgetShare: 0.8,
     /** Sans contrôle quotidien depuis tout ce temps : GitHub les lance avec des heures de retard, mais chaque jour. */
     checkHours: 36,
@@ -301,7 +317,7 @@ export const dashboardConfig = {
     /** Secrets détruits en un jour après trop d'essais : quelqu'un essaie peut-être des phrases de passe. */
     attempts: 5,
     /**
-     * Demandes échouées en un jour par la faute du service. En deçà, un point à surveiller, pas une
+     * Erreurs du service en un jour, une par action qu'un visiteur n'a pas pu faire. En deçà, un point à surveiller, pas une
      * alerte : une erreur isolée n'est pas une panne, et comme un navigateur essaie trois fois
      * d'envoyer un morceau de fichier, une seule personne, au mauvais moment, en compte déjà trois.
      */

@@ -10,10 +10,11 @@ import { openMessages } from "../messages";
 /**
  * Pour qui reçoit un lien sans connaître le service : ce qu'il est, ce qu'il ne garantit
  * pas (qui l'envoie), et comment reconnaître la vraie page. Replié : la plupart savent déjà
- * qui leur écrit.
+ * qui leur écrit. `asked` : c'est la réponse à sa propre demande, et l'on se demande de qui elle est.
  */
-export function LinkHelp() {
-  const t = useMessages(openMessages).help;
+export function LinkHelp({ asked }: { asked: boolean }) {
+  const messages = useMessages(openMessages);
+  const t = asked ? messages.answerHelp : messages.help;
   const [open, setOpen] = useState(false);
   const id = useId();
   const address = (

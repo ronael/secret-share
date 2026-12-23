@@ -53,8 +53,6 @@ type WorkerEnv = Env & { DEV_SKIP_ACCESS?: string };
 
 const accessKeys = new AccessKeyCache();
 
-/** Script et feuille de style : l'empreinte de leur contenu est dans leur nom (scripts/build.mjs). */
-
 /** `apiPaths.filePart`, avec le numéro du morceau. */
 const PART_PATH = /^\/api\/new\/file\/parts\/([1-9]\d{0,4})$/;
 
@@ -72,7 +70,7 @@ export interface WorkerOptions {
   readonly daily: DailyLimits;
 }
 
-/** Compte la création dans le plafond du jour (`fileBytes` : 0 pour un texte), ou la refuse s'il est atteint. */
+/** Compte le secret dans le plafond du jour (`fileBytes` : 0 pour un texte), ou le refuse si ce plafond est atteint. */
 async function withinDailyBudget(env: Env, fileBytes: number, limits: DailyLimits): Promise<void> {
   if (!(await dailyBudget(env).reserve(fileBytes, limits))) throw new HttpError("daily-limit");
 }
@@ -248,10 +246,10 @@ async function withdrawSecret(request: Request, env: Env, id: string): Promise<R
   return result.status === "bad-token" ? errorResponse("bad-token") : goneState(result.reason);
 }
 
-/** Une demande de secret compte comme une création : elle occupe autant de place, et se répète aussi vite. */
+/** Une demande de secret tient sous les mêmes plafonds qu'un secret : elle occupe autant de place, et se répète aussi vite. */
 async function newRequest(request: Request, env: Env, daily: DailyLimits): Promise<Response> {
   const input = readNewRequest(await readJson(request));
-  await withinDailyBudget(env, 0, daily);
+  if (!(await dailyBudget(env).reserveRequest(daily))) throw new HttpError("daily-limit");
   return createRequest(env, input);
 }
 
@@ -330,15 +328,16 @@ async function route(request: Request, url: URL, env: WorkerEnv, options: Worker
   return withHeaders(asset, { "Cache-Control": found ? assetCacheControl(pathname) : "no-store" });
 }
 
-/** Ce que voulait une demande que le service a manquée, d'après sa seule adresse, qui ne dit jamais quel secret. */
+/** Ce que voulait faire le visiteur, d'après la seule adresse de sa requête, qui ne dit jamais quel secret. */
 function actionOf(pathname: string): FailedAction {
-  if (pathname.startsWith("/api/new/")) return "create";
+  // Répondre à une demande de secret, c'est encore en donner un.
+  if (pathname.startsWith("/api/new/") || pathname === apiPaths.requestAnswer) return "create";
   if (pathname === apiPaths.open) return "open";
   return pathname === apiPaths.download ? "download" : "other";
 }
 
 /**
- * Ajoute une demande manquée aux totaux du jour. Le visiteur a déjà sa réponse : personne n'attend
+ * Ajoute une action manquée aux totaux du jour. Le visiteur a déjà sa réponse : personne n'attend
  * ce compteur, et sa panne ne s'ajoute pas à celle qu'il raconte.
  *
  * Un refus ne se compte pas, et surtout pas « rate-limited » : le compteur de Cloudflare répond sans

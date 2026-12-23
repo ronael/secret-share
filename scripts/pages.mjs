@@ -64,8 +64,8 @@ export function pageFields({ name, locale, path, description }) {
     description: escaped(description),
     url: address(path),
     translations: translations(name).map(({ language, url }) => `<link rel="alternate" hreflang="${language}" href="${url}" />`),
-    image: address(preview.image),
-    imageAlt: escaped(`${service.display}. ${preview.headline[projectConfig.fallbackLocale].join(" ")}`),
+    image: address(preview.image[locale]),
+    imageAlt: escaped(`${service.display}. ${preview.headline[locale].join(" ")}`),
     facts: name === "home" ? facts() : [],
   };
 }

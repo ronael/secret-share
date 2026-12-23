@@ -31,13 +31,15 @@ export interface Answering {
 export function createAnswering(desk: AnswerDesk, request: RequestLink): Answering {
   let recipient: Bytes | null = null;
   // Un nouvel essai renvoie les mêmes octets : le serveur reconnaît la réponse qu'il a peut-être déjà.
-  let sealed: { link: string; answer: string } | null = null;
+  // La promesse se garde dès le premier : deux envois qui se croisent, sinon, en feraient deux
+  // réponses, et le second, refusé, effacerait le secret que le premier vient de livrer.
+  let sealed: { link: string; answer: Promise<string> } | null = null;
 
-  async function sealedFor(link: string): Promise<string> {
+  function sealedFor(link: string): Promise<string> {
     if (sealed?.link === link) return sealed.answer;
     const secret = parseLinkFragment(new URL(link).hash);
     if (secret === null || recipient === null) throw new RangeError("Rien à envoyer, ou personne à qui l'envoyer");
-    sealed = { link, answer: await sealAnswer(request, recipient, secret) };
+    sealed = { link, answer: sealAnswer(request, recipient, secret) };
     return sealed.answer;
   }
 

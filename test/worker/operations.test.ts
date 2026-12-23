@@ -5,23 +5,30 @@
 import { createExecutionContext, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
+import { answerToken } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
+import { toBase64Url } from "../../src/shared/base64url";
 import { type DayTotals, type Ending, NO_ENDINGS, NO_FAILURES } from "../../src/shared/daily-totals";
 import { lastUtcDays, utcDay } from "../../src/shared/day";
+import { ANSWER_BYTES } from "../../src/shared/layout";
 import { newSecretId, type StatusResponse } from "../../src/shared/protocol";
+import { USAGE_KEY } from "../../src/worker/daily-budget";
 import { dailyBudget } from "../../src/worker/objects";
 import { DAYS_PER_READ, Operations } from "../../src/worker/operations";
 import {
   breakStorage,
   call,
   confirmReceived,
+  createRequest,
   createTextSecret,
   expireNow,
   footprint,
   NOTHING,
   openSecret,
+  postJson,
   randomToken,
   readOnce,
+  type StoredRequest,
   stubFor,
   withdraw,
 } from "./support";
@@ -30,8 +37,16 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const operations = () => new Operations(createExecutionContext(), env);
 const status = async (id: string) => (await call("/api/status", { id, origin: null })).json() as StatusResponse;
 
+const NO_USAGE = { creations: 0, requests: 0, bytes: 0 };
+
 async function today(): Promise<DayTotals> {
-  return (await dailyBudget(env).totals()) ?? { creations: 0, bytes: 0, endings: NO_ENDINGS, failures: NO_FAILURES };
+  return (await dailyBudget(env).totals()) ?? { ...NO_USAGE, endings: NO_ENDINGS, failures: NO_FAILURES };
+}
+
+/** Répond à cette demande : le serveur ne distingue pas le lien chiffré d'un secret de données au hasard. */
+async function answerWithAnything({ id, requestKey }: StoredRequest) {
+  const answer = toBase64Url(crypto.getRandomValues(new Uint8Array(ANSWER_BYTES)));
+  return postJson("/api/request/answer", { token: (await answerToken(requestKey)).token, answer }, { id });
 }
 
 /** Attend que les fins comptées depuis `before` soient celles-là : le secret ne les attend pas, le test si. */
@@ -61,6 +76,40 @@ describe("totaux du jour", () => {
 
     await expectEndings(before, { opened: 1, withdrawn: 1, attempts: 1, expired: 1 });
     expect((await today()).creations).toBe(before.creations + 4);
+  });
+
+  it("compte une demande de secret à part : ni un secret de plus, ni un secret terminé quand elle finit", async () => {
+    const before = await today();
+    const [waiting, reported, answered] = [await createRequest(), await createRequest(), await createRequest()];
+    await expireNow(waiting.id);
+    await runDurableObjectAlarm(stubFor(waiting.id));
+    await operations().neutralize(reported.id);
+    // La réponse, elle, est un secret comme un autre.
+    const secret = await createTextSecret("ma réponse");
+    expect((await answerWithAnything(answered)).response.status).toBe(200);
+    await readOnce(secret);
+    await expectEndings(before, { opened: 1 });
+    expect(await today()).toMatchObject({ creations: before.creations + 1, requests: (before.requests ?? 0) + 3, bytes: before.bytes });
+  });
+
+  it("tient les demandes et les secrets sous le même plafond, dans un seul enregistrement", async () => {
+    const budget = env.DAILY_BUDGET.get(env.DAILY_BUDGET.idFromName("jour de demandes"));
+    const limits = { creations: 3, bytes: 100 };
+    expect([await budget.reserveRequest(limits), await budget.reserve(50, limits), await budget.reserveRequest(limits)]).toEqual([true, true, true]);
+    expect([await budget.reserve(0, limits), await budget.reserveRequest(limits)]).toEqual([false, false]);
+    // Un morceau de fichier qui arrive n'efface rien de ce qui est déjà compté.
+    expect(await budget.receive(50, limits)).toBe(true);
+    expect(await budget.totals()).toMatchObject({ creations: 1, requests: 2, bytes: 50 });
+    expect(await runInDurableObject(budget, (_instance, { storage }) => [...storage.kv.list()].map(([key]) => key))).toEqual([USAGE_KEY]);
+  });
+
+  it("reprend une journée commencée par une version du service qui ne comptait pas les demandes à part", async () => {
+    const budget = env.DAILY_BUDGET.get(env.DAILY_BUDGET.idFromName("jour de mise en ligne"));
+    await runInDurableObject(budget, (_instance, { storage }) => storage.kv.put(USAGE_KEY, { creations: 4, bytes: 7 }));
+    expect(await budget.totals()).toMatchObject({ creations: 4, requests: 0, bytes: 7 });
+    expect(await budget.reserveRequest({ creations: 5, bytes: 7 })).toBe(true);
+    expect(await budget.totals()).toMatchObject({ creations: 4, requests: 1, bytes: 7 });
+    expect(await budget.reserve(0, { creations: 5, bytes: 7 })).toBe(false);
   });
 
   it("compte une seule fois un secret ouvert dont R2 tarde à effacer le contenu", async () => {
@@ -96,7 +145,7 @@ describe("totaux du jour", () => {
     const { alarm } = await footprint(budget);
     expect(alarm).toBeGreaterThanOrEqual(asked + kept);
     expect(alarm).toBeLessThanOrEqual(Date.now() + kept);
-    expect(await budget.totals()).toEqual({ creations: 0, bytes: 0, endings: { ...NO_ENDINGS, expired: 1 }, failures: NO_FAILURES });
+    expect(await budget.totals()).toEqual({ ...NO_USAGE, endings: { ...NO_ENDINGS, expired: 1 }, failures: NO_FAILURES });
     expect(await runDurableObjectAlarm(budget)).toBe(true);
     expect(await footprint(budget)).toEqual(NOTHING);
     expect(await budget.totals()).toBeNull();
@@ -135,6 +184,16 @@ describe("point d'entrée du tableau de bord", () => {
     // Une seconde demande le dit déjà effacé.
     expect(await operations().neutralize(secret.id)).toEqual({ erased: false, reason: "attempts" });
     await expectEndings(before, { attempts: 1 });
+  });
+
+  it("n'efface pas la réponse avec la demande signalée : c'est un secret à part, que seul son lien de suivi reprend", async () => {
+    const [request, secret] = [await createRequest(), await createTextSecret("ma réponse")];
+    expect((await answerWithAnything(request)).json()).toEqual({ state: "answered" });
+    expect(await operations().neutralize(request.id)).toEqual({ erased: true, reason: "cancelled" });
+    // Le tableau de bord le dit à la personne qui l'a effacée : voir ses messages.
+    expect(await status(secret.id)).toMatchObject({ state: "sealed" });
+    expect((await withdraw(secret.id, secret.followToken)).response.status).toBe(200);
+    expect((await openSecret(secret.id, secret.token)).json()).toEqual({ error: "gone", reason: "withdrawn" });
   });
 
   it("ne touche pas à un secret déjà ouvert : la page qui le reçoit n'y perd rien", async () => {

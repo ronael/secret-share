@@ -15,7 +15,7 @@ export function askFr(f: Format) {
   return {
     start: {
       lead: "Demandez un secret.",
-      soft: "Personne d'autre ne le lira.",
+      soft: "Rien que pour vous.",
       /** Ce qui va se passer, dans l'ordre. */
       steps: {
         send: { title: "Vous envoyez un lien", text: "À un client, à un collègue, à un proche. Il permet de vous répondre, pas de lire la réponse." },
@@ -67,10 +67,12 @@ export function askFr(f: Format) {
       copiedAnnouncement: "Lien privé copié.",
       copyRefused: "Votre navigateur a refusé la copie. Le lien est sélectionné ci-dessous\u00a0: copiez-\u2060le à la main.",
     },
+    /** Le titre de l'onglet, quand elle arrive alors qu'on est ailleurs. */
+    arrived: "La réponse est arrivée.",
     expires: "Expire",
     answers: "Réponse",
-    /** À côté de « Réponse ». */
-    onlyOne: "Une seule, la première",
+    /** À côté de « Réponse » : la première qui arrive ferme la demande, d'où qu'elle vienne. */
+    onlyOne: "Une seule, de toute personne qui a ce lien",
     checked: (when: string) => `Vérifié ${when}.`,
     /** Après une vérification qui n'a pas abouti : ce qui est affiché date de la précédente. */
     lastChecked: (when: string) => `Dernière vérification\u00a0: ${when}.`,
@@ -114,8 +116,8 @@ export function askFr(f: Format) {
         case "exposed":
           return {
             lead: "Ce lien n'est plus sûr.",
-            soft: "Une application l'a modifié.",
-            body: "En le récrivant, elle a envoyé sa clé au serveur avec l'adresse. Par prudence, créez une nouvelle demande, et envoyez son lien à la place du premier.",
+            soft: "Une appli l'a modifié.",
+            body: "En le récrivant, elle a envoyé sa clé au serveur avec l'adresse. Par prudence, créez une nouvelle demande, envoyez son lien à la place du premier, et dites à la personne de ne plus répondre à celui-là.",
           };
         case "unreadable":
           return {
@@ -129,14 +131,14 @@ export function askFr(f: Format) {
       switch (phase.reason) {
         case "cancelled":
           return {
-            lead: "La demande est annulée.",
-            soft: "Personne n'y répondra plus.",
+            lead: "Demande annulée.",
+            soft: "Personne n'y répondra.",
             body: "Le lien que vous avez envoyé ne sert plus à rien. Si quelqu'un l'ouvre, la page lui dit que la demande a été annulée.",
           };
         case "expired":
           return {
             lead: "La demande a expiré.",
-            soft: "Elle est restée trop longtemps.",
+            soft: "Le délai est passé.",
             body: `Une demande attend ${life}, puis sa réponse vous attend aussi ${life}. Si vous avez toujours besoin de ce secret, créez une nouvelle demande.`,
           };
         case "unknown":
