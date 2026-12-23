@@ -174,6 +174,8 @@ describe("configuration", () => {
 
   it("propose la durée par défaut parmi les choix", () => {
     expect(projectConfig.ttl.optionsSeconds).toContain(projectConfig.ttl.defaultSeconds);
+    // Le secret qui répond à une demande dure autant que sa réponse.
+    expect(projectConfig.ttl.optionsSeconds).toContain(projectConfig.limits.requestSeconds);
   });
 
   it("donne dans le code de conduite l'adresse de signalement de la configuration", () => {

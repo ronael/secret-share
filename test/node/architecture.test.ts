@@ -73,7 +73,7 @@ describe("frontières", () => {
     }
     // De l'autre Worker, seulement de quoi répondre et tenir ses propres sessions : les secrets passent par `Operations`.
     const borrowed = where((path) => path.startsWith("dashboard/")).flatMap((file) => imports(file.code).filter((target) => target.includes("../worker/")));
-    expect(new Set(borrowed)).toEqual(new Set(["../../worker/http", "../../worker/objects"]));
+    expect(new Set(borrowed)).toEqual(new Set(["../../worker/digest", "../../worker/http", "../../worker/objects"]));
   });
 
   it("réserve le réseau aux adaptateurs", () => {

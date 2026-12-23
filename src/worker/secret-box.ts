@@ -25,9 +25,12 @@ import { projectConfig } from "../project/config/index";
 import { fromBase64Url, toBase64Url } from "../shared/base64url";
 import type { Ending } from "../shared/daily-totals";
 import { expectedPartBytes } from "../shared/layout";
-import type { GoneReason } from "../shared/protocol";
+import type { GoneReason, RequestGoneReason } from "../shared/protocol";
 import { receiveWindowSeconds } from "../shared/receive-window";
+import { sameBytes, sha256 } from "./digest";
 import { dailyBudget } from "./objects";
+import { type AnswerResult, type CancelResult, type CollectResult, type NewRequestInput, RequestDesk, type RequestStatusResult } from "./request-desk";
+import { tombstoneDeadline } from "./tombstone";
 
 /** Objets R2 à effacer, et envoi multipart à abandonner s'il y en a un. */
 interface Cleanup {
@@ -135,26 +138,9 @@ const CLEANUP_FIRST_RETRY_MS = 60 * 1000;
 const CLEANUP_NEXT_RETRY_MS = 60 * 60 * 1000;
 /** Délai pour déposer un texte chiffré dans R2. */
 const CREATE_WINDOW_MS = 5 * 60 * 1000;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Clé du seul enregistrement de l'objet. */
 export const RECORD_KEY = "record";
-
-/**
- * Terme d'une pierre tombale, arrondi au minuit UTC suivant : elle ne dit que le
- * jour où le secret a été détruit, pas l'heure.
- */
-function tombstoneDeadline(now: number): number {
-  return Math.ceil((now + projectConfig.limits.tombstoneSeconds * 1000) / DAY_MS) * DAY_MS;
-}
-
-async function sha256(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {
-  return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-}
-
-function sameBytes(left: Uint8Array<ArrayBuffer>, right: Uint8Array<ArrayBuffer>): boolean {
-  return left.byteLength === right.byteLength && crypto.subtle.timingSafeEqual(left, right);
-}
 
 /** À l'échéance : expiré s'il attendait encore, ouvert s'il l'était déjà ; rien à dire d'un envoi inachevé. */
 function reasonAtDeadline(record: LiveRecord): Ending | null {
@@ -182,6 +168,9 @@ export class SecretBox extends DurableObject<Env> {
    * milieu, plus personne n'y travaille, et la demande suivante reprend au lieu d'attendre.
    */
   private assembling = false;
+
+  /** Cet objet sert à un secret ou à une demande, jamais aux deux. */
+  private readonly desk = new RequestDesk(this.ctx.storage);
 
   // --- Création ------------------------------------------------------------
 
@@ -431,13 +420,38 @@ export class SecretBox extends DurableObject<Env> {
     return { status: "gone", reason: "withdrawn" };
   }
 
+  // --- Demande d'un secret -----------------------------------------------------
+
+  async createRequest(input: NewRequestInput): Promise<number | null> {
+    return this.load() === null ? this.desk.create(input) : null;
+  }
+
+  async requestStatus(): Promise<RequestStatusResult> {
+    return this.desk.status();
+  }
+
+  async answerRequest(token: string, answer: string): Promise<AnswerResult> {
+    return this.desk.answer(token, answer);
+  }
+
+  async collectAnswer(token: string): Promise<CollectResult> {
+    return this.desk.collect(token);
+  }
+
+  async cancelRequest(token: string): Promise<CancelResult> {
+    return this.desk.cancel(token);
+  }
+
   // --- Signalement -----------------------------------------------------------
 
   /**
    * Un lien signalé : le secret s'efface sans être ouvert, comme après trop d'essais, et c'est ce
-   * que lira le destinataire. S'il est déjà ouvert, il est trop tard. `erased` : effacé à l'instant.
+   * que lira le destinataire. S'il est déjà ouvert, il est trop tard. Une demande s'efface de même.
+   * `erased` : effacé à l'instant.
    */
-  async neutralize(): Promise<{ erased: boolean; reason: GoneReason | null }> {
+  async neutralize(): Promise<{ erased: boolean; reason: GoneReason | RequestGoneReason | null }> {
+    const request = await this.desk.neutralize();
+    if (request !== null) return request;
     const record = this.load();
     if (record?.state !== "ready" || Date.now() >= record.deadline) return { erased: false, reason: this.gone(record).reason };
     await this.destroy(this.cleanupFor(record), "attempts");
@@ -447,6 +461,7 @@ export class SecretBox extends DurableObject<Env> {
   // --- Échéances ----------------------------------------------------------
 
   override async alarm(): Promise<void> {
+    if (await this.desk.alarm()) return;
     const record = this.load();
     if (record === null) return;
     // R2 n'avait pas répondu : on recommence.

@@ -15,7 +15,7 @@ import { reportMessages } from "../../../src/dashboard/client/features/report/me
 import type { BoardDictionary } from "../../../src/dashboard/client/i18n/dictionary";
 import { createBoardFormat } from "../../../src/dashboard/client/i18n/format";
 import { projectConfig } from "../../../src/project/config";
-import { GONE_REASONS } from "../../../src/shared/protocol";
+import { GONE_REASONS, REQUEST_GONE_REASONS } from "../../../src/shared/protocol";
 import { stillFrench, strings, type Texts, untidy } from "../support/texts";
 
 type Locale = (typeof projectConfig.locales)[number];
@@ -65,7 +65,7 @@ const VERDICTS: Verdict[] = [
 ];
 
 const PROBLEMS: Problem[] = [{ name: "network" }, { name: "limited", until: AT }, { name: "refused", status: 0 }, { name: "refused", status: 500 }];
-const ERASURES = [{ erased: true, reason: null }, ...[...GONE_REASONS, null].map((reason) => ({ erased: false, reason }))];
+const ERASURES = [{ erased: true, reason: null }, ...[...GONE_REASONS, ...REQUEST_GONE_REASONS, null].map((reason) => ({ erased: false, reason }))];
 
 function build<M>(dictionary: BoardDictionary<M>, locale: Locale): M {
   return dictionary[locale](createBoardFormat(locale, regionalTag(locale, [])));
@@ -88,7 +88,7 @@ function everyText(locale: Locale): Texts {
     counts: [0, 1, 2, 1_500].flatMap((value) => [today.created(value), today.opened(value), today.yesterday(value), endings.total(value, 7), health.waiting.count(value)]),
     usage: [today.of("1", "2"), usage.days(30), usage.comparison(7, false), usage.comparison(7, true)],
     strips: [0, 1, 4].flatMap((some) => [0, 1, 4].map((failed) => health.strip.summary({ passed: some, failed, absent: some }))),
-    outcomes: ERASURES.map(report.outcome),
+    outcomes: (["secret", "request"] as const).flatMap((kind) => ERASURES.map((erasure) => report.outcome(kind, erasure))),
   };
   return [...strings(app, "app"), ...strings(entrance, "entrance"), ...strings(activity, "activity"), ...strings(health, "health"), ...strings(report, "report"), ...strings(calls, "calls")];
 }

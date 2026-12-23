@@ -1,10 +1,10 @@
 /** Un lien signalé : le reconnaître où qu'il soit, n'en garder que l'identifiant, et l'effacer une fois. */
 import { describe, expect, it } from "vitest";
-import { buildFollowLink, buildLink, newFollowToken, newMasterSecret } from "../../../src/crypto";
+import { buildFollowLink, buildLink, buildOwnerLink, buildRequestLink, newFollowToken, newMasterSecret } from "../../../src/crypto";
 import { SourceError } from "../../../src/dashboard/client/core/problem";
 import type { Erasure } from "../../../src/dashboard/client/features/report/ports";
 import { createReportStore } from "../../../src/dashboard/client/features/report/store";
-import { findSecret } from "../../../src/dashboard/client/features/report/usecases/find-secret";
+import { findReported } from "../../../src/dashboard/client/features/report/usecases/find-reported";
 import { projectConfig } from "../../../src/project/config";
 import { newSecretId } from "../../../src/shared/protocol";
 
@@ -24,13 +24,17 @@ describe("lien signalé", () => {
       link.slice(0, -30),
       link.replaceAll("#", "%23"),
     ]) {
-      expect(findSecret(text), text).toBe(id);
+      expect(findReported(text), text).toEqual({ kind: "secret", id });
+    }
+    const key = newMasterSecret();
+    for (const text of [buildRequestLink(ORIGIN, { id, key }), `On me demande un code : ${buildOwnerLink(ORIGIN, { id, key }).replace("#", "%23")}`]) {
+      expect(findReported(text), text).toEqual({ kind: "request", id });
     }
   });
 
   it("ne se devine pas dans un texte qui n'en contient pas", () => {
     for (const text of ["", "bonjour", ORIGIN, `${ORIGIN}/#v1.trop-court.abcd`, link.replace(id, `${id}xyz`), id.slice(1)]) {
-      expect(findSecret(text), text).toBeNull();
+      expect(findReported(text), text).toBeNull();
     }
   });
 });
@@ -53,11 +57,11 @@ describe("effacement d'un lien signalé", () => {
   it("ne garde rien de la clé, et n'efface qu'une fois demandé", async () => {
     const { asked, store } = service(ERASED);
     store.read(link, true);
-    expect(store.get()).toEqual({ name: "found", id, erasing: false, problem: null });
+    expect(store.get()).toEqual({ name: "found", reported: { kind: "secret", id }, erasing: false, problem: null });
     expect(asked).toEqual([]);
     await store.erase();
     expect(asked).toEqual([id]);
-    expect(store.get()).toEqual({ name: "done", id, erasure: ERASED });
+    expect(store.get()).toEqual({ name: "done", reported: { kind: "secret", id }, erasure: ERASED });
     store.reset();
     expect(store.get()).toEqual({ name: "waiting", unreadable: false });
   });
@@ -87,8 +91,8 @@ describe("effacement d'un lien signalé", () => {
     const { store } = service(new SourceError({ name: "network" }), { erased: false, reason: "opened" });
     store.read(link, true);
     await store.erase();
-    expect(store.get()).toEqual({ name: "found", id, erasing: false, problem: { name: "network" } });
+    expect(store.get()).toEqual({ name: "found", reported: { kind: "secret", id }, erasing: false, problem: { name: "network" } });
     await store.erase();
-    expect(store.get()).toEqual({ name: "done", id, erasure: { erased: false, reason: "opened" } });
+    expect(store.get()).toEqual({ name: "done", reported: { kind: "secret", id }, erasure: { erased: false, reason: "opened" } });
   });
 });

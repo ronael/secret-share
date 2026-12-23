@@ -92,6 +92,8 @@ export const projectConfig = {
   paths: {
     open: "/",
     create: "/new",
+    /** Demander un secret : obtenir un lien par lequel quelqu'un d'autre en envoie un. */
+    request: "/request",
     legal: "/legal",
   },
 
@@ -141,6 +143,11 @@ export const projectConfig = {
       creations: 3_000,
       bytes: 20 * 1000 * 1000 * 1000,
     },
+    /**
+     * Vie d'une demande de secret : le temps d'attendre une réponse, puis de la lire. C'est
+     * aussi la durée de vie du secret qui y répond, donc l'une de `ttl.optionsSeconds`.
+     */
+    requestSeconds: 7 * 24 * HOUR,
     /** Essais d'ouverture (phrase de passe fausse) avant destruction du secret. */
     openAttempts: 5,
     /** Délai pour terminer l'envoi d'un fichier. */

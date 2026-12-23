@@ -1,0 +1,205 @@
+/**
+ * Demander un secret : une seule réponse par demande, que seul lit qui l'a demandée. Le lien
+ * envoyé ne permet ni de la lire, ni d'annuler ; le serveur n'en garde rien de lisible.
+ */
+import { createExecutionContext, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import { describe, expect, it } from "vitest";
+import { acceptInvitation, answerToken, newMasterSecret, openAnswer, openKeyring, ownerToken, type SecretLink, sealAnswer } from "../../src/crypto";
+import { projectConfig } from "../../src/project/config";
+import { toBase64Url } from "../../src/shared/base64url";
+import { ANSWER_BYTES, INVITATION_BYTES, KEYRING_BYTES } from "../../src/shared/layout";
+import { type CollectResponse, newSecretId, type RequestStatusResponse } from "../../src/shared/protocol";
+import { Operations } from "../../src/worker/operations";
+import { REQUEST_KEY } from "../../src/worker/request-desk";
+import { call, createRequest, createTextSecret, expireNow, footprint, NOTHING, postJson, randomToken, type StoredRequest, stubFor } from "./support";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const LIFE_MS = projectConfig.limits.requestSeconds * 1000;
+
+const random = (size: number) => toBase64Url(crypto.getRandomValues(new Uint8Array(size)));
+const status = async (id: string) => (await call("/api/request/status", { id, origin: null })).json() as RequestStatusResponse;
+const collect = async (request: StoredRequest) => postJson("/api/request/collect", { token: (await ownerToken(request.ownerKey)).token }, { id: request.id });
+const cancel = async (request: StoredRequest) => postJson("/api/request/cancel", { token: (await ownerToken(request.ownerKey)).token }, { id: request.id });
+const answer = async (request: StoredRequest, sealed: string) =>
+  postJson("/api/request/answer", { token: (await answerToken(request.requestKey)).token, answer: sealed }, { id: request.id });
+
+/** Ce que fait la page de qui répond : lire l'invitation, puis y chiffrer le lien de son secret. */
+async function sealedFor(request: StoredRequest, secret: SecretLink): Promise<string> {
+  const found = await status(request.id);
+  if (found.state !== "waiting") throw new Error("demande en attente attendue");
+  return sealAnswer({ id: request.id, key: request.requestKey }, await acceptInvitation(request.requestKey, found.invitation), secret);
+}
+
+describe("demande de secret", () => {
+  it("rapporte à qui l'a faite le lien du secret déposé, autant de fois qu'elle le redemande", async () => {
+    const before = Date.now();
+    const request = await createRequest();
+    expect(request.expiresAt).toBeGreaterThanOrEqual(before + LIFE_MS);
+    expect(await status(request.id)).toEqual({ state: "waiting", expiresAt: request.expiresAt, invitation: request.sealed.invitation });
+    expect((await collect(request)).json()).toEqual({ state: "waiting", expiresAt: request.expiresAt, keyring: request.sealed.keyring });
+
+    const secret = { id: newSecretId(), master: newMasterSecret(), hasPassphrase: false };
+    const sealed = await sealedFor(request, secret);
+    const answered = await answer(request, sealed);
+    expect(answered.response.status).toBe(200);
+    expect(answered.json()).toEqual({ state: "answered" });
+    // Le lien de demande dit seulement qu'une réponse est là.
+    expect(await status(request.id)).toEqual({ state: "answered" });
+
+    for (let time = 0; time < 2; time++) {
+      const collected = (await collect(request)).json() as CollectResponse;
+      if (collected.state !== "answered") throw new Error("réponse attendue");
+      expect(collected.expiresAt).toBeGreaterThanOrEqual(before + LIFE_MS);
+      expect(await openAnswer(request.id, await openKeyring(request.ownerKey, collected.keyring), collected.answer)).toEqual(secret);
+    }
+  });
+
+  it("n'accepte qu'une réponse, la première, et la reconnaît si elle revient", async () => {
+    const request = await createRequest();
+    const first = random(ANSWER_BYTES);
+    expect((await answer(request, first)).json()).toEqual({ state: "answered" });
+    // La confirmation s'était perdue : la même réponse, redéposée, passe.
+    expect((await answer(request, first)).json()).toEqual({ state: "answered" });
+    const second = await answer(request, random(ANSWER_BYTES));
+    expect(second.response.status).toBe(409);
+    expect(second.json()).toEqual({ error: "conflict" });
+    expect((await collect(request)).json()).toMatchObject({ state: "answered", answer: first });
+  });
+
+  it("n'accepte qu'une réponse, même quand vingt personnes répondent au même instant", async () => {
+    const request = await createRequest();
+    const answers = Array.from({ length: 20 }, () => random(ANSWER_BYTES));
+    const results = await Promise.all(answers.map((sealed) => answer(request, sealed)));
+    const accepted = answers.filter((_, index) => results[index]?.response.status === 200);
+    expect(accepted).toHaveLength(1);
+    expect(results.filter(({ response }) => response.status === 409)).toHaveLength(19);
+    expect((await collect(request)).json()).toMatchObject({ answer: accepted[0] });
+  });
+
+  it("ne laisse pas le lien envoyé lire la réponse ni annuler, ni un inconnu répondre", async () => {
+    const request = await createRequest();
+    const { token: answering } = await answerToken(request.requestKey);
+    const { token: owning } = await ownerToken(request.ownerKey);
+    const sealed = random(ANSWER_BYTES);
+    const refused = [
+      await postJson("/api/request/collect", { token: answering }, { id: request.id }),
+      await postJson("/api/request/cancel", { token: answering }, { id: request.id }),
+      await postJson("/api/request/answer", { token: owning, answer: sealed }, { id: request.id }),
+      await postJson("/api/request/answer", { token: randomToken(), answer: sealed }, { id: request.id }),
+    ];
+    for (const { response, json } of refused) {
+      expect(response.status).toBe(403);
+      expect(json()).toEqual({ error: "bad-token" });
+    }
+    // Se tromper ne coûte rien à personne : la demande attend toujours.
+    expect(await status(request.id)).toMatchObject({ state: "waiting" });
+  });
+
+  it("s'annule tant que personne n'a répondu, et le dit à qui voudrait encore répondre", async () => {
+    const request = await createRequest();
+    expect((await cancel(request)).json()).toEqual({ state: "gone", reason: "cancelled" });
+    // La réponse a pu se perdre : redemander donne la même.
+    expect((await cancel(request)).json()).toEqual({ state: "gone", reason: "cancelled" });
+    expect(await status(request.id)).toEqual({ state: "gone", reason: "cancelled" });
+    const late = await answer(request, random(ANSWER_BYTES));
+    expect(late.response.status).toBe(200);
+    expect(late.json()).toEqual({ state: "gone", reason: "cancelled" });
+    expect((await collect(request)).json()).toEqual({ state: "gone", reason: "cancelled" });
+  });
+
+  it("ne s'annule plus une fois la réponse arrivée : elle serait perdue sans avoir été lue", async () => {
+    const request = await createRequest();
+    const sealed = random(ANSWER_BYTES);
+    await answer(request, sealed);
+    expect((await cancel(request)).json()).toEqual({ state: "answered" });
+    expect((await collect(request)).json()).toMatchObject({ state: "answered", answer: sealed });
+  });
+
+  it("expire à l'heure dite, que l'alarme ait déjà sonné ou non", async () => {
+    const request = await createRequest();
+    await expireNow(request.id);
+    expect(await status(request.id)).toEqual({ state: "gone", reason: "expired" });
+    expect((await answer(request, random(ANSWER_BYTES))).json()).toEqual({ state: "gone", reason: "expired" });
+    expect((await cancel(request)).json()).toEqual({ state: "gone", reason: "expired" });
+    expect(await runDurableObjectAlarm(stubFor(request.id))).toBe(true);
+    expect((await collect(request)).json()).toEqual({ state: "gone", reason: "expired" });
+  });
+
+  it("n'en garde ensuite que la raison, trente jours, puis plus rien", async () => {
+    for (const end of [cancel, async (request: StoredRequest) => (await expireNow(request.id), runDurableObjectAlarm(stubFor(request.id)))]) {
+      const request = await createRequest();
+      const stub = stubFor(request.id);
+      await end(request);
+      const kept = await runInDurableObject(stub, (_instance, { storage }) => storage.kv.get<object>(REQUEST_KEY));
+      expect(Object.keys(kept ?? {}).toSorted()).toEqual(["deadline", "reason", "state"]);
+      const { alarm } = await footprint(stub);
+      if (alarm === null) throw new Error("terme attendu");
+      expect(alarm % DAY_MS).toBe(0);
+      expect(alarm).toBeGreaterThanOrEqual(Date.now() + projectConfig.limits.tombstoneSeconds * 1000 - 1000);
+      // Une alarme en avance ne raccourcit pas le délai.
+      expect(await runDurableObjectAlarm(stub)).toBe(true);
+      expect(await footprint(stub)).toMatchObject({ alarm });
+      await expireNow(request.id);
+      expect(await runDurableObjectAlarm(stub)).toBe(true);
+      expect(await footprint(stub)).toEqual(NOTHING);
+      expect(await status(request.id)).toEqual({ state: "gone" });
+    }
+  });
+
+  it("n'écrit rien pour un lien inconnu, et ne prend pas un secret pour une demande, ni l'inverse", async () => {
+    const id = newSecretId();
+    const token = randomToken();
+    const answers = [
+      await call("/api/request/status", { id, origin: null }),
+      await postJson("/api/request/answer", { token, answer: random(ANSWER_BYTES) }, { id }),
+      await postJson("/api/request/collect", { token }, { id }),
+      await postJson("/api/request/cancel", { token }, { id }),
+    ];
+    for (const { json } of answers) expect(json()).toEqual({ state: "gone" });
+    expect(await footprint(stubFor(id))).toEqual(NOTHING);
+
+    const secret = await createTextSecret("un secret");
+    expect(await status(secret.id)).toEqual({ state: "gone" });
+    const request = await createRequest();
+    expect((await call("/api/status", { id: request.id, origin: null })).json()).toEqual({ state: "gone" });
+    expect((await postJson("/api/open", { token, readerToken: randomToken() }, { id: request.id })).json()).toEqual({ error: "gone" });
+  });
+
+  it("refuse tout ce qui n'a pas exactement la forme attendue", async () => {
+    const good = { ownerHash: randomToken(), answerHash: randomToken(), invitation: random(INVITATION_BYTES), keyring: random(KEYRING_BYTES) };
+    expect((await postJson("/api/new/request", good)).response.status).toBe(201);
+    const wrong = [
+      {},
+      { ...good, ownerHash: "court" },
+      { ...good, answerHash: undefined },
+      { ...good, invitation: random(INVITATION_BYTES + 1) },
+      { ...good, keyring: random(KEYRING_BYTES - 1) },
+      { ...good, keyring: "é".repeat(KEYRING_BYTES) },
+      { ...good, invitation: [1, 2, 3] },
+    ];
+    for (const body of wrong) expect((await postJson("/api/new/request", body)).response.status, JSON.stringify(body)).toBe(400);
+
+    const request = await createRequest();
+    const { token } = await answerToken(request.requestKey);
+    for (const body of [{}, { token }, { answer: random(ANSWER_BYTES) }, { token, answer: random(ANSWER_BYTES - 1) }, { token: 1, answer: random(ANSWER_BYTES) }]) {
+      expect((await postJson("/api/request/answer", body, { id: request.id })).response.status).toBe(400);
+    }
+    // Sans dire laquelle, ou depuis un autre site : refusé aussi.
+    expect((await call("/api/request/status")).response.status).toBe(400);
+    expect((await postJson("/api/request/cancel", { token: randomToken() }, { id: request.id, origin: "https://ailleurs.example" })).response.status).toBe(403);
+    expect(await status(request.id)).toMatchObject({ state: "waiting" });
+  });
+
+  it("s'efface quand on la signale, réponse comprise, et ne garde alors plus rien d'elle", async () => {
+    const operations = new Operations(createExecutionContext(), env);
+    const waiting = await createRequest();
+    expect(await operations.neutralize(waiting.id)).toEqual({ erased: true, reason: "cancelled" });
+    expect(await operations.neutralize(waiting.id)).toEqual({ erased: false, reason: "cancelled" });
+
+    const answered = await createRequest();
+    await answer(answered, random(ANSWER_BYTES));
+    expect(await operations.neutralize(answered.id)).toEqual({ erased: true, reason: "cancelled" });
+    expect((await collect(answered)).json()).toEqual({ state: "gone", reason: "cancelled" });
+  });
+});

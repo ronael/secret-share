@@ -14,9 +14,9 @@
 import { DurableObject } from "cloudflare:workers";
 import { dashboardConfig } from "../../project/config/index";
 import { fromBase64Url, toBase64Url } from "../../shared/base64url";
+import { sameBytes, sha256 } from "../../worker/digest";
 import type { Setup } from "../setup-link";
 import { challengeDate, newChallenge, newChallengeKey } from "./challenge";
-import { sameBytes, sha256 } from "./digest";
 import { createdPasskey, type NewPasskey, type Passkey, type Place, type SignedChallenge, signedChallenge } from "./passkey";
 
 type Bytes = Uint8Array<ArrayBuffer>;

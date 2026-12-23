@@ -11,9 +11,9 @@
  * laisse à zéro.
  */
 import { toBase64Url } from "../../shared/base64url";
+import { sameBytes, sha256 } from "../../worker/digest";
 import type { PasskeyAlgorithm } from "../protocol";
 import { bytesAt, type CborValue, readCbor } from "./cbor";
-import { sameBytes, sha256 } from "./digest";
 
 type Bytes = Uint8Array<ArrayBuffer>;
 

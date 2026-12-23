@@ -1,11 +1,12 @@
 import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { expect } from "vitest";
-import { deriveSecretKeys, encryptText, newFollowToken, newMasterSecret, type SecretKeys } from "../../src/crypto";
+import { deriveSecretKeys, encryptText, newFollowToken, newMasterSecret, newRequest, type NewRequest, type SecretKeys } from "../../src/crypto";
 import { toBase64Url } from "../../src/shared/base64url";
 import { type CreatedResponse, SECRET_ID_HEADER } from "../../src/shared/protocol";
 import worker from "../../src/worker/index";
 import { box } from "../../src/worker/objects";
+import { REQUEST_KEY } from "../../src/worker/request-desk";
 import { RECORD_KEY, type SecretBox } from "../../src/worker/secret-box";
 
 type Handler = Pick<typeof worker, "fetch">;
@@ -94,14 +95,27 @@ export async function readOnce({ id, token }: StoredSecret): Promise<void> {
   expect((await confirmReceived(id, readerToken)).json()).toEqual({ erased: true });
 }
 
+/** Une demande de secret enregistrée, et ce que gardent les deux personnes. */
+export type StoredRequest = NewRequest & { readonly id: string; readonly expiresAt: number };
+
+export async function createRequest(): Promise<StoredRequest> {
+  const request = await newRequest();
+  const { response, json } = await postJson("/api/new/request", request.sealed);
+  expect(response.status).toBe(201);
+  return { ...request, ...(json() as CreatedResponse) };
+}
+
 export function randomToken(): string {
   return toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
 }
 
-/** Fait comme si l'échéance du secret, ou le terme de sa pierre tombale, était passée (ou tombait à `deadline`). */
+/** Fait comme si l'échéance du secret ou de la demande, ou le terme de sa pierre tombale, était passée (ou tombait à `deadline`). */
 export async function expireNow(id: string, deadline = 0): Promise<void> {
   await runInDurableObject(stubFor(id), (_instance, { storage }) => {
-    storage.kv.put(RECORD_KEY, { ...storage.kv.get<object>(RECORD_KEY), deadline });
+    for (const key of [RECORD_KEY, REQUEST_KEY]) {
+      const record = storage.kv.get<object>(key);
+      if (record !== undefined) storage.kv.put(key, { ...record, deadline });
+    }
   });
 }
 

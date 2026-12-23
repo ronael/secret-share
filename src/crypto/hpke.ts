@@ -64,7 +64,8 @@ function labeledKdf(suiteId: Bytes) {
 /** Le secret partagé du KEM (§ 4.1), lié aux deux clés publiques. */
 async function sharedSecret(own: CryptoKey, other: CryptoKey, ephemeral: Bytes, recipient: Bytes): Promise<Bytes> {
   const kdf = labeledKdf(concatBytes(utf8("KEM"), twoBytes(KEM_ID)));
-  const dh = new Uint8Array(await crypto.subtle.deriveBits({ name: "ECDH", public: other }, own, 256));
+  const agreement = { name: CURVE.name, public: other };
+  const dh = new Uint8Array(await crypto.subtle.deriveBits(agreement, own, 256));
   const prk = await kdf.extract(NONE, "eae_prk", dh);
   return kdf.expand(prk, "shared_secret", concatBytes(ephemeral, recipient), HASH_BYTES);
 }
@@ -91,7 +92,11 @@ function importPublic(raw: Bytes): Promise<CryptoKey> {
 }
 
 async function exportPublic(key: CryptoKey): Promise<Bytes> {
-  return new Uint8Array(await crypto.subtle.exportKey("raw", key));
+  return new Uint8Array((await crypto.subtle.exportKey("raw", key)) as ArrayBuffer);
+}
+
+async function generatePair(extractable: boolean): Promise<CryptoKeyPair> {
+  return (await crypto.subtle.generateKey(CURVE, extractable, ["deriveBits"])) as CryptoKeyPair;
 }
 
 /** Une paire de clés, telle qu'elle s'enregistre : la partie privée (32 octets) et la clé publique. */
@@ -102,8 +107,8 @@ export interface RawKeyPair {
 export const PRIVATE_KEY_BYTES = 32;
 
 export async function newKeyPair(): Promise<RawKeyPair> {
-  const pair = await crypto.subtle.generateKey(CURVE, true, ["deriveBits"]);
-  const { d } = await crypto.subtle.exportKey("jwk", pair.privateKey);
+  const pair = await generatePair(true);
+  const { d } = (await crypto.subtle.exportKey("jwk", pair.privateKey)) as JsonWebKey;
   return { privateKey: fromBase64Url(d ?? ""), publicKey: await exportPublic(pair.publicKey) };
 }
 
@@ -116,7 +121,7 @@ export function importPrivateKey({ privateKey, publicKey }: RawKeyPair): Promise
 
 /** Chiffre `message` pour `recipient` : clé éphémère ‖ message chiffré ‖ étiquette. */
 export async function hpkeSeal(recipient: Bytes, context: HpkeContext, message: Bytes): Promise<Bytes> {
-  const pair = await crypto.subtle.generateKey(CURVE, false, ["deriveBits"]);
+  const pair = await generatePair(false);
   const ephemeral = await exportPublic(pair.publicKey);
   const shared = await sharedSecret(pair.privateKey, await importPublic(recipient), ephemeral, recipient);
   const { key, parameters } = await messageKey(shared, context);
