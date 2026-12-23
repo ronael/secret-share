@@ -210,6 +210,7 @@ export function landingFr(f: Format) {
       version: "Version {commit}, {checked}",
       checked: "contrôlée chaque jour",
       nav: "Liens du site",
+      groups: { service: "Le service", project: "Le projet", reading: "À lire" },
       source: "Code source",
       security: "Signaler une faille",
       abuse: "Signaler un lien abusif",
@@ -217,6 +218,9 @@ export function landingFr(f: Format) {
       create: "Créer un secret",
       request: "Demander un secret",
       createPrivate: "Créer un secret (accès réservé)",
+      compare: "Les services comparés",
+      sentPassword: "Où reste un mot de passe envoyé",
+      trust: "Peut-on faire confiance à un tel site\u00a0?",
     },
   };
 }

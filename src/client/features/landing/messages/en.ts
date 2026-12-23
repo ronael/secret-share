@@ -195,6 +195,7 @@ export function landingEn(f: Format): LandingMessages {
       version: "Version {commit}, {checked}",
       checked: "checked every day",
       nav: "Site links",
+      groups: { service: "The service", project: "The project", reading: "To read" },
       source: "Source code",
       security: "Report a vulnerability",
       abuse: "Report an abusive link",
@@ -202,6 +203,9 @@ export function landingEn(f: Format): LandingMessages {
       create: "Create a secret",
       request: "Ask for a secret",
       createPrivate: "Create a secret (restricted access)",
+      compare: "The services compared",
+      sentPassword: "Where a sent password stays",
+      trust: "Can you trust a site like this?",
     },
   };
 }

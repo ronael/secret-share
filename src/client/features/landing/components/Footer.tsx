@@ -1,4 +1,5 @@
-import { projectConfig } from "../../../../project/config/index";
+import { Children, type ReactNode, useId } from "react";
+import { isPublished, projectConfig } from "../../../../project/config/index";
 import { COMMIT } from "../../../core/commit";
 import { IN_PLACE, NEW_TAB } from "../../../core/links";
 import { Mark } from "../../../design-system/Mark";
@@ -17,8 +18,7 @@ export function Footer({ onCreate }: { onCreate?: () => void }) {
   const t = useMessages(landingMessages).footer;
   return (
     <footer className="gutter mx-auto w-full max-w-[76rem]">
-      {/* Côte à côte seulement quand tous les liens tiennent sur une ligne à côté de la marque. */}
-      <div className="flex flex-col gap-6 border-t border-border py-10 text-sm text-muted-foreground xl:flex-row xl:items-center xl:justify-between">
+      <div className="flex flex-col gap-10 border-t border-border py-12 text-sm text-muted-foreground lg:flex-row lg:justify-between lg:gap-12">
         <div>
           <p className="flex items-center gap-2.5">
             <Mark className="size-5" />
@@ -26,42 +26,75 @@ export function Footer({ onCreate }: { onCreate?: () => void }) {
           </p>
           <Version />
         </div>
-        <nav aria-label={t.nav} className="flex flex-wrap gap-x-6 gap-y-2 pointer-coarse:gap-y-6">
-          {sourceUrl === null ? null : (
-            <>
+        {/* Deux colonnes sur un téléphone : les pages à lire, aux titres plus longs, passent dessous. */}
+        <nav aria-label={t.nav} className="grid grid-cols-2 gap-x-8 gap-y-10 sm:grid-cols-[auto_auto_auto] sm:justify-between lg:gap-x-16">
+          <Group title={t.groups.service}>
+            {onCreate === undefined ? (
+              <a href={creation === "private" ? paths.create : pages.home[locale].path} {...IN_PLACE} className={LINK}>
+                {creation === "private" ? t.createPrivate : t.create}
+              </a>
+            ) : (
+              <button type="button" onClick={onCreate} className={LINK}>
+                {t.create}
+              </button>
+            )}
+            {isPublished("request") ? (
+              <a href={pages.request[locale].path} {...IN_PLACE} className={LINK}>
+                {t.request}
+              </a>
+            ) : null}
+          </Group>
+          <Group title={t.groups.project}>
+            {sourceUrl === null ? null : (
               <a href={sourceUrl} {...NEW_TAB} className={LINK}>
                 {t.source}
               </a>
+            )}
+            {sourceUrl === null ? null : (
               <a href={`${sourceUrl}/security/policy`} {...NEW_TAB} className={LINK}>
                 {t.security}
               </a>
-            </>
-          )}
-          {contact.abuse === null ? null : (
-            <a href={`mailto:${contact.abuse}`} className={LINK}>
-              {t.abuse}
+            )}
+            {contact.abuse === null ? null : (
+              <a href={`mailto:${contact.abuse}`} className={LINK}>
+                {t.abuse}
+              </a>
+            )}
+            <a href={pages.legal[locale].path} {...IN_PLACE} className={LINK}>
+              {t.legal}
             </a>
-          )}
-          <a href={pages.legal[locale].path} {...IN_PLACE} className={LINK}>
-            {t.legal}
-          </a>
-          {creation === "private" ? null : (
-            <a href={pages.request[locale].path} {...IN_PLACE} className={LINK}>
-              {t.request}
+          </Group>
+          <Group title={t.groups.reading} className="col-span-2 sm:col-span-1">
+            {isPublished("compare") ? (
+              <a href={pages.compare[locale].path} {...IN_PLACE} className={LINK}>
+                {t.compare}
+              </a>
+            ) : null}
+            <a href={pages.sentPassword[locale].path} {...IN_PLACE} className={LINK}>
+              {t.sentPassword}
             </a>
-          )}
-          {onCreate === undefined ? (
-            <a href={creation === "private" ? paths.create : pages.home[locale].path} {...IN_PLACE} className={LINK}>
-              {creation === "private" ? t.createPrivate : t.create}
+            <a href={pages.trust[locale].path} {...IN_PLACE} className={LINK}>
+              {t.trust}
             </a>
-          ) : (
-            <button type="button" onClick={onCreate} className={LINK}>
-              {t.create}
-            </button>
-          )}
+          </Group>
         </nav>
       </div>
     </footer>
+  );
+}
+
+/** Des liens de même sorte, sous leur titre. Un lien absent de cette instance ne laisse pas de ligne vide. */
+function Group({ title, className, children }: { title: string; className?: string; children: ReactNode }) {
+  const id = useId();
+  return (
+    <div className={className}>
+      <p id={id} className="font-medium text-foreground">
+        {title}
+      </p>
+      <ul aria-labelledby={id} className="mt-4 grid gap-3 pointer-coarse:gap-6">
+        {Children.map(children, (link) => (link === null ? null : <li>{link}</li>))}
+      </ul>
+    </div>
   );
 }
 
