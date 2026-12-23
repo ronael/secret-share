@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { GITHUB_API } from "../src/dashboard/protocol.ts";
-import { pageTitle, projectConfig, publicPages } from "../src/project/config/index.ts";
+import { isPublished, pageTitle, projectConfig, publicPages } from "../src/project/config/index.ts";
 import { readZip } from "../test/node/support/zip-reader.ts";
 import { say } from "./language.mjs";
 import { checkHar, checkLiveSite, sendSecret, stage, visitor } from "./live-check.mjs";
@@ -216,6 +216,20 @@ async function switchLanguage(browser, origin) {
   await settled("fr", fr.path);
 }
 
+/** Le tableau court de l'accueil mène à la comparaison entière, qui pose plus de questions. */
+async function openComparison(browser, origin) {
+  if (!isPublished("compare")) return;
+  const { home, compare } = projectConfig.pages;
+  const page = await visitor(browser);
+  const questions = page.getByRole("table").getByRole("rowheader");
+  await page.goto(origin + home.fr.path);
+  await questions.first().waitFor();
+  const few = await questions.count();
+  await page.locator(`main a[href="${compare.fr.path}"]`).click();
+  await page.waitForURL(origin + compare.fr.path);
+  await questions.nth(few).waitFor();
+}
+
 /** Les pages publiques, avec et sans leur script. */
 async function publicPagesProblem(origin) {
   const browser = await chromium.launch({ channel: "chrome" });
@@ -229,7 +243,8 @@ async function publicPagesProblem(origin) {
         // Un téléphone partage l'adresse de référence : celle de l'accueil n'a rien à faire sur un secret.
         if ((await page.locator('link[rel="canonical"]').count()) > 0) throw new Error(say("un lien de secret garde l'adresse de l'accueil", "a secret link keeps the home address"));
       })) ??
-      (await stage(say("langue de la page", "page language"), () => switchLanguage(browser, origin)))
+      (await stage(say("langue de la page", "page language"), () => switchLanguage(browser, origin))) ??
+      (await stage(say("comparaison", "comparison"), () => openComparison(browser, origin)))
     );
   } finally {
     await browser.close();

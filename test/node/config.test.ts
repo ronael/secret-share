@@ -68,6 +68,22 @@ describe("configuration", () => {
     expect(projectConfig.pages.home[projectConfig.fallbackLocale].path).toBe(projectConfig.paths.open);
   });
 
+  it("ne sert ni la comparaison ni les demandes là où elles diraient faux", () => {
+    const settings = projectConfig as { creation: string; comparison: boolean };
+    const { creation, comparison } = settings;
+    const served = (own: Partial<typeof settings>) => {
+      Object.assign(settings, { creation: "public", comparison: true, ...own });
+      return [...new Set(publicPages().map(({ name }) => name))].toSorted();
+    };
+    try {
+      expect(served({})).toEqual(["compare", "home", "legal", "request"]);
+      expect(served({ comparison: false })).toEqual(["home", "legal", "request"]);
+      expect(served({ creation: "private" })).toEqual(["home", "legal"]);
+    } finally {
+      Object.assign(settings, { creation, comparison });
+    }
+  });
+
   it("commence le titre de l'accueil par le nom du site : l'onglet d'un secret le porte avant d'avoir le sien", () => {
     for (const locale of projectConfig.locales) expect(pageTitle("home", locale)).toMatch(new RegExp(`^${projectConfig.name.display} `));
   });
