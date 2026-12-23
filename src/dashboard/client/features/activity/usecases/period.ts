@@ -14,6 +14,8 @@ export interface PeriodDay {
   readonly day: string;
   /** Null : le service ne comptait pas encore. */
   readonly values: Readonly<Record<Measure, number>> | null;
+  /** Demandes de secret, qui ne comptent pas parmi les secrets créés ; zéro aussi quand le service ne les comptait pas à part. */
+  readonly requests: number;
   /** Erreurs du service ; zéro aussi quand il ne les comptait pas. */
   readonly failed: number;
 }
@@ -34,6 +36,8 @@ export interface Period {
   readonly endings: Readonly<Record<Ending, number>>;
   /** Tous les secrets qui se sont terminés pendant la période. */
   readonly ended: number;
+  /** Toutes les demandes de secret de la période. */
+  readonly requests: number;
   /** Les erreurs de la période, et son pire jour ; null s'il n'y en a aucune. */
   readonly failures: { readonly total: number; readonly worst: PeriodDay } | null;
 }
@@ -75,6 +79,7 @@ export function periodOf(history: readonly Day[], length: PeriodLength): Period 
   const shown = days.map(({ day, totals }): PeriodDay => ({
     day,
     values: totals === null ? null : { creations: READ.creations(totals), opened: READ.opened(totals), bytes: READ.bytes(totals) },
+    requests: totals?.requests ?? 0,
     failed: failedActions(totals?.failures ?? NO_FAILURES),
   }));
   return {
@@ -83,6 +88,7 @@ export function periodOf(history: readonly Day[], length: PeriodLength): Period 
     countsToday,
     endings: { opened: ended("opened"), expired: ended("expired"), withdrawn: ended("withdrawn"), attempts: ended("attempts") },
     ended: ENDINGS.reduce((total, name) => total + ended(name), 0),
+    requests: sum(days, ({ requests = 0 }) => requests),
     failures: failuresOf(shown),
   };
 }

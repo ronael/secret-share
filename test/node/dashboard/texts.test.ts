@@ -97,13 +97,14 @@ function everyText(locale: Locale): Texts {
     problems: PROBLEMS.map(build(problemMessages, locale)),
     activity: ACTIVITY_CHECKS.map(activity.check),
     health: HEALTH_CHECKS.map(health.check),
-    counts: [0, 1, 2, 1_500].flatMap((value) => [today.created(value), today.opened(value), today.yesterday(value), endings.total(value, 7), health.waiting.count(value)]),
+    counts: [0, 1, 2, 1_500].flatMap((value) => [today.created(value), today.opened(value), today.requests(value), today.yesterday(value), endings.total(value, 7), health.waiting.count(value)]),
     usage: [today.of("1", "2"), usage.days(30), usage.comparison(7, false), usage.comparison(7, true)],
     failures: [1, 3, projectConfig.limits.countedFailures].flatMap((failed) => [
       usage.failures.count(failed),
       usage.failures.said(failed),
       ...[failed, failed + 4].map((total) => usage.failures.period(total, { day: "2026-12-23", failed }, 7)),
     ]),
+    requests: [1, 5].map((total) => usage.requests.period(total, 7)),
     strips: [0, 1, 4].flatMap((some) => [0, 1, 4].map((failed) => health.strip.summary({ passed: some, failed, absent: some }))),
     outcomes: (["secret", "request"] as const).flatMap((kind) => ERASURES.map((erasure) => report.outcome(kind, erasure))),
   };
@@ -180,6 +181,26 @@ describe("textes du tableau de bord", () => {
     expect(said("en", 14, 11)).toBe("14 errors in 30 days, 11 of them on Saturday 12 December.");
     expect(said("fr", 3, 1)).toBe("3 erreurs en 30 jours.");
     expect(said("en", 1_004, 1_000)).toBe("At least 1,004 errors in 30 days, 1,000 of them on Saturday 12 December.");
+  });
+
+  it("disent que le plafond du jour compte les demandes de secret, et que le graphique ne les compte pas", () => {
+    const said = (locale: Locale) => {
+      const { check, today, usage } = build(activityMessages, locale);
+      const near = check({ name: "budget", state: "problem", kind: "near", budget: "creations", used: 2_500, when: "today" }).explain?.split(". ")[0];
+      return [today.creations, near, usage.requests.period(1, 7), usage.requests.period(14, 30)].map((text) => text?.replace(/[\u00a0\u202f]/g, " "));
+    };
+    expect(said("fr")).toEqual([
+      "Secrets et demandes",
+      "2 500 secrets et demandes sur 3 000",
+      "1 demande de secret en 7 jours, comptée à part des secrets créés.",
+      "14 demandes de secret en 30 jours, comptées à part des secrets créés.",
+    ]);
+    expect(said("en")).toEqual([
+      "Secrets and requests",
+      "2,500 secrets and requests out of 3,000",
+      "1 secret request in 7 days, counted separately from the secrets created.",
+      "14 secret requests in 30 days, counted separately from the secrets created.",
+    ]);
   });
 
   it("accordent les nombres comme chaque langue le fait", () => {

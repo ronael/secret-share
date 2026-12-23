@@ -16,6 +16,7 @@ type Words = Pick<CheckLine, "label" | "detail" | "explain"> & { readonly link?:
 export function activityFr(format: BoardFormat) {
   const { count, size } = format;
   const many = (value: number, one: string, more: string) => `${count(value)}\u00a0${value > 1 ? more : one}`;
+  const requests = (asked: number) => many(asked, "demande", "demandes");
   const reset = () => format.time(nextUtcDay(Date.now()));
   // Le pluriel commence à deux : « 1 % utilisé », « 2 % utilisés ».
   const spent = (share: number) => `${format.percent(share)} ${Math.round(share * 100) > 1 ? "utilisés" : "utilisé"}`;
@@ -78,7 +79,7 @@ export function activityFr(format: BoardFormat) {
     }
     return files
       ? { label: "La limite de fichiers est presque atteinte", explain: `${size(found.used)} reçus sur ${size(daily.bytes)}. Une fois la limite atteinte, les gros fichiers seront refusés jusqu'à ${reset()}.` }
-      : { label: "La limite du jour est presque atteinte", explain: `${count(found.used)} secrets créés sur ${count(daily.creations)}. Une fois la limite atteinte, la création fermera jusqu'à ${reset()}.` };
+      : { label: "La limite du jour est presque atteinte", explain: `${count(found.used)} secrets et demandes sur ${count(daily.creations)}. Une fois la limite atteinte, la création fermera jusqu'à ${reset()}.` };
   }
 
   function check(asked: ActivityCheck): Words {
@@ -97,9 +98,10 @@ export function activityFr(format: BoardFormat) {
       title: "Aujourd'hui",
       created: (value: number): string => (value > 1 ? "secrets créés" : "secret créé"),
       opened: (value: number) => many(value, "ouvert", "ouverts"),
+      requests,
       yesterday: (value: number) => `${many(value, "créé", "créés")} hier`,
       budgets: "Limites du jour",
-      creations: "Secrets",
+      creations: "Secrets et demandes",
       files: "Fichiers",
       of: (used: string, limit: string) => `${used} sur ${limit}`,
       reset: () => `Les compteurs repartent de zéro à ${reset()}.`,
@@ -112,6 +114,13 @@ export function activityFr(format: BoardFormat) {
       measures: { creations: "Secrets créés", opened: "Secrets ouverts", bytes: "Fichiers reçus" } satisfies Record<Measure, string>,
       chart: { creations: "Secrets créés, jour par jour", opened: "Secrets ouverts, jour par jour", bytes: "Volume de fichiers reçu, jour par jour" } satisfies Record<Measure, string>,
       short: { creations: "Créés", opened: "Ouverts", bytes: "Fichiers" } satisfies Record<Measure, string>,
+      requests: {
+        short: "Demandes",
+        said: requests,
+        /** Celles de toute la période, que le graphique ne montre pas. */
+        period: (asked: number, length: number) =>
+          `${many(asked, "demande de secret", "demandes de secret")} en ${length}\u00a0jours, ${asked > 1 ? "comptées" : "comptée"} à part des secrets créés.`,
+      },
       failures: {
         short: "Erreurs",
         count: (failed: number) => `${failed >= countedFailures ? "au moins " : ""}${count(failed)}`,

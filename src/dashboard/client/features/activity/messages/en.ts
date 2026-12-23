@@ -15,6 +15,7 @@ type Words = Pick<CheckLine, "label" | "detail" | "explain"> & { readonly link?:
 export function activityEn(format: BoardFormat): ActivityMessages {
   const { count, size } = format;
   const many = (value: number, one: string, more: string) => `${count(value)}\u00a0${value === 1 ? one : more}`;
+  const requests = (asked: number) => many(asked, "request", "requests");
   const reset = () => format.time(nextUtcDay(Date.now()));
 
   function wanted({ create, open, download, other }: Failures): string {
@@ -72,7 +73,7 @@ export function activityEn(format: BoardFormat): ActivityMessages {
     }
     return files
       ? { label: "The file limit is almost reached", explain: `${size(found.used)} received out of ${size(daily.bytes)}. Once the limit is reached, large files will be refused until ${reset()}.` }
-      : { label: "The daily limit is almost reached", explain: `${count(found.used)} secrets created out of ${count(daily.creations)}. Once the limit is reached, creation will close until ${reset()}.` };
+      : { label: "The daily limit is almost reached", explain: `${count(found.used)} secrets and requests out of ${count(daily.creations)}. Once the limit is reached, creation will close until ${reset()}.` };
   }
 
   function check(asked: ActivityCheck): Words {
@@ -91,9 +92,10 @@ export function activityEn(format: BoardFormat): ActivityMessages {
       title: "Today",
       created: (value) => (value === 1 ? "secret created" : "secrets created"),
       opened: (value) => many(value, "opened", "opened"),
+      requests,
       yesterday: (value) => `${many(value, "created", "created")} yesterday`,
       budgets: "Daily limits",
-      creations: "Secrets",
+      creations: "Secrets and requests",
       files: "Files",
       of: (used, limit) => `${used} of ${limit}`,
       reset: () => `The counters start again from zero at ${reset()}.`,
@@ -106,6 +108,11 @@ export function activityEn(format: BoardFormat): ActivityMessages {
       measures: { creations: "Secrets created", opened: "Secrets opened", bytes: "Files received" },
       chart: { creations: "Secrets created, day by day", opened: "Secrets opened, day by day", bytes: "File volume received, day by day" },
       short: { creations: "Created", opened: "Opened", bytes: "Files" },
+      requests: {
+        short: "Requests",
+        said: requests,
+        period: (asked, length) => `${many(asked, "secret request", "secret requests")} in ${length}\u00a0days, counted separately from the secrets created.`,
+      },
       failures: {
         short: "Errors",
         count: (failed) => `${failed >= countedFailures ? "at least " : ""}${count(failed)}`,

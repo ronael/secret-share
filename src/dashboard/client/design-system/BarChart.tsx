@@ -14,8 +14,8 @@ export interface ChartBar {
   readonly value: number | null;
   /** La valeur écrite : « 1,2 Go ». */
   readonly text: string;
-  /** Ce que seule la bulle montre, dit à la suite aux lecteurs d'écran : « 3 erreurs ». */
-  readonly note?: string | undefined;
+  /** Ce que seule la bulle montre, dit à la suite aux lecteurs d'écran : « 5 demandes », « 3 erreurs ». */
+  readonly notes: readonly string[];
   /** Celle du moment : en ambre, sa valeur écrite au-dessus quand les colonnes sont assez larges. */
   readonly current: boolean;
 }
@@ -66,7 +66,7 @@ function Bar({ bar, max, delay, labelled }: { bar: ChartBar; max: number; delay:
   );
 }
 
-const said = ({ text, note }: ChartBar) => (note === undefined ? text : `${text}, ${note}`);
+const said = ({ text, notes }: ChartBar) => [text, ...notes].join(", ");
 
 /**
  * Des barres, une par jour. Le survol, le doigt ou les flèches du clavier parcourent les jours ;
