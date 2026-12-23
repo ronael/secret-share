@@ -9,3 +9,22 @@ export { buildFollowLink, type FollowLink, isFollowFragment, newFollowToken, par
 export { deriveSecretKeys, newMasterSecret, normalizePassphrase, type SecretKeys } from "./keys";
 export { buildLink, LINK_FORMAT, linkFormatOf, parseLinkFragment, type SecretLink } from "./link";
 export { decryptText, encryptText, textByteLength } from "./text";
+export {
+  acceptInvitation,
+  answerToken,
+  buildOwnerLink,
+  buildRequestLink,
+  isOwnerFragment,
+  isRequestFragment,
+  type Keyring,
+  type NewRequest,
+  newRequest,
+  openAnswer,
+  openKeyring,
+  ownerToken,
+  parseOwnerFragment,
+  parseRequestFragment,
+  type RequestLink,
+  sealAnswer,
+  type SealedRequest,
+} from "./request";

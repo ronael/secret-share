@@ -45,12 +45,17 @@ export interface SecretLink {
   readonly hasPassphrase: boolean;
 }
 
-export function buildLink(origin: string, { id, master, hasPassphrase }: SecretLink): string {
+/** Ce qui suit le « # » : tout le lien, sauf l'adresse du site. */
+export function linkFragment({ id, master, hasPassphrase }: SecretLink): string {
   // L'identifiant vient du serveur : mal formé, il donnerait un lien que personne ne pourrait ouvrir.
   if (!isSecretId(id)) throw new RangeError("Identifiant de secret invalide");
   if (master.length !== MASTER_BYTES) throw new RangeError("Le secret maître doit faire 32 octets");
   const body = `v1.${id}.${toBase64Url(master)}${hasPassphrase ? ".p" : ""}`;
-  return `${origin}/#${body}.${checkCode(body)}`;
+  return `${body}.${checkCode(body)}`;
+}
+
+export function buildLink(origin: string, link: SecretLink): string {
+  return `${origin}/#${linkFragment(link)}`;
 }
 
 /**

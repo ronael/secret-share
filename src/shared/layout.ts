@@ -67,3 +67,14 @@ export const TEXT_CIPHERTEXT_BYTES = GCM_IV_BYTES + TEXT_PADDED_BYTES + GCM_TAG_
 export function isValidTextCiphertextSize(size: number): boolean {
   return size === TEXT_CIPHERTEXT_BYTES;
 }
+
+/** Clé publique P-256 non compressée (0x04, x, y), et sa clé privée. */
+export const PUBLIC_KEY_BYTES = 65;
+const KEY_PAIR_BYTES = 32 + PUBLIC_KEY_BYTES;
+/** Le fragment d'un lien « v1 » sans phrase de passe, contrôle compris : toujours la même longueur. */
+const LINK_FRAGMENT_BYTES = 74;
+
+/** Ce que le serveur garde d'une demande (src/crypto/request.ts). Tailles fixes : il refuse toute autre chose. */
+export const INVITATION_BYTES = GCM_IV_BYTES + PUBLIC_KEY_BYTES + GCM_TAG_BYTES;
+export const KEYRING_BYTES = GCM_IV_BYTES + KEY_PAIR_BYTES + GCM_TAG_BYTES;
+export const ANSWER_BYTES = PUBLIC_KEY_BYTES + LINK_FRAGMENT_BYTES + GCM_TAG_BYTES;
