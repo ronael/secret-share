@@ -332,7 +332,8 @@ async function route(request: Request, url: URL, env: WorkerEnv, options: Worker
 
 /** Ce que voulait une demande que le service a manquée, d'après sa seule adresse, qui ne dit jamais quel secret. */
 function actionOf(pathname: string): FailedAction {
-  if (pathname.startsWith("/api/new/")) return "create";
+  // Répondre à une demande de secret, c'est encore en donner un.
+  if (pathname.startsWith("/api/new/") || pathname === apiPaths.requestAnswer) return "create";
   if (pathname === apiPaths.open) return "open";
   return pathname === apiPaths.download ? "download" : "other";
 }

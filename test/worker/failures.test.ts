@@ -5,10 +5,12 @@
 import { createExecutionContext, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { newRequest } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
+import { toBase64Url } from "../../src/shared/base64url";
 import { FAILED_ACTIONS, type FailedAction, failedRequests, type Failures, NO_FAILURES } from "../../src/shared/daily-totals";
-import { ENCRYPTED_RECORD_BYTES } from "../../src/shared/layout";
-import { SECRET_ID_HEADER, type StartedFileResponse } from "../../src/shared/protocol";
+import { ANSWER_BYTES, ENCRYPTED_RECORD_BYTES } from "../../src/shared/layout";
+import { newSecretId, SECRET_ID_HEADER, type StartedFileResponse } from "../../src/shared/protocol";
 import worker, { createWorker } from "../../src/worker/index";
 import { dailyBudget } from "../../src/worker/objects";
 import {
@@ -95,6 +97,19 @@ describe("demandes échouées", () => {
 
     const silent = { SECRET_BOX: { idFromName: String, get: () => ({ status: failing("objet injoignable") }) } };
     expect(await counted(() => unavailable(call("/api/status", { id: text.id, bindings: silent })))).toEqual({ other: 1 });
+  });
+
+  it("rangent avec les créations une demande de secret, et la réponse qu'on y laisse", async () => {
+    const broken = failing("objet injoignable");
+    const bindings = { SECRET_BOX: { idFromName: String, get: () => ({ createRequest: broken, answerRequest: broken, collectAnswer: broken }) } };
+    const id = newSecretId();
+    const token = randomToken();
+    const { sealed } = await newRequest();
+    expect(await counted(() => unavailable(postJson("/api/new/request", sealed, { bindings })))).toEqual({ create: 1 });
+    const answer = toBase64Url(new Uint8Array(ANSWER_BYTES));
+    expect(await counted(() => unavailable(postJson("/api/request/answer", { token, answer }, { id, bindings })))).toEqual({ create: 1 });
+    // La page qui attend regarde si une réponse est là : elle n'ouvre encore rien.
+    expect(await counted(() => unavailable(postJson("/api/request/collect", { token }, { id, bindings })))).toEqual({ other: 1 });
   });
 
   it("ne comprennent aucun refus : le service a fait ce qu'il devait", async () => {

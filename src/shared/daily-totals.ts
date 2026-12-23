@@ -13,8 +13,8 @@ export const ENDINGS = ["opened", "expired", "withdrawn", "attempts"] as const s
 export type Ending = (typeof ENDINGS)[number];
 
 /**
- * Ce que voulait une demande que le service a manquée : créer un secret, l'ouvrir, télécharger son
- * fichier, ou le reste (voir où en est un lien, l'effacer, afficher une page).
+ * Ce que voulait faire le visiteur quand le service a échoué : donner un secret ou en demander un,
+ * l'ouvrir, télécharger son fichier, ou le reste (voir où en est un lien, l'effacer, afficher une page).
  */
 export const FAILED_ACTIONS = ["create", "open", "download", "other"] as const;
 export type FailedAction = (typeof FAILED_ACTIONS)[number];
