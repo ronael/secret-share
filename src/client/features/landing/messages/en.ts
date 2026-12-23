@@ -152,6 +152,17 @@ export function landingEn(f: Format): LandingMessages {
       chunks: (count: number) =>
         `${count} pieces of 64\u00a0KB, encrypted one by one. The last one carries an end mark: no piece can be altered, reordered or dropped from the end without it showing.`,
     },
+    ask: {
+      lead: "Need to receive a password?",
+      soft: "Send a link to ask for it.",
+      body: "Your client writes it on the page, with no account and no app. It is encrypted for you before it leaves: neither the service nor someone who intercepts the link can read it.",
+      action: "Ask for a secret",
+      sample: "Office Wi-Fi: tulip-4821",
+      links: {
+        sent: { place: "At your client's", name: "The link you send", right: "It lets them write once, and read nothing." },
+        kept: { place: "At yours", name: "The link you keep", right: "It alone opens the answer, only once." },
+      },
+    },
     openSource: {
       lead: "Open, and verifiable.",
       soft: "The code is public, and so is the live version.",

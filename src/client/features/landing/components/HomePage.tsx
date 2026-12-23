@@ -1,5 +1,7 @@
 import { useRef } from "react";
+import { projectConfig } from "../../../../project/config/index";
 import type { DemoStore } from "../store";
+import { AskSection } from "./AskSection";
 import { ClosingSection } from "./ClosingSection";
 import { FilesSection } from "./FilesSection";
 import { Hero, type HeroStart } from "./Hero";
@@ -33,6 +35,7 @@ export function HomePage({ start, trial, origin }: HomePageProps) {
       <RecipientSection />
       <ServerSection />
       <FilesSection />
+      {projectConfig.creation === "public" ? <AskSection /> : null}
       <OpenSourceSection origin={origin} />
       {start.kind === "tool" ? <ClosingSection onCreate={start.onCreate} /> : null}
     </>

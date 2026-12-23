@@ -1,5 +1,4 @@
-import { useInView, useReducedMotion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { useRef } from "react";
 import { CipherText } from "../../../design-system/CipherText";
 import { cn } from "../../../design-system/cn";
 import { Heading } from "../../../design-system/Heading";
@@ -7,26 +6,15 @@ import { Icon } from "../../../design-system/Icon";
 import { useMessages } from "../../../i18n/context";
 import { landingMessages } from "../messages";
 import { Reveal } from "./Reveal";
+import { useAlternation } from "./use-alternation";
 
 const CHUNKS = 40;
 
 /** Un fichier qui se découpe et se chiffre morceau par morceau, en boucle tant qu'il est visible. */
 function ChunkVisual() {
   const ref = useRef<HTMLDivElement>(null);
-  const inView = useInView(ref, { margin: "-15% 0px -15% 0px" });
-  const reduce = useReducedMotion() ?? false;
-  const [sealed, setSealed] = useState(false);
+  const sealed = useAlternation(ref);
   const { files } = useMessages(landingMessages);
-
-  useEffect(() => {
-    if (!inView || reduce) return;
-    const first = setTimeout(() => setSealed(true), 500);
-    const timer = setInterval(() => setSealed((value) => !value), 3600);
-    return () => {
-      clearTimeout(first);
-      clearInterval(timer);
-    };
-  }, [inView, reduce]);
 
   return (
     <div ref={ref} aria-hidden="true" className="rounded-window bg-card p-5 shadow-card sm:p-7">

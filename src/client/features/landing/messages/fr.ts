@@ -160,6 +160,18 @@ export function landingFr(f: Format) {
       chunks: (count: number) =>
         `${count} morceaux de 64\u00a0Ko, chiffrés un à un. Le dernier porte une marque de fin\u00a0: impossible d'en modifier un, d'en changer l'ordre ou de couper la fin sans que cela se voie.`,
     },
+    /** Demander un secret, au lieu de l'envoyer. */
+    ask: {
+      lead: "Un mot de passe à recevoir\u00a0?",
+      soft: "Envoyez un lien pour le demander.",
+      body: "Votre client l'écrit sur la page, sans compte ni application. Il est chiffré pour vous avant de partir\u00a0: ni le service, ni quelqu'un qui intercepterait le lien ne peut le lire.",
+      action: "Demander un secret",
+      sample: "Wi-Fi du bureau\u00a0: tulipe-4821",
+      links: {
+        sent: { place: "Chez votre client", name: "Le lien à envoyer", right: "Il permet d'écrire une seule fois, et de ne rien lire." },
+        kept: { place: "Chez vous", name: "Le lien à garder", right: "Lui seul ouvre la réponse, une seule fois." },
+      },
+    },
     openSource: {
       lead: "Libre, et vérifiable.",
       soft: "Le code est public, la version en ligne aussi.",
