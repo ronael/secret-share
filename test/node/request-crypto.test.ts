@@ -25,7 +25,7 @@ import {
 } from "../../src/crypto";
 import { hpkeOpen, hpkeSeal, importPrivateKey, newKeyPair } from "../../src/crypto/hpke";
 import { fromBase64Url, toBase64Url } from "../../src/shared/base64url";
-import { ANSWER_BYTES, INVITATION_BYTES, KEYRING_BYTES } from "../../src/shared/layout";
+import { ANSWER_BYTES, INVITATION_BYTES, KEYRING_BYTES, PUBLIC_KEY_BYTES } from "../../src/shared/layout";
 import { newSecretId } from "../../src/shared/protocol";
 
 const ORIGIN = "https://pli.exemple";
@@ -100,6 +100,16 @@ describe("HPKE, en mode PSK", () => {
       hpkeOpen(privateKey, pair.publicKey, context, fromBase64Url(tampered(toBase64Url(sealed)))),
     ];
     await Promise.all(attempts.map((attempt) => expect(attempt).rejects.toThrow(CryptoError)));
+  });
+
+  it("tire une clé neuve à chaque message : rien ne se répète entre deux envois du même texte", async () => {
+    const { publicKey } = await newKeyPair();
+    const context = { info: bytes("essai"), psk: newMasterSecret(), pskId: bytes("clé 1") };
+    const send = () => hpkeSeal(publicKey, context, bytes("bonjour"));
+    const [first, second] = [await send(), await send()];
+    // Tout le reste est pareil : une clé éphémère qui resservirait ferait resservir la clé AES et son nonce.
+    expect(toBase64Url(first.slice(0, PUBLIC_KEY_BYTES))).not.toBe(toBase64Url(second.slice(0, PUBLIC_KEY_BYTES)));
+    expect(toBase64Url(first.slice(PUBLIC_KEY_BYTES))).not.toBe(toBase64Url(second.slice(PUBLIC_KEY_BYTES)));
   });
 
   it("refuse une clé éphémère hors de la courbe, nulle, écrite autrement, ou l'opposée de la vraie", async () => {
