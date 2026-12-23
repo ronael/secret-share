@@ -390,12 +390,15 @@ export class SecretBox extends DurableObject<Env> {
   async authorizeDownload(readerToken: string): Promise<DownloadResult> {
     const reader = await sha256(fromBase64Url(readerToken));
     const record = this.load();
-    if (!isOpenedBy(record, reader) || record.kind !== "file") return this.gone(record, reader);
-    if (Date.now() >= record.deadline) {
+    const mine = isOpenedBy(record, reader);
+    if (mine && Date.now() >= record.deadline) {
       await this.expire(record);
       return this.gone(this.load(), reader);
     }
-    return { status: "ok", key: record.key };
+    if (mine && record.kind === "file") return { status: "ok", key: record.key };
+    // Il attend encore, ou c'est un texte, parti avec l'ouverture : rien à télécharger, mais rien de perdu.
+    if (mine || (record?.state === "ready" && Date.now() < record.deadline)) return { status: "gone", reason: null };
+    return this.gone(record, reader);
   }
 
   /** La page a tout reçu et tout déchiffré : le contenu s'efface. Vrai s'il n'en reste rien. */

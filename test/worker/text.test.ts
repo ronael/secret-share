@@ -54,6 +54,8 @@ describe("secret texte", () => {
     const page = randomToken();
     await openSecret(secret.id, secret.token, page);
     expect(await textIn(await openSecret(secret.id, secret.token, page), secret)).toBe("réponse perdue en route");
+    // Il part avec la réponse : cette page n'a rien à télécharger, et n'a rien perdu non plus.
+    expect((await call("/api/download", { id: secret.id, headers: { Authorization: `Bearer ${page}` } })).json()).toEqual({ error: "gone" });
     // Une autre page, même munie du lien, ni ne le lit, ni ne l'efface.
     const other = randomToken();
     expect((await openSecret(secret.id, secret.token, other)).json()).toEqual({ error: "gone", reason: "opened" });
