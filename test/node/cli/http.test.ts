@@ -3,7 +3,8 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { buffer } from "node:stream/consumers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { HttpSecretServer } from "../../../src/cli/adapters/http-server";
+import { Http, type HttpOptions } from "../../../src/cli/adapters/http";
+import { HttpSecretServer } from "../../../src/cli/adapters/http-secrets";
 import { cliConfig } from "../../../src/project/config";
 import { apiPaths, newReaderToken, newSecretId, SECRET_ID_HEADER } from "../../../src/shared/protocol";
 
@@ -55,9 +56,10 @@ afterEach(() => {
 });
 
 const waits: boolean[] = [];
-function connect(signal = new AbortController().signal) {
+function connect(options: Partial<HttpOptions> = {}) {
   waits.length = 0;
-  return new HttpSecretServer(origin, { signal, onWaiting: (waiting) => waits.push(waiting), pauseMs: 1, silenceMs: 300 });
+  const { signal } = new AbortController();
+  return new HttpSecretServer(new Http(origin, { signal, onWaiting: (waiting) => waits.push(waiting), pauseMs: 1, silenceMs: 300, ...options }));
 }
 const paths = () => asked.map(({ path }) => path);
 
@@ -155,13 +157,13 @@ describe("connexion qui lâche", () => {
   it("s'arrête à Ctrl+C, même quand il attend le retour du réseau", async () => {
     const stopping = new AbortController();
     script = [silent];
-    const opening = connect(stopping.signal).open(id, "jeton", newReaderToken());
+    const opening = connect({ signal: stopping.signal }).open(id, "jeton", newReaderToken());
     setTimeout(() => stopping.abort(), 50);
     await expect(opening).rejects.toBeDefined();
     expect(asked).toHaveLength(1);
 
     const again = new AbortController();
-    const server = new HttpSecretServer(origin, { signal: again.signal, onWaiting: () => again.abort(), pauseMs: 60_000 });
+    const server = connect({ signal: again.signal, onWaiting: () => again.abort(), pauseMs: 60_000 });
     await expect(server.open(id, "jeton", newReaderToken())).rejects.toBeDefined();
     expect(asked).toHaveLength(2);
   });

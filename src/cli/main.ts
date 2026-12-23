@@ -5,7 +5,8 @@
 import { createFormat } from "../client/i18n/format";
 import { detectLocale, regionalTag } from "../client/i18n/locale";
 import { cliConfig } from "../project/config/index";
-import { HttpSecretServer } from "./adapters/http-server";
+import { Http } from "./adapters/http";
+import { HttpSecretServer } from "./adapters/http-secrets";
 import { NodeFiles } from "./adapters/node-files";
 import { NodeTerminal } from "./adapters/node-terminal";
 import { messagesIn } from "./messages/index";
@@ -50,7 +51,7 @@ const exit = await run(process.argv.slice(2), {
   terminal,
   files: new NodeFiles(),
   texts,
-  connect: (origin) => new HttpSecretServer(origin, { signal, onWaiting }),
+  connect: (origin) => new HttpSecretServer(new Http(origin, { signal, onWaiting })),
   env: { passphrase: env[cliConfig.env.passphrase], site: env[cliConfig.env.site] },
   signal,
 });
