@@ -134,6 +134,8 @@ L'outil n'écrit rien d'autre sur le disque, pas même de quoi reprendre une ouv
 
 Avec `--output`, la réponse va dans un fichier sans passer par l'écran. On peut ainsi donner une clé à un agent d'IA qui travaille dans le terminal sans la coller dans la conversation, que reçoit l'entreprise qui le fait tourner. La clé n'est pas cachée à l'agent pour autant : il a les droits de votre compte et peut lire ce fichier, et ce qu'il lit entre dans la conversation. Seule une clé limitée à ce qu'il doit faire, et retirée ensuite, borne ce qu'il pourrait en faire.
 
+Un lien peut mener à une autre instance que celle qu'on attend. L'outil dit laquelle avant de lui envoyer quoi que ce soit, puis continue : qui veut vous piéger par un lien peut aussi le créer sur ce site-ci. Une chose fait exception, la phrase de passe de `READONCE_PASSPHRASE`, qu'il ne donne qu'à l'instance de `READONCE_SITE`, ou à ce site. Qui a fabriqué un lien en connaît la clé, et n'aurait plus qu'à essayer des phrases sur ce que son serveur a reçu.
+
 Le Worker refuse une écriture venue de la page d'un autre site, qu'il reconnaît à l'en-tête `Origin` que pose tout navigateur. L'outil y met l'adresse de l'instance à laquelle il parle. Il ne contourne rien : ce contrôle protège la personne qui navigue d'une page qui agirait en son nom, et un terminal n'ouvre aucune page. La limite par adresse IP et le plafond du jour s'appliquent à lui comme aux autres.
 
 ## Création ouverte à tous

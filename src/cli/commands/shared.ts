@@ -74,6 +74,16 @@ export async function linkFrom([given]: readonly string[], { terminal }: Tools):
 }
 
 /**
+ * La phrase de passe d'un script ne part que vers l'instance qu'il a choisie. Qui a fabriqué un
+ * lien en connaît la clé : sur un serveur à lui, ce qu'il recevrait suffirait à essayer des phrases
+ * jusqu'à trouver celle-ci, qui protège sans doute d'autres liens.
+ */
+export function keepPassphraseHome({ origin }: Link, tools: Tools): void {
+  const { env, texts } = tools;
+  if (env.passphrase !== undefined && origin !== chosenSite(undefined, tools)) throw new Failure(EXIT.usage, texts.passphrase.elsewhere);
+}
+
+/**
  * La phrase de passe que donne la variable d'environnement ; null si elle n'existe pas. Vide, elle
  * est refusée : c'est un script qui se trompe, et le secret partirait sans sa protection.
  */

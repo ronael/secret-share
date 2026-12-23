@@ -57,7 +57,7 @@ Certains agents ne peuvent pas laisser une commande ouverte. Ils peuvent lancer 
 
 ## Dans un script
 
-`READONCE_PASSPHRASE` donne la phrase de passe au lieu de la taper. `READONCE_SITE` donne l'adresse d'une autre instance, si vous hébergez la vôtre ; `--site` fait de même pour une seule commande. Le code de sortie dit ce qui s'est passé :
+`READONCE_PASSPHRASE` donne la phrase de passe au lieu de la taper. `READONCE_SITE` donne l'adresse d'une autre instance, si vous hébergez la vôtre ; `--site` fait de même pour une seule commande. La phrase de passe de la variable ne part que vers cette instance : un lien à phrase de passe qui mène ailleurs est refusé. Le code de sortie dit ce qui s'est passé :
 
 | Code | Sens |
 | ---: | --- |
@@ -79,6 +79,6 @@ Certains agents ne peuvent pas laisser une commande ouverte. Ils peuvent lancer 
 
 ## Confiance
 
-L'outil ne collecte rien, ne garde rien, et ne parle qu'à l'instance dont vous vous servez, en HTTPS. Son code est dans le [même dépôt](https://github.com/ronael/secret-share/tree/main/src/cli) que le site, et il chiffre avec exactement le même. `readonce --version` donne le commit d'où il vient : `pnpm build` sur ce commit redonne le même fichier, octet pour octet. Ce dont le service protège, et ce dont il ne protège pas, est écrit dans [docs/security.fr.md](https://github.com/ronael/secret-share/blob/main/docs/security.fr.md).
+L'outil ne collecte rien, ne garde rien, et ne parle qu'à une instance du service, en HTTPS : la vôtre, ou celle où mène un lien. Si ce n'est pas celle qu'il attend, il vous le dit d'abord. Son code est dans le [même dépôt](https://github.com/ronael/secret-share/tree/main/src/cli) que le site, et il chiffre avec exactement le même. `readonce --version` donne le commit d'où il vient : `pnpm build` sur ce commit redonne le même fichier, octet pour octet. Ce dont le service protège, et ce dont il ne protège pas, est écrit dans [docs/security.fr.md](https://github.com/ronael/secret-share/blob/main/docs/security.fr.md).
 
 Licence MIT.

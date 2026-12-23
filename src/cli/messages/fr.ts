@@ -89,6 +89,7 @@ export function terminalFr(f: Format) {
     passphrase: {
       inArgument: `Une phrase de passe ne se donne pas en argument\u00a0: elle reste dans l'historique du terminal. Retirez-en cette ligne, puis écrivez --passphrase seul\u00a0: elle vous sera demandée. Un script la donne par la variable ${env.passphrase}.`,
       emptyVariable: `La variable ${env.passphrase} est vide. Donnez-lui une valeur, ou retirez-la.`,
+      elsewhere: `La phrase de passe que donne la variable ${env.passphrase} ne part pas vers un site inconnu, qui pourrait la deviner. Rien n'a été ouvert. Si vous faites confiance à ce site, donnez son adresse par la variable ${env.site}.`,
       nobody: `Il faut une phrase de passe, et il n'y a pas de terminal pour la demander. Donnez-la par la variable ${env.passphrase}.`,
       choose: "Phrase de passe (vide\u00a0: une phrase tirée au hasard)\u00a0:",
       again: "La même, encore une fois\u00a0:",

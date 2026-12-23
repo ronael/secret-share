@@ -57,7 +57,7 @@ Some agents cannot leave a command running. They can run `readonce request`, giv
 
 ## In a script
 
-`READONCE_PASSPHRASE` gives the passphrase instead of typing it. `READONCE_SITE` gives the address of another instance, if you host your own; `--site` does the same for one command. The exit code tells what happened:
+`READONCE_PASSPHRASE` gives the passphrase instead of typing it. `READONCE_SITE` gives the address of another instance, if you host your own; `--site` does the same for one command. The passphrase in the variable is only sent to that instance: a link with a passphrase that leads elsewhere is refused. The exit code tells what happened:
 
 | Code | Meaning |
 | ---: | --- |
@@ -79,6 +79,6 @@ Some agents cannot leave a command running. They can run `readonce request`, giv
 
 ## Trust
 
-The tool collects nothing, keeps nothing, and only talks to the instance you use, over HTTPS. Its source is in the [same repository](https://github.com/ronael/secret-share/tree/main/src/cli) as the site, and it encrypts with the very same code. `readonce --version` gives the commit it was built from: `pnpm build` on that commit gives back the same file, byte for byte. What the service protects against, and what it does not, is written in [docs/security.md](https://github.com/ronael/secret-share/blob/main/docs/security.md).
+The tool collects nothing, keeps nothing, and only talks to an instance of the service, over HTTPS: yours, or the one a link leads to. If that is not the one it expects, it tells you first. Its source is in the [same repository](https://github.com/ronael/secret-share/tree/main/src/cli) as the site, and it encrypts with the very same code. `readonce --version` gives the commit it was built from: `pnpm build` on that commit gives back the same file, byte for byte. What the service protects against, and what it does not, is written in [docs/security.md](https://github.com/ronael/secret-share/blob/main/docs/security.md).
 
 MIT license.

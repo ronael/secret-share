@@ -196,6 +196,17 @@ describe("phrase de passe", () => {
     expect(server.secrets.size).toBe(before);
   });
 
+  it("donnée par une variable, elle ne part pas vers une instance que le script n'a pas choisie", async () => {
+    const { link } = await send("a", "cheval agrafe");
+    const env = { site: "https://pli.exemple" };
+    const { exit, said, connected } = await type(["open", link], { env: { ...env, passphrase: "cheval agrafe" } });
+    expect(exit).toBe(EXIT.usage);
+    expect(said).toContain(texts.passphrase.elsewhere);
+    expect(connected).toEqual([]);
+    // Tapée par une personne qui a lu où mène le lien, elle part.
+    expect((await type(["open", link], { env, answers: ["cheval agrafe"] })).terminal.output).toBe("a");
+  });
+
   it("fausse, elle se redemande ; donnée par une variable, elle ne coûte qu'un essai", async () => {
     const { link } = await send("a", "cheval agrafe");
     const typed = await type(["open", link], { answers: ["", "faux", "cheval agrafe"] });

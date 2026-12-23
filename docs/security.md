@@ -134,6 +134,8 @@ The tool writes nothing else to the disk, not even what it would take to resume 
 
 With `--output`, the answer goes to a file without passing through the screen. A key can thus be given to an AI agent working in the terminal without pasting it into the conversation, which the company that runs the agent receives. This does not hide the key from the agent: it has your account's rights and can read that file, and what it reads enters the conversation. Only a key limited to what the agent has to do, and revoked afterwards, bounds what it could do with it.
 
+A link can lead to another instance than the one you expect. The tool says which one before sending it anything, then goes on: whoever wants to trap you with a link can just as well create it on this site. There is one exception, the passphrase in `READONCE_PASSPHRASE`, which it only gives to the instance in `READONCE_SITE`, or to this site. Whoever made a link knows its key, and would only have to try passphrases against what their server received.
+
 The Worker refuses a write that comes from another site's page, which it recognizes by the `Origin` header every browser sets. The tool puts the address of the instance it talks to there. It bypasses nothing: this check protects someone browsing from a page that would act in their name, and a terminal opens no page. The limit per IP address and the daily cap apply to it as to everyone.
 
 ## Open to everyone

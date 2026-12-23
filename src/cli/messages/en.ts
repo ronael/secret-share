@@ -82,6 +82,7 @@ export function terminalEn(f: Format): TerminalMessages {
     passphrase: {
       inArgument: `A passphrase is never given as an argument: it stays in your terminal's history. Remove this line from it, then write --passphrase on its own: you will be asked for it. A script gives it through the ${env.passphrase} variable.`,
       emptyVariable: `The ${env.passphrase} variable is empty. Give it a value, or remove it.`,
+      elsewhere: `The passphrase from the ${env.passphrase} variable is not sent to an unknown site, which could guess it. Nothing was opened. If you trust this site, give its address through the ${env.site} variable.`,
       nobody: `A passphrase is needed, and there is no terminal to ask for it. Give it through the ${env.passphrase} variable.`,
       choose: "Passphrase (empty: a random one):",
       again: "The same one again:",
