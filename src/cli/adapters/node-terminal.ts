@@ -12,6 +12,8 @@ const ANNOUNCE_PASTE = "\u001b[?2004h";
 const FORGET_PASTE = "\u001b[?2004l";
 /** Revient au début de la ligne et l'efface. */
 const REWRITE = "\r\u001b[K";
+/** Dans les textes du site, il retient deux mots sur la même ligne. Un terminal l'ignore, ou l'affiche. */
+const WORD_JOINER = "\u2060";
 /**
  * Après une fin de ligne, le temps de voir si la suite d'un texte collé arrive. Sans cela, les
  * lignes suivantes partiraient au terminal, qui les prendrait pour des commandes.
@@ -80,7 +82,7 @@ export class NodeTerminal implements Terminal {
 
   say(text: string): void {
     this.progress(null);
-    process.stderr.write(`${text}\n`);
+    process.stderr.write(`${text.replaceAll(WORD_JOINER, "")}\n`);
   }
 
   note(text: string): void {
