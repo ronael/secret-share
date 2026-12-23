@@ -1,8 +1,10 @@
 /**
  * Les en-têtes de sécurité de chaque réponse, posés par le Worker et, pour les fichiers
  * servis sans lui, par dist/client/_headers (scripts/build.mjs). scripts/live-check.mjs
- * les compare un à un au site en ligne. Ce fichier n'importe rien : Node le lit tel quel.
+ * les compare un à un au site en ligne. Node lit ce fichier tel quel : l'extension de l'import
+ * lui est nécessaire.
  */
+import { projectConfig } from "../project/config/index.ts";
 
 /**
  * Politique de sécurité de toutes les pages : rien qui ne vienne du domaine,
@@ -38,15 +40,21 @@ const PERMISSIONS_POLICY = [
   "usb=()",
 ].join(", ");
 
-export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
-  "Content-Security-Policy": contentSecurityPolicy(),
-  "Permissions-Policy": PERMISSIONS_POLICY,
-  "Referrer-Policy": "no-referrer",
-  "X-Content-Type-Options": "nosniff",
-  "X-Frame-Options": "DENY",
-  "Cross-Origin-Opener-Policy": "same-origin",
-  "Cross-Origin-Resource-Policy": "same-origin",
-};
+export function securityHeaders(clearSiteData: boolean): Readonly<Record<string, string>> {
+  return {
+    "Content-Security-Policy": contentSecurityPolicy(),
+    "Permissions-Policy": PERMISSIONS_POLICY,
+    "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Resource-Policy": "same-origin",
+    // Les guillemets font partie de la valeur. « storage » emporte aussi un service worker.
+    ...(clearSiteData ? { "Clear-Site-Data": '"cache", "storage"' } : {}),
+  };
+}
+
+export const SECURITY_HEADERS = securityHeaders(projectConfig.clearSiteData);
 
 /**
  * Le navigateur ne garde rien de la page : c'est elle qui désigne le script à exécuter. En

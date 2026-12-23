@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { pageFile } from "../../scripts/pages.mjs";
 import { projectConfig, publicPages } from "../../src/project/config";
-import { assetCacheControl, HTTPS_ONLY_HEADERS, PAGE_CACHE_CONTROL, SECURITY_HEADERS } from "../../src/shared/security-headers";
+import { assetCacheControl, HTTPS_ONLY_HEADERS, PAGE_CACHE_CONTROL, SECURITY_HEADERS, securityHeaders } from "../../src/shared/security-headers";
 import { built } from "./support/built";
 
 /** Les règles du fichier, dans l'ordre : l'adresse, puis ses lignes d'en-têtes. */
@@ -46,6 +46,16 @@ describe("en-têtes des fichiers servis sans le Worker", () => {
       expect(parsed.get(path), path).toEqual(["! Cache-Control", `Cache-Control: ${assetCacheControl(path)}`]);
     }
     expect(Object.keys(manifest).some((path) => assetCacheControl(path).includes("immutable"))).toBe(true);
+  });
+});
+
+describe("après une intrusion", () => {
+  it("demande au navigateur d'effacer ce que le site y a laissé, si le réglage est allumé", () => {
+    const { "Clear-Site-Data": cleaning, ...others } = securityHeaders(true);
+    expect(cleaning).toBe('"cache", "storage"');
+    expect(others).toEqual(securityHeaders(false));
+    // Les autres tests comparent chaque réponse à cette liste : l'en-tête part donc partout.
+    expect(SECURITY_HEADERS).toEqual(securityHeaders(projectConfig.clearSiteData));
   });
 });
 

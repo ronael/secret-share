@@ -35,7 +35,7 @@ Une demande attend 7 jours (`limits.requestSeconds`). Une fois répondue, elle 
 | --- | --- | --- |
 | Un autre de vos serveurs (un VPS, par exemple) | Rien qui concerne ce service | Tout |
 | Le stockage Cloudflare (R2, Durable Objects) | Du chiffré (tous les textes à la même taille, les fichiers à 64 Kio près), des dates, des empreintes de jetons | Tous les contenus, passés et futurs |
-| Le compte Cloudflare ou le jeton de déploiement | La possibilité de servir un code modifié qui volerait les secrets créés ou ouverts ensuite | Les secrets déjà lus ou expirés. Le contrôle quotidien voit une erreur ou une modification grossière, pas un attaquant prudent, qui peut lui réserver la bonne version |
+| Le compte Cloudflare ou le jeton de déploiement | La possibilité de servir un code modifié qui volerait les secrets créés ou ouverts ensuite, et qui peut rester dans les navigateurs qui l'ont reçu (voir « Après une intrusion ») | Les secrets déjà lus ou expirés. Le contrôle quotidien voit une erreur ou une modification grossière, pas un attaquant prudent, qui peut lui réserver la bonne version |
 | Une bibliothèque livrée au navigateur (React, Motion) | Une mise à jour piégée verrait les secrets en clair, à la création comme à l'ouverture | Rien, si elle passe. D'où les versions exactes, les sept jours d'attente avant d'installer une nouvelle version, et la relecture de chaque mise à jour, que propose Dependabot une fois par mois |
 | Le compte GitHub | La possibilité de pousser du code | La production : rien n'est déployé sans votre poste, votre clé GPG et votre « oui » après relecture. Le script de mise en ligne vient toutefois du même dépôt : relisez ce que vous récupérez avant de lancer la moindre commande |
 | La passkey du tableau de bord, ou un navigateur où il est ouvert | Les totaux de chaque jour, et de quoi effacer un secret ou une demande dont il a déjà le lien | Tous les contenus : le tableau de bord n'a aucun accès au stockage, et ne sait pas quels secrets existent |
@@ -52,7 +52,7 @@ Le contrôle quotidien vérifie d'abord la signature de la dernière étiquette 
 
 Tout cela porte sur ce que reçoit le navigateur. Le programme du serveur, lui, ne se compare pas au code publié : le contrôle voit seulement qu'un secret de test ne s'ouvre qu'une fois. Modifié, ce programme pourrait garder le chiffré ou le donner deux fois, sans pouvoir le lire.
 
-La page n'est jamais gardée en cache, et elle donne l'empreinte entière de son script et de sa feuille de style : le navigateur refuse tout autre contenu. Une correction s'applique donc dès la visite suivante, y compris dans un onglet que le téléphone restaure. Seule une page déjà ouverte garde l'ancien script, jusqu'à ce qu'on la recharge.
+La page n'est jamais gardée en cache, et elle donne l'empreinte entière de son script et de sa feuille de style : le navigateur refuse tout autre contenu. Une correction s'applique donc dès la visite suivante, y compris dans un onglet que le téléphone restaure. Seule une page déjà ouverte garde l'ancien script, jusqu'à ce qu'on la recharge. Cela vaut pour les pages que nous servons : une page piégée, elle, choisit combien de temps le navigateur la garde (voir « Après une intrusion »).
 
 Cloudflare voit les métadonnées : adresses IP, heures, tailles arrondies et, quand la création est réservée, l'identité Access de la personne qui crée. Les journaux par requête du Worker sont désactivés, mais ceux de Cloudflare existent.
 
@@ -95,7 +95,7 @@ Le contrôle quotidien se laisse reconnaître ; une visite ordinaire, non. Chac
 pnpm live-check --har chemin/vers/export.har https://<domaine>
 ```
 
-Rien n'est demandé au site : la commande lit l'export, et dit si chaque fichier reçu a l'empreinte de la construction et les en-têtes du code, et si la page a reçu un fichier qui n'en fait pas partie. Elle refuse un export qui contient le lien d'un secret, de son suivi ou d'une demande : chacun porte une clé ou un jeton. Ce contrôle ne vaut que pour la visite enregistrée, et ne protège pas la suivante ; mais comme personne ne sait quel visiteur enregistre, il rend risqué de servir une version piégée à qui que ce soit.
+Rien n'est demandé au site : la commande lit l'export, et dit si chaque fichier reçu a l'empreinte de la construction et les en-têtes du code, et si la page a reçu un fichier qui n'en fait pas partie. Elle refuse un export qui contient le lien d'un secret, de son suivi ou d'une demande : chacun porte une clé ou un jeton. Ce contrôle ne vaut que pour la visite enregistrée : il ne protège pas la suivante, et ne dit rien de ce que votre navigateur habituel aurait gardé d'une visite passée. Mais comme personne ne sait quel visiteur enregistre, il rend risqué de servir une version piégée à qui que ce soit.
 
 Le commit affiché en bas de page aide à retrouver le code en ligne, il ne prouve rien : une version piégée y écrirait ce qu'elle veut. Seule la comparaison des fichiers compte.
 
@@ -147,4 +147,13 @@ Chaque mois, relisez puis fusionnez les mises à jour proposées par Dependabot,
 
 Chaque année, prolongez la clé GPG avant son expiration, puis exportez de nouveau sa clé publique dans `.github/deploy-key.asc` : son empreinte ne change pas, mais sa date d'expiration, si. Le script de mise en ligne donne la commande et refuse tant que le fichier n'est pas à jour. Renouvelez le jeton Cloudflare avant sa date de fin. Avancez `compatibility_date` dans `wrangler.jsonc` après lecture des changements de Cloudflare. Comparez le nombre d'itérations PBKDF2 aux recommandations de l'OWASP du moment. Ce nombre est fixé par la version 1 du format de lien : l'augmenter demande une version 2, la lecture de la version 1 restant possible pendant les 7 jours où d'anciens liens peuvent encore servir.
 
-Si le contrôle d'intégrité échoue, n'utilisez plus le service jusqu'à comprendre pourquoi : soit une option de la zone réécrit les pages, soit quelqu'un a déployé à votre place, soit un secret de test n'est pas passé, et le rapport dit si c'est le texte ou le fichier. Si un destinataire voit « déjà ouvert » sans l'avoir ouvert, considérez le contenu comme connu d'un tiers et changez-le à la source.
+Si le contrôle d'intégrité échoue, n'utilisez plus le service jusqu'à comprendre pourquoi : soit une option de la zone réécrit les pages, soit quelqu'un a déployé à votre place (voir « Après une intrusion »), soit un secret de test n'est pas passé, et le rapport dit si c'est le texte ou le fichier. Si un destinataire voit « déjà ouvert » sans l'avoir ouvert, considérez le contenu comme connu d'un tiers et changez-le à la source.
+
+## Après une intrusion
+
+Si quelqu'un a pu servir un autre code que le vôtre, remettre le bon en ligne ne suffit pas. Une page piégée peut demander au navigateur de la garder un an, ou y installer un service worker, un programme qui répond à la place du site. Les personnes qui l'ont reçue la retrouvent alors à leur visite suivante, même le site réparé. Dans l'ordre :
+
+1. Reprenez le compte, depuis un appareil sain : supprimez tous les jetons, fermez les autres sessions, relisez les membres et le journal d'audit, puis créez un nouveau jeton.
+2. Passez `projectConfig.clearSiteData` à `true`, commitez, poussez, puis lancez `pnpm deploy:prod`. Chaque réponse porte alors `Clear-Site-Data: "cache", "storage"`, qui demande au navigateur d'effacer tout ce que le site y a laissé, et ce nouveau commit change le nom du script.
+3. Laissez ce réglage plusieurs semaines : seuls les navigateurs qui reviennent d'ici là sont nettoyés. Pendant ce temps, le site se charge moins vite et oublie la langue choisie. Remettez-le ensuite à `false`, et redéployez.
+4. Prévenez ailleurs que sur le site, par exemple en tête du README et là où vous l'avez fait connaître : qui a encore la page piégée ne lira que ce qu'elle veut bien montrer. Dites de quand à quand elle a pu être servie, que les secrets créés ou ouverts pendant ce temps sont à changer, et qu'il faut effacer les données du site dans les réglages du navigateur.

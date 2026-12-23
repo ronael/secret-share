@@ -35,7 +35,7 @@ A request waits 7 days (`limits.requestSeconds`). Once answered, it keeps its an
 | --- | --- | --- |
 | Another of your servers (a VPS, for example) | Nothing related to this service | Everything |
 | The Cloudflare storage (R2, Durable Objects) | Ciphertext (all texts at the same size, files to within 64 KiB), dates, token hashes | All contents, past and future |
-| The Cloudflare account or the deployment token | The ability to serve modified code that would steal the secrets created or opened afterwards | Secrets already read or expired. The daily check sees a mistake or a crude change, not a careful attacker, who can keep the right version for it |
+| The Cloudflare account or the deployment token | The ability to serve modified code that would steal the secrets created or opened afterwards, and that can stay in the browsers that received it (see “After an intrusion”) | Secrets already read or expired. The daily check sees a mistake or a crude change, not a careful attacker, who can keep the right version for it |
 | A library shipped to the browser (React, Motion) | A tampered update would see secrets in clear text, when they are created and when they are opened | Nothing, if it gets through. Hence the exact versions, the seven days of waiting before installing a new version, and the review of every update, which Dependabot proposes once a month |
 | The GitHub account | The ability to push code | Production: nothing is deployed without your machine, your GPG key and your “yes” after review. The deployment script does come from the same repository, though: review what you pull before running any command |
 | The dashboard's passkey, or a browser where it is open | Each day's totals, and the means to erase a secret or a request whose link they already have | All contents: the dashboard has no access to the storage, and does not know which secrets exist |
@@ -52,7 +52,7 @@ The daily check first verifies the signature of the latest `deploy-…` tag with
 
 All of this is about what the browser receives. The server's program cannot be compared with the published code: the check only sees that a test secret opens once. Modified, that program could keep the ciphertext or hand it out twice, without being able to read it.
 
-The page is never cached, and it gives the full hash of its script and stylesheet: the browser refuses any other content. A fix therefore applies from the next visit on, including in a tab that a phone restores. Only a page that is already open keeps the old script, until it is reloaded.
+The page is never cached, and it gives the full hash of its script and stylesheet: the browser refuses any other content. A fix therefore applies from the next visit on, including in a tab that a phone restores. Only a page that is already open keeps the old script, until it is reloaded. This holds for the pages we serve: a tampered page chooses how long the browser keeps it (see “After an intrusion”).
 
 Cloudflare sees metadata: IP addresses, times, rounded sizes and, when creation is restricted, the Access identity of the person creating. The Worker's per-request logs are turned off, but Cloudflare's own logs exist.
 
@@ -95,7 +95,7 @@ The daily check can be recognized; an ordinary visit cannot. Anyone can therefor
 pnpm live-check --har path/to/export.har https://<domain>
 ```
 
-Nothing is requested from the site: the command reads the export, and says whether every file received carries the build's hash and the code's headers, and whether the page received a file that is not part of the build. It refuses an export that contains the link of a secret, of its status or of a request: each carries a key or a token. This check covers only the recorded visit, and does not protect the next one; but since nobody knows which visitor is recording, it makes serving a tampered version to anyone risky.
+Nothing is requested from the site: the command reads the export, and says whether every file received carries the build's hash and the code's headers, and whether the page received a file that is not part of the build. It refuses an export that contains the link of a secret, of its status or of a request: each carries a key or a token. This check covers only the recorded visit: it does not protect the next one, and says nothing about what your usual browser may have kept from a past visit. But since nobody knows which visitor is recording, it makes serving a tampered version to anyone risky.
 
 The commit shown in the footer helps find the live code, it proves nothing: a tampered version would write whatever it wants there. Only comparing the files counts.
 
@@ -147,4 +147,13 @@ Every month, review and merge the updates Dependabot proposes, after a green CI,
 
 Every year, extend the GPG key before it expires, then export its public key again into `.github/deploy-key.asc`: its fingerprint does not change, but its expiry date does. The deployment script gives the command and refuses until the file is up to date. Renew the Cloudflare token before its end date. Move `compatibility_date` forward in `wrangler.jsonc` after reading Cloudflare's changes. Compare the number of PBKDF2 iterations with OWASP's current recommendations. That number is fixed by version 1 of the link format: raising it requires a version 2, with version 1 still readable during the 7 days old links can still be used.
 
-If the integrity check fails, stop using the service until you understand why: either a zone setting rewrites the pages, or someone deployed in your place, or a test secret did not get through, and the report says whether it was the text or the file. If a recipient finds a secret already opened without having opened it, consider the content known to a third party and change it at the source.
+If the integrity check fails, stop using the service until you understand why: either a zone setting rewrites the pages, or someone deployed in your place (see “After an intrusion”), or a test secret did not get through, and the report says whether it was the text or the file. If a recipient finds a secret already opened without having opened it, consider the content known to a third party and change it at the source.
+
+## After an intrusion
+
+If someone may have served code other than yours, putting the right code back is not enough. A tampered page can ask the browser to keep it for a year, or install a service worker there, a program that answers in place of the site. The people who received it then find it again on their next visit, even with the site repaired. In this order:
+
+1. Take the account back, from a healthy device: delete every token, close the other sessions, review the members and the audit log, then create a new token.
+2. Set `projectConfig.clearSiteData` to `true`, commit, push, then run `pnpm deploy:prod`. Every response then carries `Clear-Site-Data: "cache", "storage"`, which asks the browser to erase everything the site left there, and this new commit changes the script's name.
+3. Leave this setting on for several weeks: only the browsers that come back in the meantime are cleaned. During that time, the site loads more slowly and forgets the chosen language. Then set it back to `false`, and redeploy.
+4. Warn people elsewhere than on the site, for example at the top of the README and where you made it known: anyone who still has the tampered page only reads what it is willing to show. Say from when to when it may have been served, that the secrets created or opened during that time must be changed, and that the site's data must be erased in the browser's settings.

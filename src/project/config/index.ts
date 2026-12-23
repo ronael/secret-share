@@ -248,6 +248,13 @@ export const projectConfig = {
     textPaddedBytes: 64 * KIB,
   },
 
+  /**
+   * À allumer après une intrusion seulement (docs/security.fr.md, « Après une intrusion ») : chaque
+   * réponse demande alors au navigateur d'effacer ce que le site y a laissé, donc ce qu'une page
+   * piégée y aurait gardé. Le reste du temps, il y perdrait son cache et la langue choisie.
+   */
+  clearSiteData: false as boolean,
+
   /** Préfixes des objets dans R2. */
   storage: {
     textPrefix: "t/",
