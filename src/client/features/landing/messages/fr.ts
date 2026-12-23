@@ -174,7 +174,7 @@ export function landingFr(f: Format) {
       sample: "Wi-Fi du bureau\u00a0: tulipe-4821",
       links: {
         sent: { place: "Chez votre client", name: "Le lien à envoyer", right: "Il permet d'écrire une seule fois, et de ne rien lire." },
-        kept: { place: "Chez vous", name: "Le lien à garder", right: "Lui seul ouvre la réponse, une seule fois." },
+        kept: { place: "Chez vous", name: "Le lien à garder", right: "Il ouvre la réponse, une seule fois." },
       },
     },
     openSource: {

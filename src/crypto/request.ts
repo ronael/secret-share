@@ -18,8 +18,9 @@
  * répond vérifie donc qu'il chiffre bien pour la personne dont il a reçu le lien, même si le
  * serveur, ou quelqu'un d'autre qui aurait ce lien, lui présente une autre clé.
  *
- * Le lien de demande peut ainsi passer entre toutes les mains : il permet de répondre, jamais
- * de lire la réponse, même à qui aurait aussi une copie du serveur. Il n'y a que S pour cela.
+ * Le lien de demande peut ainsi passer entre toutes les mains : il permet de répondre, pas de lire
+ * la réponse, même à qui aurait aussi une copie du serveur. Il y faut S, ou de quoi ouvrir le double
+ * que la personne qui demande en a laissé : sa passkey ou sa phrase de passe (spare-key.ts).
  */
 import { fromBase64Url, toBase64Url } from "../shared/base64url";
 import { ANSWER_BYTES, INVITATION_BYTES, KEYRING_BYTES } from "../shared/layout";

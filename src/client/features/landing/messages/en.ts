@@ -163,7 +163,7 @@ export function landingEn(f: Format): LandingMessages {
       sample: "Office Wi-Fi: tulip-4821",
       links: {
         sent: { place: "On your client's side", name: "The link you send", right: "It lets them write once, and read nothing." },
-        kept: { place: "On your side", name: "The link you keep", right: "It alone opens the answer, only once." },
+        kept: { place: "On your side", name: "The link you keep", right: "It opens the answer, only once." },
       },
     },
     openSource: {
