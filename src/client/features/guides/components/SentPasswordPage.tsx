@@ -23,7 +23,7 @@ export function SentPasswordPage() {
       <GuideSection id="inutile" title={useless.title}>
         <Cases>
           {useless.cases.map((each) => (
-            <Template key={each} text={each} slots={{ scams: <Source {...useless.scams} /> }} />
+            <Template key={each} text={each} slots={{ signal: <Source {...useless.signal} />, scams: <Source {...useless.scams} /> }} />
           ))}
         </Cases>
       </GuideSection>

@@ -117,11 +117,12 @@ export function guidesEn(): GuidesMessages {
         title: "When a one-\u2060time link is no use",
         cases: [
           "The password will be needed again: they will copy it somewhere else, often into a message. A shared vault suits better.",
-          "You are both already on Signal, with messages that disappear on their own: a message is enough.",
+          "You are both already on Signal, with {signal}: a message is enough.",
           "Someone else reads the conversation the link goes into: they can open it first. You will know, but too late. Only a passphrase, given by phone, stops them.",
           "One of the two devices is infected: spyware sees what is on the screen.",
           "Someone asks you for a password when you did not expect it: send nothing, by any means. No official source will ask you for personal information by email, says the {scams}.",
         ],
+        signal: { label: "messages that disappear on their own", href: "https://support.signal.org/hc/en-us/articles/360007320771" },
         scams: { label: "UK's National Cyber Security Centre", href: "https://www.ncsc.gov.uk/collection/phishing-scams/spot-scams" },
       },
     },
@@ -168,8 +169,9 @@ export function guidesEn(): GuidesMessages {
         body: [
           "All this is about a past visit. On the next one, a site can send different code. A careful attacker could even recognize the machine that checks, give it the right version, and a tampered one to everyone else.",
           "Nor can you see what the server does. If it only receives encrypted text, it cannot read the secret. But it could keep a copy, or hand it over twice.",
-          "No browser can check a site's code on its own yet. A Firefox extension, {webcat}, is starting to make it possible; this site is not enrolled.",
+          "At the end of 2026, your browser does not check a site's code for you. Mozilla {mozilla}, and an experimental extension, {webcat}, does it for enrolled sites. Ours is not one of them.",
         ],
+        mozilla: { label: "is trying it in a test version of Firefox", href: "https://hacks.mozilla.org/2026/05/trustworthy-javascript-for-the-open-web/" },
         webcat: { label: "WEBCAT", href: "https://addons.mozilla.org/firefox/addon/webcat/" },
       },
       promises: {
@@ -177,8 +179,9 @@ export function guidesEn(): GuidesMessages {
         items: [
           "That our code will always be the right one. It is sent to you on every visit: we, the host or an intruder could send another one, and read the secrets that go through it.",
           "That experts have checked everything. No independent party has audited this site.",
-          "That the host sees nothing. Cloudflare sees IP addresses and connection times, and stores the encrypted secrets in the European Union. It is an American company: the courts of its country can ask it for all of that, but it does not have the key.",
+          "That the host sees nothing. Cloudflare sees IP addresses and connection times, and stores the encrypted secrets in the European Union. It is an American company, which {requests}. It could hand over all of that, but not the key: it does not have it.",
         ],
+        requests: { label: "receives requests from governments and courts", href: "https://www.cloudflare.com/transparency/" },
       },
       otherwise: {
         title: "If these limits bother you",

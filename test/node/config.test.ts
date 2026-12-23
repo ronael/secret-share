@@ -76,9 +76,9 @@ describe("configuration", () => {
       return [...new Set(publicPages().map(({ name }) => name))].toSorted();
     };
     try {
-      expect(served({})).toEqual(["compare", "home", "legal", "request"]);
-      expect(served({ comparison: false })).toEqual(["home", "legal", "request"]);
-      expect(served({ creation: "private" })).toEqual(["home", "legal"]);
+      expect(served({})).toEqual(["compare", "home", "legal", "request", "sentPassword", "trust"]);
+      expect(served({ comparison: false })).toEqual(["home", "legal", "request", "sentPassword", "trust"]);
+      expect(served({ creation: "private" })).toEqual(["home", "legal", "sentPassword", "trust"]);
     } finally {
       Object.assign(settings, { creation, comparison });
     }
