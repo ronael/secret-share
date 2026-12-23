@@ -127,6 +127,17 @@ describe("envoyer", () => {
     expect(chosen.link).toMatch(/^https:\/\/autre\.exemple\/#/);
   });
 
+  it("ne donne aucun lien quand le fichier change pendant l'envoi", async () => {
+    const path = join(folder, "journal.txt");
+    writeFileSync(path, "avant");
+    const startFile = server.startFile.bind(server);
+    server.startFile = async (request) => {
+      writeFileSync(path, "avant, puis après");
+      return startFile(request);
+    };
+    expect(await type(["send", path])).toMatchObject({ exit: EXIT.file, said: texts.send.changed, link: "" });
+  });
+
   it("dit pourquoi la création est refusée", async () => {
     server.offline = true;
     const { exit, said, terminal } = await type(["send"], { piped: "a" });
