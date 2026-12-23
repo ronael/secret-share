@@ -425,6 +425,14 @@ describe("suivre", () => {
     expect(exit).toBe(EXIT.used);
     expect(said).toContain(texts.site.follow.end({ name: "gone", reason: "opened" }).lead);
   });
+
+  it("dit aussi quand le lien mène ailleurs que prévu", async () => {
+    const { followLink } = await send("a");
+    for (const command of ["status", "erase"]) {
+      const { said } = await type([command, followLink], { env: { site: "https://pli.exemple" } });
+      expect(said, command).toBe(texts.link.elsewhere(projectConfig.domain, "pli.exemple"));
+    }
+  });
 });
 
 describe("commandes", () => {

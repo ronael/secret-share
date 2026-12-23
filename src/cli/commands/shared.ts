@@ -18,7 +18,7 @@ export function chosenSite(option: string | undefined, { env, texts }: Tools): s
 }
 
 /** Le lien mène où il veut : on le dit quand ce n'est pas là qu'on s'attendait à aller. */
-export function sayWhereItLeads({ origin }: Link, tools: Tools): void {
+function sayWhereItLeads({ origin }: Link, tools: Tools): void {
   const site = chosenSite(undefined, tools);
   if (origin !== site) tools.terminal.say(tools.texts.link.elsewhere(new URL(origin).host, new URL(site).host));
 }
@@ -39,12 +39,14 @@ function damagedLink(kind: LinkKind, { site }: Messages): string {
 /**
  * Le lien donné, ou demandé si `text` est null. Il est entier, mène à une adresse sûre, et sert à
  * ce que fait la commande : `others` dit ce qu'est un lien d'une autre sorte, et quoi en faire.
+ * S'il mène à une autre instance, la personne le sait avant que rien n'y parte.
  */
 export async function wantedLink<Other extends LinkKind = never>(
   text: string | null,
   others: Readonly<Record<Other, string>>,
-  { terminal, texts }: Tools,
+  tools: Tools,
 ): Promise<Exclude<Link, { kind: Other }>> {
+  const { terminal, texts } = tools;
   const given = text ?? (await terminal.askHidden(texts.link.ask)) ?? "";
   if (given.trim() === "") throw new Failure(EXIT.usage, texts.link.missing);
   const found = parseGivenLink(given);
@@ -58,6 +60,7 @@ export async function wantedLink<Other extends LinkKind = never>(
     default: {
       const other = (others as Partial<Record<LinkKind, string>>)[found.kind];
       if (other !== undefined) throw new Failure(EXIT.usage, other);
+      sayWhereItLeads(found, tools);
       return found as Exclude<Link, { kind: Other }>;
     }
   }
