@@ -44,6 +44,8 @@ pnpm dev
 
 Le site s'ouvre sur <http://localhost:8787>, avec le formulaire de création en haut de la page d'accueil. Si vous réservez la création (voir « Héberger votre instance »), elle passe sur <http://localhost:8787/new> ; en local seulement, `.dev.vars` lève alors la vérification Cloudflare Access, et le Worker ne l'accepte que pour une adresse localhost.
 
+`pnpm dev:dashboard` ouvre en plus le tableau de bord privé de la personne qui tient le service, sur <http://localhost:8788>. Pour le voir rempli sans attendre de vrais chiffres, <http://localhost:8788/example> en montre d'inventés ; la fin de l'adresse choisit la situation (`#alerte`, `#nouveau`, `#panne`…).
+
 ## Vérifier
 
 `pnpm check` lance tout ce que la CI lance : les types, le linter, les tests du chiffrement et des parcours de création et d'ouverture sous Node, les tests du Worker dans le runtime de Cloudflare, et la construction.
@@ -72,11 +74,13 @@ Le chiffrement est dans `src/crypto` (WebCrypto seulement, aucune dépendance), 
 
 L'interface, dans `src/client`, est écrite en React, avec Motion pour les animations et Tailwind CSS pour le style. Le design system est dans `src/client/design-system` ; chaque écran (`landing`, `create`, `open`, `follow`) est une feature avec son adaptateur HTTP, ses cas d'usage, son état et ses composants. Seul `src/client/main.tsx` les assemble.
 
+Le tableau de bord, dans `src/dashboard`, est une autre page et un autre Worker, construits à part dans `dist/dashboard`. Il suit les mêmes règles et reprend les pièces du site, jamais ses écrans. Il ne parle au service que par `src/worker/operations.ts`.
+
 Chaque feature range ses textes dans `messages/fr.ts` et `messages/en.ts`, côte à côte. Le français sert de référence : le typage refuse un dictionnaire anglais auquel il manque un texte. `src/client/i18n` choisit la langue, écrit les tailles, les dates et les durées à la manière du pays, et retient sur l'appareil la langue choisie avec le bouton.
 
 `test/node/architecture.test.ts` fait respecter ces frontières : une feature n'en importe pas une autre, seuls les adaptateurs parlent au réseau, aucun HTML n'est inséré par chaîne de caractères, l'aléa et le chiffrement passent par WebCrypto. La politique de sécurité du contenu (CSP) interdit tout script ou style venu d'ailleurs.
 
-Tout ce qui définit l'application (nom, langues, durées, limites, réglages du chiffrement) tient dans `src/project/config/index.ts`. Un test vérifie que le domaine y concorde avec celui de `wrangler.jsonc`.
+Tout ce qui définit l'application (nom, langues, durées, limites, réglages du chiffrement) tient dans `src/project/config/index.ts`. Un test vérifie que les domaines y concordent avec ceux de `wrangler.jsonc` et de `wrangler.dashboard.jsonc`.
 
 ## Héberger votre instance
 
@@ -131,6 +135,16 @@ La mise en ligne part de votre poste, et son script parle la langue du système,
 10. Le jour du lancement, passez `projectConfig.preview.indexed` à `true` : la page cesse de demander aux moteurs de recherche de l'ignorer. Le titre, la description et l'image qu'affiche une messagerie quand on y colle un lien viennent de la même configuration ; après avoir changé ce titre ou les couleurs du site, redessinez l'image avec `pnpm preview-image`.
 
 Si Cloudflare refuse la juridiction européenne des Durable Objects sur votre offre, passez `DO_JURISDICTION` à `none` dans `wrangler.jsonc` et adaptez le test de configuration. Le stockage R2 reste dans l'Union européenne ; les Durable Objects, qui ne contiennent que des empreintes et des dates, ne sont plus épinglés.
+
+### Le tableau de bord
+
+`https://dashboard.<domaine>` dit d'abord, en une phrase, si quelque chose demande votre attention : le site ne répond plus, le contrôle quotidien a échoué ou s'est arrêté, la limite du jour approche, l'usage sort de l'ordinaire. Il montre ensuite l'usage des trente derniers jours, en nombres seulement, et efface un lien signalé sans l'ouvrir. Il est facultatif : `pnpm deploy:prod` ne le met pas en ligne tant que ses réglages ne sont pas renseignés.
+
+1. Dans Zero Trust, créez l'équipe si ce n'est pas déjà fait, puis une application « Self-hosted » sur `dashboard.<domaine>`, sans chemin, avec une règle qui n'admet que vous.
+2. Dans `wrangler.dashboard.jsonc`, renseignez `account_id`, l'adresse (la même que `dashboardConfig.domain` dans `src/project/config/index.ts`), le domaine de l'équipe dans `ACCESS_TEAM_DOMAIN`, et l'« Application Audience (AUD) Tag » dans `ACCESS_AUD`.
+3. Commitez, poussez, attendez la CI verte, puis lancez `pnpm deploy:prod` : le tableau de bord part en dernier, une fois le site en ligne et contrôlé.
+
+Le Worker du tableau de bord vérifie lui-même le jeton d'Access : une erreur de réglage le ferme à tout le monde, elle ne l'ouvre à personne. Sa page interroge GitHub sans compte, ce qui demande un dépôt public.
 
 ### Les versions suivantes
 

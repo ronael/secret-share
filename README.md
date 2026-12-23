@@ -44,6 +44,8 @@ pnpm dev
 
 The site opens at <http://localhost:8787>, with the creation form at the top of the home page. If you restrict creation (see “Host your own instance”), it moves to <http://localhost:8787/new>; locally only, `.dev.vars` then lifts the Cloudflare Access check, and the Worker accepts that only for a localhost address.
 
+`pnpm dev:dashboard` also opens the private dashboard of whoever runs the service, at <http://localhost:8788>. To see it filled without waiting for real figures, <http://localhost:8788/example> shows invented ones; the end of the address picks the situation (`#alerte`, `#nouveau`, `#panne`…).
+
 ## Verify
 
 `pnpm check` runs everything the CI runs: the types, the linter, the tests of the encryption and of the creation and opening flows under Node, the Worker tests in Cloudflare's runtime, and the build.
@@ -72,11 +74,13 @@ The encryption is in `src/crypto` (WebCrypto only, no dependency), the shared pr
 
 The interface, in `src/client`, is written in React, with Motion for animation and Tailwind CSS for styling. The design system is in `src/client/design-system`; each screen (`landing`, `create`, `open`, `follow`) is a feature with its HTTP adapter, its use cases, its state and its components. Only `src/client/main.tsx` assembles them.
 
+The dashboard, in `src/dashboard`, is another page and another Worker, built separately into `dist/dashboard`. It follows the same rules and reuses the site's parts, never its screens. It talks to the service only through `src/worker/operations.ts`.
+
 Each feature keeps its texts in `messages/en.ts` and `messages/fr.ts`, side by side. The French file is the reference: the types reject an English dictionary that lacks a text. `src/client/i18n` picks the language, writes sizes, dates and durations the local way, and remembers, on the device, the language chosen with the button.
 
 `test/node/architecture.test.ts` enforces these boundaries: a feature does not import another, only adapters talk to the network, no HTML is inserted from strings, randomness and encryption go through WebCrypto. The Content Security Policy forbids any script or style from elsewhere.
 
-Everything that defines the application (name, languages, durations, limits, encryption settings) lives in `src/project/config/index.ts`. A test checks that the domain there matches the one in `wrangler.jsonc`.
+Everything that defines the application (name, languages, durations, limits, encryption settings) lives in `src/project/config/index.ts`. A test checks that the domains there match those in `wrangler.jsonc` and `wrangler.dashboard.jsonc`.
 
 ## Host your own instance
 
@@ -131,6 +135,16 @@ Deployment starts from your own machine, and its script speaks your system's lan
 10. On launch day, set `projectConfig.preview.indexed` to `true`: the page stops asking search engines to ignore it. The title, description and image a messaging app shows when a link is pasted come from the same config; after changing that title or the site's colours, redraw the image with `pnpm preview-image`.
 
 If Cloudflare refuses the European jurisdiction for Durable Objects on your plan, set `DO_JURISDICTION` to `none` in `wrangler.jsonc` and adapt the configuration test. The R2 storage stays in the European Union; the Durable Objects, which hold only hashes and dates, are then no longer kept there.
+
+### The dashboard
+
+`https://dashboard.<domain>` first says, in one sentence, whether anything needs your attention: the site no longer answers, the daily check failed or stopped, the daily limit is close, usage is out of the ordinary. It then shows the usage of the last thirty days, in numbers only, and erases a reported link without opening it. It is optional: `pnpm deploy:prod` does not put it online until its settings are filled in.
+
+1. In Zero Trust, create the team if you have not yet, then a “Self-hosted” application on `dashboard.<domain>`, with no path, and a rule that admits only you.
+2. In `wrangler.dashboard.jsonc`, fill in `account_id`, the address (the same as `dashboardConfig.domain` in `src/project/config/index.ts`), the team's domain in `ACCESS_TEAM_DOMAIN`, and the “Application Audience (AUD) Tag” in `ACCESS_AUD`.
+3. Commit, push, wait for a green CI, then run `pnpm deploy:prod`: the dashboard goes last, once the site is live and checked.
+
+The dashboard's Worker checks the Access token itself: a configuration mistake closes it to everyone, it opens it to nobody. Its page asks GitHub without an account, which requires a public repository.
 
 ### Later versions
 

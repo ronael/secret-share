@@ -11,7 +11,8 @@
 // verte et ait construit les mêmes fichiers, signe une étiquette deploy-… avec la
 // clé épinglée, déploie avec le jeton du trousseau macOS, contrôle le site en ligne
 // dans Chrome (scripts/live-check.mjs) et pousse l'étiquette. Si le contrôle échoue,
-// il propose de revenir à la version précédente.
+// il propose de revenir à la version précédente. Le tableau de bord privé part en dernier,
+// si ses réglages sont renseignés (README, « Le tableau de bord »).
 //
 // Usage : pnpm deploy:dry-run   toutes les vérifications, rien n'est signé ni déployé
 //         pnpm deploy:prod      la mise en ligne
@@ -22,12 +23,15 @@ import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { deployConfig, projectConfig } from "../src/project/config/index.ts";
+import { dashboardConfig, deployConfig, projectConfig } from "../src/project/config/index.ts";
 import { say } from "./language.mjs";
 import { checkLiveSite } from "./live-check.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const dryRun = process.argv.includes("--dry-run");
+
+const SITE_FILE = "wrangler.jsonc";
+const DASHBOARD_FILE = "wrangler.dashboard.jsonc";
 
 /** Rien n'est parti. */
 class Refusal extends Error {}
@@ -48,6 +52,11 @@ function capture(command, args) {
   return { status: result.error ? -1 : result.status, stdout: (result.stdout ?? "").trim(), stderr: (result.stderr ?? "").trim() };
 }
 
+/** Lance le wrangler du projet, dont la sortie s'affiche ; vrai s'il a réussi. */
+function wranglerSucceeds(args, env) {
+  return spawnSync(join(root, "node_modules", ".bin", "wrangler"), args, { cwd: root, stdio: "inherit", env }).status === 0;
+}
+
 function step(message) {
   console.log(`\n${message}`);
 }
@@ -64,9 +73,9 @@ function isSigned(tag) {
   return status === 0 && validSig?.trim().split(" ").at(-1) === deployConfig.signingKeyFingerprint;
 }
 
-/** wrangler.jsonc sans ses commentaires de ligne (aucune de ses chaînes ne contient « // »). */
-async function readWranglerConfig() {
-  const source = await readFile(join(root, "wrangler.jsonc"), "utf8");
+/** Une configuration de wrangler sans ses commentaires de ligne (aucune de ses chaînes ne contient « // »). */
+async function readWranglerConfig(file) {
+  const source = await readFile(join(root, file), "utf8");
   const json = source
     .split("\n")
     .map((line) => (line.trimStart().startsWith("//") ? "" : line))
@@ -74,8 +83,25 @@ async function readWranglerConfig() {
   return JSON.parse(json);
 }
 
+/** Ce qui manque à un Worker pour vérifier lui-même le jeton de Cloudflare Access : l'équipe, l'audience, ou les deux. */
+function missingAccess(file, vars) {
+  const missing = [];
+  if (!/^[a-z0-9-]+\.cloudflareaccess\.com$/.test(vars.ACCESS_TEAM_DOMAIN ?? "") || vars.ACCESS_TEAM_DOMAIN.startsWith("a-renseigner")) {
+    missing.push(say(`ACCESS_TEAM_DOMAIN dans ${file} : le domaine de l'équipe Zero Trust`, `ACCESS_TEAM_DOMAIN in ${file}: the Zero Trust team domain`));
+  }
+  if (!/^[0-9a-f]{32,}$/.test(vars.ACCESS_AUD ?? "")) {
+    missing.push(
+      say(
+        `ACCESS_AUD dans ${file} : l'« Application Audience (AUD) Tag » de l'application Access`,
+        `ACCESS_AUD in ${file}: the Access application's "Application Audience (AUD) Tag"`,
+      ),
+    );
+  }
+  return missing;
+}
+
 async function checkConfiguration() {
-  const wrangler = await readWranglerConfig();
+  const wrangler = await readWranglerConfig(SITE_FILE);
   const vars = wrangler.vars ?? {};
   const missing = [];
   if (!/^[0-9a-f]{32}$/.test(wrangler.account_id ?? "")) {
@@ -89,20 +115,8 @@ async function checkConfiguration() {
       ),
     );
   }
-  // Création réservée : le Worker vérifie lui-même le jeton d'Access, il lui faut l'équipe et l'audience.
-  if (projectConfig.creation === "private") {
-    if (!/^[a-z0-9-]+\.cloudflareaccess\.com$/.test(vars.ACCESS_TEAM_DOMAIN ?? "") || vars.ACCESS_TEAM_DOMAIN.startsWith("a-renseigner")) {
-      missing.push(say("ACCESS_TEAM_DOMAIN dans wrangler.jsonc : le domaine de l'équipe Zero Trust", "ACCESS_TEAM_DOMAIN in wrangler.jsonc: the Zero Trust team domain"));
-    }
-    if (!/^[0-9a-f]{32,}$/.test(vars.ACCESS_AUD ?? "")) {
-      missing.push(
-        say(
-          "ACCESS_AUD dans wrangler.jsonc : l'« Application Audience (AUD) Tag » de l'application Access",
-          'ACCESS_AUD in wrangler.jsonc: the Access application\'s "Application Audience (AUD) Tag"',
-        ),
-      );
-    }
-  }
+  // Création réservée : seul Access dit qui peut créer un secret.
+  if (projectConfig.creation === "private") missing.push(...missingAccess(SITE_FILE, vars));
   // Création ouverte : personne ne peut lire ce qui est déposé, seul un signalement permet d'agir.
   if (projectConfig.creation === "public" && !/^[^@\s]+@[^@\s.]+(?:\.[^@\s.]+)+$/.test(projectConfig.contact.abuse ?? "")) {
     missing.push(
@@ -126,6 +140,24 @@ async function checkConfiguration() {
     );
   }
   return wrangler;
+}
+
+/**
+ * Vrai si le tableau de bord part avec le site. Il est facultatif : sans aucun de ses deux
+ * réglages d'Access, il reste hors ligne. Un seul des deux est un oubli.
+ */
+async function includesDashboard() {
+  const { vars } = await readWranglerConfig(DASHBOARD_FILE);
+  const missing = missingAccess(DASHBOARD_FILE, vars);
+  if (missing.length === 1) throw new Refusal(`${say("valeur à renseigner :", "value to fill in:")}\n  ${missing[0]}`);
+  if (missing.length === 0) return true;
+  console.log(
+    say(
+      "  Le tableau de bord reste hors ligne : ses réglages ne sont pas renseignés (README, « Le tableau de bord »).",
+      '  The dashboard stays offline: its settings are not filled in (README, "The dashboard").',
+    ),
+  );
+  return false;
 }
 
 /** La commande qui exporte la clé publique, avec sa seule identité sans adresse. */
@@ -295,9 +327,27 @@ function readToken() {
   return token.stdout;
 }
 
+/** Le tableau de bord, une fois le site en ligne et contrôlé : un échec ici ne le touche pas. */
+function deployDashboard(env) {
+  step(say("8. Tableau de bord", "8. Dashboard"));
+  const args = ["deploy", "--config", DASHBOARD_FILE];
+  if (!wranglerSucceeds(args, env)) {
+    const again = `CLOUDFLARE_API_TOKEN="$(security find-generic-password -s ${deployConfig.keychainService} -w)" pnpm exec wrangler ${args.join(" ")}`;
+    throw new Incident(
+      say(
+        `Le site est en ligne et vérifié, mais pas le tableau de bord. À relancer :\n  ${again}`,
+        `The site is live and checked, but not the dashboard. Run again:\n  ${again}`,
+      ),
+    );
+  }
+  const url = `https://${dashboardConfig.domain}/`;
+  console.log(say(`\nTableau de bord : ${url} (Cloudflare Access doit vous y demander de vous connecter).`, `\nDashboard: ${url} (Cloudflare Access must ask you to sign in there).`));
+}
+
 async function main() {
   step("1. Configuration");
   const wrangler = await checkConfiguration();
+  const withDashboard = await includesDashboard();
   await checkPublishedKey();
   step(say("2. Dépôt", "2. Repository"));
   const head = checkGit();
@@ -323,7 +373,7 @@ async function main() {
   console.log(say(`  ${tag} signée par la clé ${deployConfig.signingKeyFingerprint}.`, `  ${tag} signed with key ${deployConfig.signingKeyFingerprint}.`));
   step(say("6. Déploiement", "6. Deployment"));
   const wranglerDoes = (args) => {
-    if (spawnSync(join(root, "node_modules", ".bin", "wrangler"), args, { cwd: root, stdio: "inherit", env }).status === 0) return;
+    if (wranglerSucceeds(args, env)) return;
     capture("git", ["tag", "--delete", tag]);
     const command = `wrangler ${args.slice(0, 4).join(" ")}`;
     throw new Refusal(say(`${command} a échoué ; l'étiquette locale est retirée`, `${command} failed; the local tag was removed`));
@@ -344,11 +394,7 @@ async function main() {
     console.error(say(`  Déployé, mais le site ne passe pas le contrôle :\n    ${problems.join("\n    ")}`, `  Deployed, but the site fails the check:\n    ${problems.join("\n    ")}`));
     const back =
       (await ask(say(`\nTapez « oui » pour revenir tout de suite à la version précédente : `, `\nType "yes" to go back to the previous version right away: `))) &&
-      spawnSync(join(root, "node_modules", ".bin", "wrangler"), ["rollback", "--message", say(`Contrôle en ligne échoué après ${tag}`, `Live check failed after ${tag}`), "--yes"], {
-        cwd: root,
-        stdio: "inherit",
-        env,
-      }).status === 0;
+      wranglerSucceeds(["rollback", "--message", say(`Contrôle en ligne échoué après ${tag}`, `Live check failed after ${tag}`), "--yes"], env);
     throw new Incident(
       [
         back
@@ -374,6 +420,7 @@ async function main() {
     );
   }
   console.log(say(`\nEn ligne : https://${projectConfig.domain}/ (${tag}).`, `\nLive: https://${projectConfig.domain}/ (${tag}).`));
+  if (withDashboard) deployDashboard(env);
 }
 
 try {

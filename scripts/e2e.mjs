@@ -1,14 +1,16 @@
 // Le contrôle du site en ligne, joué à chaque commit sur un Worker local : Chrome compare
 // chaque fichier à la construction, puis crée un secret, l'ouvre, et vérifie qu'un second
 // navigateur le trouve déjà ouvert. Un autre secret est effacé avant d'être lu, puis une
-// visite enregistrée en HAR passe le contrôle hors ligne (`pnpm live-check --har`). Lancé
-// par la CI (.github/workflows/ci.yml) ; en local, `pnpm e2e` demande Google Chrome.
+// visite enregistrée en HAR passe le contrôle hors ligne (`pnpm live-check --har`). Le tableau
+// de bord privé, relié à ce Worker, doit enfin avoir compté ces deux secrets. Lancé par la CI
+// (.github/workflows/ci.yml) ; en local, `pnpm e2e` demande Google Chrome.
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { unstable_startWorker } from "wrangler";
+import { GITHUB_API } from "../src/dashboard/protocol.ts";
 import { say } from "./language.mjs";
 import { checkHar, checkLiveSite, sendSecret, stage, visitor } from "./live-check.mjs";
 
@@ -19,6 +21,9 @@ const SCREEN = {
   erased: /^The link no longer works\./,
   withdrawn: /^This secret was withdrawn\./,
 };
+
+/** Ce que dit alors le tableau de bord : deux secrets créés, un ouvert, un effacé, et un site que GitHub n'a jamais vu en ligne. */
+const BOARD = { today: "Today", created: "2 of 3,000", opened: "1 opened", verdict: /^Not online yet\./ };
 
 /**
  * La page ne prend pas pour un oui un clic trop proche du premier (CONFIRM_AFTER_MS,
@@ -96,33 +101,72 @@ async function recordedVisitProblems(origin) {
   }
 }
 
-/** Un port libre : le Worker doit savoir d'avance à quelle adresse on l'appelle. */
-const port = await new Promise((resolve) => {
-  const probe = createServer().listen(0, "localhost", () => {
-    const { port: free } = probe.address();
-    probe.close(() => resolve(free));
+/** Un port libre : un Worker doit savoir d'avance à quelle adresse on l'appelle. */
+function freePort() {
+  return new Promise((resolve) => {
+    const probe = createServer().listen(0, "localhost", () => {
+      const { port } = probe.address();
+      probe.close(() => resolve(port));
+    });
   });
-});
+}
 
-const worker = await unstable_startWorker({
-  config: "wrangler.jsonc",
-  // Comme `pnpm dev` (--infer-origin-from-routes=false) : le Worker se sait en local, et
-  // ne renvoie pas vers le domaine en HTTPS.
-  dev: { server: { hostname: "localhost", port }, origin: { hostname: `localhost:${port}`, secure: false }, inspector: false, persist: false },
-  // Ceux de .dev.vars.example : le runtime local ne gère pas les juridictions.
-  bindings: {
-    DEV_SKIP_ACCESS: { type: "plain_text", value: "1" },
-    DO_JURISDICTION: { type: "plain_text", value: "none" },
-  },
-});
+/** Où les Workers de ce parcours se trouvent l'un l'autre, sans voir ceux d'un `pnpm dev` ouvert à côté. */
+const registry = await mkdtemp(join(tmpdir(), "workers-"));
+
+async function startWorker(config, vars) {
+  const port = await freePort();
+  const worker = await unstable_startWorker({
+    config,
+    // Comme `pnpm dev` (--infer-origin-from-routes=false) : le Worker se sait en local, et
+    // ne renvoie pas vers le domaine en HTTPS.
+    dev: { server: { hostname: "localhost", port }, origin: { hostname: `localhost:${port}`, secure: false }, inspector: false, persist: false, registry },
+    bindings: Object.fromEntries(Object.entries(vars).map(([name, value]) => [name, { type: "plain_text", value }])),
+  });
+  await worker.ready;
+  return worker;
+}
+
+/** Le tableau de bord, à la suite des deux secrets du parcours : il les a comptés, et rien n'échoue dans sa page. */
+async function dashboardProblem(site) {
+  const worker = await startWorker("wrangler.dashboard.jsonc", { DEV_SKIP_ACCESS: "1", SITE_ORIGIN: site });
+  const browser = await chromium.launch({ channel: "chrome" });
+  try {
+    return await stage(say("tableau de bord", "dashboard"), async () => {
+      const page = await visitor(browser);
+      const errors = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
+      // GitHub compte les demandes par adresse, et la CI partage la sienne : il répond ici d'un dépôt jamais mis en ligne.
+      await page.route(`${GITHUB_API}/**`, (route) =>
+        route.fulfill({ json: route.request().url().includes("/runs") ? { workflow_runs: [] } : [], headers: { "Access-Control-Allow-Origin": "*" } }),
+      );
+      await page.goto((await worker.url).href);
+      const today = page.getByRole("region", { name: BOARD.today });
+      await today.getByText(BOARD.created, { exact: true }).waitFor();
+      await today.getByText(BOARD.opened, { exact: true }).waitFor();
+      await page.getByRole("heading", { name: BOARD.verdict }).waitFor();
+      if (errors.length > 0) throw new Error(errors.join(" ; "));
+    });
+  } finally {
+    await browser.close();
+    await worker.dispose();
+  }
+}
+
+// Ceux de .dev.vars.example : le runtime local ne gère pas les juridictions.
+const service = await startWorker("wrangler.jsonc", { DEV_SKIP_ACCESS: "1", DO_JURISDICTION: "none" });
 let problems;
 try {
-  await worker.ready;
-  const { origin } = await worker.url;
+  const { origin } = await service.url;
   const erasing = await withdrawalProblem(origin);
   problems = [...(await checkLiveSite(origin)), ...(erasing === null ? [] : [erasing]), ...(await recordedVisitProblems(origin))];
+  // Si le parcours a échoué, ses comptes ne veulent plus rien dire.
+  const board = problems.length === 0 ? await dashboardProblem(origin) : null;
+  if (board !== null) problems.push(board);
 } finally {
-  await worker.dispose();
+  await service.dispose();
+  await rm(registry, { recursive: true, force: true });
 }
 if (problems.length > 0) {
   console.error(`${say("Parcours en échec :", "Run failed:")}\n  ${problems.join("\n  ")}`);
@@ -130,7 +174,7 @@ if (problems.length > 0) {
 }
 console.log(
   say(
-    "Parcours réussi : fichiers conformes, secret ouvert une fois, puis refusé, un autre effacé avant d'être lu, et visite enregistrée conforme.",
-    "Run passed: files match, the secret opened once, then was refused, another was erased before being read, and the recorded visit matches.",
+    "Parcours réussi : fichiers conformes, secret ouvert une fois, puis refusé, un autre effacé avant d'être lu, visite enregistrée conforme, et tableau de bord juste.",
+    "Run passed: files match, the secret opened once, then was refused, another was erased before being read, the recorded visit matches, and the dashboard counted right.",
   ),
 );
