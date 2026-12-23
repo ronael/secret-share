@@ -8,7 +8,11 @@ export interface RequestKeeper {
   collect(id: string, token: string): Promise<CollectResponse>;
   /** L'annule, sauf si quelqu'un a déjà répondu. */
   cancel(id: string, token: string): Promise<CancelResponse>;
-  /** Garde un double chiffré de la clé du lien privé. Il remplace le précédent de la même sorte. */
+}
+
+/** Ce dont a besoin du serveur qui veut retrouver sa demande sans en garder le lien privé. */
+export interface SpareKeeper {
+  /** Garde un double chiffré de la clé de ce lien. Il remplace le précédent de la même sorte. */
   keepSpareKey(id: string, request: SpareKeyRequest): Promise<SpareKeyResponse>;
 }
 

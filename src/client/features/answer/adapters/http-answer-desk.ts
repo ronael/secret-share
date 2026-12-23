@@ -9,9 +9,9 @@ import {
   type WithdrawRequest,
 } from "../../../../shared/protocol";
 import { ApiError, postJson, sendForJson } from "../../../core/http";
-import type { AnswerDesk } from "../ports";
+import type { AnswerDesk, SpareKeeper } from "../ports";
 
-export class HttpAnswerDesk implements AnswerDesk {
+export class HttpAnswerDesk implements AnswerDesk, SpareKeeper {
   status(id: string): Promise<RequestStatusResponse> {
     return sendForJson(apiPaths.requestStatus, { method: "GET", headers: secretHeader(id) });
   }

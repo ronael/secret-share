@@ -2,10 +2,13 @@
  * Point d'entrée de l'outil en ligne de commande, et seul lieu d'assemblage : il choisit la langue,
  * relie les commandes au terminal, aux fichiers et au réseau, et rend le code de sortie.
  */
+import { setTimeout as delay } from "node:timers/promises";
 import { createFormat } from "../client/i18n/format";
 import { detectLocale, regionalTag } from "../client/i18n/locale";
 import { cliConfig } from "../project/config/index";
-import { HttpSecretServer } from "./adapters/http-server";
+import { Http } from "./adapters/http";
+import { HttpRequestServer } from "./adapters/http-requests";
+import { HttpSecretServer } from "./adapters/http-secrets";
 import { NodeFiles } from "./adapters/node-files";
 import { NodeTerminal } from "./adapters/node-terminal";
 import { messagesIn } from "./messages/index";
@@ -50,7 +53,11 @@ const exit = await run(process.argv.slice(2), {
   terminal,
   files: new NodeFiles(),
   texts,
-  connect: (origin) => new HttpSecretServer(origin, { signal, onWaiting }),
+  connect(origin) {
+    const http = new Http(origin, { signal, onWaiting });
+    return { secrets: new HttpSecretServer(http), requests: new HttpRequestServer(http) };
+  },
+  pause: (ms) => delay(ms, undefined, { signal }),
   env: { passphrase: env[cliConfig.env.passphrase], site: env[cliConfig.env.site] },
   signal,
 });

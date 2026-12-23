@@ -335,7 +335,7 @@ export const cliConfig = {
   /** À augmenter à chaque publication : npm n'accepte jamais deux fois la même. */
   version: "0.1.0",
   /** Ce que npm affiche dans ses résultats de recherche. */
-  description: "Send a password, a text or a file through a link that opens only once, encrypted on your computer.",
+  description: "Send or request a password, a text or a file through a link that works only once, encrypted on your computer.",
   /** Les variables d'environnement qu'il lit, pour les scripts et pour qui héberge son instance. */
   env: {
     passphrase: "READONCE_PASSPHRASE",

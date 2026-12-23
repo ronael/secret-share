@@ -2,7 +2,16 @@
  * Point d'entrée du navigateur et seul lieu d'assemblage : il lit l'adresse,
  * construit les adaptateurs, relie les cas d'usage aux stores et monte l'écran.
  */
-import { buildOwnerLink, LINK_FORMAT, linkFormatOf, parseFollowFragment, parseLinkFragment, parseOwnerFragment, parseRequestFragment } from "../crypto";
+import {
+  buildOwnerLink,
+  LINK_FORMAT,
+  linkFormatOf,
+  parseFollowFragment,
+  parseLinkFragment,
+  parseOwnerFragment,
+  parseRequestFragment,
+  type RequestLink,
+} from "../crypto";
 import { type PageName, projectConfig, publicPages } from "../project/config/index";
 import { newReaderToken } from "../shared/protocol";
 import type { Route } from "./app/App";
@@ -16,8 +25,9 @@ import { createRecovering } from "./features/answer/usecases/recover-request";
 import { BrowserPasskeys } from "./features/ask/adapters/browser-passkeys";
 import { HttpRequestKeeper } from "./features/ask/adapters/http-request-keeper";
 import { askMessages } from "./features/ask/messages";
-import { createAskStore } from "./features/ask/store";
+import { type AskActions, createAskStore } from "./features/ask/store";
 import { createAsking } from "./features/ask/usecases/ask-secret";
+import { createReturning } from "./features/ask/usecases/prepare-return";
 import { HttpSecretUploader } from "./features/create/adapters/http-uploader";
 import { createMessages } from "./features/create/messages";
 import { createCreateStore } from "./features/create/store";
@@ -147,14 +157,20 @@ function followSecret(fragment: string, sent: boolean): Route {
 
 type AskRoute = Extract<Route, { name: "ask" }>;
 
+/** `link` : la demande dont on a le lien privé ; null quand elle reste à créer. */
+function askActions(link: RequestLink | null): AskActions {
+  const keeper = new HttpRequestKeeper();
+  return { asking: createAsking(keeper, origin, link), returning: createReturning(keeper, passkeys) };
+}
+
 /** Demander un secret. `returning` : le lien privé d'une demande déjà faite. */
 function askSecret(returning: { fragment: string; copied: boolean } | null): AskRoute {
   const link = returning === null ? null : parseOwnerFragment(returning.fragment);
-  const asking = createAsking(new HttpRequestKeeper(), passkeys, origin, link);
-  if (returning === null) return waitForAnswer(createAskStore(asking, "start"));
-  if (link === null) return { name: "ask", store: createAskStore(asking, "damaged") };
+  const actions = askActions(link);
+  if (returning === null) return waitForAnswer(createAskStore(actions, "start"));
+  if (link === null) return { name: "ask", store: createAskStore(actions, "damaged") };
   keep({ request: returning.fragment, copied: returning.copied });
-  const store = createAskStore(asking, "return", returning.copied);
+  const store = createAskStore(actions, "return", returning.copied);
   void store.check();
   return waitForAnswer(store);
 }
@@ -243,7 +259,7 @@ function firstRoute(): Route {
     case "exposed":
       // La clé est partie au serveur avec l'adresse : on ne s'en sert plus.
       return arrival.link === "request"
-        ? { name: "ask", store: createAskStore(createAsking(new HttpRequestKeeper(), passkeys, origin, null), "exposed") }
+        ? { name: "ask", store: createAskStore(askActions(null), "exposed") }
         : { name: "open", store: createOpenStore({ name: "invalid-link", reason: "exposed" }, false), asked: false, alone: false };
     case "page":
       return pageRoute();

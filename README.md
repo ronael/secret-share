@@ -40,9 +40,10 @@ On the server side, everything runs on Cloudflare: a Worker, one Durable Object 
 readonce send                              # asks for the text, without showing it
 readonce send contract.pdf -e 1h -p        # sends a file, for one hour, with a passphrase
 readonce open 'https://<domain>/#v1…'      # shows the text, or saves the file here
+readonce request --wait -o key.txt         # asks someone for a secret, and writes their answer to that file
 ```
 
-The result goes to standard output on its own, an exit code tells what happened, and a secret given as an argument is refused, because it would stay in the history. [src/cli/README.md](src/cli/README.md) lists every command, and [docs/security.md](docs/security.md#from-a-terminal) says what differs from the page.
+The result goes to standard output on its own, an exit code tells what happened, and a secret given as an argument is refused, because it would stay in the history. [src/cli/README.md](src/cli/README.md) lists every command, including the one that [gives a key to an AI agent](src/cli/README.md#give-a-key-to-an-agent) without pasting it into the conversation, and [docs/security.md](docs/security.md#from-a-terminal) says what differs from the page.
 
 It is a single JavaScript file, with no dependency, for Node 22.18 or later. It is not on npm yet: after `pnpm build`, run `node dist/cli/readonce.mjs`.
 
@@ -92,7 +93,7 @@ The interface, in `src/client`, is written in React, with Motion for animation a
 
 The dashboard, in `src/dashboard`, is another page and another Worker, built separately into `dist/dashboard`. It follows the same rules and reuses the site's parts, never its screens. It talks to the service only through `src/worker/operations.ts`.
 
-The command line tool, in `src/cli`, reuses the site's encryption, protocol and use cases as they are: create, open, follow. It gives them adapters made for Node, a terminal, a disk and the network, which only `src/cli/main.ts` assembles. A command is one file in `src/cli/commands`. `scripts/build-cli.mjs` turns it into an npm package in `dist/cli`, and nothing else in the repository depends on it.
+The command line tool, in `src/cli`, reuses the site's encryption, protocol and use cases as they are: create, open, follow, request, answer. It gives them adapters made for Node, a terminal, a disk and the network, which only `src/cli/main.ts` assembles. A command is one file in `src/cli/commands`. `scripts/build-cli.mjs` turns it into an npm package in `dist/cli`, and nothing else in the repository depends on it.
 
 Each feature keeps its texts in `messages/en.ts` and `messages/fr.ts`, side by side. The French file is the reference: the types reject an English dictionary that lacks a text. `src/client/i18n` picks the language, writes sizes, dates and durations the local way, and remembers, on the device, the language chosen with the button.
 
@@ -187,6 +188,8 @@ pnpm build && npm publish ./dist/cli
 ```
 
 The `./` matters: without it, npm would look for a GitHub repository named `dist/cli`.
+
+The first time, also add `npm install -g readonce` to the tool's two READMEs. The command is not there yet: as long as the name is not yours, someone else could take it, and it would install their package.
 
 ## Contributing
 

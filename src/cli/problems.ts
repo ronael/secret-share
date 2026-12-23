@@ -1,9 +1,10 @@
 /** Ce qu'on dit d'une erreur, et le code de sortie qui va avec. */
 import { ApiError } from "../client/core/http";
+import type { ClosedReason } from "../client/features/answer/usecases/answer-request";
 import { FileChangedError } from "../client/features/create/read-file";
 import { CryptoError } from "../crypto";
-import type { GoneReason } from "../shared/protocol";
-import { EXIT, EXIT_FOR_GONE, Failure } from "./exit";
+import type { GoneReason, RequestGoneReason } from "../shared/protocol";
+import { EXIT, EXIT_FOR_CLOSED, EXIT_FOR_GONE, Failure } from "./exit";
 import type { Messages } from "./messages/index";
 import { systemCode } from "./system-code";
 
@@ -16,6 +17,31 @@ export function sentence({ lead, soft, body }: { lead: string; soft: string; bod
 export function goneFailure(reason: GoneReason | null, { site }: Messages): Failure {
   const known = reason ?? "unknown";
   return new Failure(EXIT_FOR_GONE[known], sentence(site.open.end({ name: "gone", reason: known })));
+}
+
+/** Il n'y a plus de réponse à attendre. */
+export function requestGoneFailure(reason: RequestGoneReason | "unknown", { site }: Messages): Failure {
+  return new Failure(EXIT_FOR_CLOSED[reason], sentence(site.ask.end({ name: "gone", reason })));
+}
+
+/** On ne peut plus répondre. `lost` : un secret était prêt à partir. */
+export function closedFailure(reason: ClosedReason, lost: boolean, { site }: Messages): Failure {
+  return new Failure(EXIT_FOR_CLOSED[reason], sentence(site.answer.end({ name: "closed", reason, lost })));
+}
+
+/** Le lien est entier, mais le serveur ne le reconnaît pas : `said` le dit comme le site. */
+export function unrecognized(said: string): (error: unknown) => never {
+  return (error) => {
+    throw error instanceof ApiError && error.code === "bad-token" ? new Failure(EXIT.damaged, said) : error;
+  };
+}
+
+/** Les limites que seule une création rencontre ; `said` les dit selon ce qu'on créait. */
+export function creationRefused(said: (limit: "rate-limited" | "daily-limit") => string): (error: unknown) => never {
+  return (error) => {
+    const code = error instanceof ApiError ? error.code : null;
+    throw code === "rate-limited" || code === "daily-limit" ? new Failure(EXIT.refused, said(code)) : error;
+  };
 }
 
 function serverFailure(error: ApiError, texts: Messages): Failure {
@@ -45,7 +71,7 @@ export function explain(error: unknown, { signal, texts }: { signal: AbortSignal
   if (error instanceof ApiError) return serverFailure(error, texts);
   if (error instanceof CryptoError) return new Failure(EXIT.damaged, sentence(texts.site.open.end({ name: "corrupt" })));
   // Node lit un fichier au fur et à mesure, et refuse la suite s'il a changé depuis.
-  if (error instanceof FileChangedError) return new Failure(EXIT.file, texts.send.changed);
+  if (error instanceof FileChangedError) return new Failure(EXIT.file, texts.send.changed(error.fileName));
   const code = systemCode(error);
   if (code !== null) return new Failure(EXIT.file, texts.fileProblem(code));
   return new Failure(EXIT.crashed, texts.crashed(String(error)));

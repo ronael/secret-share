@@ -4,9 +4,10 @@ import { createAnswering } from "../../../src/client/features/answer/usecases/an
 import { createRecovering } from "../../../src/client/features/answer/usecases/recover-request";
 import { type AskStore, createAskStore } from "../../../src/client/features/ask/store";
 import { createAsking, type OpenRequest } from "../../../src/client/features/ask/usecases/ask-secret";
+import { createReturning } from "../../../src/client/features/ask/usecases/prepare-return";
 import { createSecret } from "../../../src/client/features/create/usecases/create-secret";
 import { createUnsealer } from "../../../src/client/features/open/usecases/open-secret";
-import { parseLinkFragment, parseOwnerFragment, parseRequestFragment } from "../../../src/crypto";
+import { parseLinkFragment, parseOwnerFragment, parseRequestFragment, type RequestLink } from "../../../src/crypto";
 import { projectConfig } from "../../../src/project/config";
 import { MemoryPasskeys } from "./memory-passkeys";
 import { MemoryRequestServer } from "./memory-requests";
@@ -32,12 +33,13 @@ export function service() {
     await store.check();
     return store;
   };
+  const actions = (link: RequestLink | null) => ({ asking: createAsking(requests, ORIGIN, link), returning: createReturning(requests, passkeys) });
   const askPage = async (privateLink: string): Promise<AskStore> => {
-    const store = createAskStore(createAsking(requests, passkeys, ORIGIN, parsed(parseOwnerFragment(hashOf(privateLink)))), "return");
+    const store = createAskStore(actions(parsed(parseOwnerFragment(hashOf(privateLink)))), "return");
     await store.check();
     return store;
   };
-  const newPage = (arrival: "start" | "damaged" | "exposed" = "start") => createAskStore(createAsking(requests, passkeys, ORIGIN, null), arrival);
+  const newPage = (arrival: "start" | "damaged" | "exposed" = "start") => createAskStore(actions(null), arrival);
   const deposit = (text: string) =>
     createSecret(secrets, { kind: "text", text }, { origin: ORIGIN, archiveName: String, ttlSeconds: requestSeconds, passphrase: null });
   const read = async (fragment: string) => createUnsealer(secrets, parsed(parseLinkFragment(fragment)))(null);

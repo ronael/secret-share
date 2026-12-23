@@ -1,5 +1,5 @@
 /** Le paquet prêt pour npm, tel que la dernière construction l'a laissé (scripts/build-cli.mjs). */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { statSync } from "node:fs";
 import { join } from "node:path";
@@ -46,6 +46,11 @@ describe("paquet de l'outil", () => {
     const commit = commitOf(root);
     const from = commit === null ? "" : ` (${commit.slice(0, 7)})`;
     expect(answer("--version", "C")).toBe(`${cliConfig.command} ${cliConfig.version}${from}\n`);
+  });
+
+  it("n'écrit pas les caractères invisibles des textes du site", () => {
+    const { stderr } = spawnSync(process.execPath, [tool, "answer", "https://pli.exemple/#d1.abc"], { encoding: "utf8", env: { LANG: "fr_FR.UTF-8" } });
+    expect(stderr).toContain("puis ouvrez-le.");
   });
 
   it.skipIf(process.platform === "win32")("se lance par son nom, comme npm l'installe", () => {

@@ -4,23 +4,38 @@
  */
 import {
   type FollowLink,
-  isFollowFragment,
   LINK_FORMAT,
-  linkFormatOf,
   parseFollowFragment,
   parseLinkFragment,
+  parseOwnerFragment,
+  parseRequestFragment,
+  type RequestLink,
   type SecretLink,
 } from "../crypto";
 import { isLocal } from "../shared/local-host";
 import { trimEndWhere } from "../shared/trim-end";
 
-export type GivenLink =
+/** Un lien entier, qui mène à une adresse sûre. */
+export type Link =
   | { kind: "secret"; origin: string; link: SecretLink }
+  /** Suivre un secret qu'on a envoyé, ou l'effacer. */
   | { kind: "follow"; origin: string; link: FollowLink }
-  /** `follow` : un lien de suivi, et non celui d'un secret. */
-  | { kind: "damaged"; follow: boolean }
+  /** Répondre à une demande de secret. */
+  | { kind: "request"; origin: string; link: RequestLink }
+  /** Le lien privé d'une demande : en lire la réponse, ou l'annuler. */
+  | { kind: "owner"; origin: string; link: RequestLink };
+
+export type LinkKind = Link["kind"];
+
+export type GivenLink =
+  | Link
+  /** `as` : la sorte de lien que c'était. */
+  | { kind: "damaged"; as: LinkKind }
   | { kind: "newer" }
   | { kind: "insecure" };
+
+/** La lettre par laquelle commence un lien, après le « # », dit ce qu'il permet (docs/format.md). */
+const KINDS: Readonly<Record<string, LinkKind>> = { v: "secret", s: "follow", d: "request", r: "owner" };
 
 /** L'adresse d'une instance ; null si l'échange pourrait y être lu ou modifié en route. */
 export function secureOrigin(address: string): string | null {
@@ -29,20 +44,44 @@ export function secureOrigin(address: string): string | null {
   return url.protocol === "https:" || (url.protocol === "http:" && isLocal(url)) ? url.origin : null;
 }
 
-export function parseGivenLink(text: string): GivenLink {
-  // Certaines messageries entourent un lien de chevrons, et cmd.exe garde les apostrophes. Le
-  // « # » récrit en « %23 » se répare : contrairement au navigateur, on n'a encore rien envoyé.
-  const bare = trimEndWhere(text.trim().replace(/^['"<]+/, ""), (character) => `'">`.includes(character));
-  const address = bare.replace(/%23/i, "#");
-  const fragment = URL.parse(address)?.hash ?? "";
-  const origin = secureOrigin(address);
+/** Certaines messageries entourent un lien de chevrons, et cmd.exe garde les apostrophes. */
+function bare(text: string): string {
+  return trimEndWhere(text.trim().replace(/^['"<]+/, ""), (character) => `'">`.includes(character));
+}
 
-  if (isFollowFragment(fragment)) {
-    const link = parseFollowFragment(fragment);
-    if (link === null) return { kind: "damaged", follow: true };
-    return origin === null ? { kind: "insecure" } : { kind: "follow", origin, link };
+/** Une adresse, entière ou non : ni un nom de fichier, ni un mot de passe. */
+export function looksLikeLink(text: string): boolean {
+  return /^https?:/i.test(bare(text));
+}
+
+function read(kind: LinkKind, fragment: string, origin: string): Link | null {
+  switch (kind) {
+    case "secret": {
+      const link = parseLinkFragment(fragment);
+      return link && { kind, origin, link };
+    }
+    case "follow": {
+      const link = parseFollowFragment(fragment);
+      return link && { kind, origin, link };
+    }
+    case "request":
+    case "owner": {
+      const link = kind === "request" ? parseRequestFragment(fragment) : parseOwnerFragment(fragment);
+      return link && { kind, origin, link };
+    }
   }
-  const link = parseLinkFragment(fragment);
-  if (link === null) return (linkFormatOf(fragment) ?? 0) > LINK_FORMAT ? { kind: "newer" } : { kind: "damaged", follow: false };
-  return origin === null ? { kind: "insecure" } : { kind: "secret", origin, link };
+}
+
+export function parseGivenLink(text: string): GivenLink {
+  // Le « # » récrit en « %23 » se répare : contrairement au navigateur, on n'a encore rien envoyé.
+  const address = bare(text).replace(/%23/i, "#");
+  const fragment = URL.parse(address)?.hash ?? "";
+  const [, letter = "", format = ""] = /^#([vsdr])(\d{1,3})\./i.exec(fragment) ?? [];
+  if (Number(format) > LINK_FORMAT) return { kind: "newer" };
+
+  const kind = KINDS[letter.toLowerCase()] ?? "secret";
+  const origin = secureOrigin(address);
+  const found = read(kind, fragment, origin ?? "");
+  if (found === null) return { kind: "damaged", as: kind };
+  return origin === null ? { kind: "insecure" } : found;
 }

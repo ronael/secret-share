@@ -19,7 +19,8 @@ import { TextArea } from "../../../design-system/TextArea";
 import { useFormat, useMessages } from "../../../i18n/context";
 import { createMessages } from "../messages";
 import { problemPlace } from "../problems";
-import { type CreateMode, type CreatePhase, type CreateState, type CreateStore, filesUsage, textUsage } from "../store";
+import type { CreateMode, CreatePhase, CreateState, CreateStore } from "../store";
+import { filesUsage, textUsage } from "../usage";
 import { FilesAnnouncement, FilesField } from "./FilesField";
 import { PassphraseField } from "./PassphraseField";
 

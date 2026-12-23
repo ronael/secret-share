@@ -40,9 +40,10 @@ Côté serveur, tout tourne sur Cloudflare : un Worker, un Durable Object par s
 readonce send                              # demande le texte, sans l'afficher
 readonce send contrat.pdf -e 1h -p         # envoie un fichier, pour une heure, avec une phrase de passe
 readonce open 'https://<domaine>/#v1…'     # affiche le texte, ou enregistre le fichier ici
+readonce request --wait -o cle.txt         # demande un secret à quelqu'un, et écrit sa réponse dans ce fichier
 ```
 
-Le résultat sort seul sur la sortie standard, un code de sortie dit ce qui s'est passé, et un secret donné en argument est refusé, parce qu'il resterait dans l'historique. [src/cli/README.fr.md](src/cli/README.fr.md) donne toutes les commandes, et [docs/security.fr.md](docs/security.fr.md#depuis-un-terminal) ce qui change par rapport à la page.
+Le résultat sort seul sur la sortie standard, un code de sortie dit ce qui s'est passé, et un secret donné en argument est refusé, parce qu'il resterait dans l'historique. [src/cli/README.fr.md](src/cli/README.fr.md) donne toutes les commandes, dont celle qui sert à [donner une clé à un agent d'IA](src/cli/README.fr.md#donner-une-clé-à-un-agent) sans la coller dans la conversation, et [docs/security.fr.md](docs/security.fr.md#depuis-un-terminal) ce qui change par rapport à la page.
 
 C'est un seul fichier JavaScript, sans dépendance, pour Node 22.18 ou plus récent. Il n'est pas encore sur npm : après `pnpm build`, lancez `node dist/cli/readonce.mjs`.
 
@@ -92,7 +93,7 @@ L'interface, dans `src/client`, est écrite en React, avec Motion pour les anima
 
 Le tableau de bord, dans `src/dashboard`, est une autre page et un autre Worker, construits à part dans `dist/dashboard`. Il suit les mêmes règles et reprend les pièces du site, jamais ses écrans. Il ne parle au service que par `src/worker/operations.ts`.
 
-L'outil en ligne de commande, dans `src/cli`, reprend tels quels le chiffrement, le protocole et les cas d'usage du site : créer, ouvrir, suivre. Il leur donne des adaptateurs faits pour Node, un terminal, un disque et le réseau, que seul `src/cli/main.ts` assemble. Une commande est un fichier de `src/cli/commands`. `scripts/build-cli.mjs` en fait un paquet npm dans `dist/cli`, et rien d'autre dans le dépôt n'en dépend.
+L'outil en ligne de commande, dans `src/cli`, reprend tels quels le chiffrement, le protocole et les cas d'usage du site : créer, ouvrir, suivre, demander, répondre. Il leur donne des adaptateurs faits pour Node, un terminal, un disque et le réseau, que seul `src/cli/main.ts` assemble. Une commande est un fichier de `src/cli/commands`. `scripts/build-cli.mjs` en fait un paquet npm dans `dist/cli`, et rien d'autre dans le dépôt n'en dépend.
 
 Chaque feature range ses textes dans `messages/fr.ts` et `messages/en.ts`, côte à côte. Le français sert de référence : le typage refuse un dictionnaire anglais auquel il manque un texte. `src/client/i18n` choisit la langue, écrit les tailles, les dates et les durées à la manière du pays, et retient sur l'appareil la langue choisie avec le bouton.
 
@@ -187,6 +188,8 @@ pnpm build && npm publish ./dist/cli
 ```
 
 Le `./` compte : sans lui, npm chercherait un dépôt GitHub nommé `dist/cli`.
+
+La première fois, ajoutez aussi `npm install -g readonce` aux deux README de l'outil. La commande n'y est pas encore : tant que le nom n'est pas à vous, quelqu'un d'autre pourrait le prendre, et elle installerait son paquet.
 
 ## Contribuer
 

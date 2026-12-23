@@ -3,7 +3,8 @@ import { type CreationProblem, creationProblem } from "../../core/creation-probl
 import { PasskeyError, type PasskeyRefusal } from "../../core/passkey";
 import { createStore, type Store } from "../../core/store";
 import { CHECKING, type Waiting as WaitingFor, watch, type WatchPhase, type WatchProblem, watchProblem, type WatchReply } from "../../core/watch";
-import type { AskReply, Asking, OpenRequest, Spared } from "./usecases/ask-secret";
+import type { AskReply, Asking, OpenRequest } from "./usecases/ask-secret";
+import type { Prepared, Returning } from "./usecases/prepare-return";
 
 /** Personne n'a encore répondu. */
 export type Waiting = WaitingFor<OpenRequest>;
@@ -100,12 +101,18 @@ function withSpare(phase: AskPhase, spare: Spare): AskPhase {
   return { ...phase, info: { ...info, spares: { ...info.spares, [spare]: true } } };
 }
 
+/** Ce que fait la page d'une demande : l'envoyer et attendre la réponse, puis préparer de quoi y revenir. */
+export interface AskActions {
+  asking: Asking;
+  returning: Returning;
+}
+
 /**
  * `arrival` : ce qu'on vient faire ici. « start » : créer une demande. « return » : retrouver la
  * sienne, par son lien privé ou parce que l'onglet s'en souvient. Sinon, pourquoi ce lien ne sert à
  * rien. `kept` : on a de quoi revenir sans cet onglet.
  */
-export function createAskStore(asking: Asking, arrival: "start" | "return" | "damaged" | "exposed", kept = arrival === "return"): AskStore {
+export function createAskStore({ asking, returning }: AskActions, arrival: "start" | "return" | "damaged" | "exposed", kept = arrival === "return"): AskStore {
   const phases: Record<typeof arrival, AskPhase> = {
     start: { name: "start", creating: false, problem: null },
     return: CHECKING,
@@ -120,19 +127,19 @@ export function createAskStore(asking: Asking, arrival: "start" | "return" | "da
     { check: async () => reply(await asking.check()), erase: async () => reply(await asking.cancel()) },
   );
 
-  async function add(spare: Spare, work: () => Promise<Spared>): Promise<boolean> {
-    const before = store.get();
-    if (before.phase.name !== "waiting" || before.adding?.busy === true) return false;
+  async function add(spare: Spare, work: (waitingFor: OpenRequest) => Promise<Prepared>): Promise<boolean> {
+    const { phase, adding } = store.get();
+    if (phase.name !== "waiting" || adding?.busy === true) return false;
     const say = (problem: SpareProblem) => {
       store.set((state) => ({ ...state, adding: { spare, busy: false, problem } }));
       return false;
     };
     store.set((state) => ({ ...state, adding: { spare, busy: true, problem: null } }));
     try {
-      const spared = await work();
-      if (spared.state === "too-short") return say("too-short");
-      if (spared.state === "gone") {
-        store.set((state) => ({ ...state, adding: null, phase: { name: "gone", reason: spared.reason } }));
+      const prepared = await work(phase.info);
+      if (prepared.state === "too-short") return say("too-short");
+      if (prepared.state === "gone") {
+        store.set((state) => ({ ...state, adding: null, phase: { name: "gone", reason: prepared.reason } }));
         return false;
       }
       // Entre-temps, la réponse a pu arriver, ou l'heure affichée changer : seul ce moyen-là s'ajoute.
@@ -145,7 +152,7 @@ export function createAskStore(asking: Asking, arrival: "start" | "return" | "da
 
   return {
     ...store,
-    takesPasskeys: asking.takesPasskeys,
+    takesPasskeys: returning.takesPasskeys,
 
     async create() {
       const { phase } = store.get();
@@ -174,8 +181,8 @@ export function createAskStore(asking: Asking, arrival: "start" | "return" | "da
       taken = true;
     },
     linkKept: () => store.set((state) => (state.kept ? state : { ...state, kept: true })),
-    addPasskey: () => add("passkey", () => asking.addPasskey()),
-    addPassphrase: (passphrase) => add("passphrase", () => asking.addPassphrase(passphrase)),
+    addPasskey: () => add("passkey", (waitingFor) => returning.withPasskey(waitingFor)),
+    addPassphrase: (passphrase) => add("passphrase", (waitingFor) => returning.withPassphrase(waitingFor, passphrase)),
     forgetProblem: () => store.set((state) => (state.adding === null || state.adding.busy ? state : { ...state, adding: null })),
     askToCancel: () => request.askToErase(),
     keep: () => request.keep(),

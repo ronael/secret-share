@@ -1,0 +1,64 @@
+/** La réponse à une demande de secret : l'attendre, et y trouver le lien du secret déposé. */
+import { ApiError } from "../../client/core/http";
+import { nextPause, REPEAT_FIRST_MS } from "../../client/core/repeat";
+import { watchProblem } from "../../client/core/watch";
+import type { Asking, AskReply } from "../../client/features/ask/usecases/ask-secret";
+import { parseLinkFragment, type SecretLink } from "../../crypto";
+import { EXIT, Failure } from "../exit";
+import { requestGoneFailure, sentence, unrecognized } from "../problems";
+import type { Tools } from "./command";
+
+/**
+ * Entre deux questions, au plus. L'offre gratuite de Cloudflare compte chaque requête, et une
+ * commande peut attendre des jours : 1 440 questions par jour, sur 100 000 pour tout le service.
+ */
+export const LONGEST_PAUSE_MS = 60_000;
+
+/** Il n'y a plus à attendre. */
+type FinalReply = Exclude<AskReply, { state: "waiting" }>;
+
+/** Une panne qui passera : la demande, elle, attend toujours. */
+function isPassing(error: unknown, signal: AbortSignal): boolean {
+  return !signal.aborted && error instanceof ApiError && watchProblem(error) !== "refused";
+}
+
+async function finalReply(asking: Asking, { pause, signal, terminal, texts }: Tools): Promise<FinalReply> {
+  let silent = false;
+  for (let wait = REPEAT_FIRST_MS; ; wait = nextPause(wait, LONGEST_PAUSE_MS)) {
+    await pause(wait);
+    try {
+      const reply = await asking.check();
+      if (reply.state !== "waiting") return reply;
+      silent = false;
+    } catch (error) {
+      if (!isPassing(error, signal)) throw error;
+      if (!silent) terminal.say(texts.server.waiting);
+      silent = true;
+    }
+  }
+}
+
+function secretIn(reply: FinalReply, { terminal, texts }: Tools): SecretLink {
+  if (reply.state === "gone") throw requestGoneFailure(reply.reason, texts);
+  const link = reply.state === "answered" ? parseLinkFragment(reply.secret) : null;
+  if (link === null) throw new Failure(EXIT.damaged, sentence(texts.site.ask.end({ name: "unreadable" })));
+  const { question, intro } = texts.site.open.answerHelp;
+  terminal.note(`${question} ${intro}`);
+  return link;
+}
+
+/** Le secret déposé en réponse, dès que quelqu'un a répondu. */
+export async function awaitAnswer(asking: Asking, tools: Tools): Promise<SecretLink> {
+  tools.terminal.say(tools.texts.request.waiting);
+  return secretIn(await finalReply(asking, tools), tools);
+}
+
+/** Le secret déposé en réponse s'il est déjà là ; sinon, `notYet` décide, sachant quand la demande expire. */
+export async function currentAnswer(
+  asking: Asking,
+  notYet: (expiresAt: number) => Promise<SecretLink>,
+  tools: Tools,
+): Promise<SecretLink> {
+  const reply = await asking.check().catch(unrecognized(tools.texts.site.ask.problem("refused")));
+  return reply.state === "waiting" ? notYet(reply.request.expiresAt) : secretIn(reply, tools);
+}

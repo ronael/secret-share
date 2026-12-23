@@ -113,6 +113,10 @@ Un secret donné en argument resterait dans l'historique du terminal, et tout pr
 
 L'outil n'écrit rien d'autre sur le disque, pas même de quoi reprendre une ouverture coupée. S'il s'arrête entre l'ouverture et l'enregistrement, le secret est perdu, et il le dit. Il vérifie donc, avant d'ouvrir, que l'endroit convient, attend le retour du réseau aussi longtemps que le serveur garde le contenu, et ne confirme la réception, ce qui fait effacer la copie du serveur, qu'une fois le fichier sur le disque.
 
+`readonce request --wait` garde pour lui le lien privé de la demande, et ne l'affiche que si l'attente s'arrête avant la réponse : d'ici là, l'écran et les journaux ne montrent que le lien à envoyer, qui ne permet pas de lire. `readonce answer` vérifie, comme la page, que la clé que présente le serveur est bien celle du lien, et rappelle que le service ne sait pas qui demande.
+
+Avec `--output`, la réponse va dans un fichier sans passer par l'écran. On peut ainsi donner une clé à un agent d'IA qui travaille dans le terminal sans la coller dans la conversation, que reçoit l'entreprise qui le fait tourner. La clé n'est pas cachée à l'agent pour autant : il a les droits de votre compte et peut lire ce fichier, et ce qu'il lit entre dans la conversation. Seule une clé limitée à ce qu'il doit faire, et retirée ensuite, borne ce qu'il pourrait en faire.
+
 Le Worker refuse une écriture venue de la page d'un autre site, qu'il reconnaît à l'en-tête `Origin` que pose tout navigateur. L'outil y met l'adresse de l'instance à laquelle il parle. Il ne contourne rien : ce contrôle protège la personne qui navigue d'une page qui agirait en son nom, et un terminal n'ouvre aucune page. La limite par adresse IP et le plafond du jour s'appliquent à lui comme aux autres.
 
 ## Création ouverte à tous

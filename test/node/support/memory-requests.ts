@@ -4,7 +4,7 @@
  */
 import { ApiError } from "../../../src/client/core/http";
 import type { AnswerDesk } from "../../../src/client/features/answer/ports";
-import type { RequestKeeper } from "../../../src/client/features/ask/ports";
+import type { RequestKeeper, SpareKeeper } from "../../../src/client/features/ask/ports";
 import { projectConfig } from "../../../src/project/config";
 import { fromBase64Url, toBase64Url } from "../../../src/shared/base64url";
 import {
@@ -41,7 +41,7 @@ async function sha256(text: string): Promise<string> {
   return toBase64Url(new Uint8Array(await crypto.subtle.digest("SHA-256", fromBase64Url(text))));
 }
 
-export class MemoryRequestServer implements RequestKeeper, AnswerDesk {
+export class MemoryRequestServer implements RequestKeeper, SpareKeeper, AnswerDesk {
   readonly requests = new Map<string, StoredRequest>();
   /** Fait échouer les prochains appels comme une connexion coupée. */
   offline = false;

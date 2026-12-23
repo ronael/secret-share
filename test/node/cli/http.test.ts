@@ -3,7 +3,9 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { buffer } from "node:stream/consumers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { HttpSecretServer } from "../../../src/cli/adapters/http-server";
+import { Http, type HttpOptions } from "../../../src/cli/adapters/http";
+import { HttpRequestServer } from "../../../src/cli/adapters/http-requests";
+import { HttpSecretServer } from "../../../src/cli/adapters/http-secrets";
 import { cliConfig } from "../../../src/project/config";
 import { apiPaths, newReaderToken, newSecretId, SECRET_ID_HEADER } from "../../../src/shared/protocol";
 
@@ -55,10 +57,12 @@ afterEach(() => {
 });
 
 const waits: boolean[] = [];
-function connect(signal = new AbortController().signal) {
+function network(options: Partial<HttpOptions> = {}) {
   waits.length = 0;
-  return new HttpSecretServer(origin, { signal, onWaiting: (waiting) => waits.push(waiting), pauseMs: 1, silenceMs: 300 });
+  const { signal } = new AbortController();
+  return new Http(origin, { signal, onWaiting: (waiting) => waits.push(waiting), pauseMs: 1, silenceMs: 300, ...options });
 }
+const connect = (options?: Partial<HttpOptions>) => new HttpSecretServer(network(options));
 const paths = () => asked.map(({ path }) => path);
 
 describe("demandes au serveur", () => {
@@ -155,14 +159,60 @@ describe("connexion qui lâche", () => {
   it("s'arrête à Ctrl+C, même quand il attend le retour du réseau", async () => {
     const stopping = new AbortController();
     script = [silent];
-    const opening = connect(stopping.signal).open(id, "jeton", newReaderToken());
+    const opening = connect({ signal: stopping.signal }).open(id, "jeton", newReaderToken());
     setTimeout(() => stopping.abort(), 50);
     await expect(opening).rejects.toBeDefined();
     expect(asked).toHaveLength(1);
 
     const again = new AbortController();
-    const server = new HttpSecretServer(origin, { signal: again.signal, onWaiting: () => again.abort(), pauseMs: 60_000 });
+    const server = connect({ signal: again.signal, onWaiting: () => again.abort(), pauseMs: 60_000 });
     await expect(server.open(id, "jeton", newReaderToken())).rejects.toBeDefined();
+    expect(asked).toHaveLength(2);
+  });
+});
+
+describe("demandes de secret", () => {
+  const reply = { token: "jeton", answer: "chiffré" };
+
+  it("désigne la demande dans un en-tête, et donne la clé de qui l'a faite dans le corps", async () => {
+    // Un serveur plus récent en dira plus (`passkey`, `passphrase`) : cela n'empêche pas de lire le reste.
+    const added = { passkey: "AAAA", passphrase: "AAAA" };
+    script = [
+      answers({ state: "answered", ...added }),
+      answers({ state: "waiting", expiresAt: 1, keyring: "d", ...added }),
+      answers({ state: "gone", reason: "cancelled" }),
+    ];
+    const server = new HttpRequestServer(network());
+    expect(await server.status(id)).toMatchObject({ state: "answered" });
+    expect(await server.collect(id, "clé")).toMatchObject({ state: "waiting", expiresAt: 1, keyring: "d" });
+    expect(await server.cancel(id, "clé")).toEqual({ state: "gone", reason: "cancelled" });
+    expect(asked.map(({ method, path }) => `${method} ${path}`)).toEqual([
+      `GET ${apiPaths.requestStatus}`,
+      `POST ${apiPaths.requestCollect}`,
+      `POST ${apiPaths.requestCancel}`,
+    ]);
+    for (const { headers } of asked) expect(headers[SECRET_ID_HEADER.toLowerCase()]).toBe(id);
+    for (const { body } of asked.slice(1)) expect(JSON.parse(body.toString())).toEqual({ token: "clé" });
+  });
+
+  it("renvoie la même réponse quand la connexion lâche : le serveur la reconnaît", async () => {
+    script = [cut, cut, answers({ state: "answered" })];
+    expect(await new HttpRequestServer(network()).answer(id, reply)).toEqual({ state: "answered" });
+    const sent = asked.filter(({ path }) => path === apiPaths.requestAnswer);
+    expect(sent.map(({ body }) => JSON.parse(body.toString()))).toEqual([reply, reply, reply]);
+    expect(waits).toEqual([true, false, true, false]);
+  });
+
+  it("dit que quelqu'un d'autre a répondu, sans insister", async () => {
+    script = [answers({ error: "conflict" }, 409)];
+    expect(await new HttpRequestServer(network()).answer(id, reply)).toEqual({ state: "taken" });
+    expect(asked).toHaveLength(1);
+  });
+
+  it("ne crée jamais deux demandes, et ne redemande pas de lui-même où elles en sont", async () => {
+    const server = new HttpRequestServer(network());
+    await expect(server.create({ ownerHash: "a", answerHash: "b", invitation: "c", keyring: "d" })).rejects.toMatchObject({ code: "network" });
+    await expect(server.collect(id, "clé")).rejects.toMatchObject({ code: "network" });
     expect(asked).toHaveLength(2);
   });
 });

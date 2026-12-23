@@ -4,7 +4,7 @@
  */
 import { type Bytes, CryptoError, openWithPasskey, openWithPassphrase, passphraseLock, type RequestLink } from "../../../../crypto";
 import type { RequestGoneReason, SpareKeys } from "../../../../shared/protocol";
-import type { AnswerDesk, PasskeyReader } from "../ports";
+import type { PasskeyReader, SpareKeeper } from "../ports";
 
 /** Les moyens qu'a laissés la personne qui demande, et que ce navigateur sait employer. */
 export interface Ways {
@@ -28,7 +28,7 @@ export interface Recovering {
   withPassphrase(passphrase: string): Promise<Recovered>;
 }
 
-export function createRecovering(desk: AnswerDesk, passkeys: PasskeyReader, request: RequestLink): Recovering {
+export function createRecovering(keeper: SpareKeeper, passkeys: PasskeyReader, request: RequestLink): Recovering {
   return {
     waysFor: ({ passkey, passphrase }) => ({ passkey: passkey !== undefined && passkeys.available, passphrase: passphrase === true }),
 
@@ -45,7 +45,7 @@ export function createRecovering(desk: AnswerDesk, passkeys: PasskeyReader, requ
 
     async withPassphrase(passphrase) {
       const lock = await passphraseLock(request.key, passphrase);
-      const reply = await desk.unlock(request.id, lock.token);
+      const reply = await keeper.unlock(request.id, lock.token);
       if (reply.state === "gone") return { state: "gone", reason: reply.reason ?? "unknown" };
       if (reply.state === "wrong") return { state: "wrong-passphrase", attemptsLeft: reply.attemptsLeft };
       return { state: "found", ownerKey: await openWithPassphrase(lock, reply.spareKey) };

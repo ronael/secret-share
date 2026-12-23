@@ -10,9 +10,9 @@ import {
   type SpareKeyResponse,
 } from "../../../../shared/protocol";
 import { postJson } from "../../../core/http";
-import type { RequestKeeper } from "../ports";
+import type { RequestKeeper, SpareKeeper } from "../ports";
 
-export class HttpRequestKeeper implements RequestKeeper {
+export class HttpRequestKeeper implements RequestKeeper, SpareKeeper {
   create(request: NewRequestRequest): Promise<CreatedResponse> {
     return postJson(apiPaths.newRequest, request);
   }

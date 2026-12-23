@@ -1,0 +1,182 @@
+import { request as httpRequest, type IncomingMessage, type OutgoingHttpHeaders } from "node:http";
+import { request as httpsRequest } from "node:https";
+import { text } from "node:stream/consumers";
+import { setTimeout as delay } from "node:timers/promises";
+import { ApiError, type ApiErrorCode, errorFor, NETWORK_PROBE_PATH } from "../../client/core/http";
+import { cliConfig } from "../../project/config/index";
+
+/** Le réseau coupé ne se dit pas toujours : sans un octet pendant ce temps, on le tient pour coupé. */
+const SILENCE_MS = 30_000;
+/** Une sonde, elle, ne porte rien : sa réponse est immédiate, ou ne viendra pas. */
+const PROBE_SILENCE_MS = 5000;
+/** Entre deux sondes, au plus. */
+const PROBE_PAUSE_MS = 5000;
+/** Avant de recommencer, au plus : un serveur en panne n'a pas besoin qu'on insiste. */
+const RETRY_PAUSE_MS = 30_000;
+/** Un morceau part par tranches, pour que l'avancement se voie sur une connexion lente. */
+const SLICE_BYTES = 256 * 1024;
+
+const RETRYABLE: ReadonlySet<ApiErrorCode> = new Set<ApiErrorCode>(["network", "unavailable"]);
+
+export interface Demand {
+  method: "GET" | "HEAD" | "POST" | "PUT";
+  path: string;
+  headers?: OutgoingHttpHeaders;
+  body?: Uint8Array;
+  onSent?: ((bytes: number) => void) | undefined;
+  silenceMs?: number;
+}
+
+/** Combien de fois recommencer, et jusqu'à quand attendre que le serveur réponde de nouveau. */
+export interface Patience {
+  sends: number;
+  until: () => number;
+}
+
+/** Comme le navigateur (features/create/adapters/http-uploader.ts), pour ce qu'on envoie. */
+export const SENDING: Patience = { sends: 3, until: () => Date.now() + 60_000 };
+
+export interface HttpOptions {
+  /** Ctrl+C. */
+  signal: AbortSignal;
+  /** Le serveur ne répond plus, et on attend son retour (vrai) ; il répond de nouveau (faux). */
+  onWaiting: (waiting: boolean) => void;
+  /** La première pause avant de recommencer ; les suivantes doublent. */
+  pauseMs?: number;
+  silenceMs?: number;
+}
+
+export const json = (path: string, payload: unknown, headers: OutgoingHttpHeaders = {}): Demand => ({
+  method: "POST",
+  path,
+  headers: { ...headers, "Content-Type": "application/json" },
+  body: new TextEncoder().encode(JSON.stringify(payload)),
+});
+
+/** La réponse n'est pas arrivée ; `cause` dit pourquoi, quand le système le sait. */
+export function networkError(cause?: unknown): ApiError {
+  const error = new ApiError("network", 0);
+  error.cause = cause;
+  return error;
+}
+
+/**
+ * Le réseau, jusqu'à une instance du service. `fetch` ne dit ni où en est un envoi, ni que le
+ * réseau se tait ; les modules de Node, si.
+ */
+export class Http {
+  readonly #origin: string;
+  readonly #options: HttpOptions;
+
+  constructor(origin: string, options: HttpOptions) {
+    this.#origin = origin;
+    this.#options = options;
+  }
+
+  /** Recommence une demande que le serveur peut recevoir deux fois sans dommage, si la réponse n'arrive pas. */
+  async insist<T>({ sends, until }: Patience, attempt: () => Promise<T>): Promise<T> {
+    const { signal, onWaiting, pauseMs = 1000 } = this.#options;
+    for (let tries = 1; ; tries++) {
+      try {
+        return await attempt();
+      } catch (error) {
+        const passing = error instanceof ApiError && RETRYABLE.has(error.code);
+        if (signal.aborted || tries >= sends || !passing) throw error;
+        onWaiting(true);
+        const back = await this.#answersAgain(Math.min(pauseMs * 2 ** (tries - 1), RETRY_PAUSE_MS), until());
+        onWaiting(false);
+        if (!back) throw error;
+      }
+    }
+  }
+
+  async askJson<T>(demand: Demand): Promise<T> {
+    const body = await this.askText(demand);
+    try {
+      return JSON.parse(body) as T;
+    } catch (error) {
+      throw networkError(error);
+    }
+  }
+
+  async askText(demand: Demand): Promise<string> {
+    return text(await this.askBytes(demand));
+  }
+
+  /** Le corps d'une réponse, à mesure qu'il arrive. Coupé en route, c'est une erreur réseau comme une autre. */
+  async askBytes(demand: Demand): Promise<AsyncIterable<Uint8Array>> {
+    const response = await this.#exchange(demand);
+    const status = response.statusCode ?? 0;
+    if (status >= 200 && status < 300) return orNetworkError(response);
+    const body = await text(response).catch(() => "");
+    // Le Worker ne redirige jamais l'API : c'est une autre adresse, ou Cloudflare Access.
+    throw status >= 300 && status < 400 ? new ApiError("session-expired", status) : errorFor(status, body);
+  }
+
+  /** Attend, puis demande au serveur s'il répond, de plus en plus espacé. Rien d'autre ne repart avant. */
+  async #answersAgain(firstPause: number, until: number): Promise<boolean> {
+    for (let pause = firstPause; ; pause = Math.min(pause * 2, PROBE_PAUSE_MS)) {
+      const left = until - Date.now();
+      if (left <= 0) return false;
+      await delay(Math.min(pause, left), undefined, { signal: this.#options.signal });
+      if (await this.#answers()) return true;
+    }
+  }
+
+  /** Toute réponse, même une erreur, dit que le réseau passe. */
+  async #answers(): Promise<boolean> {
+    try {
+      const response = await this.#exchange({ method: "HEAD", path: NETWORK_PROBE_PATH, silenceMs: PROBE_SILENCE_MS });
+      response.resume();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Envoie une demande, et attend le début de la réponse. */
+  #exchange({ method, path, headers, body, onSent, silenceMs = this.#options.silenceMs ?? SILENCE_MS }: Demand): Promise<IncomingMessage> {
+    const url = new URL(path, this.#origin);
+    const writes = method === "POST" || method === "PUT";
+    return new Promise((resolve, reject) => {
+      const request = (url.protocol === "https:" ? httpsRequest : httpRequest)(url, {
+        method,
+        signal: this.#options.signal,
+        timeout: silenceMs,
+        headers: {
+          ...headers,
+          "User-Agent": `${cliConfig.command}/${cliConfig.version}`,
+          // Le Worker refuse une écriture demandée depuis la page d'un autre site, d'après cet
+          // en-tête que tout navigateur pose. Ici, aucune page ne parle à la place de la personne.
+          ...(writes ? { Origin: this.#origin, "Content-Length": body?.length ?? 0 } : {}),
+        },
+      });
+      request.on("response", resolve);
+      request.on("error", (error) => reject(networkError(error)));
+      request.on("timeout", () => request.destroy(Object.assign(new Error("Le serveur se tait"), { code: "ETIMEDOUT" })));
+      let sent = 0;
+      const send = () => {
+        const slice = body?.subarray(sent, sent + SLICE_BYTES) ?? new Uint8Array(0);
+        if (slice.length === 0) {
+          request.end();
+          return;
+        }
+        request.write(slice, (error) => {
+          if (error) return; // L'événement « error » le dit aussi.
+          sent += slice.length;
+          onSent?.(sent);
+          send();
+        });
+      };
+      send();
+    });
+  }
+}
+
+async function* orNetworkError(chunks: AsyncIterable<Uint8Array>): AsyncGenerator<Uint8Array> {
+  try {
+    yield* chunks;
+  } catch (error) {
+    throw networkError(error);
+  }
+}

@@ -5,8 +5,8 @@ import { ApiError, isAbort } from "../../core/http";
 import { suggestPassphrase } from "../../core/passphrase";
 import { createStore, type Store } from "../../core/store";
 import { FileChangedError } from "./read-file";
+import { tooHeavy } from "./usage";
 import type { CreatedSecret, CreateOptions, SecretContent } from "./usecases/create-secret";
-import { zipSize } from "./zip";
 
 export type CreateMode = "text" | "file";
 
@@ -87,13 +87,6 @@ function problemFor(error: unknown, mode: CreateMode): CreateProblem {
   return creationProblem(error);
 }
 
-/** Des fichiers trop lourds sont signalés dès qu'on les choisit, pas au moment d'envoyer. */
-function tooHeavy(files: readonly File[]): CreateProblem | null {
-  const { bytes, limit } = filesUsage(files);
-  if (bytes <= limit) return null;
-  return files.length > 1 ? "files-too-large" : "file-too-large";
-}
-
 /** Le problème signalé disparaît dès qu'on corrige ce qui le causait. */
 function clearProblem(state: CreateState): CreatePhase {
   return state.phase.name === "editing" && state.phase.problem !== null ? { name: "editing", problem: null } : state.phase;
@@ -118,6 +111,7 @@ export function createCreateStore(createSecret: CreateSecretFn): CreateStore {
       store.set((state) => {
         const files = [...state.files, ...added];
         if (files.length > projectConfig.limits.archiveMaxFiles) return { ...state, phase: { name: "editing", problem: "too-many-files" } };
+        // Trop lourds, on le dit dès qu'on les choisit, pas au moment d'envoyer.
         return { ...state, files, phase: { name: "editing", problem: tooHeavy(files) } };
       });
     },
@@ -231,15 +225,4 @@ export function createCreateStore(createSecret: CreateSecretFn): CreateStore {
       store.set({ ...initialState(), mode: store.get().mode, ttlSeconds: store.get().ttlSeconds });
     },
   };
-}
-
-/** Taille du texte une fois encodé, comparée à la limite. */
-export function textUsage(text: string): { bytes: number; limit: number } {
-  return { bytes: textByteLength(text), limit: projectConfig.limits.textMaxBytes };
-}
-
-/** Taille de ce qui partira, comparée à la limite : le fichier, ou l'archive qui les réunit. */
-export function filesUsage(files: readonly File[]): { bytes: number; limit: number } {
-  const [file] = files;
-  return { bytes: files.length > 1 ? zipSize(files) : (file?.size ?? 0), limit: projectConfig.limits.fileMaxBytes };
 }
