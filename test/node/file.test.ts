@@ -156,6 +156,12 @@ describe("fichier chiffré", () => {
     expect((await decryptAll(keys, concat(parts))).header.name).toBe("rapportfdp.exe");
   });
 
+  it("remplace dans un nom la moitié d'un caractère, qu'un lecteur strict refuserait", async () => {
+    const keys = await deriveSecretKeys(newMasterSecret());
+    const { parts } = await encryptAll(keys, sampleBytes(10), "vacances \ud83c\udf34 \ud83d.jpg");
+    expect((await decryptAll(keys, concat(parts))).header.name).toBe("vacances \ud83c\udf34 \ufffd.jpg");
+  });
+
   it("ne retire d'un nom que les caractères invisibles ou de sens de lecture", () => {
     expect(cleanFileName("a\u200Eb\u2067c\u0000d\u0007e\uFEFF.txt")).toBe("abcde.txt");
     expect(cleanFileName("famille 👨\u200D👩\u200D👧.jpg")).toBe("famille 👨\u200D👩\u200D👧.jpg");

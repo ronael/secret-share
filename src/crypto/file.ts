@@ -84,7 +84,10 @@ export function clampFileName(name: string): string {
 }
 
 function encodeHeader(header: FileHeader): Bytes {
-  const json = utf8(JSON.stringify({ name: header.name, type: header.type, size: header.size }));
+  // Windows accepte un nom qui contient la moitié d'un caractère. JSON l'écrirait telle quelle, et un
+  // lecteur strict, celui d'Apple par exemple, refuserait tout l'en-tête.
+  const name = header.name.replace(/\p{Surrogate}/gu, "\ufffd");
+  const json = utf8(JSON.stringify({ name, type: header.type, size: header.size }));
   if (json.length > FILE_HEADER_MAX_BYTES) throw new CryptoError("too-large", "En-tête de fichier trop long");
   const prefix = new Uint8Array(4 + json.length);
   new DataView(prefix.buffer).setUint32(0, json.length);

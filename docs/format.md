@@ -78,7 +78,7 @@ stream = u32(header length) ‖ header ‖ content ‖ zeros
 header = {"name":"report.pdf","type":"application/pdf","size":12345}     JSON, at most 4,096 bytes
 ```
 
-The header is a JSON object with three members, each written once: two texts, `name` and `type`, which may be empty, and `size`, the number of bytes of the content, a whole number from 0 to 100,000,000. A reader must refuse a header of more than 4,096 bytes, or one that lacks any of the three.
+The header is a JSON object with three members, each written once: two texts, `name` and `type`, which may be empty, and `size`, the number of bytes of the content, a whole number from 0 to 100,000,000. A reader must refuse a header of more than 4,096 bytes, or one that lacks any of the three. A name can hold half a character, a cut emoji for instance: write U+FFFD in its place, or a strict reader would refuse the whole header.
 
 Each record is encrypted on its own, and the results follow one another: 65,552 bytes per record, at least one record.
 

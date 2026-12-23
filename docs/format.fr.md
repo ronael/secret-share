@@ -78,7 +78,7 @@ flux    = u32(longueur de l'en-tête) ‖ en-tête ‖ contenu ‖ zéros
 en-tête = {"name":"rapport.pdf","type":"application/pdf","size":12345}     JSON, 4 096 octets au plus
 ```
 
-L'en-tête est un objet JSON de trois membres, chacun écrit une seule fois : deux textes, `name` et `type`, qui peuvent être vides, et `size`, le nombre d'octets du contenu, un entier de 0 à 100 000 000. Un lecteur doit refuser un en-tête de plus de 4 096 octets, ou à qui manque l'un des trois.
+L'en-tête est un objet JSON de trois membres, chacun écrit une seule fois : deux textes, `name` et `type`, qui peuvent être vides, et `size`, le nombre d'octets du contenu, un entier de 0 à 100 000 000. Un lecteur doit refuser un en-tête de plus de 4 096 octets, ou à qui manque l'un des trois. Un nom peut contenir la moitié d'un caractère, un emoji coupé par exemple : écrivez U+FFFD à sa place, sans quoi un lecteur strict refuserait tout l'en-tête.
 
 Chaque bloc est chiffré à part, et les résultats se suivent : 65 552 octets par bloc, un bloc au moins.
 
