@@ -38,25 +38,27 @@ async function finalReply(asking: Asking, { pause, signal, terminal, texts }: To
   }
 }
 
-function secretIn(reply: FinalReply, texts: Tools["texts"]): SecretLink {
+function secretIn(reply: FinalReply, { terminal, texts }: Tools): SecretLink {
   if (reply.state === "gone") throw requestGoneFailure(reply.reason, texts);
   const link = reply.state === "answered" ? parseLinkFragment(reply.secret) : null;
   if (link === null) throw new Failure(EXIT.damaged, sentence(texts.site.ask.end({ name: "unreadable" })));
+  const { question, intro } = texts.site.open.answerHelp;
+  terminal.note(`${question} ${intro}`);
   return link;
 }
 
 /** Le secret déposé en réponse, dès que quelqu'un a répondu. */
 export async function awaitAnswer(asking: Asking, tools: Tools): Promise<SecretLink> {
   tools.terminal.say(tools.texts.request.waiting);
-  return secretIn(await finalReply(asking, tools), tools.texts);
+  return secretIn(await finalReply(asking, tools), tools);
 }
 
 /** Le secret déposé en réponse s'il est déjà là ; sinon, `notYet` décide, sachant quand la demande expire. */
 export async function currentAnswer(
   asking: Asking,
   notYet: (expiresAt: number) => Promise<SecretLink>,
-  { texts }: Tools,
+  tools: Tools,
 ): Promise<SecretLink> {
-  const reply = await asking.check().catch(unrecognized(texts.site.ask.problem("refused")));
-  return reply.state === "waiting" ? notYet(reply.request.expiresAt) : secretIn(reply, texts);
+  const reply = await asking.check().catch(unrecognized(tools.texts.site.ask.problem("refused")));
+  return reply.state === "waiting" ? notYet(reply.request.expiresAt) : secretIn(reply, tools);
 }

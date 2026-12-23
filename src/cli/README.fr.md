@@ -39,6 +39,8 @@ readonce answer '<lien reçu>'         # répond à une demande, comme « send�
 
 Quelqu'un a le mot de passe qu'il vous faut ? Envoyez-lui le lien que donne `readonce request`. Cette personne l'ouvre dans son navigateur, ou avec `readonce answer`, et y met un texte ou des fichiers, que vous seul pourrez lire. Le lien ne sert qu'une fois, et expire au bout de 7 jours. Le lien privé, sur la sortie d'erreur, ouvre la réponse. Avec lui, `readonce status` dit si elle est là, et `readonce erase` annule la demande tant que personne n'a répondu.
 
+Le service ne sait pas qui a répondu : toute personne qui avait le lien a pu le faire. Pour un numéro de compte, par exemple, vérifiez auprès de la personne.
+
 Avec `--wait`, la commande reste ouverte jusqu'à la réponse, puis l'ouvre comme `readonce open`. La sortie standard est alors pour la réponse, et le lien à envoyer s'affiche tout de suite sur la sortie d'erreur. Ctrl+C arrête l'attente, pas la demande : l'outil donne à ce moment-là le lien privé, et `readonce open --wait` reprend. Pour ajouter la réponse à un fichier `.env` sans l'afficher :
 
 ```sh

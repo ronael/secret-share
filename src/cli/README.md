@@ -39,6 +39,8 @@ readonce answer '<link received>'     # answers a request, like "send"
 
 Does someone else have the password you need? Send them the link that `readonce request` gives. They open it in their browser, or with `readonce answer`, and put in a text or files that only you will be able to read. The link works once, and expires after 7 days. The private link, on standard error, opens the answer. `readonce status` uses it to tell whether the answer is there, and `readonce erase` to cancel the request as long as nobody has answered.
 
+The service does not know who answered: anyone who had the link could. For an account number, for instance, check with the person.
+
 With `--wait`, the command stays open until the answer comes, then opens it like `readonce open`. Standard output is then kept for the answer, and the link to send is shown right away on standard error. Ctrl+C stops the wait, not the request: the tool then gives you the private link, and `readonce open --wait` picks up from there. To add the answer to a `.env` file without showing it:
 
 ```sh

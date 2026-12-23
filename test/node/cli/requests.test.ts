@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { EXIT } from "../../../src/cli/exit";
+import { ApiError } from "../../../src/client/core/http";
 import { createSecret } from "../../../src/client/features/create/usecases/create-secret";
 import { buildOwnerLink, parseLinkFragment, parseOwnerFragment } from "../../../src/crypto";
 import { SITE, type Situation, texts, typeOn } from "../support/command-line";
@@ -57,6 +58,8 @@ describe("demander un secret", () => {
     await answer(link, "hunter2\n");
     const { exit, terminal } = await type(["open"], { piped: privateLink });
     expect({ exit, output: terminal.output }).toEqual({ exit: EXIT.done, output: "hunter2" });
+    // Le service ne sait pas qui a répondu, et le dit comme sur la page.
+    expect(terminal.noted.join()).toContain(texts.site.open.answerHelp.intro);
     expect((await type(["open", privateLink])).exit).toBe(EXIT.used);
   });
 
@@ -147,6 +150,22 @@ describe("attendre la réponse", () => {
     expect(await type(["open", "--wait", privateLink])).toMatchObject({ exit: EXIT.used, pauses: [] });
   });
 
+  it("interrompue pendant une question au serveur, ne le croit pas en panne", async () => {
+    const stopping = new AbortController();
+    const { exit, said } = await type(["request", "--wait"], {
+      signal: stopping.signal,
+      meanwhile() {
+        requests.collect = async () => {
+          stopping.abort();
+          throw new ApiError("network", 0);
+        };
+      },
+    });
+    expect(exit).toBe(EXIT.interrupted);
+    expect(said).toContain(texts.interrupted);
+    expect(said).not.toContain(texts.server.waiting);
+  });
+
   it("n'ouvre pas une réponse qui n'irait pas à l'endroit donné, et dit comment la retrouver", async () => {
     // Un texte n'a pas de nom : il en faut un.
     const { exit, said, terminal } = await type(["request", "--wait", "-o", folder], answeredAt(1, "hunter2"));
@@ -176,6 +195,9 @@ describe("attendre la réponse", () => {
     // Ailleurs qu'avec --wait, ces options n'enregistreraient rien.
     for (const options of [["-o", path], ["-f"]]) expect(await type(["request", ...options])).toMatchObject({ exit: EXIT.usage, said: texts.request.onlyWaiting });
     expect(requests.requests.size).toBe(0);
+    // Reprise, l'attente le regarde aussi d'abord.
+    const { privateLink } = await ask();
+    expect(await type(["open", "-w", "-o", path, privateLink])).toMatchObject({ exit: EXIT.file, said: texts.open.taken(path), pauses: [] });
 
     // Demandé une seule fois, avant d'attendre.
     const agreed = await type(["request", "-w", "-o", path], { ...answeredAt(1, "après"), answers: ["oui"] });
