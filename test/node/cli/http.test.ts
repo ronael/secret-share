@@ -124,6 +124,13 @@ describe("connexion qui lâche", () => {
     expect(paths().filter((path) => path !== PROBE)).toHaveLength(3);
   });
 
+  it("laisse passer un frein de Cloudflare, sans perdre un secret déjà ouvert", async () => {
+    script = [(response) => void response.writeHead(429).end("error code: 1015"), answers({ kind: "text", ciphertext: "c" })];
+    expect(await connect().open(id, "jeton", newReaderToken())).toEqual({ kind: "text", ciphertext: "c" });
+    script = [(response) => void response.writeHead(429).end("error code: 1027")];
+    await expect(connect().open(id, "jeton", newReaderToken())).rejects.toMatchObject({ code: "quota" });
+  });
+
   it("ne recommence pas ce que le serveur refuse", async () => {
     script = [answers({ error: "bad-token", attemptsLeft: 4 }, 403)];
     await expect(connect().open(id, "jeton", newReaderToken())).rejects.toMatchObject({ code: "bad-token", attemptsLeft: 4 });

@@ -12,6 +12,10 @@ export function answerEn(f: Format): AnswerMessages {
     switch (problem) {
       case "network":
         return "The server is not responding. Check your connection, then try again.";
+      case "server":
+        return "The service is having a problem. Try again in a moment.";
+      case "throttled":
+        return "Too many requests at once from this connection. Try again in a minute.";
       case "blocked":
         return "The service refused this request. Try again in a moment, or from another connection.";
       case "quota":
@@ -39,6 +43,10 @@ export function answerEn(f: Format): AnswerMessages {
         switch (problem) {
           case "network":
             return "The connection or the server failed. Try again without closing this page: your secret is ready.";
+          case "server":
+            return "The service is having a problem. Try again in a moment, without closing this page: your secret is ready.";
+          case "throttled":
+            return "Too many requests at once from this connection. Try again in a minute, without closing this page.";
           case "blocked":
             return "The service refused to send it. Try again in a moment, without closing this page.";
           case "quota":

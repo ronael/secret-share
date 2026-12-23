@@ -6,9 +6,11 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { NodeFiles } from "../../../src/cli/adapters/node-files";
 import type { Tools } from "../../../src/cli/commands/command";
 import { EXIT } from "../../../src/cli/exit";
+import { ApiError } from "../../../src/client/core/http";
 import { createSecret } from "../../../src/client/features/create/usecases/create-secret";
 import { parseLinkFragment } from "../../../src/crypto";
 import { projectConfig } from "../../../src/project/config";
+import { nextUtcDay } from "../../../src/shared/day";
 import { SITE, type Situation, texts, typeOn } from "../support/command-line";
 import { MemoryRequestServer } from "../support/memory-requests";
 import { MemorySecretServer } from "../support/memory-server";
@@ -168,6 +170,13 @@ describe("envoyer", () => {
     expect(said).toBe(texts.site.follow.problem("network"));
     expect(terminal.output).toBe("");
   });
+
+  it("n'accuse pas la connexion quand c'est le service qui ne va pas", async () => {
+    for (const [code, problem, exit] of [["unavailable", "server", EXIT.network], ["throttled", "throttled", EXIT.refused], ["quota", "quota", EXIT.refused]] as const) {
+      server.createText = () => Promise.reject(new ApiError(code, 503));
+      expect(await type(["send"], { piped: "a" }), code).toMatchObject({ exit, said: texts.site.follow.problem(problem) });
+    }
+  });
 });
 
 describe("phrase de passe", () => {
@@ -244,6 +253,18 @@ describe("ouvrir un texte", () => {
     expect((await type(["open", link.slice(0, -1)])).exit).toBe(EXIT.damaged);
     server.offline = true;
     expect((await type(["open", link])).exit).toBe(EXIT.network);
+  });
+
+  it("refusé par Cloudflare, dit si le secret attendra encore à la réouverture", async () => {
+    const reopening = nextUtcDay(Date.now());
+    for (const [expiresAt, attends] of [[reopening, false], [reopening + 1, true]] as const) {
+      const { link } = await send("a");
+      for (const secret of server.secrets.values()) secret.expiresAt = expiresAt;
+      server.open = () => Promise.reject(new ApiError("quota", 429));
+      const { exit, said } = await type(["open", link]);
+      expect(exit).toBe(EXIT.refused);
+      expect(said.includes("still waiting"), said).toBe(attends);
+    }
   });
 
   it("à l'écran, écrit en toutes lettres ce qui agirait sur le terminal ; dans un tube, le texte exact", async () => {

@@ -68,7 +68,7 @@ export function terminalFr(f: Format) {
       "",
       "Codes de sortie",
       "    0  c'est fait                    7  phrase de passe fausse, ou absente",
-      "    1  panne de l'outil              8  le serveur ne répond pas",
+      "    1  panne de l'outil              8  serveur en panne, ou sans réponse",
       "    2  commande mal écrite           9  le service a refusé",
       "    3  lien qui a déjà servi        10  fichier impossible à lire ou à écrire",
       "    4  secret ou demande expirés    11  personne n'a encore répondu",

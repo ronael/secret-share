@@ -7,6 +7,7 @@ import { appMessages } from "../../src/client/app/messages";
 import { plainMessages } from "../../src/client/app/plain-messages";
 import type { CreationProblem } from "../../src/client/core/creation-problem";
 import type { PasskeyRefusal } from "../../src/client/core/passkey";
+import type { ServiceProblem } from "../../src/client/core/service-problem";
 import type { WatchProblem } from "../../src/client/core/watch";
 import { answerMessages } from "../../src/client/features/answer/messages";
 import type { AnswerEnd, ClaimProblem } from "../../src/client/features/answer/store";
@@ -19,11 +20,12 @@ import type { FollowEnd } from "../../src/client/features/follow/store";
 import { landingMessages } from "../../src/client/features/landing/messages";
 import { legalMessages } from "../../src/client/features/legal/messages";
 import { type EndPhase, openMessages } from "../../src/client/features/open/messages";
-import type { SealedProblem } from "../../src/client/features/open/store";
+import type { PassphraseProblem } from "../../src/client/features/open/store";
 import type { Dictionary } from "../../src/client/i18n/dictionary";
 import { createFormat } from "../../src/client/i18n/format";
 import { arrivalLocale, detectLocale, type Locale, regionalTag } from "../../src/client/i18n/locale";
 import { projectConfig, publicPages } from "../../src/project/config";
+import { nextUtcDay } from "../../src/shared/day";
 import { GONE_REASONS, REQUEST_GONE_REASONS } from "../../src/shared/protocol";
 import { stillFrench, strings, type Texts, untidy } from "./support/texts";
 
@@ -92,14 +94,12 @@ describe("mises en forme", () => {
   });
 });
 
+const SERVICE_PROBLEMS: Record<ServiceProblem, true> = { network: true, server: true, throttled: true, blocked: true, quota: true };
 const CREATION_PROBLEMS: Record<CreationProblem, true> = {
   "session-expired": true,
-  blocked: true,
   "rate-limited": true,
   "daily-limit": true,
-  quota: true,
-  network: true,
-  server: true,
+  ...SERVICE_PROBLEMS,
 };
 const CREATE_PROBLEMS: Record<CreateProblem, true> = {
   empty: true,
@@ -112,8 +112,8 @@ const CREATE_PROBLEMS: Record<CreateProblem, true> = {
   "passphrase-empty": true,
   ...CREATION_PROBLEMS,
 };
-const SEALED_PROBLEMS: Record<SealedProblem, true> = { "passphrase-required": true, "bad-passphrase": true, network: true, blocked: true, quota: true };
-const WATCH_PROBLEMS: Record<WatchProblem, true> = { network: true, blocked: true, quota: true, refused: true };
+const PASSPHRASE_PROBLEMS: Record<PassphraseProblem, true> = { "passphrase-required": true, "bad-passphrase": true };
+const WATCH_PROBLEMS: Record<WatchProblem, true> = { refused: true, ...SERVICE_PROBLEMS };
 const PASSKEY_REFUSALS: Record<PasskeyRefusal, true> = { cancelled: true, unsupported: true };
 const SPARE_PROBLEMS: Record<SpareProblem, true> = { "too-short": true, ...PASSKEY_REFUSALS, ...WATCH_PROBLEMS };
 const CLAIM_PROBLEMS: ClaimProblem[] = [
@@ -170,7 +170,10 @@ function everyText(locale: Locale): Texts {
       open.sealed.label({ kind: "text", expiresAt: 0 }),
       open.sealed.label({ kind: "file", expiresAt: 0, approxBytes: 5_000_000 }),
       open.sealed.expires("x"),
-      ...Object.keys(SEALED_PROBLEMS).flatMap((problem) => [1, 3, null].map((left) => open.sealed.problem(problem as SealedProblem, left))),
+      ...Object.keys(PASSPHRASE_PROBLEMS).flatMap((problem) => [1, 3, null].map((left) => open.sealed.passphraseProblem(problem as PassphraseProblem, left))),
+      ...Object.keys(SERVICE_PROBLEMS).flatMap((problem) =>
+        [0, null, Number.MAX_SAFE_INTEGER].map((expiresAt) => open.sealed.serviceProblem(problem as ServiceProblem, expiresAt)),
+      ),
     ],
     ends: END_PHASES.flatMap((phase) => Object.values(open.end(phase))),
     followed: [
@@ -247,7 +250,35 @@ describe("dictionnaires", () => {
   });
 
   it("disent bien les essais qui restent", () => {
-    expect(build(openMessages, "fr").sealed.problem("bad-passphrase", 1)).toContain(`1${NBSP}essai,`);
-    expect(build(openMessages, "en").sealed.problem("bad-passphrase", 3)).toContain(`3${NBSP}attempts left`);
+    expect(build(openMessages, "fr").sealed.passphraseProblem("bad-passphrase", 1)).toContain(`1${NBSP}essai,`);
+    expect(build(openMessages, "en").sealed.passphraseProblem("bad-passphrase", 3)).toContain(`3${NBSP}attempts left`);
+  });
+
+  it("ne promettent un secret pour demain que s'il est encore là à la réouverture du service", () => {
+    const quota = (locale: Locale, expiresAt: number | null) => build(openMessages, locale).sealed.serviceProblem("quota", expiresAt);
+    const reopening = nextUtcDay(Date.now());
+    expect(quota("fr", reopening + 1)).toContain("Le secret attend toujours");
+    expect(quota("fr", reopening)).toContain("trop tard pour ce secret");
+    expect(quota("fr", null)).toContain("sauf s'il expire avant");
+    expect(quota("en", reopening + 1)).toContain("still waiting");
+    expect(quota("en", reopening)).toContain("too late for this secret");
+    expect(quota("en", null)).toContain("unless it expires before then");
+  });
+
+  it("ne mettent en cause la connexion que si rien n'est revenu du serveur", () => {
+    for (const problem of ["server", "quota"] as const) {
+      const said = projectConfig.locales.flatMap((locale) => [
+        build(createMessages, locale).problem(problem, { mode: "text", bytes: 0, fileName: "" }),
+        build(openMessages, locale).sealed.serviceProblem(problem, null),
+        build(followMessages, locale).problem(problem),
+        build(askMessages, locale).problem(problem),
+        build(askMessages, locale).creationProblem(problem),
+        build(askMessages, locale).ways.problem(problem),
+        build(answerMessages, locale).problem(problem),
+        build(answerMessages, locale).undelivered.problem(problem),
+        build(answerMessages, locale).own.problem({ name: problem }),
+      ]);
+      expect(said.filter((text) => /conne[xc]/i.test(text))).toEqual([]);
+    }
   });
 });

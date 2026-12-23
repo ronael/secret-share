@@ -69,7 +69,7 @@ export interface AnswerStore extends Store<AnswerState> {
   forgetProblem(): void;
 }
 
-/** Une coupure d'un instant se répare d'elle-même : la page ne la signale qu'au bout de ces essais. */
+/** Une coupure ou une panne d'un instant se répare d'elle-même : la page ne la signale qu'au bout de ces essais. */
 export const DELIVERY_ATTEMPTS = 3;
 export const DELIVERY_PAUSE_MS = 1500;
 
@@ -146,7 +146,8 @@ export function createAnswerStore(actions: RequestActions | null): AnswerStore {
       return outcome === "delivered" ? { name: "delivered" } : { name: "closed", reason: outcome, lost: true };
     } catch (error) {
       const problem = watchProblem(error);
-      if (problem !== "network" || attemptsLeft <= 1) return { name: "undelivered", problem, trying: false };
+      const passing = problem === "network" || problem === "server";
+      if (!passing || attemptsLeft <= 1) return { name: "undelivered", problem, trying: false };
       await new Promise((resolve) => setTimeout(resolve, DELIVERY_PAUSE_MS));
       return send(attemptsLeft - 1);
     }

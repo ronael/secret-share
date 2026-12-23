@@ -1,21 +1,19 @@
 import { ApiError } from "./http";
+import { type ServiceProblem, serviceProblem } from "./service-problem";
 
 /** Pourquoi le serveur n'a pas créé ce qu'on lui demandait, un secret ou une demande de secret. */
-export type CreationProblem = "session-expired" | "blocked" | "rate-limited" | "quota" | "daily-limit" | "network" | "server";
+export type CreationProblem = "session-expired" | "rate-limited" | "daily-limit" | ServiceProblem;
 
 export function creationProblem(error: unknown): CreationProblem {
-  if (!(error instanceof ApiError)) return "server";
-  switch (error.code) {
+  switch (error instanceof ApiError ? error.code : null) {
     case "session-expired":
     case "unauthorized":
       return "session-expired";
-    case "blocked":
     case "rate-limited":
-    case "quota":
+      return "rate-limited";
     case "daily-limit":
-    case "network":
-      return error.code;
+      return "daily-limit";
     default:
-      return "server";
+      return serviceProblem(error);
   }
 }

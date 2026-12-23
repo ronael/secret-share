@@ -816,6 +816,19 @@ describe("écran d'ouverture (store)", () => {
     }
   });
 
+  it("garde le secret scellé si le service est en panne ou refuse, et ne l'impute pas à la connexion", async () => {
+    const server = new MemorySecretServer();
+    const store = openStoreFor(server, (await create(server, "patience")).link);
+    const open = vi.spyOn(server, "open");
+    for (const [code, problem] of [["unavailable", "server"], ["invalid-request", "server"], ["throttled", "throttled"], ["quota", "quota"], ["blocked", "blocked"]] as const) {
+      open.mockRejectedValueOnce(new ApiError(code, 503));
+      await store.open();
+      expect(store.get().phase, code).toEqual({ name: "sealed", problem, attemptsLeft: null });
+    }
+    await store.open();
+    expect(store.get().phase).toEqual({ name: "text", text: "patience", erased: true });
+  });
+
   it("garde le secret scellé si la connexion manque", async () => {
     const server = new MemorySecretServer();
     const store = openStoreFor(server, (await create(server, "patience")).link);

@@ -74,36 +74,37 @@ async function askPassphrase({ terminal, texts }: Tools): Promise<string> {
     const passphrase = await terminal.askHidden(texts.passphrase.ask);
     if (passphrase === null) throw new Failure(EXIT.passphrase, texts.passphrase.nobody);
     if (normalizePassphrase(passphrase) !== "") return passphrase;
-    terminal.say(texts.site.open.sealed.problem("passphrase-required", null));
+    terminal.say(texts.site.open.sealed.passphraseProblem("passphrase-required", null));
   }
 }
 
-/** Pourquoi le secret ne s'est pas ouvert. */
-function openingFailure(error: unknown, link: SecretLink, tools: Tools): Failure {
+/** Pourquoi le secret ne s'est pas ouvert. `expiresAt` : son échéance. */
+function openingFailure(error: unknown, link: SecretLink, expiresAt: number, tools: Tools): Failure {
   const { open: texts, site } = tools.texts;
   const { end, sealed } = site.open;
-  switch (error instanceof ApiError ? error.code : null) {
+  const code = error instanceof ApiError ? error.code : null;
+  switch (code) {
     case "bad-token": {
       const { attemptsLeft } = error as ApiError;
       if (attemptsLeft === 0) return goneFailure("attempts", tools.texts);
       if (!link.hasPassphrase) return new Failure(EXIT.damaged, sentence(end({ name: "invalid-link", reason: "refused" })));
-      return new Failure(EXIT.passphrase, sealed.problem("bad-passphrase", attemptsLeft));
+      return new Failure(EXIT.passphrase, sealed.passphraseProblem("bad-passphrase", attemptsLeft));
     }
-    // Refusé avant d'arriver au Worker : le secret attend toujours, et ces phrases le disent.
+    // Refusé avant d'arriver au Worker : rien n'a été ouvert, et ces phrases le disent.
+    case "throttled":
     case "blocked":
-      return new Failure(EXIT.refused, sealed.problem("blocked", null));
     case "quota":
-      return new Failure(EXIT.refused, sealed.problem("quota", null));
+      return new Failure(EXIT.refused, sealed.serviceProblem(code, expiresAt));
     default:
       return withFate(error, texts.maybeLost, tools);
   }
 }
 
 /** Ouvre le secret. Une phrase de passe tapée se redemande, tant qu'il reste des essais. */
-async function unlock(unseal: UnsealFn, link: SecretLink, tools: Tools): Promise<UnsealedSecret> {
+async function unlock(unseal: UnsealFn, link: SecretLink, expiresAt: number, tools: Tools): Promise<UnsealedSecret> {
   if (!link.hasPassphrase) {
     return unseal(null).catch((error: unknown) => {
-      throw openingFailure(error, link, tools);
+      throw openingFailure(error, link, expiresAt, tools);
     });
   }
   const fromEnv = passphraseFromEnv(tools);
@@ -112,7 +113,7 @@ async function unlock(unseal: UnsealFn, link: SecretLink, tools: Tools): Promise
     try {
       return await unseal(passphrase);
     } catch (error) {
-      const failure = openingFailure(error, link, tools);
+      const failure = openingFailure(error, link, expiresAt, tools);
       if (fromEnv !== null || failure.exit !== EXIT.passphrase) throw failure;
       tools.terminal.say(failure.message);
     }
@@ -230,7 +231,7 @@ export function createOpening(options: Options, tools: Tools): Opening {
       const state = await peekSecret(server, link);
       if (state.state === "gone") throw goneFailure(state.reason, texts);
       const destination = await destinationFor(state.info, await chosenPlace(), options, tools);
-      return { secret: await unlock(createUnsealer(server, link), link, tools), destination };
+      return { secret: await unlock(createUnsealer(server, link), link, state.info.expiresAt, tools), destination };
     },
 
     async handOver(opened) {

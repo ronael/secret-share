@@ -8,10 +8,10 @@ import { type ErrorCode, type ErrorResponse, type GoneReason, isGoneReason } fro
 /**
  * En plus des codes du Worker : « network », la réponse n'est pas arrivée ; « session-expired »,
  * Cloudflare Access redemande de se connecter ; « blocked », le pare-feu de Cloudflare a refusé
- * la requête ; « quota », Cloudflare refuse d'appeler le Worker, dont les requêtes du jour sont
- * épuisées.
+ * la requête ; « throttled », il freine cette connexion quelques secondes ; « quota », Cloudflare
+ * refuse d'appeler le Worker, dont les requêtes du jour sont épuisées.
  */
-export type ApiErrorCode = ErrorCode | "network" | "session-expired" | "blocked" | "quota";
+export type ApiErrorCode = ErrorCode | "network" | "session-expired" | "blocked" | "throttled" | "quota";
 
 export class ApiError extends Error {
   constructor(
@@ -40,14 +40,17 @@ const KNOWN_CODES: ReadonlySet<string> = new Set<ErrorCode>([
   "unavailable",
 ]);
 
-function codeForStatus(status: number): ApiErrorCode {
+/** L'erreur de Cloudflare quand une connexion dépasse une règle de débit, en HTML comme en une ligne. */
+const RATE_RULE = /(?:error|code)\D{0,12}1015\b/i;
+
+function codeForStatus(status: number, text: string): ApiErrorCode {
   // Seul Cloudflare Access, qui garde la création réservée, parle de session. Ailleurs, c'est
   // son pare-feu : le site n'a pas de compte.
   if (status === 401 || status === 403) return projectConfig.creation === "private" ? "session-expired" : "blocked";
   if (status === 413) return "too-large";
-  // Le Worker répond toujours en JSON : un 429 sans corps lisible vient de Cloudflare, qui
-  // ne l'appelle plus une fois ses requêtes du jour épuisées.
-  if (status === 429) return "quota";
+  // Le Worker répond toujours en JSON : un 429 sans code connu vient de Cloudflare. Seul le
+  // numéro écrit dans sa page dit si l'attente est de quelques secondes, ou jusqu'à minuit UTC.
+  if (status === 429) return RATE_RULE.test(text) ? "throttled" : "quota";
   if (status >= 500) return "unavailable";
   return "invalid-request";
 }
@@ -84,7 +87,7 @@ export function errorFor(status: number, text: string): ApiError {
   } catch {
     // Réponse sans JSON (page d'erreur de Cloudflare, par exemple).
   }
-  const code = typeof body.error === "string" && KNOWN_CODES.has(body.error) ? body.error : codeForStatus(status);
+  const code = typeof body.error === "string" && KNOWN_CODES.has(body.error) ? body.error : codeForStatus(status, text);
   return new ApiError(code, status, typeof body.attemptsLeft === "number" ? body.attemptsLeft : null, isGoneReason(body.reason) ? body.reason : null);
 }
 

@@ -16,6 +16,10 @@ export function answerFr(f: Format) {
     switch (problem) {
       case "network":
         return "Le serveur ne répond pas. Vérifiez votre connexion, puis réessayez.";
+      case "server":
+        return "Le service a un problème. Réessayez dans un moment.";
+      case "throttled":
+        return "Trop de demandes d'un coup depuis cette connexion. Réessayez dans une minute.";
       case "blocked":
         return "Le service a refusé cette demande. Réessayez dans un moment, ou depuis une autre connexion.";
       case "quota":
@@ -48,8 +52,11 @@ export function answerFr(f: Format) {
       problem(problem: WatchProblem): string {
         switch (problem) {
           case "network":
-            // « network » couvre aussi les pannes du serveur (src/client/core/watch.ts).
             return "La connexion ou le serveur a lâché. Réessayez sans fermer cette page\u00a0: votre secret est prêt.";
+          case "server":
+            return "Le service a un problème. Réessayez dans un moment, sans fermer cette page\u00a0: votre secret est prêt.";
+          case "throttled":
+            return "Trop de demandes d'un coup depuis cette connexion. Réessayez dans une minute, sans fermer cette page.";
           case "blocked":
             return "Le service a refusé cet envoi. Réessayez dans un moment, sans fermer cette page.";
           case "quota":

@@ -16,7 +16,7 @@ const RETRY_PAUSE_MS = 30_000;
 /** Un morceau part par tranches, pour que l'avancement se voie sur une connexion lente. */
 const SLICE_BYTES = 256 * 1024;
 
-const RETRYABLE: ReadonlySet<ApiErrorCode> = new Set<ApiErrorCode>(["network", "unavailable"]);
+const RETRYABLE: ReadonlySet<ApiErrorCode> = new Set<ApiErrorCode>(["network", "unavailable", "throttled"]);
 
 export interface Demand {
   method: "GET" | "HEAD" | "POST" | "PUT";
@@ -80,10 +80,12 @@ export class Http {
       try {
         return await attempt();
       } catch (error) {
-        const passing = error instanceof ApiError && RETRYABLE.has(error.code);
-        if (signal.aborted || tries >= sends || !passing) throw error;
+        const code = error instanceof ApiError ? error.code : null;
+        if (signal.aborted || tries >= sends || code === null || !RETRYABLE.has(code)) throw error;
         onWaiting(true);
-        const back = await this.#answersAgain(Math.min(pauseMs * 2 ** (tries - 1), RETRY_PAUSE_MS), until());
+        // Cloudflare freine une connexion dix secondes d'un coup : inutile de revenir plus tôt.
+        const pause = pauseMs * (code === "throttled" ? 10 : 2 ** (tries - 1));
+        const back = await this.#answersAgain(Math.min(pause, RETRY_PAUSE_MS), until());
         onWaiting(false);
         if (!back) throw error;
       }

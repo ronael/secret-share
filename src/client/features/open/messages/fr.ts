@@ -1,6 +1,7 @@
 import { projectConfig } from "../../../../project/config/index";
 import type { Format } from "../../../i18n/format";
-import type { Mask, OpenPhase, SealedProblem } from "../store";
+import type { Mask, OpenPhase, PassphraseProblem } from "../store";
+import type { ServiceProblem } from "../../../core/service-problem";
 import { nextUtcDay } from "../../../../shared/day";
 import { receiveWindowSeconds } from "../../../../shared/receive-window";
 import type { SecretInfo } from "../../../../shared/secret-state";
@@ -28,7 +29,7 @@ export function openFr(f: Format) {
       answer: { lead: "La réponse est arrivée.", soft: "Lisible une seule fois." },
       text: "Voici le secret.",
       downloading: { lead: "Le fichier se déchiffre.", soft: "Ici, sur cet appareil." },
-      failed: { lead: "Connexion perdue.", soft: "Vous pouvez réessayer." },
+      failed: { lead: "Le fichier n'est pas arrivé.", soft: "Vous pouvez réessayer." },
       ready: "Le fichier est prêt.",
       /** Dit seulement quand le serveur l'a confirmé. */
       erased: "Le serveur l'a effacé.",
@@ -53,20 +54,30 @@ export function openFr(f: Format) {
         `Ce navigateur intégré peut perdre le fichier\u00a0: ouvrez le lien dans ${platform === "ios" ? "Safari" : "Chrome"}.`,
       open: "Ouvrir le secret",
       opening: "Ouverture…",
-      problem(problem: SealedProblem, attemptsLeft: number | null): string {
+      passphraseProblem(problem: PassphraseProblem, attemptsLeft: number | null): string {
+        if (problem === "passphrase-required") return "Saisissez la phrase de passe que l'expéditeur vous a donnée.";
+        if (attemptsLeft === null) return "Cette phrase de passe ne convient pas.";
+        return `Cette phrase de passe ne convient pas. Encore ${attemptsLeft}\u00a0${attemptsLeft > 1 ? "essais" : "essai"}, puis le secret sera effacé.`;
+      },
+      /** `expiresAt` : l'échéance du secret, si le serveur l'a déjà donnée. Sans elle, rien ne dit qu'il attendra la réouverture. */
+      serviceProblem(problem: ServiceProblem, expiresAt: number | null): string {
         switch (problem) {
-          case "passphrase-required":
-            return "Saisissez la phrase de passe que l'expéditeur vous a donnée.";
-          case "bad-passphrase":
-            if (attemptsLeft === null) return "Cette phrase de passe ne convient pas.";
-            return `Cette phrase de passe ne convient pas. Encore ${attemptsLeft}\u00a0${attemptsLeft > 1 ? "essais" : "essai"}, puis le secret sera effacé.`;
           case "network":
             // La demande a pu arriver jusqu'au serveur : seule cette page peut alors recommencer.
             return "Le serveur ne répond pas. Vérifiez votre connexion, puis réessayez sans fermer cette page.";
+          case "server":
+            return "Le service a un problème. Réessayez dans un moment, sans fermer cette page.";
+          case "throttled":
+            return "Trop de demandes d'un coup depuis cette connexion. Rien n'a été ouvert\u00a0: réessayez dans une minute.";
           case "blocked":
-            return "Le service a refusé cette demande. Le secret attend toujours\u00a0: réessayez dans un moment, ou depuis une autre connexion.";
-          case "quota":
-            return `Le service a atteint sa limite du jour. Le secret attend toujours\u00a0: revenez ${f.deadline(nextUtcDay(Date.now()))}.`;
+            return "Le service a refusé cette demande. Rien n'a été ouvert\u00a0: réessayez dans un moment, ou depuis une autre connexion.";
+          case "quota": {
+            const reopening = nextUtcDay(Date.now());
+            const when = f.deadline(reopening);
+            if (expiresAt === null) return `Le service a atteint sa limite du jour. Revenez ${when}\u00a0: le secret attend, sauf s'il expire avant.`;
+            if (expiresAt > reopening) return `Le service a atteint sa limite du jour. Le secret attend toujours\u00a0: revenez ${when}.`;
+            return `Le service a atteint sa limite du jour. Il rouvre ${when}, trop tard pour ce secret\u00a0: prévenez la personne qui vous l'a envoyé.`;
+          }
         }
       },
     },
@@ -209,7 +220,7 @@ export function openFr(f: Format) {
           return {
             lead: "Le délai est passé.",
             soft: "Le secret a été effacé.",
-            body: `Vous l'avez ouvert, mais il n'est pas arrivé en entier dans le temps prévu pour le recevoir. Personne d'autre ne l'a lu. Demandez un nouveau lien à la personne qui vous l'a envoyé, et ouvrez-\u2060le avec une meilleure connexion.`,
+            body: `Vous l'avez ouvert, mais il n'est pas arrivé en entier dans le temps prévu pour le recevoir. Personne d'autre ne l'a lu. Demandez un nouveau lien à la personne qui vous l'a envoyé. Si votre connexion est lente, ouvrez-\u2060le depuis une meilleure.`,
           };
         case "unknown":
           return {

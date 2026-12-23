@@ -9,7 +9,9 @@ import {
 } from "../../../../shared/protocol";
 import type { SecretUploader, SendEvents } from "../ports";
 
-const RETRYABLE: ReadonlySet<ApiErrorCode> = new Set<ApiErrorCode>(["network", "unavailable"]);
+const RETRYABLE: ReadonlySet<ApiErrorCode> = new Set<ApiErrorCode>(["network", "unavailable", "throttled"]);
+/** Le temps que Cloudflare freine une connexion qui a dépassé une règle de débit, sur son offre gratuite. */
+const THROTTLED_MS = 10_000;
 /** Pour un morceau, le serveur en permet davantage (`limits.sendsPerPart`), pour les renvois que le navigateur fait sans le dire. */
 export const SEND_ATTEMPTS = 3;
 /** Le temps d'attendre le retour du réseau après une coupure, avant d'abandonner. */
@@ -40,6 +42,21 @@ async function networkBack(signal?: AbortSignal): Promise<boolean> {
   }
 }
 
+/** Attend le moment de renvoyer ; faux si le réseau n'est pas revenu. */
+async function waitToRetry(code: ApiErrorCode, tries: number, signal?: AbortSignal, onWaiting?: (waiting: boolean) => void): Promise<boolean> {
+  if (code !== "network") {
+    // Le réseau passe : il suffit de patienter un peu.
+    await delay(code === "throttled" ? THROTTLED_MS : 1000 * 2 ** (tries - 1), signal);
+    return true;
+  }
+  onWaiting?.(true);
+  try {
+    return await networkBack(signal);
+  } finally {
+    onWaiting?.(false);
+  }
+}
+
 /**
  * Si la connexion lâche, recommence une demande que le serveur peut recevoir deux fois sans
  * dommage. Tant que le réseau ne répond pas, rien ne repart : on attend son retour, une minute
@@ -51,17 +68,7 @@ async function withRetries<T>(attempt: () => Promise<T>, signal?: AbortSignal, o
       return await attempt();
     } catch (error) {
       if (tries >= SEND_ATTEMPTS || !(error instanceof ApiError) || !RETRYABLE.has(error.code)) throw error;
-      if (error.code === "unavailable") {
-        // Le serveur a répondu : il suffit de patienter un peu.
-        await delay(1000 * 2 ** (tries - 1), signal);
-        continue;
-      }
-      onWaiting?.(true);
-      try {
-        if (!(await networkBack(signal))) throw error;
-      } finally {
-        onWaiting?.(false);
-      }
+      if (!(await waitToRetry(error.code, tries, signal, onWaiting))) throw error;
     }
   }
 }

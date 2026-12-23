@@ -1,5 +1,6 @@
 /** Ce qu'on dit d'une erreur, et le code de sortie qui va avec. */
 import { ApiError } from "../client/core/http";
+import { serviceProblem } from "../client/core/service-problem";
 import type { ClosedReason } from "../client/features/answer/usecases/answer-request";
 import { FileChangedError } from "../client/features/create/read-file";
 import { CryptoError } from "../crypto";
@@ -52,8 +53,9 @@ function serverFailure(error: ApiError, texts: Messages): Failure {
     case "network":
     case "unavailable": {
       const cause = systemCode(error.cause);
-      return new Failure(EXIT.network, site.follow.problem("network") + (cause === null ? "" : ` (${cause})`));
+      return new Failure(EXIT.network, site.follow.problem(serviceProblem(error)) + (cause === null ? "" : ` (${cause})`));
     }
+    case "throttled":
     case "blocked":
     case "quota":
       return new Failure(EXIT.refused, site.follow.problem(error.code));

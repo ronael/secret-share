@@ -63,7 +63,7 @@ export function terminalEn(f: Format): TerminalMessages {
       "",
       "Exit codes",
       "    0  done                          7  wrong or missing passphrase",
-      "    1  the tool crashed              8  the server is not responding",
+      "    1  the tool crashed              8  the server is down or not responding",
       "    2  mistyped command              9  the service refused",
       "    3  link already used            10  a file could not be read or written",
       "    4  secret or request expired    11  nobody has answered yet",

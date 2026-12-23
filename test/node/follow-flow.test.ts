@@ -1,5 +1,6 @@
 /** Suivre un secret qu'on a envoyé, du lien de suivi à l'écran, contre un serveur en mémoire. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "../../src/client/core/http";
 import { createSecret } from "../../src/client/features/create/usecases/create-secret";
 import { CHECK_PATIENCE_MS, CONFIRM_AFTER_MS, FRESH_MS } from "../../src/client/core/watch";
 import { createFollowStore, type FollowStore } from "../../src/client/features/follow/store";
@@ -185,9 +186,18 @@ describe("page de suivi", () => {
     expect(store.get().phase).toEqual({ name: "checking", slow: false });
     vi.advanceTimersByTime(1);
     expect(store.get().phase).toEqual({ name: "checking", slow: true });
-    fail?.(new Error("coupure"));
+    fail?.(new ApiError("network", 0));
     await first;
     expect(store.get().phase).toEqual({ name: "unreachable", problem: "network", asking: false });
+  });
+
+  it("dit que le service est en panne quand il répond par une erreur, et non que la connexion manque", async () => {
+    const { server, follow } = await sent();
+    const status = vi.spyOn(server, "status");
+    for (const [code, problem] of [["unavailable", "server"], ["throttled", "throttled"]] as const) {
+      status.mockRejectedValueOnce(new ApiError(code, 503));
+      expect((await followedStore(server, follow)).get().phase).toEqual({ name: "unreachable", problem, asking: false });
+    }
   });
 
   it("garde ce qu'elle savait, avec son heure, quand le serveur ne répond plus", async () => {

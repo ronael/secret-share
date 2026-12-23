@@ -69,7 +69,7 @@ Certains agents ne peuvent pas laisser une commande ouverte. Ils peuvent lancer 
 | 5 | le secret a été effacé sans être lu, par son expéditeur ou après cinq phrases de passe fausses, ou la demande a été annulée |
 | 6 | le lien ou son contenu est abîmé, ou le lien ne mène à rien |
 | 7 | la phrase de passe est fausse, ou absente |
-| 8 | le serveur ne répond pas |
+| 8 | le serveur ne répond pas, ou il est en panne |
 | 9 | le service a refusé : trop gros, ou trop de secrets à la fois |
 | 10 | un fichier n'a pas pu être lu ou écrit |
 | 11 | personne n'a encore répondu à la demande |

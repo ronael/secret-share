@@ -6,7 +6,7 @@ import { PasswordInput } from "../../../design-system/PasswordInput";
 import { SealBadge } from "../../../design-system/SealBadge";
 import { useFormat, useMessages } from "../../../i18n/context";
 import { openMessages } from "../messages";
-import type { OpenState, OpenStore } from "../store";
+import { aboutPassphrase, type OpenState, type OpenStore } from "../store";
 
 const SHAKE = ["0", "-7px", "7px", "-4px", "4px", "-1.5px", "0"].map((translate) => ({ translate }));
 
@@ -41,7 +41,7 @@ export function SealedPanel({ store, state, formId }: { store: OpenStore; state:
 function PassphraseForm({ store, state, id }: { store: OpenStore; state: OpenState; id: string }) {
   const { phase } = state;
   const opening = phase.name === "opening";
-  const problem = phase.name === "sealed" && (phase.problem === "passphrase-required" || phase.problem === "bad-passphrase") ? phase.problem : null;
+  const problem = phase.name === "sealed" && phase.problem !== null && aboutPassphrase(phase.problem) ? phase.problem : null;
   const attemptsLeft = phase.name === "sealed" ? phase.attemptsLeft : null;
   const t = useMessages(openMessages).sealed;
   const input = useRef<HTMLInputElement>(null);
@@ -72,7 +72,7 @@ function PassphraseForm({ store, state, id }: { store: OpenStore; state: OpenSta
       }}
       className="w-full max-w-[26rem] px-5"
     >
-      <Field label={t.passphrase} hint={t.passphraseHint} error={problem === null ? null : t.problem(problem, attemptsLeft)} tone="ink">
+      <Field label={t.passphrase} hint={t.passphraseHint} error={problem === null ? null : t.passphraseProblem(problem, attemptsLeft)} tone="ink">
         {(control) => (
           <div ref={field}>
             <PasswordInput
