@@ -10,6 +10,7 @@ import { plainMessages } from "../../src/client/app/plain-messages";
 import { askMessages } from "../../src/client/features/ask/messages";
 import { landingMessages } from "../../src/client/features/landing/messages";
 import { legalMessages } from "../../src/client/features/legal/messages";
+import { guidesMessages } from "../../src/client/features/guides/messages";
 import { createFormat } from "../../src/client/i18n/format";
 import { type Locale, regionalTag } from "../../src/client/i18n/locale";
 import { pageTitle, projectConfig, publicPages } from "../../src/project/config";
@@ -99,6 +100,19 @@ describe("texte des pages sans script", () => {
     expect(texts.length).toBeGreaterThan(8);
     expect(texts.filter((text) => !read(path).includes(text))).toEqual([]);
   });
+
+  it.each((["sentPassword", "trust"] as const).flatMap((name) => locales.map((locale) => ({ name, locale, path: pages[name][locale].path }))))(
+    "dit tout le texte de la page, liens et sources compris ($path)",
+    ({ name, locale, path }) => {
+      const { create, [name]: own } = guidesMessages[locale](formatFor(locale));
+      // Sans le pied de page, dont un lien porte les mots du bouton.
+      const [article = ""] = /<article[\s\S]*<\/article>/.exec(read(path)) ?? [];
+      // Un lien posé au milieu d'une phrase la coupe en deux.
+      const texts = strings({ create, own }, name).flatMap(([part, text]) => text.split(/\{\w+\}/).map((piece) => [part, piece] as const));
+      expect(texts.length).toBeGreaterThan(20);
+      expect(texts.filter(([, text]) => !article.includes(text))).toEqual([]);
+    },
+  );
 
   it.each(publicPages())("se lit aussi sans mise en page : ni mots collés, ni panne annoncée ($path)", ({ path }) => {
     const html = read(path);

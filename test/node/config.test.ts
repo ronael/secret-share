@@ -30,12 +30,18 @@ describe("configuration", () => {
     expect(routes).toEqual([{ pattern: projectConfig.domain, custom_domain: true }]);
   });
 
-  it("ne renvoie depuis l'accueil qu'à des preuves qui existent", () => {
-    const { singleReadTest, dailyCheck } = projectConfig.evidence;
+  it("ne renvoie qu'à des preuves qui existent", () => {
+    const { singleReadTest, dailyCheck, visitCheck } = projectConfig.evidence;
     expect(existsSync(new URL(`../../${singleReadTest}`, import.meta.url))).toBe(true);
     const workflow = readFileSync(new URL(`../../.github/workflows/${dailyCheck}`, import.meta.url), "utf8");
     expect(workflow).toMatch(/schedule:\s+- cron:/);
     expect(workflow).toContain("pnpm live-check");
+    for (const guide of Object.values(visitCheck)) {
+      const [file, heading] = guide.split("#");
+      const titles = readFileSync(new URL(`../../${file}`, import.meta.url), "utf8").matchAll(/^## (.+)$/gm);
+      // GitHub fait d'un titre une ancre : en minuscules, un tiret à la place de chaque espace.
+      expect([...titles].map(([, title = ""]) => title.toLowerCase().replaceAll(" ", "-")), guide).toContain(heading);
+    }
   });
 
   it("n'appelle le Worker que pour l'API et la page de création", () => {

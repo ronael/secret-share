@@ -1,6 +1,8 @@
 import type { ComponentType } from "react";
 import type { PageName } from "../../project/config/index";
 import { LegalPage } from "../features/legal/components/LegalPage";
+import { SentPasswordPage } from "../features/guides/components/SentPasswordPage";
+import { TrustPage } from "../features/guides/components/TrustPage";
 
 /** Une page publique qui se lit, sans rien à y faire : toutes, sauf l'accueil et la demande d'un secret. */
 export type TextPageName = Exclude<PageName, "home" | "request">;
@@ -13,4 +15,6 @@ export type TextPageName = Exclude<PageName, "home" | "request">;
  */
 export const TEXT_PAGES: Record<TextPageName, ComponentType> = {
   legal: LegalPage,
+  sentPassword: SentPasswordPage,
+  trust: TrustPage,
 };
