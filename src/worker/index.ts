@@ -53,8 +53,6 @@ type WorkerEnv = Env & { DEV_SKIP_ACCESS?: string };
 
 const accessKeys = new AccessKeyCache();
 
-/** Script et feuille de style : l'empreinte de leur contenu est dans leur nom (scripts/build.mjs). */
-
 /** `apiPaths.filePart`, avec le numéro du morceau. */
 const PART_PATH = /^\/api\/new\/file\/parts\/([1-9]\d{0,4})$/;
 

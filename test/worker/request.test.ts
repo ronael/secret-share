@@ -12,7 +12,8 @@ import { ANSWER_BYTES, INVITATION_BYTES, KEYRING_BYTES } from "../../src/shared/
 import { type CollectResponse, newSecretId, type RequestStatusResponse } from "../../src/shared/protocol";
 import { Operations } from "../../src/worker/operations";
 import { REQUEST_KEY } from "../../src/worker/request-desk";
-import { call, createRequest, createTextSecret, expireNow, footprint, NOTHING, postJson, randomToken, type StoredRequest, stubFor } from "./support";
+import type { SecretBox } from "../../src/worker/secret-box";
+import { call, createRequest, createTextSecret, expireNow, footprint, NOTHING, openSecret, postJson, randomToken, type StoredRequest, stubFor } from "./support";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const LIFE_MS = projectConfig.limits.requestSeconds * 1000;
@@ -23,6 +24,12 @@ const collect = async (request: StoredRequest) => postJson("/api/request/collect
 const cancel = async (request: StoredRequest) => postJson("/api/request/cancel", { token: (await ownerToken(request.ownerKey)).token }, { id: request.id });
 const answer = async (request: StoredRequest, sealed: string) =>
   postJson("/api/request/answer", { token: (await answerToken(request.requestKey)).token, answer: sealed }, { id: request.id });
+
+/** Tout ce que garde l'objet : ses enregistrements, et son alarme. */
+const contents = (id: string) =>
+  runInDurableObject(stubFor(id), async (_instance, { storage }) => ({ records: [...storage.kv.list()], alarm: await storage.getAlarm() }));
+/** Plusieurs appels dans le même tour de l'objet : le plus serré qu'ils puissent être. */
+const inside = <T>(id: string, work: (box: SecretBox) => Promise<T>) => runInDurableObject(stubFor(id), (box: SecretBox) => work(box));
 
 /** Ce que fait la page de qui répond : lire l'invitation, puis y chiffrer le lien de son secret. */
 async function sealedFor(request: StoredRequest, secret: SecretLink): Promise<string> {
@@ -59,8 +66,10 @@ describe("demande de secret", () => {
     const request = await createRequest();
     const first = random(ANSWER_BYTES);
     expect((await answer(request, first)).json()).toEqual({ state: "answered" });
-    // La confirmation s'était perdue : la même réponse, redéposée, passe.
+    // La confirmation s'était perdue : la même réponse, redéposée, passe, et ne repousse pas l'échéance.
+    const before = await contents(request.id);
     expect((await answer(request, first)).json()).toEqual({ state: "answered" });
+    expect(await contents(request.id)).toEqual(before);
     const second = await answer(request, random(ANSWER_BYTES));
     expect(second.response.status).toBe(409);
     expect(second.json()).toEqual({ error: "conflict" });
@@ -75,6 +84,39 @@ describe("demande de secret", () => {
     expect(accepted).toHaveLength(1);
     expect(results.filter(({ response }) => response.status === 409)).toHaveLength(19);
     expect((await collect(request)).json()).toMatchObject({ answer: accepted[0] });
+  });
+
+  it("n'a qu'un gagnant quand deux réponses, ou une réponse et une annulation, arrivent dans le même tour", async () => {
+    const tokens = async (request: StoredRequest) => [(await answerToken(request.requestKey)).token, (await ownerToken(request.ownerKey)).token] as const;
+    const twice = await createRequest();
+    const [answering, owning] = await tokens(twice);
+    const [first, second] = [random(ANSWER_BYTES), random(ANSWER_BYTES)];
+    expect(await inside(twice.id, (box) => Promise.all([box.answerRequest(answering, first), box.answerRequest(answering, second)]))).toEqual([
+      { status: "answered" },
+      { status: "conflict" },
+    ]);
+    expect(await inside(twice.id, (box) => box.collectAnswer(owning))).toMatchObject({ status: "answered", answer: first });
+
+    const saved = await createRequest();
+    const [toAnswer, toCancelLate] = await tokens(saved);
+    expect(await inside(saved.id, (box) => Promise.all([box.answerRequest(toAnswer, first), box.cancelRequest(toCancelLate)]))).toEqual([
+      { status: "answered" },
+      { status: "answered" },
+    ]);
+    expect(await status(saved.id)).toEqual({ state: "answered" });
+
+    const dropped = await createRequest();
+    const [tooLate, toCancel] = await tokens(dropped);
+    const gone = { status: "gone", reason: "cancelled" };
+    expect(await inside(dropped.id, (box) => Promise.all([box.cancelRequest(toCancel), box.answerRequest(tooLate, first)]))).toEqual([gone, gone]);
+  });
+
+  it("garde la réponse si l'alarme de l'ancienne échéance sonne juste après", async () => {
+    const request = await createRequest();
+    await answer(request, random(ANSWER_BYTES));
+    const before = await contents(request.id);
+    await inside(request.id, (box) => box.alarm());
+    expect(await contents(request.id)).toEqual(before);
   });
 
   it("ne laisse pas le lien envoyé lire la réponse ni annuler, ni un inconnu répondre", async () => {
@@ -164,6 +206,26 @@ describe("demande de secret", () => {
     const request = await createRequest();
     expect((await call("/api/status", { id: request.id, origin: null })).json()).toEqual({ state: "gone" });
     expect((await postJson("/api/open", { token, readerToken: randomToken() }, { id: request.id })).json()).toEqual({ error: "gone" });
+  });
+
+  it("ne perd rien quand on appelle les routes d'un secret avec l'identifiant d'une demande, dans quelque état qu'elle soit", async () => {
+    const [waiting, answered, cancelled] = [await createRequest(), await createRequest(), await createRequest()];
+    await answer(answered, random(ANSWER_BYTES));
+    await cancel(cancelled);
+    for (const { id } of [waiting, answered, cancelled]) {
+      const before = await contents(id);
+      // Six ouvertures : au cinquième jeton faux, un secret s'efface.
+      for (let time = 0; time < 6; time++) expect((await openSecret(id, randomToken())).json()).toEqual({ error: "gone" });
+      const replies = [
+        await postJson("/api/withdraw", { followToken: randomToken() }, { id }),
+        await postJson("/api/received", { readerToken: randomToken() }, { id }),
+        await call("/api/download", { id, origin: null, headers: { Authorization: `Bearer ${randomToken()}` } }),
+        await call("/api/new/file/parts/1", { id, method: "PUT", body: new Uint8Array(1000), headers: { "Content-Length": "1000" } }),
+        await call("/api/new/file/complete", { id, method: "POST" }),
+      ];
+      expect(replies.map(({ json }) => json())).toEqual([{ state: "gone" }, { erased: false }, { error: "gone" }, { error: "gone" }, { error: "gone" }]);
+      expect(await contents(id)).toEqual(before);
+    }
   });
 
   it("refuse tout ce qui n'a pas exactement la forme attendue", async () => {
