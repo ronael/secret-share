@@ -1,3 +1,4 @@
+import { projectConfig } from "../../../../../project/config/index";
 import type { CheckLine, CheckState } from "../../../core/check";
 import type { BoardFormat } from "../../../i18n/format";
 import type { CheckedDay, HealthCheck } from "../usecases/health-checks";
@@ -5,6 +6,9 @@ import type { CheckedDay, HealthCheck } from "../usecases/health-checks";
 type Problem = Extract<HealthCheck, { state: "problem" }>;
 type Integrity = Exclude<Extract<HealthCheck, { name: "integrity" }>, Problem>;
 type Words = Pick<CheckLine, "label" | "detail" | "explain"> & { readonly link?: string };
+
+/** Ce qui peut échouer, en plus des fichiers : si la création est réservée, le contrôle n'essaie pas de secret, il regarde si elle l'est toujours. */
+const TRIAL = projectConfig.creation === "public" ? "Un secret de test n'est pas passé" : "La page où l'on crée s'ouvre à tout le monde";
 
 /** La santé du site et de son code. */
 export function healthFr(format: BoardFormat) {
@@ -44,7 +48,7 @@ export function healthFr(format: BoardFormat) {
     if (found.kind === "failed") {
       return {
         label: "Le contrôle quotidien a échoué",
-        explain: `C'était ${format.moment(found.at)}. Un secret de test n'est pas passé, ou les fichiers servis ne sont pas ceux du code publié\u00a0: n'utilisez plus le site avant de savoir pourquoi.`,
+        explain: `C'était ${format.moment(found.at)}. ${TRIAL}, ou les fichiers servis ne sont pas ceux du code publié\u00a0: n'utilisez plus le site avant de savoir pourquoi.`,
         link: "Lire le rapport",
       };
     }

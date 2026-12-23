@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { cliConfig, projectConfig } from "../src/project/config/index.ts";
 import { say } from "./language.mjs";
-import { sendSecret, stage, visitor } from "./live-check.mjs";
+import { creationPage, sendSecret, stage, visitor } from "./live-check.mjs";
 import { LOCAL, registry, startWorker } from "./local-worker.mjs";
 
 const TOOL = fileURLToPath(new URL(`../dist/cli/${cliConfig.command}.mjs`, import.meta.url));
@@ -152,7 +152,7 @@ async function openOnSite(browser, link, passphrase = null) {
 /** Crée un fichier protégé dans le site ; rend son lien. */
 async function sendFileFromSite(browser, origin, path) {
   const page = await visitor(browser);
-  await page.goto(origin);
+  await page.goto(creationPage(origin));
   await page.getByRole("group", { name: SCREEN.modes }).getByText(SCREEN.file, { exact: true }).click();
   await page.getByLabel(SCREEN.fileLabel).setInputFiles(path);
   await page.getByRole("switch", { name: SCREEN.passphrase }).click();

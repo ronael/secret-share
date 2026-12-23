@@ -73,8 +73,8 @@ describe.each(publicPages())("page $path, sans script", ({ name, locale, path, d
 const NEEDS_SCRIPT = ["demo", "scene", "closing", "hero.learnMore", "hero.receive", "proof.label", "proof.placeholder", "proof.examples", "proof.code", "proof.message", "proof.page", "received.trial", "ask.sample", "files.rounded"];
 /** Ce qui dépend de qui peut créer un secret, de ce que cette instance publie, ou d'un commit connu. */
 const ELSEWHERE = [
-  ...(creation === "private" ? ["ask", "footer.create", "footer.request", "hero.facts.free"] : ["footer.createPrivate", "openSource.private", "hero.facts.source"]),
-  ...(isPublished("compare") ? [] : ["compare"]),
+  ...(creation === "private" ? ["ask", "footer.create", "footer.request", "hero.facts.free", "sentPassword.create", "trust.create"] : ["footer.createPrivate", "openSource.private", "hero.facts.source"]),
+  ...(isPublished("compare") ? [] : ["compare", "footer.compare"]),
   ...(commitOf(fileURLToPath(new URL("../..", import.meta.url))) === null ? ["footer.checked", "footer.version"] : []),
 ];
 /** Un lien ou une date posés au milieu d'une phrase la coupent en morceaux. */
@@ -113,7 +113,7 @@ describe("texte des pages sans script", () => {
       // Un lien posé au milieu d'une phrase la coupe en deux.
       const texts = strings({ create, own }, name).flatMap(([part, text]) => text.split(/\{\w+\}/).map((piece) => [part, piece] as const));
       expect(texts.length).toBeGreaterThan(20);
-      expect(texts.filter(([, text]) => !article.includes(text))).toEqual([]);
+      expect(texts.filter(([part, text]) => !skipped(part) && !article.includes(text))).toEqual([]);
     },
   );
 

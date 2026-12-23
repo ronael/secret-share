@@ -178,8 +178,7 @@ describe("réponse refusée", () => {
   });
 
   it("lit un 403 sans JSON comme un refus du pare-feu, sans parler de session quand la création est ouverte", async () => {
-    expect(projectConfig.creation).toBe("public");
-    expect((await errorFrom(() => Promise.resolve(new Response("<html>Blocked</html>", { status: 403 })))).code).toBe("blocked");
+    expect((await errorFrom(() => Promise.resolve(new Response("<html>Blocked</html>", { status: 403 })))).code).toBe(projectConfig.creation === "public" ? "blocked" : "session-expired");
   });
 
   it("distingue une réponse qui n'arrive pas", async () => {

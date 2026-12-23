@@ -17,7 +17,7 @@ import { GITHUB_API } from "../src/dashboard/protocol.ts";
 import { isPublished, pageTitle, projectConfig, publicPages } from "../src/project/config/index.ts";
 import { readZip } from "../test/node/support/zip-reader.ts";
 import { say } from "./language.mjs";
-import { checkHar, checkLiveSite, sendSecret, stage, visitor } from "./live-check.mjs";
+import { checkHar, checkLiveSite, creationPage, sendSecret, stage, visitor } from "./live-check.mjs";
 import { LOCAL, registry, startWorker } from "./local-worker.mjs";
 import { newPasskeyLink, SETTING } from "./passkey.mjs";
 
@@ -351,7 +351,7 @@ async function severalFilesProblem(origin) {
       // En mouvement réduit, sur un téléphone, le cadre se referme d'un coup quand il ne reste qu'un fichier.
       await sender.setViewportSize(PHONE);
       await sender.emulateMedia({ reducedMotion: "reduce" });
-      await sender.goto(new URL("/", origin).href);
+      await sender.goto(creationPage(origin));
       await sender.getByRole("group", { name: FILES.modes }).getByText(FILES.mode, { exact: true }).click();
       const input = sender.getByLabel(FILES.input);
       await input.setInputFiles([sent[0], file("notes.txt", 10)]);
@@ -382,6 +382,7 @@ async function severalFilesProblem(origin) {
  * passkey : elle revient par le lien qu'elle a envoyé, où la page la reconnaît et lui ouvre la réponse.
  */
 async function requestProblem(origin) {
+  if (!isPublished("request")) return null;
   const secret = `e2e ${randomBytes(8).toString("hex")}`;
   const press = (page, name) => page.getByRole("button", { name, exact: true }).click();
   const browser = await chromium.launch({ channel: "chrome" });
@@ -437,7 +438,7 @@ if (problems.length > 0) {
 }
 console.log(
   say(
-    "Parcours réussi : fichiers conformes, un texte et un fichier ouverts une fois, puis refusés, un autre secret effacé avant d'être lu, pages lisibles sans JavaScript et muettes avant leur script, visite enregistrée conforme, tableau de bord juste, ouvert par sa seule passkey, trois fichiers arrivés tels quels dans une archive, et une réponse lue par la personne qui l'avait demandée.",
-    "Run passed: files match, a text and a file opened once, then were refused, another secret was erased before being read, pages read without JavaScript and stay blank until their script, the recorded visit matches, the dashboard, opened by its passkey alone, counted right, three files arrived intact in one archive, and an answer was read by the person who had asked for it.",
+    `Parcours réussi : fichiers conformes, un texte et un fichier ouverts une fois, puis refusés, un autre secret effacé avant d'être lu, pages lisibles sans JavaScript et muettes avant leur script, visite enregistrée conforme, tableau de bord juste, ouvert par sa seule passkey, trois fichiers arrivés tels quels dans une archive${isPublished("request") ? ", et une réponse lue par la personne qui l'avait demandée" : ""}.`,
+    `Run passed: files match, a text and a file opened once, then were refused, another secret was erased before being read, pages read without JavaScript and stay blank until their script, the recorded visit matches, the dashboard, opened by its passkey alone, counted right, three files arrived intact in one archive${isPublished("request") ? ", and an answer was read by the person who had asked for it" : ""}.`,
   ),
 );

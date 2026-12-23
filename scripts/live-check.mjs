@@ -2,7 +2,8 @@
 // chaque fichier qu'il reçoit doit avoir l'empreinte de la construction faite ici
 // (dist/manifest.json) et exactement les en-têtes de sécurité du code ; puis un texte et un
 // fichier créés s'ouvrent, tels qu'envoyés, et un second navigateur les trouve déjà ouverts.
-// Le lien de suivi du texte le dit aussi.
+// Le lien de suivi du texte le dit aussi. Si la création est réservée, il ne crée rien : il
+// vérifie seulement que la page où l'on crée ne s'ouvre pas à tout le monde.
 //
 // Il voit une erreur, une option de Cloudflare qui réécrit les pages ou une attaque
 // grossière. Pas un attaquant prudent : celui-là peut reconnaître ce navigateur, ou les
@@ -302,9 +303,15 @@ export async function visitor(browser, userAgent) {
   return context.newPage();
 }
 
-/** Crée le lien depuis l'accueil, où `fill` met le secret, et le rend. */
+/** Où se crée un secret : l'accueil, ou sa propre page quand la création est réservée. */
+export function creationPage(origin) {
+  const { creation, paths } = projectConfig;
+  return new URL(creation === "private" ? paths.create : paths.open, origin).href;
+}
+
+/** Crée le lien depuis cette page, où `fill` met le secret, et le rend. */
 async function createLink(sender, origin, fill) {
-  await sender.goto(new URL("/", origin).href);
+  await sender.goto(creationPage(origin));
   await fill();
   await sender.getByRole("button", { name: SCREEN.create, exact: true }).click();
   const link = ((await sender.getByText(/#v\d+\./).textContent()) ?? "").trim();
@@ -312,7 +319,7 @@ async function createLink(sender, origin, fill) {
   return link;
 }
 
-/** Crée un secret depuis l'accueil, un texte ; rend son lien, et la page de suivi qui s'ouvre à côté. */
+/** Crée un secret, un texte ; rend son lien, et la page de suivi qui s'ouvre à côté. */
 export async function sendSecret(sender, origin, secret) {
   const link = await createLink(sender, origin, () => sender.getByLabel(SCREEN.textLabel, { exact: true }).fill(secret));
   const opening = sender.waitForEvent("popup");
@@ -409,9 +416,25 @@ async function roundTrip(browser, origin, userAgent) {
   return problems.filter((problem) => problem !== null);
 }
 
+/** En ligne, une création réservée n'admet pas ce contrôle, qui n'a pas de compte ; en local, elle le laisse passer. */
+const isClosed = (origin) => projectConfig.creation === "private" && origin.startsWith("https:");
+
+/**
+ * La page où l'on crée doit refuser qui n'est pas admis. Cloudflare Access renvoie vers sa page de
+ * connexion, à une autre adresse, que la CSP interdit de lire : la demande échoue. Le Worker, lui, refuse.
+ *
+ * @param {(path: string) => Promise<Received>} get  ce que le navigateur reçoit à cette adresse
+ */
+export async function openDoorProblems(get) {
+  const { create } = projectConfig.paths;
+  const answer = await get(create).catch(() => null);
+  return answer?.status === 200 ? [say(`${create} : ouverte à tout le monde, alors que la création est réservée`, `${create}: open to everyone, although creation is restricted`)] : [];
+}
+
 /**
  * Renvoie la liste des écarts ; vide si le site sert exactement la construction, avec
- * exactement les en-têtes du code, et si un texte et un fichier s'y ouvrent une fois, pas deux.
+ * exactement les en-têtes du code, et si un texte et un fichier s'y ouvrent une fois, pas deux
+ * (création réservée : si la page où l'on crée est fermée).
  *
  * @param {string} address
  * @param {string | null} ip où joindre le site juste après sa mise en ligne, quand le réseau d'ici
@@ -433,7 +456,7 @@ export async function checkLiveSite(address = `https://${projectConfig.domain}`,
     if ("problem" in page) return [...problems, page.problem];
     problems.push(...(await compareToBuild(page.get, await readManifest(), secure)));
     // Les parcours créent des secrets : seulement sur la version attendue.
-    if (problems.length === 0) problems.push(...(await roundTrip(browser, origin, userAgent)));
+    if (problems.length === 0) problems.push(...(isClosed(origin) ? await openDoorProblems(page.get) : await roundTrip(browser, origin, userAgent)));
   } finally {
     await browser.close();
   }
@@ -496,10 +519,13 @@ if (import.meta.main) {
   if (problems.length > 0) {
     fail(say(`Le site ${origin} ne passe pas le contrôle\u00a0:`, `${origin} fails the check:`), problems);
   }
+  const tried = isClosed(origin)
+    ? say("la page où l'on crée est fermée à qui n'est pas admis", "the page for creating secrets is closed to anyone not admitted")
+    : say("deux secrets de test, un texte et un fichier, s'y ouvrent une fois", "two test secrets, a text and a file, open there once");
   console.log(
     say(
-      `Site ${origin} conforme\u00a0: chaque fichier servi a l'empreinte de la construction, et deux secrets de test, un texte et un fichier, s'y ouvrent une fois.`,
-      `${origin} matches: every file served carries the build's fingerprint, and two test secrets, a text and a file, open there once.`,
+      `Site ${origin} conforme\u00a0: chaque fichier servi a l'empreinte de la construction, et ${tried}.`,
+      `${origin} matches: every file served carries the build's fingerprint, and ${tried}.`,
     ),
   );
 }

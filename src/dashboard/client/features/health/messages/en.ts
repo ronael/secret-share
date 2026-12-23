@@ -1,3 +1,4 @@
+import { projectConfig } from "../../../../../project/config/index";
 import type { CheckState } from "../../../core/check";
 import type { BoardFormat } from "../../../i18n/format";
 import type { HealthCheck } from "../usecases/health-checks";
@@ -6,6 +7,8 @@ import type { HealthMessages } from "./fr";
 type Problem = Extract<HealthCheck, { state: "problem" }>;
 type Integrity = Exclude<Extract<HealthCheck, { name: "integrity" }>, Problem>;
 type Words = ReturnType<HealthMessages["check"]>;
+
+const TRIAL = projectConfig.creation === "public" ? "A test secret did not get through" : "The page for creating secrets opens to everyone";
 
 export function healthEn(format: BoardFormat): HealthMessages {
   const many = (value: number, one: string, more: string) => `${format.count(value)}\u00a0${value === 1 ? one : more}`;
@@ -44,7 +47,7 @@ export function healthEn(format: BoardFormat): HealthMessages {
     if (found.kind === "failed") {
       return {
         label: "The daily check failed",
-        explain: `That was ${format.moment(found.at)}. A test secret did not get through, or the files served are not those of the published code: stop using the site until you know why.`,
+        explain: `That was ${format.moment(found.at)}. ${TRIAL}, or the files served are not those of the published code: stop using the site until you know why.`,
         link: "Read the report",
       };
     }

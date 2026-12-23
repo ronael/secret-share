@@ -395,7 +395,11 @@ async function main() {
     await sleep(10_000);
   }
   if (problems.length > 0) await stopAfterFailedCheck(problems, tag, last, env);
-  console.log(say("  Chaque fichier servi a l'empreinte de la construction, et deux secrets de test, un texte et un fichier, s'ouvrent une fois.", "  Every file served carries the build's fingerprint, and two test secrets, a text and a file, open once."));
+  const tried =
+    projectConfig.creation === "private"
+      ? say("la page où l'on crée est fermée à qui n'est pas admis", "the page for creating secrets is closed to anyone not admitted")
+      : say("deux secrets de test, un texte et un fichier, s'ouvrent une fois", "two test secrets, a text and a file, open once");
+  console.log(say(`  Chaque fichier servi a l'empreinte de la construction, et ${tried}.`, `  Every file served carries the build's fingerprint, and ${tried}.`));
   if (spawnSync("git", ["push", "origin", tag], { cwd: root, stdio: "inherit" }).status !== 0) {
     throw new Incident(
       say(
