@@ -355,9 +355,13 @@ export class SecretBox extends DurableObject<Env> {
     const object = found.kind === "text" ? await this.env.BLOBS.get(found.key) : null;
     const ciphertext = object === null ? null : new Uint8Array(await object.arrayBuffer());
 
-    // Pendant cette attente, une autre page a pu ouvrir le secret.
+    // Pendant cette attente, une autre page a pu ouvrir le secret, ou l'échéance passer.
     const record = this.load();
     if (record?.state !== "ready" && !isOpenedBy(record, reader)) return this.gone(record, reader);
+    if (Date.now() >= record.deadline) {
+      await this.expire(record);
+      return this.gone(this.load(), reader);
+    }
     if (record.kind === "text" && ciphertext === null) {
       await this.destroy(this.cleanupFor(record));
       return { status: "gone", reason: null };

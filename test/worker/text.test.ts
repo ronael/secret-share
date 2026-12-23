@@ -15,6 +15,7 @@ import {
   openSecret,
   postJson,
   randomToken,
+  replaceStorage,
   type StoredSecret,
   storedState,
   stubFor,
@@ -123,6 +124,21 @@ describe("secret texte", () => {
     expect(await storedState(secret.id)).toBe("ready");
     await breakStorage(secret.id);
     expect(await textIn(await openSecret(secret.id, secret.token), secret)).toBe("toujours scellé");
+  });
+
+  it("ne se donne plus si l'échéance passe pendant que R2 répond", async () => {
+    const secret = await createTextSecret("une seconde trop tard");
+    const { BLOBS } = env;
+    await replaceStorage(secret.id, {
+      async get(name: string) {
+        await expireNow(secret.id);
+        return BLOBS.get(name);
+      },
+      delete: (name: string) => BLOBS.delete(name),
+    });
+    // Entre-temps, l'expéditeur a pu lire « expiré sans avoir été lu » : cela doit rester vrai.
+    expect((await openSecret(secret.id, secret.token)).json()).toEqual({ error: "gone", reason: "expired" });
+    expect(await BLOBS.head(key(secret.id))).toBeNull();
   });
 
   it("renvoie l'identifiant du secret et l'échéance demandée", async () => {
