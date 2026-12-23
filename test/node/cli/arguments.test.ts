@@ -3,6 +3,7 @@ import { parseCommandLine } from "../../../src/cli/arguments";
 import { EXIT, Failure } from "../../../src/cli/exit";
 import { messagesIn } from "../../../src/cli/messages";
 import { createFormat } from "../../../src/client/i18n/format";
+import { cliConfig } from "../../../src/project/config";
 
 const texts = messagesIn("en", createFormat("en", "en-GB"));
 const parse = (...args: string[]) => parseCommandLine(args, texts);
@@ -40,7 +41,7 @@ describe("ligne de commande", () => {
   });
 
   it("refuse une phrase de passe collée à son option, en disant quoi faire", () => {
-    expect(refusal("send", "--passphrase=hunter2")).toContain("READONCE_PASSPHRASE");
+    expect(refusal("send", "--passphrase=hunter2")).toContain(cliConfig.env.passphrase);
   });
 
   it("ne répète jamais ce qui pourrait être un secret", () => {

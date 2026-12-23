@@ -43,8 +43,9 @@ function Address({ text }: { text: string }) {
  * ce site-ci à sa construction. Les mêmes que dans le README.
  */
 export function verifyCommands(origin: string): readonly string[] {
+  const source = projectConfig.sourceUrl ?? "https://github.com/…";
   return [
-    `git clone ${projectConfig.sourceUrl ?? "https://github.com/…"} && cd ${projectConfig.id}`,
+    `git clone ${source} && cd ${source.slice(source.lastIndexOf("/") + 1)}`,
     "tag=$(git describe --tags --match 'deploy-*' --abbrev=0)",
     'gpg --import .github/deploy-key.asc && git verify-tag "$tag"',
     'git checkout "$tag" && pnpm install --frozen-lockfile',

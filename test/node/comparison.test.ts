@@ -2,6 +2,7 @@
  * La comparaison avec d'autres services : des faits sur des tiers, que le site publie. Ce test refuse
  * une réponse sans source ou sans l'une des langues, et les nôtres quand les réglages les démentent.
  * Que les pages montrent bien ces réponses-là : test/node/public-pages.test.ts.
+ * Une instance qui ne la publie pas n'a rien à vérifier : ces faits parlent de l'original.
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -10,7 +11,7 @@ import { landingMessages } from "../../src/client/features/landing/messages";
 import { createFormat } from "../../src/client/i18n/format";
 import { type Locale, regionalTag } from "../../src/client/i18n/locale";
 import { CHECKED_ON, ELSEWHERE, type Fact, QUESTIONS, type QuestionId, SERVICES, UNREAD } from "../../src/project/comparison";
-import { projectConfig } from "../../src/project/config";
+import { isPublished, projectConfig } from "../../src/project/config";
 import { stillFrench, strings, type Texts, untidy } from "./support/texts";
 
 const { locales, limits, ttl, pages, sourceUrl } = projectConfig;
@@ -41,7 +42,7 @@ function everyText(locale: Locale): Texts {
   ];
 }
 
-describe("comparaison", () => {
+describe.runIf(isPublished("compare"))("comparaison", () => {
   it.each(facts)("dit dans chaque langue, avec sa source : %s", (_, fact) => {
     for (const locale of locales) expect(fact[locale]).toMatch(/\S/);
     expect(new URL(fact.source).protocol).toBe("https:");

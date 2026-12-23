@@ -126,6 +126,12 @@ describe("texte des pages sans script", () => {
     for (const { late } of Object.values(plainMessages)) expect(text).not.toContain(late.title);
   });
 
+  it("fait entrer dans le dossier que crée le clone, quel que soit le nom du dépôt", () => {
+    const text = read(pages.home[fallbackLocale].path).replaceAll("</p>", "\n").replace(/<[^>]*>/g, "");
+    const [, source = "", folder] = /git clone (\S+) && cd (\S+)/.exec(text) ?? [];
+    expect(folder).toBe(source.split("/").at(-1));
+  });
+
   it.each(publicPages().filter(({ name }) => name === "home" || name === "request"))("explique que la page a besoin de JavaScript, dans chaque langue à une adresse ouverte à toutes ($path)", ({ locale: own, path: here }) => {
     const notice = (path: string) => [...read(path).matchAll(/<noscript>[\s\S]*?<\/noscript>/g)].join("");
     const speaks = (path: string) => locales.filter((locale) => new RegExp(`<div lang="${locale}"[^>]*><h2`).test(notice(path)));

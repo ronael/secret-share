@@ -6,7 +6,6 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { projectConfig } from "../../src/project/config";
 
 const SRC = fileURLToPath(new URL("../../src", import.meta.url));
 
@@ -196,7 +195,8 @@ describe("frontières", () => {
 
   it("n'écrit le nom du service qu'à un seul endroit", () => {
     for (const file of where((path) => path !== "project/config/index.ts")) {
-      expect(file.code, file.path).not.toContain(projectConfig.name.display);
+      // Le nom d'origine, et pas celui de la configuration : une copie peut porter un mot que le code emploie.
+      expect(file.code, file.path).not.toContain("Read Once Secret");
     }
   });
 });

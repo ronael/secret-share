@@ -38,7 +38,7 @@ const DAMAGED = { link: "/#v1.abime", title: /^This link is damaged\./ };
 const DOOR = { create: "Create my passkey", enter: "Open with my passkey", leave: "Sign out", left: /^Session closed\./, linkOver: /^This link has already been used/ };
 
 /** Ce que dit alors le tableau : trois secrets créés, deux ouverts, un effacé, aucune erreur, et un site que GitHub n'a jamais vu en ligne. */
-const BOARD = { today: "Today", created: "3 of 3,000", opened: "2 opened", errors: /^No errors today/, verdict: /^Not online yet\./ };
+const BOARD = { today: "Today", created: `3 of ${projectConfig.limits.daily.creations.toLocaleString("en-US")}`, opened: "2 opened", errors: /^No errors today/, verdict: /^Not online yet\./ };
 
 /** Ce que voit un visiteur anglophone quand il envoie des fichiers ensemble, puis quand le destinataire les reçoit. */
 const FILES = {

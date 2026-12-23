@@ -189,15 +189,16 @@ describe("textes du tableau de bord", () => {
       const near = check({ name: "budget", state: "problem", kind: "near", budget: "creations", used: 2_500, when: "today" }).explain?.split(". ")[0];
       return [today.creations, near, usage.requests.period(1, 7), usage.requests.period(14, 30)].map((text) => text?.replace(/[\u00a0\u202f]/g, " "));
     };
+    const most = (locale: Locale) => projectConfig.limits.daily.creations.toLocaleString(locale).replace(/[\u00a0\u202f]/g, " ");
     expect(said("fr")).toEqual([
       "Secrets et demandes",
-      "2 500 secrets et demandes sur 3 000",
+      `2 500 secrets et demandes sur ${most("fr")}`,
       "1 demande de secret en 7 jours, comptée à part des secrets créés.",
       "14 demandes de secret en 30 jours, comptées à part des secrets créés.",
     ]);
     expect(said("en")).toEqual([
       "Secrets and requests",
-      "2,500 secrets and requests out of 3,000",
+      `2,500 secrets and requests out of ${most("en")}`,
       "1 secret request in 7 days, counted separately from the secrets created.",
       "14 secret requests in 30 days, counted separately from the secrets created.",
     ]);
