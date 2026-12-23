@@ -40,7 +40,7 @@ export function activityEn(format: BoardFormat): ActivityMessages {
       const label = failed === 1 ? "One error today" : `${count(failed)}\u00a0errors today`;
       return { label, explain: `${what} It is probably a passing hiccup, unless it keeps happening. ${where}`, link };
     }
-    return { label: asked.when === "today" ? "The service is returning errors" : "The service returned errors yesterday", explain: `${what} ${where}`, link };
+    return { label: `The service returned errors ${asked.when}`, explain: `${what} ${where}`, link };
   }
 
   function problem(found: Problem): Words {

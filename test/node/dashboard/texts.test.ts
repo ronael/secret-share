@@ -151,6 +151,12 @@ describe("textes du tableau de bord", () => {
     expect(explain("fr", { create: 990, open: 10 }, "yesterday")).toBe("Au moins 990 créations et 10 ouvertures ont échoué hier");
   });
 
+  it("ne disent pas que les erreurs du jour durent encore : le compte n'en sait rien", () => {
+    const label = (locale: Locale, when: "today" | "yesterday") => build(activityMessages, locale).check({ name: "failures", state: "problem", failures: { ...NO_FAILURES, create: 9 }, when }).label;
+    expect([label("fr", "today"), label("fr", "yesterday")]).toEqual(["Le service a renvoyé des erreurs aujourd'hui", "Le service a renvoyé des erreurs hier"]);
+    expect([label("en", "today"), label("en", "yesterday")]).toEqual(["The service returned errors today", "The service returned errors yesterday"]);
+  });
+
   it("résument les erreurs d'une période en une phrase, sans nommer un jour qui ne se distingue pas", () => {
     vi.useFakeTimers({ now: Date.UTC(2026, 11, 23, 12) });
     const said = (locale: Locale, total: number, failed: number, day = "2026-12-12") => build(activityMessages, locale).usage.failures.period(total, { day, failed }, 30).replaceAll(NBSP, " ");

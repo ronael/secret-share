@@ -42,7 +42,8 @@ export function activityFr(format: BoardFormat) {
       const label = failed > 1 ? `${count(failed)}\u00a0erreurs aujourd'hui` : "Une erreur aujourd'hui";
       return { label, explain: `${what} C'est sans doute passager, sauf si cela se répète. ${where}`, link };
     }
-    return { label: asked.when === "today" ? "Le service renvoie des erreurs" : "Le service a renvoyé des erreurs hier", explain: `${what} ${where}`, link };
+    // Au passé, même aujourd'hui : le compte du jour ne sait pas si les erreurs durent encore.
+    return { label: `Le service a renvoyé des erreurs ${asked.when === "today" ? "aujourd'hui" : "hier"}`, explain: `${what} ${where}`, link };
   }
 
   function problem(found: Problem): Words {
