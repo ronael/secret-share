@@ -54,7 +54,7 @@ export interface AnswerState {
 
 /** Qui a fait la demande a laissé de quoi la retrouver ici ; ou il reste à lui dire pourquoi cela n'ouvre plus rien. */
 export function isClaimable({ ways, claim }: AnswerState): boolean {
-  return ways.passkey || ways.passphrase !== false || claim !== null;
+  return ways.passkey !== false || ways.passphrase !== false || claim !== null;
 }
 
 export interface AnswerStore extends Store<AnswerState> {

@@ -7,8 +7,9 @@ import { Field } from "../../../design-system/Field";
 import { Icon } from "../../../design-system/Icon";
 import { PasswordInput } from "../../../design-system/PasswordInput";
 import { useMessages } from "../../../i18n/context";
-import { answerMessages } from "../messages";
+import { type AnswerMessages, answerMessages } from "../messages";
 import type { AnswerState, AnswerStore, Claim } from "../store";
+import type { Ways } from "../usecases/recover-request";
 
 export interface OwnRequestProps {
   store: AnswerStore;
@@ -18,13 +19,22 @@ export interface OwnRequestProps {
   main?: boolean;
 }
 
+/** Avant tout essai : quoi faire, ou pourquoi rien, ici, ne rouvrira la demande. */
+function introduction({ passkey, passphrase }: Ways, t: AnswerMessages["own"], body: string): string {
+  const reasons: string[] = [];
+  if (passphrase === "spent") reasons.push(t.spent);
+  if (passkey === "elsewhere" && passphrase !== true) reasons.push(t.elsewhere);
+  return reasons.length === 0 ? body : reasons.join(" ");
+}
+
 /** Retrouver sa propre demande par le lien qu'on a envoyé, avec la passkey ou la phrase de passe choisie en la créant. */
 export function OwnRequest({ store, state, body, main = false }: OwnRequestProps) {
   const t = useMessages(answerMessages).own;
   const { ways, claim } = state;
-  const typing = ways.passphrase === true;
+  const withPasskey = ways.passkey === true;
+  const withPassphrase = ways.passphrase === true;
   // Sous le champ, ce qui concerne la phrase, tant qu'il est là ; ici, tout le reste.
-  const inField = claim?.way === "passphrase" && typing;
+  const inField = claim?.way === "passphrase" && withPassphrase;
   const problem = claim === null || claim.problem === null || inField ? null : t.problem(claim.problem);
   // Au dernier essai raté, le champ s'en va : le focus passe à ce qui explique pourquoi.
   const explanation = useRef<HTMLParagraphElement>(null);
@@ -37,7 +47,7 @@ export function OwnRequest({ store, state, body, main = false }: OwnRequestProps
       <AutoHeight>
         <Crossfade id={problem ?? "texte"}>
           {problem === null ? (
-            <p className="text-muted-foreground">{ways.passphrase === "spent" ? t.spent : body}</p>
+            <p className="text-muted-foreground">{introduction(ways, t, body)}</p>
           ) : (
             <p ref={explanation} role="alert" tabIndex={-1} className="flex items-start gap-2 text-danger-text outline-none">
               <Icon name="alert" className="mt-0.5 size-[1.125rem]" />
@@ -46,7 +56,7 @@ export function OwnRequest({ store, state, body, main = false }: OwnRequestProps
           )}
         </Crossfade>
       </AutoHeight>
-      {ways.passkey ? (
+      {withPasskey ? (
         <div className="pt-4">
           <Button
             variant={main ? "primary" : "secondary"}
@@ -61,8 +71,8 @@ export function OwnRequest({ store, state, body, main = false }: OwnRequestProps
           </Button>
         </div>
       ) : null}
-      <Collapse open={typing}>
-        <PassphraseForm store={store} claim={claim} main={main && !ways.passkey} />
+      <Collapse open={withPassphrase}>
+        <PassphraseForm store={store} claim={claim} main={main && !withPasskey} />
       </Collapse>
     </div>
   );

@@ -74,6 +74,8 @@ export function answerFr(f: Format) {
       },
       /** À la place de `body` : quelqu'un qui a ce lien s'est trompé de phrase trop de fois. */
       spent,
+      /** De même : l'appli où l'on a rouvert ce lien l'affiche dans son propre navigateur, qui ne connaît pas les passkeys. */
+      elsewhere: "Ce navigateur ne sait pas se servir de votre passkey. Ouvrez ce lien dans un autre, comme Safari ou Chrome.",
       passkey: "Avec ma passkey",
       busy: "En attente…",
       passphrase: "Votre phrase de passe",

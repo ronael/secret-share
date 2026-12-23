@@ -60,6 +60,7 @@ export function answerEn(f: Format): AnswerMessages {
         body: "Find the answer with what you chose when you created the request.",
       },
       spent,
+      elsewhere: "This browser cannot use your passkey. Open this link in another one, such as Safari or Chrome.",
       passkey: "With my passkey",
       busy: "Waiting…",
       passphrase: "Your passphrase",

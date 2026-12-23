@@ -6,9 +6,10 @@ import { type Bytes, CryptoError, openWithPasskey, openWithPassphrase, passphras
 import type { RequestGoneReason, SpareKeys } from "../../../../shared/protocol";
 import type { PasskeyReader, SpareKeeper } from "../ports";
 
-/** Les moyens qu'a laissés la personne qui demande, et que ce navigateur sait employer. */
+/** Les moyens qu'a laissés la personne qui demande. */
 export interface Ways {
-  passkey: boolean;
+  /** « elsewhere » : elle a une passkey, mais ce navigateur ne sait pas s'en servir. */
+  passkey: boolean | "elsewhere";
   /** « spent » : après trop d'essais faux, elle n'ouvre plus rien. */
   passphrase: boolean | "spent";
 }
@@ -32,7 +33,7 @@ export interface Recovering {
 export function createRecovering(keeper: SpareKeeper, passkeys: PasskeyReader, request: RequestLink): Recovering {
   return {
     waysFor: ({ passkey, passphrase }) => ({
-      passkey: passkey !== undefined && passkeys.available,
+      passkey: passkey !== undefined && (passkeys.available || "elsewhere"),
       passphrase: passphrase === false ? "spent" : passphrase === true,
     }),
 

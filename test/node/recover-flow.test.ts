@@ -45,12 +45,16 @@ describe("revenir avec une passkey", () => {
     expectRecognized(late, privateLink);
   });
 
-  it("n'en propose pas sans navigateur capable, ni quand la demande n'en a pas", async () => {
+  it("dit d'ouvrir le lien ailleurs quand ce navigateur ne connaît pas les passkeys", async () => {
     const { store, link, answerPage } = await asked();
+    // Celui qu'une messagerie ouvre au-dessus de la conversation, par exemple.
+    const inApp = new MemoryPasskeys();
+    inApp.available = false;
+    expect(isClaimable((await answerPage(link, inApp)).get())).toBe(false);
     await store.addPasskey();
-    const old = new MemoryPasskeys();
-    old.available = false;
-    expect((await answerPage(link, old)).get().ways).toEqual({ passkey: false, passphrase: false });
+    const page = await answerPage(link, inApp);
+    expect(page.get().ways).toEqual({ passkey: "elsewhere", passphrase: false });
+    expect(isClaimable(page.get())).toBe(true);
   });
 
   it("dit que ce n'est pas la bonne passkey, puis accepte la bonne", async () => {
