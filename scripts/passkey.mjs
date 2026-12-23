@@ -14,6 +14,7 @@ import { SETUP_FRAGMENT, writeSetup } from "../src/dashboard/setup-link.ts";
 import { dashboardConfig } from "../src/project/config/index.ts";
 import { askWrangler, cloudflareEnv, DASHBOARD_FILE, readWranglerConfig, Refusal, wranglerSucceeds } from "./cloudflare.mjs";
 import { say } from "./language.mjs";
+import { publishedAddress } from "./new-address.mjs";
 
 /** Le réglage secret où le Worker trouve l'empreinte du code (src/dashboard/worker/entrance.ts). */
 export const SETTING = "PASSKEY_SETUP";
@@ -37,6 +38,8 @@ const TRIES = 24;
 
 /** Vrai dès que le tableau accepte ce code : un réglage part en quelques secondes, un nouveau domaine peut demander des minutes. */
 async function isAccepted(code) {
+  // Le demander à son adresse avant qu'elle existe la ferait manquer une demi-heure sur ce réseau.
+  await publishedAddress(dashboardConfig.domain);
   const request = { method: "POST", headers: { "Content-Type": "application/json", Origin: ORIGIN }, body: JSON.stringify({ code }) };
   for (let tried = 0; tried < TRIES; tried++) {
     await sleep(TRY_EVERY_MS);

@@ -131,6 +131,8 @@ Deployment starts from your own machine, and its script speaks your system's lan
    pnpm deploy:prod
    ```
 
+   The first time, the script also asks for a `workers.dev` name, which is public: Cloudflare requires one from every account before any upload, even if the site never uses it. Wait for the end before opening the site: looked up too early, a brand-new address stays unreachable from your network for half an hour.
+
 9. The site answers only over HTTPS and asks browsers never to call it any other way. To make that true from the very first visit, submit the domain to <https://hstspreload.org>. Do it only if all its subdomains will stay on HTTPS: getting out takes months.
 10. On launch day, set `projectConfig.preview.indexed` to `true`: the page stops asking search engines to ignore it. The title, description and image a messaging app shows when a link is pasted come from the same config; after changing that title or the site's colours, redraw the image with `pnpm preview-image`.
 
@@ -150,7 +152,7 @@ If you lose the passkey, or want to change it, `pnpm passkey` gives a new link, 
 
 ### Later versions
 
-Commit, push to `main`, wait for a green CI, then run `pnpm deploy:prod`. The script refuses if the tree is not clean or if `main` is not up to date with GitHub. It shows the commits since the last deployment, whose signature it verifies, and waits for you to type “yes”. Only then does it run the tests, refuse if the CI is not green or if your built files differ from the CI's, sign a `deploy-…` tag with your GPG key, deploy, check the live site and push the tag.
+Commit, push to `main`, wait for a green CI, then run `pnpm deploy:prod`. The script refuses if the tree is not clean or if `main` is not up to date with GitHub. It shows the commits since the last deployment, whose signature it verifies, and waits for you to type “yes”. Only then does it run the tests, refuse if the CI is not green or if your built files differ from the CI's, sign a `deploy-…` tag with your GPG key, deploy, check the live site and push the tag. If it stops along the way after signing, run the same command again: it resumes that deployment, without asking you to review or sign it again.
 
 The script itself comes from the repository. If someone else may have pushed code to it, look at what is coming before you pull it: `git fetch`, then `git diff HEAD origin/main`.
 

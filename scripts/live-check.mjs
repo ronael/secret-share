@@ -235,9 +235,9 @@ export async function checkHar(text, manifest, origin) {
 }
 
 /** Le Google Chrome de la machine : rien à télécharger, et le même moteur réseau que les visiteurs. */
-async function openChrome() {
+async function openChrome(args) {
   try {
-    return await chromium.launch({ channel: "chrome" });
+    return await chromium.launch({ channel: "chrome", args });
   } catch (error) {
     throw new Error(
       say(`Google Chrome n'a pas pu démarrer : installez-le pour lancer ce contrôle (${firstLine(error)})`, `Google Chrome could not start: install it to run this check (${firstLine(error)})`),
@@ -351,11 +351,12 @@ export async function roundTrip(browser, origin, userAgent) {
  * Renvoie la liste des écarts ; vide si le site sert exactement la construction, avec
  * exactement les en-têtes du code, et si un secret s'y ouvre une fois, pas deux.
  *
- * @param {string} origin
- * @param {Promise<Record<string, string>> | Record<string, string>} manifest
+ * @param {string} address
+ * @param {string | null} ip où joindre le site juste après sa mise en ligne, quand le réseau d'ici
+ *   peut encore ignorer son adresse (scripts/new-address.mjs) ; null : où un visiteur le trouve
  */
-export async function checkLiveSite(address = `https://${projectConfig.domain}`, manifest = readManifest()) {
-  const { origin } = new URL(address);
+export async function checkLiveSite(address = `https://${projectConfig.domain}`, ip = null) {
+  const { origin, hostname } = new URL(address);
   const secure = origin.startsWith("https:");
   const problems = [];
   if (secure) {
@@ -363,12 +364,12 @@ export async function checkLiveSite(address = `https://${projectConfig.domain}`,
     const problem = await plainHttpProblem(home.replace(/^https:/, "http:"), home);
     if (problem !== null) problems.push(problem);
   }
-  const browser = await openChrome();
+  const browser = await openChrome(ip === null ? [] : [`--host-resolver-rules=MAP ${hostname} ${ip}`]);
   try {
     const userAgent = await visitorAgent(browser);
     const page = await visit(await browser.newContext({ userAgent }), origin);
     if ("problem" in page) return [...problems, page.problem];
-    problems.push(...(await compareToBuild(page.get, await manifest, secure)));
+    problems.push(...(await compareToBuild(page.get, await readManifest(), secure)));
     // Le parcours crée un secret : seulement sur la version attendue.
     if (problems.length === 0) {
       const problem = await roundTrip(browser, origin, userAgent);

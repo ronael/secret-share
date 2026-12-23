@@ -14,6 +14,10 @@
 // il propose de revenir à la version précédente. Le tableau de bord privé part en dernier ;
 // la première fois, le script donne le lien qui crée sa passkey (scripts/passkey.mjs).
 //
+// Une étiquette n'arrive donc sur GitHub qu'avec un site en ligne et contrôlé. Signée ici et
+// absente de GitHub, elle est celle d'une mise en ligne arrêtée en route : relancé, le script la
+// reprend sans rien redemander, puisque ce commit est déjà relu et signé.
+//
 // Usage : pnpm deploy:dry-run   toutes les vérifications, rien n'est signé ni déployé
 //         pnpm deploy:prod      la mise en ligne
 import { spawnSync } from "node:child_process";
@@ -26,7 +30,9 @@ import { dashboardConfig, deployConfig, projectConfig } from "../src/project/con
 import { capture, cloudflareEnv, DASHBOARD_FILE, readWranglerConfig, Refusal, root, SITE_FILE, wranglerSucceeds } from "./cloudflare.mjs";
 import { say } from "./language.mjs";
 import { checkLiveSite } from "./live-check.mjs";
+import { publishedAddress } from "./new-address.mjs";
 import { givePasskeyLink, hadPasskeyLink } from "./passkey.mjs";
+import { ensureAccountName } from "./workers-dev.mjs";
 
 const dryRun = process.argv.includes("--dry-run");
 
@@ -202,13 +208,23 @@ async function checkCi(head) {
   }
 }
 
-function describeChanges() {
-  const last = capture("git", ["describe", "--tags", "--match", "deploy-*", "--abbrev=0", "HEAD"]);
-  if (last.status !== 0) {
+/**
+ * La dernière mise en ligne allée au bout, et celle de ce commit qui s'est arrêtée en route ; null
+ * s'il n'y en a pas. Une étiquette signée ici mais absente de GitHub est celle d'un arrêt.
+ */
+function pastDeployments(head) {
+  const published = new Set(run("git", ["ls-remote", "--tags", "--refs", "origin", "deploy-*"]).split("\n").map((line) => line.split("refs/tags/")[1]));
+  const kept = run("git", ["tag", "--list", "deploy-*"]).split("\n").filter((tag) => tag !== "" && !published.has(tag));
+  const last = capture("git", ["describe", "--tags", "--match", "deploy-*", ...kept.flatMap((tag) => ["--exclude", tag]), "--abbrev=0", head]);
+  const interrupted = kept.filter((tag) => run("git", ["rev-parse", `${tag}^{commit}`]) === head && isSigned(tag));
+  return { last: last.status === 0 ? last.stdout : null, interrupted: interrupted.at(-1) ?? null };
+}
+
+function describeChanges(tag) {
+  if (tag === null) {
     console.log(say("  Premier déploiement : relisez tout le dépôt avant de signer.", "  First deployment: review the whole repository before signing."));
     return;
   }
-  const tag = last.stdout;
   // Qui tient le compte GitHub peut pousser une étiquette. Posée sur un commit piégé, une fausse
   // le ferait disparaître de la liste ci-dessous.
   if (!isSigned(tag)) {
@@ -229,16 +245,21 @@ function describeChanges() {
   console.log(`\n  ${say("Le détail :", "In detail:")} git diff ${range}`);
 }
 
-/** Vrai si la réponse est « oui » (« yes » en anglais). */
+/** Pose une question et rend ce qui a été tapé. */
 async function ask(question) {
   const prompt = createInterface({ input: process.stdin, output: process.stdout });
   const answer = await prompt.question(question);
   prompt.close();
-  return answer.trim().toLowerCase() === say("oui", "yes");
+  return answer.trim();
+}
+
+/** Vrai si la réponse est « oui » (« yes » en anglais). */
+async function agrees(question) {
+  return (await ask(question)).toLowerCase() === say("oui", "yes");
 }
 
 async function confirm() {
-  const accepted = await ask(
+  const accepted = await agrees(
     dryRun
       ? say(`\nTapez « oui » si vous avez relu ces changements : leurs tests vont tourner ici. `, `\nType "yes" if you have reviewed these changes: their tests are about to run here. `)
       : say(`\nTapez « oui » si vous avez relu ces changements, pour les tester, les signer et les déployer : `, `\nType "yes" if you have reviewed these changes, to test, sign and deploy them: `),
@@ -260,6 +281,40 @@ function signTag(head) {
     throw new Refusal(say("la signature de l'étiquette est invalide ou faite avec une autre clé", "the tag's signature is invalid or made with another key"));
   }
   return tag;
+}
+
+/** Le site est en ligne mais ne passe pas le contrôle : propose la version d'avant, `last`, s'il y en a une, et dit comment reprendre. */
+async function stopAfterFailedCheck(problems, tag, last, env) {
+  console.error(say(`  Déployé, mais le site ne passe pas le contrôle :\n    ${problems.join("\n    ")}`, `  Deployed, but the site fails the check:\n    ${problems.join("\n    ")}`));
+  // La première fois, il n'y a pas de version précédente.
+  const back =
+    last !== null &&
+    (await agrees(say(`\nTapez « oui » pour revenir tout de suite à la version précédente : `, `\nType "yes" to go back to the previous version right away: `))) &&
+    wranglerSucceeds(["rollback", "--message", say(`Contrôle en ligne échoué après ${tag}`, `Live check failed after ${tag}`), "--yes"], env);
+  // Retirée du site, cette version ne doit pas repartir sans être relue et signée de nouveau.
+  if (back) capture("git", ["tag", "--delete", tag]);
+  throw new Incident(
+    [
+      say(
+        "Cherchez ce qui modifie les réponses (options de la zone Cloudflare, en particulier) ou fait échouer le parcours (juridiction des Durable Objects, R2).",
+        "Look for what changes the responses (the Cloudflare zone's settings, in particular) or breaks the run (Durable Objects jurisdiction, R2).",
+      ),
+      back
+        ? say("La version précédente est de nouveau en ligne.", "The previous version is live again.")
+        : say(
+            `Le site reste en ligne tel quel. Une fois la cause réglée, relancez : ${tag} reprendra, sans nouvelle signature.`,
+            `The site stays live as it is. Once the cause is fixed, run this again: ${tag} will resume, with no new signature.`,
+          ),
+      ...(back || last === null
+        ? []
+        : [
+            say(
+              "Pour revenir plus tard à la version précédente : tableau de bord Cloudflare, Workers, ce Worker, onglet Deployments.",
+              "To go back to the previous version later: Cloudflare dashboard, Workers, this Worker, Deployments tab.",
+            ),
+          ]),
+    ].join("\n"),
+  );
 }
 
 /** Le tableau de bord, une fois le site en ligne et contrôlé : un échec ici ne le touche pas. */
@@ -295,8 +350,13 @@ async function main() {
   const head = checkGit();
   console.log(`  main = origin/main = ${head}`);
   step(say("3. Ce qui change", "3. What changes"));
-  describeChanges();
-  await confirm();
+  const { last, interrupted } = pastDeployments(head);
+  if (interrupted === null) {
+    describeChanges(last);
+    await confirm();
+  } else {
+    console.log(say(`  Rien depuis ${interrupted}, que vous avez relue et signée, mais qui s'est arrêtée en route : elle reprend.`, `  Nothing since ${interrupted}, which you reviewed and signed but which stopped along the way: it resumes.`));
+  }
   step(say("4. Tests, CI et construction", "4. Tests, CI and build"));
   if (spawnSync("pnpm", ["check"], { cwd: root, stdio: "inherit" }).status !== 0) throw new Refusal(say("pnpm check a échoué", "pnpm check failed"));
   await checkCi(head);
@@ -309,16 +369,16 @@ async function main() {
   }
 
   step("5. Signature");
-  // Le jeton d'abord : s'il manque, rien n'est encore signé.
+  // Le jeton et le nom du compte d'abord : s'il en manque un, rien n'est encore signé.
   const env = cloudflareEnv(wrangler.account_id);
-  const tag = signTag(head);
+  await ensureAccountName(env, ask);
+  const tag = interrupted ?? signTag(head);
   console.log(say(`  ${tag} signée par la clé ${deployConfig.signingKeyFingerprint}.`, `  ${tag} signed with key ${deployConfig.signingKeyFingerprint}.`));
   step(say("6. Déploiement", "6. Deployment"));
   const wranglerDoes = (args) => {
     if (wranglerSucceeds(args, env)) return;
-    capture("git", ["tag", "--delete", tag]);
     const command = `wrangler ${args.slice(0, 4).join(" ")}`;
-    throw new Refusal(say(`${command} a échoué ; l'étiquette locale est retirée`, `${command} failed; the local tag was removed`));
+    throw new Refusal(say(`${command} a échoué. Une fois la cause réglée, relancez : ${tag} reprendra, sans nouvelle signature`, `${command} failed. Once the cause is fixed, run this again: ${tag} will resume, with no new signature`));
   };
   // Le dernier filet d'abord : R2 efface de lui-même ce que le service aurait oublié.
   const [bucket] = wrangler.r2_buckets;
@@ -326,32 +386,14 @@ async function main() {
   wranglerDoes(["deploy"]);
 
   step(say("7. Vérification en ligne", "7. Live check"));
+  const ip = await publishedAddress(projectConfig.domain);
   let problems = [];
   for (let attempt = 1; attempt <= 6; attempt++) {
-    problems = await checkLiveSite();
+    problems = await checkLiveSite(undefined, ip);
     if (problems.length === 0) break;
     await sleep(10_000);
   }
-  if (problems.length > 0) {
-    console.error(say(`  Déployé, mais le site ne passe pas le contrôle :\n    ${problems.join("\n    ")}`, `  Deployed, but the site fails the check:\n    ${problems.join("\n    ")}`));
-    const back =
-      (await ask(say(`\nTapez « oui » pour revenir tout de suite à la version précédente : `, `\nType "yes" to go back to the previous version right away: `))) &&
-      wranglerSucceeds(["rollback", "--message", say(`Contrôle en ligne échoué après ${tag}`, `Live check failed after ${tag}`), "--yes"], env);
-    throw new Incident(
-      [
-        back
-          ? say("La version précédente est de nouveau en ligne.", "The previous version is live again.")
-          : say(
-              "Pour revenir plus tard à la version précédente : tableau de bord Cloudflare, Workers, ce Worker, onglet Deployments.",
-              "To go back to the previous version later: Cloudflare dashboard, Workers, this Worker, Deployments tab.",
-            ),
-        say(
-          `L'étiquette ${tag} reste locale. Cherchez ce qui modifie les réponses (options de la zone Cloudflare, en particulier) ou fait échouer le parcours (juridiction des Durable Objects, R2).`,
-          `Tag ${tag} stays local. Look for what changes the responses (the Cloudflare zone's settings, in particular) or breaks the run (Durable Objects jurisdiction, R2).`,
-        ),
-      ].join("\n"),
-    );
-  }
+  if (problems.length > 0) await stopAfterFailedCheck(problems, tag, last, env);
   console.log(say("  Chaque fichier servi a l'empreinte de la construction, et un secret s'ouvre une fois.", "  Every file served carries the build's fingerprint, and a secret opens once."));
   if (spawnSync("git", ["push", "origin", tag], { cwd: root, stdio: "inherit" }).status !== 0) {
     throw new Incident(

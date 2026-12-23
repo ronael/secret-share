@@ -131,6 +131,8 @@ La mise en ligne part de votre poste, et son script parle la langue du système,
    pnpm deploy:prod
    ```
 
+   La première fois, le script vous demande aussi un nom en `workers.dev`, public : Cloudflare en exige un de chaque compte avant tout envoi, même si le site ne s'en sert pas. Attendez la fin pour ouvrir le site : demandée trop tôt, une adresse toute neuve reste introuvable une demi-heure sur votre réseau.
+
 9. Le site ne répond qu'en HTTPS et demande aux navigateurs de ne plus jamais l'appeler autrement. Pour que ce soit vrai dès la toute première visite, proposez le domaine sur <https://hstspreload.org>. Faites-le seulement si tous ses sous-domaines resteront en HTTPS : en sortir prend des mois.
 10. Le jour du lancement, passez `projectConfig.preview.indexed` à `true` : la page cesse de demander aux moteurs de recherche de l'ignorer. Le titre, la description et l'image qu'affiche une messagerie quand on y colle un lien viennent de la même configuration ; après avoir changé ce titre ou les couleurs du site, redessinez l'image avec `pnpm preview-image`.
 
@@ -150,7 +152,7 @@ Si vous perdez la passkey, ou pour en changer, `pnpm passkey` donne un nouveau l
 
 ### Les versions suivantes
 
-Commitez, poussez sur `main`, attendez la CI verte, puis lancez `pnpm deploy:prod`. Le script refuse si l'arbre n'est pas propre ou si `main` n'est pas à jour avec GitHub. Il affiche les commits depuis le dernier déploiement, dont il vérifie la signature, et attend que vous tapiez « oui ». Ensuite seulement, il lance les tests, refuse si la CI n'est pas verte ou si vos fichiers construits diffèrent des siens, signe une étiquette `deploy-…` avec votre clé GPG, déploie, vérifie le site en ligne et pousse l'étiquette.
+Commitez, poussez sur `main`, attendez la CI verte, puis lancez `pnpm deploy:prod`. Le script refuse si l'arbre n'est pas propre ou si `main` n'est pas à jour avec GitHub. Il affiche les commits depuis le dernier déploiement, dont il vérifie la signature, et attend que vous tapiez « oui ». Ensuite seulement, il lance les tests, refuse si la CI n'est pas verte ou si vos fichiers construits diffèrent des siens, signe une étiquette `deploy-…` avec votre clé GPG, déploie, vérifie le site en ligne et pousse l'étiquette. S'il s'arrête en route après la signature, relancez la même commande : il reprend cette mise en ligne, sans vous la faire relire ni signer de nouveau.
 
 Le script vient lui-même du dépôt. Si quelqu'un d'autre a pu y pousser du code, regardez ce qui arrive avant de le récupérer : `git fetch`, puis `git diff HEAD origin/main`.
 
