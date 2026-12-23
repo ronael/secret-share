@@ -167,6 +167,11 @@ export function footprint(stub: DurableObjectStub<Rpc.DurableObjectBranded>) {
 /** L'empreinte d'un objet où rien n'est écrit : Cloudflare l'oublie. */
 export const NOTHING = { tables: [], alarm: null };
 
+/** Tout ce que l'objet d'un secret garde de lui ; rien, s'il n'y a pas de secret. */
+export function storedRecord(id: string) {
+  return runInDurableObject(stubFor(id), (_instance, { storage }) => storage.kv.get<{ state: string }>(RECORD_KEY));
+}
+
 export async function storedState(id: string): Promise<string | null> {
-  return runInDurableObject(stubFor(id), (_instance, { storage }) => storage.kv.get<{ state: string }>(RECORD_KEY)?.state ?? null);
+  return (await storedRecord(id))?.state ?? null;
 }

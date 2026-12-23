@@ -27,6 +27,7 @@ import type { Ending } from "../shared/daily-totals";
 import { expectedPartBytes } from "../shared/layout";
 import type { GoneReason, RequestGoneReason, SpareKey } from "../shared/protocol";
 import { receiveWindowSeconds } from "../shared/receive-window";
+import type { DailyLimits } from "./daily-budget";
 import { sameBytes, sha256 } from "./digest";
 import { dailyBudget } from "./objects";
 import {
@@ -109,9 +110,11 @@ export type OpenResult =
   | { status: "bad-token"; attemptsLeft: number | null }
   | Gone;
 export type PartResult =
-  | { status: "ok"; key: string; uploadId: string; expectedBytes: number }
+  | { status: "ok"; key: string; uploadId: string }
   | { status: "gone" }
-  | { status: "invalid" };
+  | { status: "invalid" }
+  /** Le volume du jour est plein. */
+  | { status: "daily-limit" };
 export type CompleteResult =
   | { status: "created"; expiresAt: number }
   | { status: "gone" }
@@ -251,21 +254,26 @@ export class SecretBox extends DurableObject<Env> {
   }
 
   /**
-   * Autorise l'envoi du morceau `partNumber` et donne sa taille attendue. Chaque envoi
-   * autorisé compte, qu'il aboutisse ou non : un morceau peut repartir après une
-   * coupure, pas sans fin. Au-delà, le fichier est abandonné.
+   * Autorise l'envoi de `bytes` octets comme morceau `partNumber`. Chaque envoi autorisé
+   * compte, qu'il aboutisse ou non : un morceau peut repartir après une coupure, pas sans
+   * fin. Au-delà, le fichier est abandonné. Un envoi refusé, lui, n'écrit rien, ni ici ni
+   * dans le compteur du jour : insister ne doit pas épuiser les écritures du service.
    */
-  async beginPart(partNumber: number): Promise<PartResult> {
+  async beginPart(partNumber: number, bytes: number, daily: DailyLimits): Promise<PartResult> {
     const record = this.load();
     if (record?.state !== "uploading" || record.uploadId === null || this.assembling) return { status: "gone" };
     if (Date.now() >= record.deadline || record.sendsLeft <= 0) {
       await this.destroy(this.cleanupFor(record));
       return { status: "gone" };
     }
-    const expectedBytes = expectedPartBytes(record.size, partNumber);
-    if (expectedBytes === null) return { status: "invalid" };
-    this.save({ ...record, sendsLeft: record.sendsLeft - 1 });
-    return { status: "ok", key: record.key, uploadId: record.uploadId, expectedBytes };
+    if (bytes !== expectedPartBytes(record.size, partNumber)) return { status: "invalid" };
+    // Le volume du jour compte ce qui arrive vraiment, pas ce qui est annoncé.
+    if (!(await dailyBudget(this.env).receive(bytes, daily))) return { status: "daily-limit" };
+    // Pendant cette attente, un autre morceau a pu commencer, le fichier s'assembler, ou l'échéance passer.
+    const current = this.load();
+    if (current?.state !== "uploading" || this.assembling) return { status: "gone" };
+    this.save({ ...current, sendsLeft: current.sendsLeft - 1 });
+    return { status: "ok", key: record.key, uploadId: record.uploadId };
   }
 
   async recordPart(partNumber: number, etag: string): Promise<{ status: "ok" | "gone" }> {

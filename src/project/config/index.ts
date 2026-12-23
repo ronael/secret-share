@@ -186,6 +186,12 @@ export const projectConfig = {
       bytes: 20 * 1000 * 1000 * 1000,
     },
     /**
+     * Ce qu'un morceau de fichier compte au moins dans ce volume, si petit soit-il. Il coûte les
+     * mêmes écritures qu'un gros, et l'offre gratuite les limite : sans ce plancher, un script qui
+     * renverrait sans fin quelques octets les épuiserait, et plus aucun secret ne s'ouvrirait.
+     */
+    countedPartMinBytes: 2 * 1000 * 1000,
+    /**
      * Vie d'une demande de secret : le temps d'attendre une réponse, puis de la lire. C'est
      * aussi la durée de vie du secret qui y répond, donc l'une de `ttl.optionsSeconds`.
      */

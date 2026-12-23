@@ -168,11 +168,9 @@ async function uploadPart(request: Request, env: Env, id: string, partNumber: nu
   const length = Number(request.headers.get("Content-Length") ?? "NaN");
   if (!Number.isSafeInteger(length) || request.body === null) throw new HttpError("invalid-request");
   const stub = box(env, id);
-  const begin = await stub.beginPart(partNumber);
-  if (begin.status === "gone") throw new HttpError("gone");
-  if (begin.status === "invalid" || length !== begin.expectedBytes) throw new HttpError("invalid-request");
-  // Le volume du jour compte ce qui arrive vraiment, pas ce qui est annoncé.
-  if (!(await dailyBudget(env).receive(length, daily))) throw new HttpError("daily-limit");
+  const begin = await stub.beginPart(partNumber, length, daily);
+  if (begin.status === "invalid") throw new HttpError("invalid-request");
+  if (begin.status !== "ok") throw new HttpError(begin.status);
   // La longueur est connue (Content-Length) : R2 reçoit le flux tel quel, sans copie en mémoire.
   const part = await env.BLOBS.resumeMultipartUpload(begin.key, begin.uploadId)
     .uploadPart(partNumber, request.body)

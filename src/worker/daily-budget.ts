@@ -13,11 +13,12 @@
 import { DurableObject } from "cloudflare:workers";
 import { projectConfig } from "../project/config/index";
 import { type DayTotals, type Ending, type FailedAction, failedActions, type Failures, NO_ENDINGS, NO_FAILURES, secretsAndRequests } from "../shared/daily-totals";
+import { PART_BYTES } from "../shared/layout";
 
 export interface DailyLimits {
   /** Secrets et demandes de secret créés par jour. */
   readonly creations: number;
-  /** Octets chiffrés de fichiers déposés par jour ; les textes, petits, n'y comptent pas. */
+  /** Octets chiffrés de fichiers déposés par jour (`countedBytes`) ; les textes, petits, n'y comptent pas. */
   readonly bytes: number;
 }
 
@@ -35,6 +36,15 @@ const FAILURES_KEY = "failures";
  */
 const KEEP_MS = projectConfig.limits.totalsDays * 24 * 60 * 60 * 1000;
 
+/**
+ * Ce que compte un fichier, ou un seul de ses morceaux, dans le volume du jour : ses octets, et au
+ * moins `limits.countedPartMinBytes` par morceau. Seul le dernier morceau d'un fichier peut être petit.
+ */
+export function countedBytes(bytes: number): number {
+  const lastPart = bytes % PART_BYTES || PART_BYTES;
+  return bytes + Math.max(0, projectConfig.limits.countedPartMinBytes - lastPart);
+}
+
 export class DailyBudget extends DurableObject<Env> {
   /**
    * Compte un secret, ou le refuse s'il ferait dépasser le plafond du jour. Un fichier doit
@@ -44,7 +54,7 @@ export class DailyBudget extends DurableObject<Env> {
    */
   async reserve(announcedBytes: number, limits: DailyLimits): Promise<boolean> {
     const used = this.usage();
-    if (secretsAndRequests(used) + 1 > limits.creations || used.bytes + announcedBytes > limits.bytes) return false;
+    if (secretsAndRequests(used) + 1 > limits.creations || used.bytes + countedBytes(announcedBytes) > limits.bytes) return false;
     await this.save(USAGE_KEY, { ...used, creations: used.creations + 1 });
     return true;
   }
@@ -57,11 +67,12 @@ export class DailyBudget extends DurableObject<Env> {
     return true;
   }
 
-  /** Compte les octets d'un morceau de fichier qui arrive, ou le refuse au-delà du plafond. */
-  async receive(bytes: number, limits: DailyLimits): Promise<boolean> {
+  /** Compte un morceau de fichier qui arrive, ou le refuse au-delà du plafond. */
+  async receive(partBytes: number, limits: DailyLimits): Promise<boolean> {
     const used = this.usage();
-    if (used.bytes + bytes > limits.bytes) return false;
-    await this.save(USAGE_KEY, { ...used, bytes: used.bytes + bytes });
+    const bytes = used.bytes + countedBytes(partBytes);
+    if (bytes > limits.bytes) return false;
+    await this.save(USAGE_KEY, { ...used, bytes });
     return true;
   }
 
