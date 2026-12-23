@@ -230,7 +230,10 @@ export function createOpening(options: Options, tools: Tools): Opening {
       const state = await peekSecret(server, link);
       if (state.state === "gone") throw goneFailure(state.reason, texts);
       const destination = await destinationFor(state.info, await chosenPlace(), options, tools);
-      return { secret: await unlock(createUnsealer(server, link), link, tools), destination };
+      const secret = await unlock(createUnsealer(server, link), link, tools);
+      // La destination vaut pour ce qui était annoncé : un fichier donné pour un texte irait tel quel à l'écran, et agirait sur lui.
+      if (secret.kind !== state.info.kind) throw new CryptoError("corrupt", "Le serveur avait annoncé autre chose");
+      return { secret, destination };
     },
 
     async handOver(opened) {

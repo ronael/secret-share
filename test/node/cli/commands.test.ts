@@ -383,6 +383,29 @@ describe("ouvrir un fichier", () => {
   });
 });
 
+describe("serveur qui ment", () => {
+  /** Il annonce une sorte de secret, puis en livre une autre : qui a fabriqué le lien peut aussi tenir le serveur. */
+  const announce = (kind: "text" | "file") => {
+    const status = server.status.bind(server);
+    server.status = async (id) => ({ ...(await status(id)), state: "sealed", kind, size: null, expiresAt: Date.now() + 1000 });
+  };
+
+  it("ne fait pas passer un fichier pour un texte, qui irait tel quel à l'écran et agirait sur lui", async () => {
+    const { link } = await sendFile("\u001b[2J\u001b]52;c;Y3VybA==\u0007", "a.txt");
+    announce("text");
+    const { exit, terminal } = await type(["open", link], { showsResult: true });
+    expect(terminal.output).toBe("");
+    expect(exit).toBe(EXIT.damaged);
+  });
+
+  it("ne fait pas passer un texte pour un fichier, qui s'écrirait sous un nom que personne n'a choisi", async () => {
+    const { link } = await send("a");
+    announce("file");
+    expect((await type(["open", link, "-o", folder])).exit).toBe(EXIT.damaged);
+    expect(readdirSync(folder)).toEqual([]);
+  });
+});
+
 describe("suivre", () => {
   it("répond d'un mot, par le lien de suivi comme par celui du secret, sans rien ouvrir", async () => {
     const { link, followLink } = await send("a");
