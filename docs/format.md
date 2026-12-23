@@ -127,32 +127,74 @@ answer  = enc ‖ ciphertext                                              155 by
 
 ## The API
 
-JSON over HTTPS, on the site's own address. Bytes are in base64url. The secret, or the request, is named by a `Secret-Id: <id>` header, never in the address. Any method other than GET needs an `Origin` header equal to the site's address: browsers set it by themselves, a program must add it.
+JSON over HTTPS, on the site's own address. A JSON body needs `Content-Type: application/json` and is at most 262,144 bytes long. In JSON and in headers, bytes are in base64url; encrypted files travel as raw bytes. As soon as it has an `id`, the secret, or the request, is named by a `Secret-Id: <id>` header, never in the address. Any method other than GET needs an `Origin` header equal to the site's address, without a `/` at the end: browsers set it by themselves, a program must add it. Never follow a redirection: the API makes none, and it would take a token elsewhere.
 
 | Request | Body | Answer |
 | --- | --- | --- |
-| `POST /api/new/text` | `{tokenHash, followHash, ttlSeconds, ciphertext}` | 201 `{id, expiresAt}` |
-| `POST /api/new/file` | `{tokenHash, followHash, ttlSeconds, size, partCount}` | 201 `{id}` |
+| `POST /api/new/text` | `{tokenHash, followHash?, ttlSeconds, ciphertext}` | 201 `{id, expiresAt}` |
+| `POST /api/new/file` | `{tokenHash, followHash?, ttlSeconds, size, partCount}` | 201 `{id}` |
 | `PUT /api/new/file/parts/<n>` | the encrypted bytes of part `n` | 204 |
 | `POST /api/new/file/complete` | none | 201 `{id, expiresAt}` |
 | `GET /api/status` | none | `{state: "sealed", kind, expiresAt, size}` or `{state: "gone", reason?}` |
-| `POST /api/open` | `{token, readerToken}` | `{kind: "text", ciphertext}` or `{kind: "file", size}` |
+| `POST /api/open` | `{token: openToken, readerToken}` | `{kind: "text", ciphertext}` or `{kind: "file", size}` |
 | `GET /api/download` | none, with `Authorization: Bearer <readerToken>` | the encrypted file |
 | `POST /api/received` | `{readerToken}` | `{erased}` |
 | `POST /api/withdraw` | `{followToken}` | `{state: "gone", reason?}` |
 | `POST /api/new/request` | `{ownerHash, answerHash, invitation, keyring}` | 201 `{id, expiresAt}` |
 | `GET /api/request/status` | none | `{state: "waiting", expiresAt, invitation}`, `{state: "answered"}` or `{state: "gone", reason?}` |
-| `POST /api/request/answer` | `{token, answer}` | `{state: "answered"}` or `{state: "gone", reason?}` |
-| `POST /api/request/collect` | `{token}` | `{state: "waiting", expiresAt, keyring}`, the same with `state: "answered"` and `answer`, or `{state: "gone", reason?}` |
-| `POST /api/request/cancel` | `{token}` | `{state: "gone", reason?}`, or `{state: "answered"}` when it is too late |
+| `POST /api/request/answer` | `{token: answerToken, answer}` | `{state: "answered"}` or `{state: "gone", reason?}` |
+| `POST /api/request/collect` | `{token: ownerToken}` | `{state: "waiting", expiresAt, keyring}`, the same with `state: "answered"` and `answer`, or `{state: "gone", reason?}` |
+| `POST /api/request/cancel` | `{token: ownerToken}` | `{state: "gone", reason?}`, or `{state: "answered"}` when it is too late |
 
-`tokenHash` and `followHash` are the SHA-256 of `openToken` and of the follow token. `ttlSeconds` is 3600, 86400 or 604800. Use 604800 for the secret that answers a request: it must still be there when the answer is read. `expiresAt` is in milliseconds since 1970.
+`tokenHash`, `followHash`, `ownerHash` and `answerHash` are the SHA-256 of `openToken`, of the follow token, of `ownerToken` and of `answerToken`. `expiresAt` is in milliseconds since 1970. `size` is always the number of encrypted bytes, and `null` for a text.
 
-An encrypted file is sent in parts of 8,390,656 bytes (128 records), the last one shorter, numbered from 1, within the hour.
+### Creating
 
-To open a secret, draw 32 random bytes, `readerToken`: only this token can ask for the content again if the connection drops, for 15 minutes or more. Once everything is received **and decrypted**, call `received`: the server then erases the content.
+`ttlSeconds` is 3600, 86400 or 604800. Use 604800 for the secret that answers a request: it must still be there when the answer is read. Without `followHash`, the secret cannot be taken back.
 
-Errors have the status you would expect and the body `{error, attemptsLeft?, reason?}`. The codes are `gone`, `bad-token`, `invalid-request`, `unauthorized`, `forbidden`, `conflict`, `too-large`, `rate-limited`, `daily-limit`, `not-found` and `unavailable`. After `rate-limited` and `daily-limit`, wait for the time given in `Retry-After`.
+A file is at most 100,032,352 encrypted bytes. It is sent in `partCount` parts of 8,390,656 bytes (128 records), numbered from 1; the last one holds what is left, from 1 to 128 records. Each `PUT` gives the size of its part in `Content-Length`, and needs no token, no more than `complete` does. Parts go in any order, and may be sent again when the connection drops: the same bytes, never encrypted again from a file that may have changed. `complete` then brings the secret into being, and its life starts there; called again after a lost answer, it gives the same one. All of this has 60 minutes from `POST /api/new/file`, and `(partCount + 1) × 5` calls, those that fail and `complete` included. Beyond that, the answer is `gone`.
+
+### Opening
+
+`status` says whether the secret is still there, and costs nothing. To open it, draw 32 random bytes, `readerToken`, and keep them until the end: from the opening on, they alone give access to the content. Any other `readerToken` gets `gone`, with the reason `opened`.
+
+If an answer is lost or the connection drops, call `open` again with the same two tokens, then `download` again. This is not another attempt, and it works for 15 minutes after the first opening, or longer for a large file: the time to download it at 500,000 bits per second, rounded up to the minute, so 27 minutes at most. `download` gives the whole file each time. Compare the number of bytes with `size`: a connection can be cut without an error.
+
+Call `received` only when nothing can be lost any more: everything is decrypted, and a file is written to the disk without an error. The server then erases the content. `erased` is `true` when it is done, and `false` when the server has yet to do it, which it will by itself. If nobody calls `received`, the content is erased at the end of that time.
+
+A wrong `openToken` gets `bad-token` with `attemptsLeft`: 4, 3, 2, 1, then 0, when the secret is erased. Each one counts, even the same one sent again after a lost answer. Without `.p`, a token refused once always will be: do not send it again.
+
+### Following
+
+`withdraw` takes back a secret that nobody has opened yet, and erases it. Its answer says what became of the secret, as that of `status` does: `withdrawn`, or for instance `opened` when it is too late.
+
+### Asking
+
+A request waits for an answer for 7 days, then the answer waits for 7 days to be read. A wrong token costs nothing here, nor does a wrong follow token: `bad-token` then comes without `attemptsLeft`.
+
+Only the first answer is kept. The same one, sent again byte for byte, is accepted; another gets `conflict`, and it is best to take back the secret it announced with `withdraw`, since nobody will read it. `collect` can be called as often as needed, and erases nothing. `cancel` ends a request that is still waiting; an answer that is already there stays.
+
+### Errors
+
+An error has the body `{error, attemptsLeft?, reason?}`. Go by `error`: two codes can share a status.
+
+| `error` | Status | What happened |
+| --- | --- | --- |
+| `invalid-request` | 400 | a body, a header or a size is not what this page says; sending it again is no use |
+| `unauthorized` | 401 | whoever runs this site has kept creation for themselves |
+| `bad-token` | 403 | the token is not the right one |
+| `forbidden` | 403 | `Origin` is missing, or is not the site's address |
+| `gone` | 404 | the secret, or the upload, is not there or no longer there |
+| `not-found` | 404 | the API has no such address |
+| `conflict` | 409 | the request already has another answer, or a part of the file is missing |
+| `too-large` | 413 | the file or the body is too large |
+| `rate-limited` | 429 | too many creations in a minute from this internet connection; wait for `Retry-After`, in seconds |
+| `daily-limit` | 503 | the site has reached what it accepts in a day; wait for `Retry-After`, in seconds |
+| `unavailable` | 503 | something failed on the server, and nothing was lost: try again a little later |
+
+`status`, `withdraw` and the routes of a request say `gone` in `state`, with status 200; `open`, `download` and the routes of an upload say it as an error. `reason`, for a secret, is `opened`, `expired`, `attempts` (five wrong tokens), `withdrawn` or `unreceived`. The last one is told only to the reader who opened the secret: the time to receive it has passed, and nobody else read it. For a request, it is `cancelled` or `expired`. Without a reason, the server knows nothing about it: the link is wrong, the file never fully arrived, or it all ended more than 30 days ago.
+
+An error that is not JSON does not come from the service but from what stands in front of it, a firewall or an outage. It says nothing about the secret: try again later.
 
 ## The examples
 

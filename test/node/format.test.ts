@@ -30,8 +30,19 @@ import {
 import { checkCode } from "../../src/crypto/link";
 import { projectConfig } from "../../src/project/config";
 import { fromBase64Url, toBase64Url } from "../../src/shared/base64url";
-import { ANSWER_BYTES, ENCRYPTED_RECORD_BYTES, INVITATION_BYTES, KEYRING_BYTES, PART_BYTES, TEXT_CIPHERTEXT_BYTES } from "../../src/shared/layout";
-import { apiPaths } from "../../src/shared/protocol";
+import {
+  ANSWER_BYTES,
+  ENCRYPTED_RECORD_BYTES,
+  FILE_CIPHERTEXT_MAX_BYTES,
+  FILE_HEADER_MAX_BYTES,
+  INVITATION_BYTES,
+  KEYRING_BYTES,
+  PART_BYTES,
+  TEXT_CIPHERTEXT_BYTES,
+} from "../../src/shared/layout";
+import { apiPaths, type ErrorCode, GONE_REASONS, REQUEST_GONE_REASONS } from "../../src/shared/protocol";
+import { receiveWindowSeconds } from "../../src/shared/receive-window";
+import { errorResponse } from "../../src/worker/http";
 import vectors from "../../docs/format/vectors.json" with { type: "json" };
 
 const MASTER = Buffer.from(Array.from({ length: 32 }, (_, index) => index));
@@ -220,11 +231,26 @@ describe("exemples publiés avec la documentation du format", () => {
   });
 });
 
+/** Tous les codes d'erreur : le typage refuse d'en oublier un. */
+const ERROR_CODES = Object.keys({
+  gone: true,
+  "bad-token": true,
+  "invalid-request": true,
+  unauthorized: true,
+  forbidden: true,
+  conflict: true,
+  "too-large": true,
+  "rate-limited": true,
+  "daily-limit": true,
+  "not-found": true,
+  unavailable: true,
+} satisfies Record<ErrorCode, true>) as ErrorCode[];
+
 describe("documentation du format", () => {
   it.each([
-    ["format.md", "en-US"],
-    ["format.fr.md", "fr-FR"],
-  ])("dit les mêmes chemins et les mêmes nombres que le code (%s)", (page, locale) => {
+    ["format.md", "en-US", "days"],
+    ["format.fr.md", "fr-FR", "jours"],
+  ])("dit les mêmes chemins, les mêmes nombres et les mêmes erreurs que le code (%s)", (page, locale, days) => {
     // Une page écrit ses milliers avec une espace ordinaire.
     const text = new TextDecoder().decode(published(page)).replaceAll("\u00a0", " ");
     for (const path of Object.values(apiPaths)) expect(text).toContain(typeof path === "string" ? `${path}\`` : `${path(1).slice(0, -1)}<n>\``);
@@ -242,9 +268,21 @@ describe("documentation du format", () => {
       INVITATION_BYTES,
       KEYRING_BYTES,
       ANSWER_BYTES,
+      FILE_HEADER_MAX_BYTES,
+      FILE_CIPHERTEXT_MAX_BYTES,
+      limits.jsonBodyMaxBytes,
+      limits.receiveBitsPerSecond,
     ]) {
       expect(text).toContain(written(value));
     }
     for (const seconds of ttl.optionsSeconds) expect(text).toContain(String(seconds));
+    for (const seconds of [limits.uploadWindowSeconds, receiveWindowSeconds(0), receiveWindowSeconds(FILE_CIPHERTEXT_MAX_BYTES)]) {
+      expect(text).toContain(`${seconds / 60} minutes`);
+    }
+    for (const seconds of [limits.requestSeconds, limits.tombstoneSeconds]) expect(text).toContain(`${seconds / 86_400} ${days}`);
+    expect(text).toContain(`(partCount + 1) × ${limits.sendsPerPart}`);
+    expect(text).toContain(`${Array.from({ length: limits.openAttempts - 1 }, (_, index) => limits.openAttempts - 1 - index).join(", ")},`);
+    for (const code of ERROR_CODES) expect(text).toContain(`\n| \`${code}\` | ${errorResponse(code).status} |`);
+    for (const reason of [...GONE_REASONS, ...REQUEST_GONE_REASONS]) expect(text).toContain(`\`${reason}\``);
   });
 });

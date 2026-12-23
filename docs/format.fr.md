@@ -127,32 +127,74 @@ answer  = enc ‖ message chiffré                                         155 o
 
 ## L'API
 
-Du JSON sur HTTPS, à l'adresse même du site. Les octets sont en base64url. Le secret, ou la demande, est désigné par un en-tête `Secret-Id: <id>`, jamais dans l'adresse. Toute méthode autre que GET demande un en-tête `Origin` égal à l'adresse du site : un navigateur le pose de lui-même, un programme doit l'ajouter.
+Du JSON sur HTTPS, à l'adresse même du site. Un corps en JSON demande `Content-Type: application/json` et fait 262 144 octets au plus. Dans le JSON et dans les en-têtes, les octets sont en base64url ; les fichiers chiffrés voyagent en octets bruts. Dès qu'il a un `id`, le secret, ou la demande, est désigné par un en-tête `Secret-Id: <id>`, jamais dans l'adresse. Toute méthode autre que GET demande un en-tête `Origin` égal à l'adresse du site, sans `/` à la fin : un navigateur le pose de lui-même, un programme doit l'ajouter. Ne suivez jamais une redirection : l'API n'en fait aucune, et elle emporterait un jeton ailleurs.
 
 | Requête | Corps | Réponse |
 | --- | --- | --- |
-| `POST /api/new/text` | `{tokenHash, followHash, ttlSeconds, ciphertext}` | 201 `{id, expiresAt}` |
-| `POST /api/new/file` | `{tokenHash, followHash, ttlSeconds, size, partCount}` | 201 `{id}` |
+| `POST /api/new/text` | `{tokenHash, followHash?, ttlSeconds, ciphertext}` | 201 `{id, expiresAt}` |
+| `POST /api/new/file` | `{tokenHash, followHash?, ttlSeconds, size, partCount}` | 201 `{id}` |
 | `PUT /api/new/file/parts/<n>` | les octets chiffrés du morceau `n` | 204 |
 | `POST /api/new/file/complete` | aucun | 201 `{id, expiresAt}` |
 | `GET /api/status` | aucun | `{state: "sealed", kind, expiresAt, size}` ou `{state: "gone", reason?}` |
-| `POST /api/open` | `{token, readerToken}` | `{kind: "text", ciphertext}` ou `{kind: "file", size}` |
+| `POST /api/open` | `{token: openToken, readerToken}` | `{kind: "text", ciphertext}` ou `{kind: "file", size}` |
 | `GET /api/download` | aucun, avec `Authorization: Bearer <readerToken>` | le fichier chiffré |
 | `POST /api/received` | `{readerToken}` | `{erased}` |
 | `POST /api/withdraw` | `{followToken}` | `{state: "gone", reason?}` |
 | `POST /api/new/request` | `{ownerHash, answerHash, invitation, keyring}` | 201 `{id, expiresAt}` |
 | `GET /api/request/status` | aucun | `{state: "waiting", expiresAt, invitation}`, `{state: "answered"}` ou `{state: "gone", reason?}` |
-| `POST /api/request/answer` | `{token, answer}` | `{state: "answered"}` ou `{state: "gone", reason?}` |
-| `POST /api/request/collect` | `{token}` | `{state: "waiting", expiresAt, keyring}`, la même avec `state: "answered"` et `answer`, ou `{state: "gone", reason?}` |
-| `POST /api/request/cancel` | `{token}` | `{state: "gone", reason?}`, ou `{state: "answered"}` s'il est trop tard |
+| `POST /api/request/answer` | `{token: answerToken, answer}` | `{state: "answered"}` ou `{state: "gone", reason?}` |
+| `POST /api/request/collect` | `{token: ownerToken}` | `{state: "waiting", expiresAt, keyring}`, la même avec `state: "answered"` et `answer`, ou `{state: "gone", reason?}` |
+| `POST /api/request/cancel` | `{token: ownerToken}` | `{state: "gone", reason?}`, ou `{state: "answered"}` s'il est trop tard |
 
-`tokenHash` et `followHash` sont les SHA-256 d'`openToken` et du jeton de suivi. `ttlSeconds` vaut 3600, 86400 ou 604800. Prenez 604800 pour le secret qui répond à une demande : il doit être encore là quand la réponse est lue. `expiresAt` est en millisecondes depuis 1970.
+`tokenHash`, `followHash`, `ownerHash` et `answerHash` sont les SHA-256 d'`openToken`, du jeton de suivi, d'`ownerToken` et d'`answerToken`. `expiresAt` est en millisecondes depuis 1970. `size` est toujours le nombre d'octets chiffrés, et `null` pour un texte.
 
-Un fichier chiffré s'envoie en morceaux de 8 390 656 octets (128 blocs), le dernier plus court, numérotés à partir de 1, dans l'heure.
+### Créer
 
-Pour ouvrir un secret, tirez 32 octets au hasard, `readerToken` : lui seul permet de redemander le contenu si la connexion lâche, pendant 15 minutes au moins. Une fois tout reçu **et déchiffré**, appelez `received` : le serveur efface alors le contenu.
+`ttlSeconds` vaut 3600, 86400 ou 604800. Prenez 604800 pour le secret qui répond à une demande : il doit être encore là quand la réponse est lue. Sans `followHash`, le secret ne pourra pas être repris.
 
-Les erreurs ont le statut qu'on attend, et le corps `{error, attemptsLeft?, reason?}`. Les codes sont `gone`, `bad-token`, `invalid-request`, `unauthorized`, `forbidden`, `conflict`, `too-large`, `rate-limited`, `daily-limit`, `not-found` et `unavailable`. Après `rate-limited` et `daily-limit`, attendez le temps donné dans `Retry-After`.
+Un fichier fait 100 032 352 octets chiffrés au plus. Il s'envoie en `partCount` morceaux de 8 390 656 octets (128 blocs), numérotés à partir de 1 ; le dernier contient ce qui reste, de 1 à 128 blocs. Chaque `PUT` donne la taille de son morceau dans `Content-Length`, et ne demande aucun jeton, pas plus que `complete`. Les morceaux partent dans n'importe quel ordre, et peuvent repartir quand la connexion lâche : les mêmes octets, jamais chiffrés de nouveau à partir d'un fichier qui a pu changer. `complete` fait alors exister le secret, dont la durée part de là ; rappelé après une réponse perdue, il donne la même. Tout cela dispose de 60 minutes après `POST /api/new/file`, et de `(partCount + 1) × 5` appels, ceux qui échouent et `complete` compris. Au-delà, la réponse est `gone`.
+
+### Ouvrir
+
+`status` dit si le secret est encore là, et ne coûte rien. Pour l'ouvrir, tirez 32 octets au hasard, `readerToken`, et gardez-les jusqu'au bout : dès l'ouverture, eux seuls donnent accès au contenu. Tout autre `readerToken` reçoit `gone`, avec la raison `opened`.
+
+Si une réponse se perd ou si la connexion lâche, rappelez `open` avec les deux mêmes jetons, puis `download`. Ce n'est pas un essai de plus, et cela marche pendant 15 minutes après la première ouverture, ou plus longtemps pour un gros fichier : le temps de le télécharger à 500 000 bits par seconde, arrondi à la minute au-dessus, soit 27 minutes au plus. `download` rend chaque fois le fichier entier. Comparez le nombre d'octets avec `size` : une connexion peut se couper sans erreur.
+
+N'appelez `received` que lorsque plus rien ne peut se perdre : tout est déchiffré, et un fichier est écrit sur le disque sans erreur. Le serveur efface alors le contenu. `erased` vaut `true` si c'est fait, et `false` si le serveur doit encore le faire, ce qu'il fera de lui-même. Si personne n'appelle `received`, le contenu s'efface à la fin de ce délai.
+
+Un `openToken` faux reçoit `bad-token` avec `attemptsLeft` : 4, 3, 2, 1, puis 0, quand le secret est effacé. Chacun compte, même le même renvoyé après une réponse perdue. Sans `.p`, un jeton refusé une fois le sera toujours : ne le renvoyez pas.
+
+### Suivre
+
+`withdraw` reprend un secret que personne n'a encore ouvert, et l'efface. Sa réponse dit ce que le secret est devenu, comme celle de `status` : `withdrawn`, ou par exemple `opened` s'il est trop tard.
+
+### Demander
+
+Une demande attend une réponse pendant 7 jours, puis la réponse attend 7 jours d'être lue. Un jeton faux n'y coûte rien, pas plus qu'un jeton de suivi faux : `bad-token` vient alors sans `attemptsLeft`.
+
+Seule la première réponse est gardée. La même, renvoyée à l'octet près, est acceptée ; une autre reçoit `conflict`, et mieux vaut reprendre avec `withdraw` le secret qu'elle annonçait, puisque personne ne le lira. `collect` s'appelle autant de fois qu'on veut, et n'efface rien. `cancel` met fin à une demande qui attend encore ; une réponse déjà là y reste.
+
+### Erreurs
+
+Une erreur a le corps `{error, attemptsLeft?, reason?}`. Fiez-vous à `error` : deux codes peuvent partager un statut.
+
+| `error` | Statut | Ce qui s'est passé |
+| --- | --- | --- |
+| `invalid-request` | 400 | un corps, un en-tête ou une taille n'est pas ce que dit cette page ; renvoyer la même chose ne sert à rien |
+| `unauthorized` | 401 | la personne qui tient ce site s'est réservé la création |
+| `bad-token` | 403 | le jeton n'est pas le bon |
+| `forbidden` | 403 | `Origin` manque, ou n'est pas l'adresse du site |
+| `gone` | 404 | le secret, ou l'envoi, n'est pas là ou n'y est plus |
+| `not-found` | 404 | l'API n'a pas cette adresse |
+| `conflict` | 409 | la demande a déjà une autre réponse, ou il manque un morceau du fichier |
+| `too-large` | 413 | le fichier ou le corps est trop gros |
+| `rate-limited` | 429 | trop de créations en une minute depuis cette connexion internet ; attendez `Retry-After`, en secondes |
+| `daily-limit` | 503 | le site a atteint ce qu'il accepte en un jour ; attendez `Retry-After`, en secondes |
+| `unavailable` | 503 | quelque chose a échoué sur le serveur, et rien n'est perdu : réessayez un peu plus tard |
+
+`status`, `withdraw` et les routes d'une demande disent `gone` dans `state`, avec le statut 200 ; `open`, `download` et les routes d'un envoi le disent comme une erreur. `reason`, pour un secret, vaut `opened`, `expired`, `attempts` (cinq jetons faux), `withdrawn` ou `unreceived`. Cette dernière raison n'est dite qu'à qui a ouvert le secret : le temps de le recevoir est passé, et personne d'autre ne l'a lu. Pour une demande, elle vaut `cancelled` ou `expired`. Sans raison, le serveur n'en sait rien : le lien est faux, le fichier n'est jamais arrivé en entier, ou tout s'est terminé il y a plus de 30 jours.
+
+Une erreur qui n'est pas du JSON ne vient pas du service, mais de ce qui se trouve devant lui, un pare-feu ou une panne. Elle ne dit rien du secret : réessayez plus tard.
 
 ## Les exemples
 
