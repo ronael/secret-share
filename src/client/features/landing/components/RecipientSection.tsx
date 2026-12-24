@@ -73,6 +73,8 @@ function OneReadTrial() {
       <div className="flex min-h-16 flex-wrap items-center justify-between gap-x-6 gap-y-1 px-3.5 pt-3 pb-2.5">
         <div
           role="status"
+          // La consigne de départ ne s'annonce pas : ni à l'arrivée sur la page, ni quand elle change de langue.
+          aria-live={reader === null ? "off" : undefined}
           className={cn(
             "min-w-0 flex-1 basis-64 text-[0.9375rem] text-pretty transition-colors duration-300 max-sm:min-h-[4.25rem]",
             reader === null && "text-muted-foreground",
