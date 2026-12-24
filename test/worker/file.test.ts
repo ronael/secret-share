@@ -61,6 +61,14 @@ function opaque(length: number): Uint8Array {
   return bytes;
 }
 
+/** Un fichier d'un seul bloc, déposé en entier : il attend qu'on l'ouvre. */
+async function depositFile(keys: SecretKeys): Promise<string> {
+  const id = await startFile(keys, ENCRYPTED_RECORD_BYTES);
+  await putPart(id, 1, opaque(ENCRYPTED_RECORD_BYTES));
+  expect((await completeFile(id)).response.status).toBe(201);
+  return id;
+}
+
 /** Une page ouvre le fichier ; rend son jeton, qui autorise le téléchargement. */
 async function openFile(id: string, keys: SecretKeys): Promise<string> {
   const readerToken = randomToken();
@@ -118,6 +126,17 @@ describe("secret fichier", () => {
     expect(await env.BLOBS.head(key(id))).toBeNull();
     expect((await download(id, page)).response.status).toBe(404);
     expect((await openSecret(id, keys.token)).response.status).toBe(404);
+  });
+
+  it("ne s'ouvre que pour une page, même si plusieurs arrivent au même instant, et elle seule le télécharge", async () => {
+    const keys = await deriveSecretKeys(newMasterSecret());
+    const id = await depositFile(keys);
+    const pages = Array.from({ length: 5 }, randomToken);
+    const answers = await inside(id, (box) => Promise.all(pages.map((page) => box.open(keys.token, page))));
+    expect(answers.filter(({ status }) => status === "file")).toHaveLength(1);
+    for (const refused of answers.filter(({ status }) => status !== "file")) expect(refused).toEqual({ status: "gone", reason: "opened" });
+    const downloads = await Promise.all(pages.map((page) => download(id, page)));
+    expect(downloads.filter(({ response }) => response.status === 200)).toHaveLength(1);
   });
 
   it("répond pareil si le navigateur redemande la fin d'un envoi, puis plus rien une fois ouvert", async () => {

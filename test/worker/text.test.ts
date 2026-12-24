@@ -12,6 +12,7 @@ import {
   confirmReceived,
   createTextSecret,
   expireNow,
+  inside,
   openSecret,
   postJson,
   randomToken,
@@ -167,6 +168,22 @@ describe("secret texte", () => {
     }
     expect((await openSecret(secret.id, secret.token)).json()).toEqual({ error: "gone", reason: "attempts" });
     expect(await env.BLOBS.head(key(secret.id))).toBeNull();
+  });
+
+  it("compte un à un des jetons faux arrivés ensemble, et le bon arrive alors trop tard", async () => {
+    const secret = await createTextSecret("deviné à plusieurs");
+    const guesses = await inside(secret.id, (box) => Promise.all(Array.from({ length: 20 }, () => box.open(randomToken(), randomToken()))));
+    const left = guesses.flatMap((guess) => (guess.status === "bad-token" ? [Number(guess.attemptsLeft)] : []));
+    expect(left.toSorted((a, b) => b - a)).toEqual([4, 3, 2, 1, 0]);
+    expect((await openSecret(secret.id, secret.token)).json()).toEqual({ error: "gone", reason: "attempts" });
+  });
+
+  it("reste à la page qui l'ouvre, même si un jeton faux était parti juste avant", async () => {
+    const secret = await createTextSecret("ouvert pendant un essai faux");
+    const answers = await inside(secret.id, (box) => Promise.all([box.open(randomToken(), randomToken()), box.open(secret.token, randomToken())]));
+    expect(answers).toMatchObject([{ status: "bad-token", attemptsLeft: 4 }, { status: "text" }]);
+    // Compter cet essai ne remet pas le secret à ouvrir : une autre page l'obtiendrait à son tour.
+    expect((await openSecret(secret.id, secret.token)).json()).toEqual({ error: "gone", reason: "opened" });
   });
 
   it("est effacé à l'échéance par l'alarme", async () => {
