@@ -118,7 +118,7 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
   - I28 Une écriture venue de la page d'un autre site est refusée, création comprise, et rien n'est accepté en clair. Enforced: `src/worker/http.ts` `isSameOrigin`.
   - I29 L'API n'a que les adresses de `apiPaths` ; aucune n'efface sans jeton, ni ne montre les totaux. Enforced: `src/shared/protocol.ts` `apiPaths`.
   - I30 Objets et fichiers restent dans l'Union européenne. Enforced: `src/worker/objects.ts` `inJurisdiction`.
-  - I31 Un secret déposé avant une mise en ligne s'ouvre et s'efface après elle. Enforced: `src/worker/secret-box.ts` `RECORD_KEY`.
+  - I31 Un secret ou une demande déposés avant une mise en ligne se lisent et s'effacent après elle, comme après un retour à la version précédente. Enforced: `src/worker/secret-box.ts` `RECORD_KEY`.
 - sinks: R2, stockage des objets, alarmes, journaux
 
 ### S4 Les demandes de secret
@@ -129,7 +129,7 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
   - I32 Le lien envoyé permet de répondre une fois, jamais de lire ni d'annuler ; la première réponse reste. Enforced: `src/worker/request-desk.ts` `answer`.
   - I33 La clé du lien privé est tirée au hasard, sans rapport avec le lien envoyé, et ne part jamais au serveur. Enforced: `src/crypto/request.ts` `newRequest`.
   - I34 Qui répond vérifie, en entier, que la clé présentée est celle du lien, et s'arrête sinon. Enforced: `src/crypto/request.ts` `acceptInvitation`.
-  - I35 Un double de la clé ne s'ouvre qu'avec sa passkey ou sa phrase, qui n'a que cinq essais, même redéposée. Enforced: `src/worker/request-desk.ts` `unlock`.
+  - I35 Un double de la clé ne s'ouvre qu'avec sa passkey ou sa phrase, qui n'a que cinq essais, même redéposée après une autre. Enforced: `src/worker/request-desk.ts` `unlock`.
 - sinks: `crypto.subtle`, stockage des objets
 
 ### S5 Le tableau de bord

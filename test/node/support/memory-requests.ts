@@ -31,6 +31,8 @@ interface StoredRequest extends NewRequestRequest {
   passkey: string | null;
   /** Sans double, ses essais sont épuisés. */
   passphrase: { spareKey: string | null; tokenHash: string; attemptsLeft: number } | null;
+  /** Les essais qui restaient à chaque phrase déjà déposée, sous l'empreinte de son jeton. */
+  attempts: Map<string, number>;
 }
 
 /** Ce que tout le monde voit des moyens de revenir : le double de la phrase, lui, ne sort que contre son jeton. */
@@ -77,7 +79,7 @@ export class MemoryRequestServer implements RequestKeeper, SpareKeeper, AnswerDe
     this.reached();
     const id = newSecretId();
     const expiresAt = Date.now() + projectConfig.limits.requestSeconds * 1000;
-    this.requests.set(id, { ...request, answer: null, expiresAt, gone: null, passkey: null, passphrase: null });
+    this.requests.set(id, { ...request, answer: null, expiresAt, gone: null, passkey: null, passphrase: null, attempts: new Map() });
     return { id, expiresAt };
   }
 
@@ -118,9 +120,14 @@ export class MemoryRequestServer implements RequestKeeper, SpareKeeper, AnswerDe
     if ((await sha256(spare.token)) !== request.ownerHash) throw new ApiError("bad-token", 403);
     const { spareKey } = spare;
     if (spare.kind === "passkey") request.passkey = spareKey;
-    // La même phrase ne regagne aucun essai, et une fois bloquée, elle ne revient pas.
-    else if (request.passphrase?.tokenHash !== spare.tokenHash) request.passphrase = { spareKey, tokenHash: spare.tokenHash, attemptsLeft: projectConfig.limits.openAttempts };
-    else if (request.passphrase.spareKey === null) throw new ApiError("conflict", 409);
+    else {
+      // Une phrase qui revient, même après une autre, ne regagne aucun essai ; une fois bloquée, elle ne revient pas.
+      const { passphrase, attempts } = request;
+      if (passphrase !== null) attempts.set(passphrase.tokenHash, passphrase.attemptsLeft);
+      const attemptsLeft = attempts.get(spare.tokenHash) ?? projectConfig.limits.openAttempts;
+      if (attemptsLeft === 0) throw new ApiError("conflict", 409);
+      request.passphrase = { spareKey, tokenHash: spare.tokenHash, attemptsLeft };
+    }
     return { state: "kept" };
   }
 
