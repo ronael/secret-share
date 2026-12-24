@@ -75,9 +75,9 @@ export default defineConfig({
       },
     },
     {
-      // Les scripts tournent sur le poste de qui les lance, avec ses outils (git, gpg, gh, pnpm)
-      // installés où il veut : ils viennent de son PATH. Le seul qui touche au jeton, `security`,
-      // est appelé par son chemin complet. Et ils parlent à cette personne : c'est leur console.
+      // Les scripts tournent sur le poste de qui les lance, ou sur un runner de GitHub, avec
+      // leurs outils (git, gpg, gh, pnpm) installés où ils veulent : ils viennent du PATH. Et ils
+      // parlent à cette personne : c'est leur console.
       files: ["scripts/**"],
       rules: { "sonarjs/no-os-command-from-path": "off", "no-console": "off" },
     },

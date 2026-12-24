@@ -25,16 +25,16 @@ afterEach(() => {
 describe("valeurs de l'instance d'origine", () => {
   // Les marques, sans ce qui les cache à un remplacement dans tout le dépôt.
   const values = MARKS.map((mark) => mark.replace(/[[\]\\]/g, ""));
-  const [repository = "", name, domain, account, key] = values;
+  const [repository = "", name, domain, account] = values;
   const files = {
     "src/project/config/index.ts": `display: ${name}\n  // ${domain}\n   * ${domain}\ndomain: "coffre.example"\nabuse: "abuse@${domain}"`,
     "wrangler.jsonc": `"account_id": "${account}"`,
-    ".github/workflows/integrity.yml": `# ${key}\nSIGNING_KEY: ${key}`,
+    ".github/ISSUE_TEMPLATE/config.yml": `# ${repository}\nurl: https://github.com/${repository}/security/advisories/new`,
     "src/project/comparison.ts": `https://github.com/${repository}/blob/main`,
     "docs/deploy.md": repository,
   };
   const kept = [
-    ".github/workflows/integrity.yml:2",
+    ".github/ISSUE_TEMPLATE/config.yml:2",
     ...(isPublished("compare") ? ["src/project/comparison.ts:1"] : []),
     "src/project/config/index.ts:1",
     "src/project/config/index.ts:5",
@@ -75,7 +75,7 @@ describe("valeurs de l'instance d'origine", () => {
   // Une copie qui échoue ici a gardé le dépôt d'origine dans `deployConfig.githubRepo`.
   it.runIf(deployConfig.githubRepo === repository)("sont celles des réglages d'aujourd'hui", async () => {
     const { account_id: used } = await readWranglerConfig(SITE_FILE);
-    expect(values).toEqual([repository, JSON.stringify(projectConfig.name.display), projectConfig.domain, used, deployConfig.signingKeyFingerprint]);
+    expect(values).toEqual([repository, JSON.stringify(projectConfig.name.display), projectConfig.domain, used]);
   });
 });
 
@@ -111,7 +111,7 @@ describe("nom workers.dev du compte", () => {
     expect(question).toHaveBeenCalledTimes(3);
   });
 
-  it("arrête tout avant la signature si Cloudflare ne le réserve pas", async () => {
+  it("arrête tout avant le premier envoi si Cloudflare ne le réserve pas", async () => {
     cloudflare(10007, 10000);
     await expect(ensureAccountName(env, () => Promise.resolve(""))).rejects.toBeInstanceOf(Refusal);
   });

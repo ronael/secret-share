@@ -7,12 +7,12 @@ import { deployConfig, isPublished } from "../src/project/config/index.ts";
 import { capture, DASHBOARD_FILE, root, SITE_FILE } from "./cloudflare.mjs";
 
 /**
- * Le dépôt, le nom, le domaine, le compte Cloudflare et la clé de l'instance d'origine, tels que git
- * les cherche. Les crochets n'y changent rien : ils évitent qu'un remplacement dans tout le dépôt
- * change aussi cette liste.
+ * Le dépôt, le nom, le domaine et le compte Cloudflare de l'instance d'origine, tels que git les
+ * cherche. Les crochets n'y changent rien : ils évitent qu'un remplacement dans tout le dépôt change
+ * aussi cette liste.
  */
 const REPOSITORY = "[r]onael/secret-share";
-export const MARKS = [REPOSITORY, '"[R]ead Once Secret"', "[r]eadoncesecret\\.com", "[9]c3767f30db3e7da9021e3975ff07b2e", "[0]0551BF996DFC328C84943D7DFB25E0E323255A3"];
+export const MARKS = [REPOSITORY, '"[R]ead Once Secret"', "[r]eadoncesecret\\.com", "[9]c3767f30db3e7da9021e3975ff07b2e"];
 
 /** Là où une copie écrit ses propres valeurs. La documentation, elle, peut parler de l'original. */
 const PLACES = [

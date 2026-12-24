@@ -76,11 +76,10 @@ The build is reproducible: from the same commit, anyone gets exactly the same by
 
 `pnpm e2e` also passes texts and files between the command line tool and the site, both ways, dropped connections included. `dist/cli-manifest.json` gives the hash of that tool's files, apart from the site's.
 
-To verify the live version, build the latest deployment, not `main`, which may have moved on since. Every deployment carries a signed `deploy-…` tag; the public key that verifies it is in `.github/deploy-key.asc`:
+To verify the live version, build the latest deployment, not `main`, which may have moved on since. Every deployment leaves a `deploy-…` tag, created once the live site is checked, and its run of the “Deploy” workflow, in the Actions tab, says who approved it. The tags from before 24 December 2026 are signed, with the public key in `.github/deploy-key.asc`. To compare the site with the latest deployment:
 
 ```bash
 tag=$(git describe --tags --match 'deploy-*' --abbrev=0)
-gpg --import .github/deploy-key.asc && git verify-tag "$tag"
 git checkout "$tag" && pnpm install --frozen-lockfile && pnpm live-check https://<domain>
 ```
 
@@ -114,7 +113,7 @@ Everything that defines the application (name, languages, durations, limits, enc
 
 ## Host your own instance
 
-[docs/deploy.md](docs/deploy.md) puts your copy online, under your name and at your address, on Cloudflare's free plan to start. Everything starts from your own machine, never from GitHub: stolen access to the repository is not enough to change the site. The same page covers the dashboard, later versions, and how to get this repository's fixes.
+[docs/deploy.md](docs/deploy.md) puts your copy online, under your name and at your address, on Cloudflare's free plan to start. The deployment runs on GitHub, once you have approved it, from your phone if you like. The same page covers the dashboard, later versions, and how to get this repository's fixes.
 
 ## Contributing
 

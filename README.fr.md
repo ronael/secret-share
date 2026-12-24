@@ -76,11 +76,10 @@ La construction est reproductible : depuis le même commit, n'importe qui obtie
 
 `pnpm e2e` fait aussi passer des textes et des fichiers entre l'outil en ligne de commande et le site, dans les deux sens, coupures de connexion comprises. `dist/cli-manifest.json` donne l'empreinte des fichiers de cet outil, à part de ceux du site.
 
-Pour vérifier la version en ligne, construisez le dernier déploiement, pas `main`, qui peut avoir avancé depuis. Chaque déploiement porte une étiquette `deploy-…` signée ; la clé publique qui la vérifie est dans `.github/deploy-key.asc` :
+Pour vérifier la version en ligne, construisez le dernier déploiement, pas `main`, qui peut avoir avancé depuis. Chaque déploiement laisse une étiquette `deploy-…`, posée une fois le site contrôlé, et son lancement du workflow « Deploy », dans l'onglet Actions, dit qui l'a approuvé. Les étiquettes d'avant le 24 décembre 2026 sont signées, par la clé publique de `.github/deploy-key.asc`. Pour comparer le site au dernier déploiement :
 
 ```bash
 tag=$(git describe --tags --match 'deploy-*' --abbrev=0)
-gpg --import .github/deploy-key.asc && git verify-tag "$tag"
 git checkout "$tag" && pnpm install --frozen-lockfile && pnpm live-check https://<domaine>
 ```
 
@@ -114,7 +113,7 @@ Tout ce qui définit l'application (nom, langues, durées, limites, réglages du
 
 ## Héberger votre instance
 
-[docs/deploy.fr.md](docs/deploy.fr.md) met votre copie en ligne, sous votre nom et à votre adresse, avec l'offre gratuite de Cloudflare pour commencer. Tout part de votre poste, jamais de GitHub : un accès volé au dépôt ne suffit pas à changer le site. La même page présente le tableau de bord, les versions suivantes, et comment recevoir les corrections de ce dépôt.
+[docs/deploy.fr.md](docs/deploy.fr.md) met votre copie en ligne, sous votre nom et à votre adresse, avec l'offre gratuite de Cloudflare pour commencer. La mise en ligne tourne sur GitHub, une fois que vous l'avez approuvée, depuis votre téléphone si vous voulez. La même page présente le tableau de bord, les versions suivantes, et comment recevoir les corrections de ce dépôt.
 
 ## Contribuer
 

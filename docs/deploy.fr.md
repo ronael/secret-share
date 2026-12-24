@@ -2,9 +2,9 @@
 
 [English](deploy.md) · Français
 
-Vous mettez le site en ligne depuis votre ordinateur, avec un script qui s'affiche dans la langue du système, français ou anglais. Aucun secret n'est dans le dépôt, et le jeton Cloudflare est rangé dans le trousseau macOS. Sur une autre plateforme, adaptez `cloudflareEnv` dans `scripts/cloudflare.mjs` à votre gestionnaire de secrets.
+La mise en ligne tourne sur GitHub, une fois que vous l'avez approuvée, depuis votre téléphone si vous voulez. Aucun secret n'est dans le dépôt : le jeton Cloudflare est rangé dans ses réglages, sur GitHub, qui ne le donne qu'à ce que vous avez approuvé. Les scripts s'affichent dans la langue du système, français ou anglais.
 
-Il vous faut un compte GitHub, un nom de domaine et, sur ce poste, Node et pnpm (voir [« Essayer en local »](../README.fr.md#essayer-en-local)), Google Chrome, GnuPG et la ligne de commande de GitHub, connectée (`gh auth login`).
+Il vous faut un compte GitHub, un nom de domaine et, sur votre ordinateur, Node et pnpm (voir [« Essayer en local »](../README.fr.md#essayer-en-local)), Google Chrome et la ligne de commande de GitHub, connectée (`gh auth login`).
 
 ## La première fois
 
@@ -12,7 +12,7 @@ Il vous faut un compte GitHub, un nom de domaine et, sur ce poste, Node et pnpm 
 2. Achetez le domaine dans ce compte, ou ajoutez sa zone. Dans les options de la zone, désactivez tout ce qui réécrit les pages ou y ajoute quelque chose : Email Address Obfuscation, Automatic HTTPS Rewrites, Rocket Loader, Web Analytics, Zaraz, Bot Fight Mode, Speed Brain, et Network Error Logging, qui fait envoyer à Cloudflare des rapports par le navigateur des visiteurs. Le contrôle d'intégrité échouerait sinon, et c'est voulu. Activez Always Use HTTPS : Cloudflare sert la page sans passer par le Worker, et c'est cette option qui la redirige quand on la demande en clair. Exigez au moins TLS 1.2, activez DNSSEC et, comme le domaine n'envoie aucun courriel, publiez une règle DMARC `p=reject` : personne ne pourra écrire en son nom. Pour que `www.<domaine>` mène au site, ajoutez un enregistrement DNS `www` proxifié (un AAAA vers `100::` suffit) et une règle de redirection 301 vers `https://<domaine>` (modèle « Redirect from WWW to root »). Activez enfin Certificate Transparency Monitoring : Cloudflare prévient alors à chaque certificat émis pour le domaine, et un faux certificat permettrait une copie parfaite du site.
 
    Un sous-domaine du vôtre convient aussi. Mais ces réglages valent pour le domaine entier : regardez d'abord ce qui y vit, surtout le courrier.
-3. Forkez ce dépôt sur GitHub, en laissant cochée la case « Copy the `main` branch only ». Dans l'onglet Actions, activez les workflows, que GitHub laisse éteints sur un fork : la CI tourne ensuite à chaque commit sur `main`. Clonez votre fork, puis lancez `pnpm install`. Les étiquettes `deploy-…` de l'original, signées par une autre clé que la vôtre, arrêteraient la mise en ligne : si votre fork les a quand même, `git push --delete origin $(git tag --list 'deploy-*')` les retire.
+3. Forkez ce dépôt sur GitHub, en laissant cochée la case « Copy the `main` branch only ». Dans l'onglet Actions, activez les workflows, que GitHub laisse éteints sur un fork : la CI tourne ensuite à chaque commit sur `main`. Clonez votre fork, puis lancez `pnpm install`. Les étiquettes `deploy-…` de l'original retracent ses mises en ligne, pas les vôtres, et la vôtre s'arrêterait dessus : si votre fork les a quand même, `git push --delete origin $(git tag --list 'deploy-*')` les retire.
 4. Choisissez qui peut créer des secrets, avec `projectConfig.creation` dans `src/project/config/index.ts`.
    - `"public"`, le réglage livré : tout le monde, depuis la page d'accueil, au plus 10 secrets ou demandes de secret par minute et par adresse IP, et 3 000 par jour pour tout le service, dont 20 Go de fichiers ; quand ce plafond approche, chaque connexion n'a plus droit qu'à une part. Les nombres se règlent dans `limits.creationsPerMinute` (et `ratelimits` de `wrangler.jsonc`, un test vérifie l'accord), dans `limits.daily` et dans `limits.lineShares` ; un test refuse un plafond du jour trop haut pour l'offre gratuite. Il faut alors une adresse où signaler un lien abusif, dans `contact.abuse` : le routage d'e-mails de Cloudflare peut faire suivre `abuse@<domaine>` vers votre boîte, et `pnpm neutralize` efface un secret signalé sans l'ouvrir ; une demande de secret s'efface depuis le tableau de bord. Lisez d'abord ce que cela engage, dans [security.fr.md](security.fr.md#création-ouverte-à-tous).
    - `"private"` : seulement les personnes que Cloudflare Access admet, sur `/new` ; la page d'accueil propose alors un essai qui ne transmet rien. Dans Zero Trust, créez l'équipe : même pour l'offre gratuite, de 50 personnes, Cloudflare demande un moyen de paiement, sans rien débiter. Créez ensuite une application « Self-hosted » sur les chemins `<domaine>/new` et `<domaine>/api/new`, avec une règle qui n'admet que les personnes autorisées à créer des secrets. Notez l'« Application Audience (AUD) Tag ». Le Worker vérifie lui-même le jeton d'Access : si un réglage est faux, la création reste fermée. Le contrôle du site en ligne, qui n'a pas de compte, ne crée alors aucun secret : il vérifie seulement que `/new` ne s'ouvre pas à tout le monde.
@@ -28,69 +28,63 @@ Il vous faut un compte GitHub, un nom de domaine et, sur ce poste, Node et pnpm 
    | `src/client/features/legal/messages`, `projectConfig.legal` | qui édite et héberge le site, même si la création est réservée : le texte livré est celui d'un particulier qui garde l'anonymat, hébergé par Cloudflare |
    | `README.md`, `docs/security.md` et leurs versions françaises | votre nom, vos images, et votre dépôt dans la commande `gh attestation verify` |
 
-   Sans dépôt public, `sourceUrl` vaut `null` ; si la création est réservée, `contact.abuse` peut l'être aussi. Laissez les noms en `secret-share` : les visiteurs ne les voient pas, et le chiffrement se sert de ce mot. Gardez aussi `LICENSE` tel quel : la licence MIT demande de conserver sa ligne de copyright.
+   Dans un dépôt privé, que l'étape 6 réserve à GitHub Enterprise, `sourceUrl` vaut `null` ; si la création est réservée, `contact.abuse` peut l'être aussi. Laissez les noms en `secret-share` : les visiteurs ne les voient pas, et le chiffrement se sert de ce mot. Gardez aussi `LICENSE` tel quel : la licence MIT demande de conserver sa ligne de copyright.
 
    Le dépôt est livré visible des moteurs de recherche : jusqu'au lancement, mettez `projectConfig.preview.indexed` à `false`. Puis lancez `pnpm preview-image`, qui redessine avec votre nom l'image affichée par une messagerie quand on y colle un lien.
-6. Créez une clé réservée aux mises en ligne, sans nom ni adresse : son empreinte, publique, ne mène à aucune de vos identités. gpg demande une phrase de passe ; gardez-la dans votre gestionnaire de mots de passe.
+6. Dans les réglages de votre dépôt, sur GitHub, ouvrez « Environments » et créez l'environnement `production`. C'est lui qui fait attendre votre approbation.
+   - Cochez « Required reviewers » et ajoutez votre compte. Dans un dépôt privé, GitHub ne le propose qu'avec GitHub Enterprise.
+   - Laissez « Prevent self-review » décochée : sinon, vous ne pourriez pas approuver ce que vous lancez vous-même.
+   - Décochez « Allow administrators to bypass configured protection rules ».
+   - Dans « Deployment branches and tags », n'autorisez que la branche `main`.
+
+   Créez ensuite un jeton d'API Cloudflare à partir du modèle « Edit Cloudflare Workers », limité au compte et à la zone du domaine, avec une date d'expiration. Collez-le directement dans les secrets de cet environnement, sous le nom `CLOUDFLARE_API_TOKEN`, et ne le gardez nulle part ailleurs. Qui contrôle votre compte GitHub peut approuver une mise en ligne à votre place : protégez-le, lui aussi, avec une passkey.
+7. Activez R2 dans le tableau de bord de Cloudflare : il passe par un parcours de commande, une seule fois, et les 10 premiers gigaoctets sont gratuits. Créez-y ensuite le stockage, un bucket nommé `secret-share-blobs`, comme dans `wrangler.jsonc`, avec la juridiction « European Union (EU) ». Chaque mise en ligne y pose la règle de `r2-lifecycle.json` : le stockage supprime de lui-même tout ce qui a plus de 8 jours. Ce n'est qu'un filet de sécurité, puisque le Worker efface chaque secret bien avant.
+8. Commitez, poussez, attendez la CI verte.
+9. Lancez la simulation. Elle relit vos réglages, votre dépôt et la CI, et nomme les valeurs de l'original restées dans les réglages, dans `.github` ou dans le code de conduite. Elle n'essaie ni l'environnement `production`, ni votre compte Cloudflare : si l'un des deux arrête ensuite la mise en ligne, rien n'est encore en ligne ; corrigez, puis relancez la même commande.
 
    ```bash
-   gpg --quick-generate-key "secret-share deploy" ed25519 sign 2y
+   pnpm deploy:dry-run
    ```
 
-   Mettez son empreinte dans `deployConfig.signingKeyFingerprint` et dans `SIGNING_KEY` de `.github/workflows/integrity.yml` (un test vérifie l'accord), puis exportez sa clé publique, avec laquelle le contrôle quotidien vérifie la signature des déploiements :
+   Puis la mise en ligne :
 
    ```bash
-   gpg --armor --export-options export-minimal --export-filter "keep-uid=uid = secret-share deploy" --export <empreinte> > .github/deploy-key.asc
+   pnpm deploy:prod
    ```
 
-   Avant qu'elle expire, prolongez-la (`gpg --quick-set-expire <empreinte> 2y`) et exportez-la de nouveau.
-7. Commitez, poussez, attendez la CI verte.
-8. Créez un jeton d'API à partir du modèle « Edit Cloudflare Workers », limité au compte et à la zone du domaine, avec une date d'expiration. Rangez-le dans le trousseau (la commande demande la valeur sans l'afficher) :
+   Le script lance le workflow « Deploy » sur GitHub et donne l'adresse de sa page, qui montre ce qui va partir. Approuvez-le avec « Review deployments », puis « Approve and deploy ». Attendez la fin pour ouvrir le site, car une adresse toute neuve demandée trop tôt reste introuvable une demi-heure sur votre réseau.
 
-   ```bash
-   security add-generic-password -a "$USER" -s secret-share-deploy -w
-   ```
-
-9. Activez R2 dans le tableau de bord de Cloudflare : il passe par un parcours de commande, une seule fois, et les 10 premiers gigaoctets sont gratuits. Créez ensuite le stockage, dans l'Union européenne :
-
-   ```bash
-   CLOUDFLARE_API_TOKEN="$(security find-generic-password -s secret-share-deploy -w)" pnpm exec wrangler r2 bucket create secret-share-blobs --jurisdiction eu
-   ```
-
-   Chaque mise en ligne y pose la règle de `r2-lifecycle.json` : le stockage supprime de lui-même tout ce qui a plus de 8 jours. Ce n'est qu'un filet de sécurité, puisque le Worker efface chaque secret bien avant.
-10. Lancez la simulation. Elle fait tout ce qui précède la signature, et nomme les outils qui manquent et les valeurs de l'original restées dans les réglages, dans `.github` ou dans le code de conduite. Elle n'essaie ni la signature, ni votre compte Cloudflare : si l'un des deux arrête ensuite la mise en ligne, rien n'est encore en ligne ; corrigez, puis relancez la même commande.
+   La première fois, la mise en ligne réserve aussi un nom en `workers.dev`, tiré de votre domaine et public. Cloudflare en exige un de chaque compte avant tout envoi, même si le site ne s'en sert pas.
+10. Le tableau de bord part en dernier, une fois le site en ligne et contrôlé. Créez alors la passkey qui l'ouvre :
 
     ```bash
-    pnpm deploy:dry-run
+    pnpm passkey
     ```
 
-    Puis la mise en ligne :
-
-    ```bash
-    pnpm deploy:prod
-    ```
-
-    La première fois, le script vous demande aussi un nom en `workers.dev`, qui sera public. Cloudflare en exige un de chaque compte avant tout envoi, même si le site ne s'en sert pas. Attendez la fin pour ouvrir le site, car une adresse toute neuve demandée trop tôt reste introuvable une demi-heure sur votre réseau.
-11. Le tableau de bord part en dernier, une fois le site en ligne et contrôlé, et le script affiche alors un lien. Ouvrez-le dans le navigateur où vous voulez créer la passkey : il ne sert qu'une fois, dans l'heure.
-12. Activez le contrôle quotidien, « Live site integrity », sur sa propre page de l'onglet Actions : GitHub l'éteint à part sur un fork. Avant la mise en ligne, il échouerait chaque jour.
-13. Le site ne répond qu'en HTTPS et demande aux navigateurs de ne plus jamais l'appeler autrement. Pour que ce soit vrai dès la toute première visite, proposez le domaine sur <https://hstspreload.org>. Faites-le seulement si tous ses sous-domaines resteront en HTTPS : en sortir prend des mois.
-14. Le jour du lancement, remettez `projectConfig.preview.indexed` à `true` : les pages cessent de demander aux moteurs de recherche de les ignorer, et la construction leur en donne la liste, dans `sitemap.xml`. Le titre, la description et l'image, une par langue, qu'affiche une messagerie quand on y colle un lien viennent de la même configuration ; après avoir changé ce titre ou les couleurs du site, redessinez les images avec `pnpm preview-image`.
+    Approuvez tout de suite le workflow « Passkey link », comme la mise en ligne : le lien s'affiche ensuite dans votre terminal, et ne sert qu'une fois, dans l'heure qui suit la commande. Ouvrez-le dans le navigateur où vous voulez créer la passkey.
+11. Activez le contrôle quotidien, « Live site integrity », sur sa propre page de l'onglet Actions : GitHub l'éteint à part sur un fork. Avant la mise en ligne, il échouerait chaque jour.
+12. Le site ne répond qu'en HTTPS et demande aux navigateurs de ne plus jamais l'appeler autrement. Pour que ce soit vrai dès la toute première visite, proposez le domaine sur <https://hstspreload.org>. Faites-le seulement si tous ses sous-domaines resteront en HTTPS : en sortir prend des mois.
+13. Le jour du lancement, remettez `projectConfig.preview.indexed` à `true` : les pages cessent de demander aux moteurs de recherche de les ignorer, et la construction leur en donne la liste, dans `sitemap.xml`. Le titre, la description et l'image, une par langue, qu'affiche une messagerie quand on y colle un lien viennent de la même configuration ; après avoir changé ce titre ou les couleurs du site, redessinez les images avec `pnpm preview-image`.
 
 Si Cloudflare refuse la juridiction européenne des Durable Objects sur votre offre, passez `DO_JURISDICTION` à `none` dans `wrangler.jsonc` et adaptez le test de configuration. Le stockage R2 reste dans l'Union européenne ; les Durable Objects, qui ne contiennent que des empreintes, des dates et, pour une demande de secret, ses clés et sa réponse chiffrées, ne sont plus épinglés.
 
 ## Le tableau de bord
 
-`pnpm deploy:prod` met aussi en ligne un tableau de bord privé, à l'adresse `https://dashboard.<domaine>`. Il dit d'abord, en une phrase, si quelque chose demande votre attention : le site ne répond plus, des visiteurs rencontrent des erreurs, le contrôle quotidien a échoué ou s'est arrêté, la limite du jour approche, l'usage sort de l'ordinaire. Il montre ensuite l'usage des trente derniers jours, en nombres seulement, et efface un lien signalé sans l'ouvrir. Sa page interroge GitHub sans compte, ce qui demande un dépôt public.
+Chaque mise en ligne du site emporte aussi un tableau de bord privé, à l'adresse `https://dashboard.<domaine>`. Il dit d'abord, en une phrase, si quelque chose demande votre attention : le site ne répond plus, des visiteurs rencontrent des erreurs, le contrôle quotidien a échoué ou s'est arrêté, la limite du jour approche, l'usage sort de l'ordinaire. Il montre ensuite l'usage des trente derniers jours, en nombres seulement, et efface un lien signalé sans l'ouvrir. Sa page interroge GitHub sans compte, ce qui demande un dépôt public.
 
-Il s'ouvre avec la passkey. Il n'y a ni mot de passe, ni compte à créer. Vous la créez une fois, et votre gestionnaire de mots de passe ou votre appareil la garde. Si vous la perdez, ou pour en changer, `pnpm passkey` donne un nouveau lien, avec le jeton Cloudflare du trousseau. La nouvelle remplace l'ancienne et ferme les sessions ouvertes.
+Il s'ouvre avec la passkey. Il n'y a ni mot de passe, ni compte à créer. Vous la créez une fois, et votre gestionnaire de mots de passe ou votre appareil la garde. Si vous la perdez, ou pour en changer, `pnpm passkey` donne un nouveau lien, à approuver comme le premier. La nouvelle remplace l'ancienne et ferme les sessions ouvertes. Le code du lien ne quitte pas votre ordinateur : GitHub, dont le journal est public, n'en voit que l'empreinte.
 
 ## Les versions suivantes
 
-Commitez, poussez sur `main`, attendez la CI verte, puis lancez `pnpm deploy:prod`. Le script refuse si l'arbre n'est pas propre ou si `main` n'est pas à jour avec GitHub. Il affiche les commits depuis le dernier déploiement, dont il vérifie la signature, et attend que vous tapiez « oui ». Ensuite seulement, il lance les tests, refuse si la CI n'est pas verte ou si vos fichiers construits diffèrent des siens, signe une étiquette `deploy-…` avec votre clé GPG, déploie, vérifie le site en ligne et pousse l'étiquette. S'il s'arrête en route après la signature, relancez la même commande : il reprend cette mise en ligne, sans vous la faire relire ni signer de nouveau.
+Commitez, poussez sur `main`, attendez la CI verte, puis lancez `pnpm deploy:prod`. Sans ordinateur, le bouton « Run workflow » du workflow « Deploy », dans l'onglet Actions, fait la même chose. Avant que vous l'approuviez, la page du lancement montre les commits depuis la dernière mise en ligne.
 
-Le script vient lui-même du dépôt. Si quelqu'un d'autre a pu y pousser du code, regardez ce qui arrive avant de le récupérer : `git fetch`, puis `git diff HEAD origin/main`.
+Une fois approuvée, la mise en ligne refuse de partir si `main` a avancé depuis le lancement, si la précédente n'avait pas été approuvée, ou si les fichiers qu'elle construit diffèrent de ceux de la CI. Sinon, elle déploie, contrôle le site en ligne et pose une étiquette `deploy-…`. Si le contrôle échoue, elle remet la version précédente. Si elle s'arrête en route, relancez-la : la même version repart.
 
-Chaque jour, `.github/workflows/integrity.yml` vérifie la signature du dernier déploiement, le reconstruit, le compare au site en ligne et y essaie deux secrets de test. En cas d'échec, GitHub vous prévient par courriel.
+`pnpm deploy:prod` est un script de votre copie du dépôt. Si quelqu'un d'autre a pu y pousser du code, regardez ce qui arrive avant de le récupérer (`git fetch`, puis `git diff HEAD origin/main`), ou passez par l'onglet Actions : rien ne tourne alors sur votre ordinateur.
+
+Chaque jour, `.github/workflows/integrity.yml` vérifie que le dernier déploiement a été approuvé, le reconstruit, le compare au site en ligne et y essaie deux secrets de test. En cas d'échec, GitHub vous prévient par courriel.
+
+GitHub peut effacer un lancement au bout de 90 jours, et son approbation avec lui. Le contrôle quotidien échouerait alors, et la mise en ligne suivante serait refusée. Remettez donc le site en ligne au moins tous les deux mois, même sans rien y changer. Passé ce délai, retirez les étiquettes `deploy-…` de GitHub, comme à l'étape 3 : la mise en ligne repart alors comme la première fois.
 
 ## Recevoir les corrections de l'original
 
