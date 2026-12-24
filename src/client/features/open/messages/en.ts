@@ -150,7 +150,7 @@ export function openEn(f: Format): OpenMessages {
             return {
               lead: "This link is no longer safe.",
               soft: "An app changed it.",
-              body: "By changing it, the app sent us the key it contains. The secret wasn't opened. To be safe, ask the person who sent it to you for a new link. If it's a password, they should change it too.",
+              body: "By changing it, the app sent us the key it contains. The secret wasn't opened. To be safe, ask the person who sent it to you for a new link. Ask them to erase the first secret with their status link as well, because someone else could still open it. If it's a password, they should change it too.",
             };
           case "refused":
             return {

@@ -186,7 +186,7 @@ export function openFr(f: Format) {
             return {
               lead: "Ce lien n'est plus sûr.",
               soft: "Une appli l'a modifié.",
-              body: "En le modifiant, elle nous a envoyé la clé qu'il contient. Le secret n'a pas été ouvert. Par prudence, demandez un nouveau lien à la personne qui vous l'a envoyé. Si c'est un mot de passe, elle devrait aussi le changer.",
+              body: "En le modifiant, elle nous a envoyé la clé qu'il contient. Le secret n'a pas été ouvert. Par prudence, demandez un nouveau lien à la personne qui vous l'a envoyé. Demandez-\u2060lui aussi d'effacer le premier secret avec son lien de suivi, car quelqu'un d'autre pourrait encore l'ouvrir. Si c'est un mot de passe, elle devrait aussi le changer.",
             };
           case "refused":
             return {

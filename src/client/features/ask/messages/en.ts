@@ -168,7 +168,7 @@ export function askEn(f: Format): AskMessages {
           return {
             lead: "This link isn't safe.",
             soft: "An app changed it.",
-            body: "By changing it, the app sent us the key it contains. To be safe, create a new request and send the new link to the person. Tell them not to answer the first one.",
+            body: "By changing it, the app sent us the key it contains. To be safe, create a new request and send the new link to the person. Tell them not to answer the first one. If they already have, ask them to erase their answer with their status link.",
           };
         case "unreadable":
           return {

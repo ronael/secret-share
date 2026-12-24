@@ -190,7 +190,7 @@ export function askFr(f: Format) {
           return {
             lead: "Ce lien n'est plus sûr.",
             soft: "Une appli l'a modifié.",
-            body: "En le modifiant, elle nous a envoyé la clé qu'il contient. Par prudence, créez une nouvelle demande et envoyez le nouveau lien à la personne. Dites-\u2060lui de ne plus répondre au premier.",
+            body: "En le modifiant, elle nous a envoyé la clé qu'il contient. Par prudence, créez une nouvelle demande et envoyez le nouveau lien à la personne. Dites-\u2060lui de ne plus répondre au premier. Si elle y a déjà répondu, demandez-\u2060lui d'effacer sa réponse avec son lien de suivi.",
           };
         case "unreadable":
           return {

@@ -291,6 +291,14 @@ describe("dictionnaires", () => {
     }
   });
 
+  it("disent, d'un lien dont la clé est partie dans l'adresse, de faire effacer ce qui attend encore", () => {
+    // Un nouveau lien ne ferme pas l'ancien : qui a vu passer cette adresse peut toujours s'en servir.
+    for (const [locale, advice] of [["fr", /effacer [^.]* avec son lien de suivi/], ["en", /erase [^.]* with their status link/]] as const) {
+      expect(build(openMessages, locale).end({ name: "invalid-link", reason: "exposed" }).body).toMatch(advice);
+      expect(build(askMessages, locale).end({ name: "exposed" }).body).toMatch(advice);
+    }
+  });
+
   it("ne mettent en cause la connexion que si rien n'est revenu du serveur", () => {
     for (const problem of ["server", "quota"] as const) {
       const said = projectConfig.locales.flatMap((locale) => [
