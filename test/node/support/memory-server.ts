@@ -3,6 +3,7 @@
  * navigateur : identifiant tiré ici, lecture unique, essais limités, empreinte du
  * jeton, tailles de morceaux. Il ne voit, comme le vrai, que des données chiffrées.
  */
+import { expect } from "vitest";
 import { ApiError } from "../../../src/client/core/http";
 import type { SecretUploader } from "../../../src/client/features/create/ports";
 import type { SecretFollower } from "../../../src/client/features/follow/ports";
@@ -42,6 +43,15 @@ async function sha256(text: string): Promise<string> {
   return toBase64Url(new Uint8Array(await crypto.subtle.digest("SHA-256", fromBase64Url(text))));
 }
 
+/**
+ * Le vrai serveur ignore un champ qu'il ne connaît pas : une clé, un nom ou une taille exacte partirait ainsi
+ * sans que rien ne le montre. Ici, le test échoue, quoi que la page fasse ensuite de la réponse.
+ */
+export function expectOnly(request: object, ...fields: string[]): void {
+  const others = Object.keys(request).filter((field) => !fields.includes(field));
+  expect.soft(others, "champs que la page envoie, et que le serveur n'attend pas").toEqual([]);
+}
+
 export class MemorySecretServer implements SecretUploader, SecretFetcher, SecretFollower {
   readonly secrets = new Map<string, StoredSecret>();
   /** Coupe la connexion au milieu du prochain téléchargement. */
@@ -62,6 +72,7 @@ export class MemorySecretServer implements SecretUploader, SecretFetcher, Secret
   }
 
   async createText(request: NewTextRequest): Promise<CreatedResponse> {
+    expectOnly(request, "tokenHash", "followHash", "ttlSeconds", "ciphertext");
     this.check();
     const ciphertext = fromBase64Url(request.ciphertext);
     if (!isValidTextCiphertextSize(ciphertext.length)) throw new ApiError("invalid-request", 400);
@@ -85,6 +96,7 @@ export class MemorySecretServer implements SecretUploader, SecretFetcher, Secret
   }
 
   async startFile(request: NewFileRequest): Promise<StartedFileResponse> {
+    expectOnly(request, "tokenHash", "followHash", "ttlSeconds", "size", "partCount");
     this.check();
     if (!isValidFileCiphertextSize(request.size)) throw new ApiError("invalid-request", 400);
     const id = newSecretId();

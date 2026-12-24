@@ -22,7 +22,7 @@ import {
   type SpareKeys,
   type UnlockResponse,
 } from "../../../src/shared/protocol";
-import type { MemorySecretServer } from "./memory-server";
+import { expectOnly, type MemorySecretServer } from "./memory-server";
 
 interface StoredRequest extends NewRequestRequest {
   answer: string | null;
@@ -72,6 +72,7 @@ export class MemoryRequestServer implements RequestKeeper, SpareKeeper, AnswerDe
   }
 
   async create(request: NewRequestRequest): Promise<CreatedResponse> {
+    expectOnly(request, "ownerHash", "answerHash", "invitation", "keyring");
     this.reached();
     const id = newSecretId();
     const expiresAt = Date.now() + projectConfig.limits.requestSeconds * 1000;
@@ -87,8 +88,10 @@ export class MemoryRequestServer implements RequestKeeper, SpareKeeper, AnswerDe
     return answer === null ? { state: "waiting", expiresAt, invitation, ...waysOf(request) } : { state: "answered", ...waysOf(request) };
   }
 
-  async answer(id: string, { token, answer }: AnswerRequest): Promise<AnswerResponse | { state: "taken" }> {
+  async answer(id: string, sent: AnswerRequest): Promise<AnswerResponse | { state: "taken" }> {
+    expectOnly(sent, "token", "answer");
     this.reached();
+    const { token, answer } = sent;
     const request = this.found(id);
     if ("state" in request) return request;
     if ((await sha256(token)) !== request.answerHash) throw new ApiError("bad-token", 403);
@@ -107,6 +110,7 @@ export class MemoryRequestServer implements RequestKeeper, SpareKeeper, AnswerDe
   }
 
   async keepSpareKey(id: string, spare: SpareKeyRequest): Promise<SpareKeyResponse> {
+    expectOnly(spare, "token", "kind", "spareKey", ...(spare.kind === "passphrase" ? ["tokenHash"] : []));
     this.reached();
     const request = this.found(id);
     if ("state" in request) return request;

@@ -13,6 +13,7 @@ describe("texte chiffré", () => {
     ["court", "mot de passe du Wi-Fi : 8 caractères"],
     ["avec emoji et accents", "Clé 🔑 — « ça marche » \u0000 fin"],
     ["précédé de la marque invisible que Windows met au début d'un fichier", "\uFEFFmot de passe"],
+    ["que la composition d'Unicode écrirait autrement", "e\u0301 \u212b \ufb01"],
   ])("fait l'aller-retour (%s)", async (_label, text) => {
     const keys = await freshKeys();
     expect(await decryptText(keys, await encryptText(keys, text))).toBe(text);
@@ -30,7 +31,7 @@ describe("texte chiffré", () => {
   it("donne la même taille chiffrée à tous les textes, du plus court au plus long", async () => {
     const keys = await freshKeys();
     for (const text of ["", "4821", "x".repeat(1021), "é".repeat(20_000)]) {
-      expect(await encryptText(keys, text)).toHaveLength(TEXT_CIPHERTEXT_BYTES);
+      expect(await encryptText(keys, text)).toHaveLength(65_564);
     }
   });
 

@@ -1,19 +1,21 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   buildFollowLink,
   buildLink,
   deriveSecretKeys,
+  encryptText,
   isFollowFragment,
   LINK_FORMAT,
   linkFormatOf,
   newFollowToken,
   newMasterSecret,
+  newRequest,
   parseFollowFragment,
   parseLinkFragment,
 } from "../../src/crypto";
 import { fromBase64Url, toBase64Url } from "../../src/shared/base64url";
 import { base64UrlCases } from "../shared/base64url-cases";
-import { isSecretId, isToken, newSecretId } from "../../src/shared/protocol";
+import { isSecretId, isToken, newReaderToken, newSecretId } from "../../src/shared/protocol";
 
 const MASTER = new Uint8Array(32).map((_, index) => index);
 const ID = "4DMitiiOCu-ef8XwyqDKQw";
@@ -23,8 +25,8 @@ describe("dérivation des clés", () => {
   it("donne toujours les mêmes valeurs pour un même secret maître (vecteur figé)", async () => {
     const keys = await deriveSecretKeys(MASTER);
     // Valeurs figées : si elles changent, les liens déjà envoyés ne s'ouvrent plus.
-    expect(keys.token).toMatchInlineSnapshot(`"ss5XQV5_uAncErrpTEHQY-AweEqH0k8FRn4fra20CqY"`);
-    expect(keys.tokenHash).toMatchInlineSnapshot(`"G2-6cYrEdwxx0QzzXa8mxZenLom5T9_oK_ESdJoBIKM"`);
+    expect(keys.token).toBe("ss5XQV5_uAncErrpTEHQY-AweEqH0k8FRn4fra20CqY");
+    expect(keys.tokenHash).toBe("G2-6cYrEdwxx0QzzXa8mxZenLom5T9_oK_ESdJoBIKM");
     expect(isToken(keys.token)).toBe(true);
     expect(isToken(keys.tokenHash)).toBe(true);
   });
@@ -57,14 +59,43 @@ describe("dérivation des clés", () => {
     await expect(deriveSecretKeys(new Uint8Array(31))).rejects.toThrow(RangeError);
   });
 
-  it("produit des secrets maîtres différents à chaque appel", () => {
-    expect(toBase64Url(newMasterSecret())).not.toBe(toBase64Url(newMasterSecret()));
-  });
-
   it("ne rend pas les clés AES exportables", async () => {
     const keys = await deriveSecretKeys(MASTER);
     expect(keys.textKey.extractable).toBe(false);
     expect(keys.fileKey.extractable).toBe(false);
+  });
+});
+
+describe("hasard", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** Ce que rend `crypto.getRandomValues` à partir d'ici, recopié aussitôt : ce que le code en change ensuite se voit. */
+  function draws(): string[] {
+    const given: string[] = [];
+    const draw = crypto.getRandomValues.bind(crypto);
+    vi.spyOn(crypto, "getRandomValues").mockImplementation((array) => {
+      given.push(toBase64Url(draw(array) as Uint8Array));
+      return array;
+    });
+    return given;
+  }
+
+  it.each<[string, number, () => string | Promise<string>]>([
+    ["la clé d'un secret", 32, () => toBase64Url(newMasterSecret())],
+    ["la clé d'un lien privé", 32, async () => toBase64Url((await newRequest()).ownerKey)],
+    ["un jeton de suivi", 32, async () => (await newFollowToken()).token],
+    ["un jeton de lecture", 32, newReaderToken],
+    ["un identifiant", 16, newSecretId],
+    ["l'IV d'un texte", 12, async () => toBase64Url((await encryptText(await deriveSecretKeys(MASTER), "4721")).slice(0, 12))],
+  ])("tire %s de crypto.getRandomValues, de nouveau à chaque fois, sans rien y changer (%i octets)", async (_name, size, make) => {
+    const given = draws();
+    const made = [await make(), await make()];
+    expect(made.map((each) => fromBase64Url(each).length)).toEqual([size, size]);
+    expect(made[1]).not.toBe(made[0]);
+    // Ni octet fixe, ni date, ni UUID, ni valeur calculée à partir d'une autre : ce qui n'est pas au hasard se devine.
+    expect(given).toEqual(expect.arrayContaining(made));
   });
 });
 
