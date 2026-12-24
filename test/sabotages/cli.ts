@@ -287,6 +287,22 @@ export default [
     caughtBy: "test/node/cli/commands.test.ts",
   },
   {
+    title: "Montre la fin de ce qui vient d'aller dans un fichier, pour que la personne vérifie",
+    breaks: "I48",
+    file: "src/cli/commands/opening.ts",
+    before: "content.size, tools);\n",
+    after: "content.size, tools);\n      terminal.note(`…${secret.text.slice(-4)}`);\n",
+    caughtBy: "test/node/cli/requests.test.ts",
+  },
+  {
+    title: "Affiche le lien privé dès le début de l'attente, au cas où la fenêtre se fermerait",
+    breaks: "I48",
+    file: "src/cli/commands/request.ts",
+    before: "  terminal.note(texts.expires(expiresAt));\n  try {",
+    after: "  terminal.note(`${texts.expires(expiresAt)}\\n${privateLink}`);\n  try {",
+    caughtBy: "test/node/cli/requests.test.ts",
+  },
+  {
     title: "Laisse sur le disque le début d'un fichier que l'écriture n'a pas fini",
     breaks: "I48",
     file: "src/cli/adapters/node-files.ts",
@@ -304,6 +320,15 @@ export default [
   },
 
   // Ce qui vaut pour tout le service.
+  {
+    title: "Écrit chaque demande au serveur sur la sortie d'erreur, si une variable le demande",
+    breaks: "G2",
+    file: "src/cli/adapters/http.ts",
+    before: '    const writes = method === "POST" || method === "PUT";',
+    after: `    const writes = method === "POST" || method === "PUT";
+    if (process.env["READONCE_DEBUG"]) console.error(method, url.href, headers);`,
+    caughtBy: "lint",
+  },
   {
     title: "Laisse entrer un paquet dans l'outil, pour débloquer sa construction",
     breaks: "G3",

@@ -112,15 +112,19 @@ describe("attendre la réponse", () => {
     const { exit, terminal, said } = await type(["request", "--wait"], answeredAt(3, "hunter2"));
     expect({ exit, output: terminal.output }).toEqual({ exit: EXIT.done, output: "hunter2" });
     expect(said).toBe(`${texts.request.link}\n${publicLinkIn(said)}\n${texts.request.waiting}`);
+    // Qui lit cet écran pendant l'attente ouvrirait la réponse avant la personne.
+    expect(privateLinkIn(terminal.shown)).toBe("");
   });
 
   it("écrit le secret dans un fichier que seule la personne peut lire, et ne l'affiche nulle part", async () => {
     const path = join(folder, "stripe.key");
-    const { exit, terminal } = await type(["request", "-w", "-o", path], { ...answeredAt(1, "sk_live_hunter2"), showsResult: true });
+    const { exit, terminal } = await type(["request", "-w", "-o", path], { ...answeredAt(1, "p@ss-hunter2-w*rd"), showsResult: true });
     expect({ exit, output: terminal.output }).toEqual({ exit: EXIT.done, output: `${path}\n` });
-    expect(readFileSync(path, "utf8")).toBe("sk_live_hunter2");
+    expect(readFileSync(path, "utf8")).toBe("p@ss-hunter2-w*rd");
     expect(statSync(path).mode & 0o777).toBe(0o600);
-    expect([...terminal.said, ...terminal.noted, ...terminal.asked].join()).not.toContain("hunter2");
+    // Pas même son début ou sa fin, qu'on montrerait « pour vérifier ».
+    expect(terminal.shown).not.toMatch(/p@ss|w\*rd/);
+    expect(privateLinkIn(terminal.shown)).toBe("");
   });
 
   it("n'écrase pas ce qui apparaît à cet endroit pendant l'attente, et n'écrit pas au bout d'un lien symbolique", async () => {
