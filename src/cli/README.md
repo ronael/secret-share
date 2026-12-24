@@ -26,7 +26,7 @@ readonce open 'https://readoncesecret.com/#v1…'            # shows the text, o
 readonce open 'https://readoncesecret.com/#v1…' -o .env    # writes it to that file
 ```
 
-Before opening anything, the tool checks that the secret is still waiting and that there is room to write it. It never replaces a file unless you agree, or add `--force`. It names a received file after the name it was sent with, minus anything that could make it leave the folder. The server erases its copy once the file is on your disk. If the connection drops in the middle, the tool waits and resumes.
+Before opening anything, the tool checks that the secret is still waiting and that there is room to write it. It never replaces a file unless you agree, or add `--force`. It names a received file after the name it was sent with, minus anything that could make it leave the folder. The server erases its copy of a file only once it is on your disk. If the connection drops in the middle, the tool waits and resumes.
 
 ## Ask for a secret
 
@@ -44,10 +44,12 @@ The service does not know who answered: anyone who had the link could. If it's a
 With `--wait`, the command stays open until the answer comes, then opens it like `readonce open`. Standard output is then kept for the answer, and the link to send is shown right away on standard error. Ctrl+C stops the wait without cancelling the request. The tool then gives you the private link, and `readonce open --wait` picks up from there. To add the answer to a `.env` file without showing it:
 
 ```sh
-key=$(readonce request --wait -o -) && printf 'API_KEY=%s\n' "$key" | head -n 1 >> .env
+key=$(readonce request --wait -o -) &&
+  [ "$key" = "$(printf %s "$key" | tr -cd 'A-Za-z0-9._~+/=:@-')" ] &&
+  printf 'API_KEY=%s\n' "$key" >> .env
 ```
 
-`-o -` asks for the content, even if the person answers with a file. `head -n 1` keeps only its first line: the next ones would add other variables.
+`-o -` asks for the content, even if the person answers with a file. The second line only accepts a key, made of letters, digits and a few symbols. Anyone who has the link can answer, and a line break or a `$(…)` would put another variable, or a command, in `.env`. If the answer holds anything else, nothing is written, and `$key` keeps it.
 
 ## Give a key to an agent
 

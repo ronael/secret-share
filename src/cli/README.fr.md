@@ -26,7 +26,7 @@ readonce open 'https://readoncesecret.com/#v1…'            # affiche le texte,
 readonce open 'https://readoncesecret.com/#v1…' -o .env    # l'écrit dans ce fichier
 ```
 
-Avant d'ouvrir quoi que ce soit, l'outil vérifie que le secret attend toujours et qu'il y a la place de l'écrire. Il ne remplace aucun fichier sans votre accord, ou sans `--force`. Un fichier reçu garde le nom que lui a donné son expéditeur, sans rien de ce qui pourrait le faire sortir du dossier. Le serveur n'efface sa copie qu'une fois le fichier sur votre disque. Si la connexion lâche en route, l'outil attend et reprend.
+Avant d'ouvrir quoi que ce soit, l'outil vérifie que le secret attend toujours et qu'il y a la place de l'écrire. Il ne remplace aucun fichier sans votre accord, ou sans `--force`. Un fichier reçu garde le nom que lui a donné son expéditeur, sans rien de ce qui pourrait le faire sortir du dossier. Le serveur n'efface sa copie d'un fichier qu'une fois qu'il est sur votre disque. Si la connexion lâche en route, l'outil attend et reprend.
 
 ## Demander un secret
 
@@ -44,10 +44,12 @@ Le service ne sait pas qui a répondu : toute personne qui avait le lien a pu l
 Avec `--wait`, la commande reste ouverte jusqu'à la réponse, puis l'ouvre comme `readonce open`. La sortie standard est alors pour la réponse, et le lien à envoyer s'affiche tout de suite sur la sortie d'erreur. Ctrl+C arrête l'attente sans annuler la demande. L'outil donne alors le lien privé, et `readonce open --wait` reprend l'attente. Pour ajouter la réponse à un fichier `.env` sans l'afficher :
 
 ```sh
-cle=$(readonce request --wait -o -) && printf 'API_KEY=%s\n' "$cle" | head -n 1 >> .env
+cle=$(readonce request --wait -o -) &&
+  [ "$cle" = "$(printf %s "$cle" | tr -cd 'A-Za-z0-9._~+/=:@-')" ] &&
+  printf 'API_KEY=%s\n' "$cle" >> .env
 ```
 
-`-o -` demande le contenu, même si la personne répond par un fichier. `head -n 1` n'en garde que la première ligne : les suivantes ajouteraient d'autres variables.
+`-o -` demande le contenu, même si la personne répond par un fichier. La deuxième ligne n'accepte qu'une clé, faite de lettres, de chiffres et de quelques signes. Toute personne qui a le lien peut répondre, et un retour à la ligne ou un `$(…)` mettrait dans `.env` une autre variable, ou une commande. Si la réponse contient autre chose, rien n'est écrit, et `$cle` la garde.
 
 ## Donner une clé à un agent
 

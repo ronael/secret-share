@@ -29,6 +29,8 @@ describe("nom d'un fichier reçu", () => {
   it("ne laisse pas un fichier se cacher, se faire obéir d'un programme ou passer pour une option", () => {
     expect(safeFileName(".zshrc")).toBe("zshrc");
     expect(safeFileName(" .envrc")).toBe("envrc");
+    expect(safeFileName("\u200D.zshrc")).toBe("zshrc");
+    expect(safeFileName("\u2060-\uFEFF.\u00AD.envrc")).toBe("envrc");
     expect(safeFileName("--output=x")).toBe("output=x");
     expect(safeFileName("NUL.txt")).toBe("_NUL.txt");
     expect(safeFileName("console.txt")).toBe("console.txt");
