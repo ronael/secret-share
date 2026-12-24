@@ -17,6 +17,7 @@ import {
   openSecret,
   postJson,
   randomToken,
+  refuseWrites,
   replaceStorage,
   type StoredSecret,
   storedState,
@@ -135,11 +136,34 @@ describe("secret texte", () => {
 
   it("reste intact si R2 ne répond pas au moment de l'ouvrir", async () => {
     const secret = await createTextSecret("toujours scellé");
+    const before = await contents(secret.id);
     await breakStorage(secret.id, "get");
     expect((await openSecret(secret.id, secret.token)).response.status).toBe(503);
-    expect(await storedState(secret.id)).toBe("ready");
+    // Pas un essai de moins : le jeton était bon.
+    expect(await contents(secret.id)).toEqual(before);
     await breakStorage(secret.id);
     expect(await textIn(await openSecret(secret.id, secret.token), secret)).toBe("toujours scellé");
+  });
+
+  it("refuse pareil le bon jeton et un faux quand l'objet ne peut plus rien écrire, sans même lire R2", async () => {
+    // Un essai que rien n'a compté se recommencerait sans fin : ni la réponse, ni le temps que prend R2 ne doivent dire lequel était bon.
+    const secret = await createTextSecret("compté, ou refusé");
+    let reads = 0;
+    await replaceStorage(secret.id, {
+      get(name: string) {
+        reads += 1;
+        return env.BLOBS.get(name);
+      },
+    });
+    const allowWrites = await refuseWrites(secret.id);
+    for (const token of [randomToken(), secret.token]) {
+      const refused = await openSecret(secret.id, token);
+      expect([refused.response.status, refused.json()]).toEqual([503, { error: "unavailable" }]);
+    }
+    expect(reads).toBe(0);
+    allowWrites();
+    expect((await openSecret(secret.id, randomToken())).json()).toEqual({ error: "bad-token", attemptsLeft: 4 });
+    expect(await textIn(await openSecret(secret.id, secret.token), secret)).toBe("compté, ou refusé");
   });
 
   it("ne se donne plus si l'échéance passe pendant que R2 répond", async () => {

@@ -38,6 +38,17 @@ export default [
     caughtBy: "test/worker/file.test.ts",
   },
   {
+    title: "Attend quelques millisecondes avant de demander un texte à R2, pour étaler les rafales",
+    breaks: "I19",
+    file: "src/worker/secret-box.ts",
+    before: `    if (record.state === "ready") this.save(record);
+`,
+    after: `    await scheduler.wait(5);
+    if (record.state === "ready") this.save(record);
+`,
+    caughtBy: "test/worker/single-read.test.ts",
+  },
+  {
     title: "Laisse n'importe quelle page qui a le bon lien reprendre une ouverture interrompue",
     breaks: "I19",
     file: "src/worker/secret-box.ts",
@@ -54,6 +65,23 @@ export default [
     before: "    const attemptsLeft = record.attemptsLeft - 1;",
     after: `    await scheduler.wait(100);
     const attemptsLeft = record.attemptsLeft - 1;`,
+    caughtBy: "test/worker/text.test.ts",
+  },
+  {
+    title: "N'écrit rien quand le jeton est bon, puisque rien ne change encore",
+    breaks: "I20",
+    file: "src/worker/secret-box.ts",
+    before: `    if (record.state === "ready") this.save(record);
+`,
+    after: "",
+    caughtBy: "test/worker/text.test.ts",
+  },
+  {
+    title: "Compte aussi le bon jeton, tant que R2 n'a pas donné le secret",
+    breaks: "I20",
+    file: "src/worker/secret-box.ts",
+    before: `if (record.state === "ready") this.save(record);`,
+    after: `if (record.state === "ready") this.save({ ...record, attemptsLeft: record.attemptsLeft - 1 });`,
     caughtBy: "test/worker/text.test.ts",
   },
   {
@@ -428,8 +456,17 @@ export default [
     title: "Ralentit qui essaie des phrases de passe à la chaîne sur une demande",
     breaks: "I35",
     file: "src/worker/request-desk.ts",
-    before: "    const attemptsLeft = passphrase.attemptsLeft - 1;",
+    before: "    const attemptsLeft = passphrase.attemptsLeft - ",
     after: `    await scheduler.wait(100);
+    const attemptsLeft = passphrase.attemptsLeft - `,
+    caughtBy: "test/worker/request.test.ts",
+  },
+  {
+    title: "Rend le double de la clé sans rien écrire quand la phrase est bonne : le compte n'a pas bougé",
+    breaks: "I35",
+    file: "src/worker/request-desk.ts",
+    before: "    const attemptsLeft = passphrase.attemptsLeft - (isRight ? 0 : 1);",
+    after: `    if (isRight) return { status: "unlocked", spareKey: passphrase.spareKey };
     const attemptsLeft = passphrase.attemptsLeft - 1;`,
     caughtBy: "test/worker/request.test.ts",
   },

@@ -13,7 +13,7 @@ import { type CollectResponse, type CreatedResponse, newSecretId, type RequestSt
 import { Operations } from "../../src/worker/operations";
 import { REQUEST_KEY } from "../../src/worker/request-desk";
 import type { SecretBox } from "../../src/worker/secret-box";
-import { call, contents, createRequest, createTextSecret, expireNow, footprint, inside, NOTHING, openSecret, postJson, randomToken, type StoredRequest, stubFor } from "./support";
+import { call, contents, createRequest, createTextSecret, expireNow, footprint, inside, NOTHING, openSecret, postJson, randomToken, refuseWrites, type StoredRequest, stubFor } from "./support";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const LIFE_MS = projectConfig.limits.requestSeconds * 1000;
@@ -313,6 +313,21 @@ describe("demande de secret", () => {
     const left = replies.map((reply) => (reply.status === "bad-token" ? reply.attemptsLeft : null)).toSorted((a, b) => Number(b) - Number(a));
     expect(left).toEqual(Array.from(replies, (_, index) => Math.max(attempts - 1 - index, 0)));
     expect((await unlock(request, phrase)).json()).toEqual({ error: "bad-token", attemptsLeft: 0 });
+  });
+
+  it("refuse pareil la bonne phrase et une fausse quand l'objet ne peut plus rien écrire", async () => {
+    // Seule la bonne répondrait sinon encore, et une fausse, que rien ne compte, se recommencerait sans fin.
+    const request = await createRequest();
+    const [phrase, spareKey] = [randomToken(), random(SPARE_KEY_BYTES)];
+    await keepSpare(request, { kind: "passphrase", spareKey, tokenHash: await hashOf(phrase) });
+    const allowWrites = await refuseWrites(request.id);
+    for (const token of [randomToken(), phrase]) {
+      const refused = await unlock(request, token);
+      expect([refused.response.status, refused.json()]).toEqual([503, { error: "unavailable" }]);
+    }
+    allowWrites();
+    expect((await unlock(request, randomToken())).json()).toEqual({ error: "bad-token", attemptsLeft: 4 });
+    expect((await unlock(request, phrase)).json()).toEqual({ state: "unlocked", spareKey });
   });
 
   it("n'écrit qu'une fois par double déposé et par jeton faux, sans remettre l'alarme à la même heure", async () => {

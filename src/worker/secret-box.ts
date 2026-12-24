@@ -370,8 +370,7 @@ export class SecretBox extends DurableObject<Env> {
 
     // Un texte part avec la réponse. Il est lu avant l'ouverture : si R2 ne répond pas,
     // rien n'a changé, et le secret attend toujours.
-    const object = found.kind === "text" ? await this.env.BLOBS.get(found.key) : null;
-    const ciphertext = object === null ? null : new Uint8Array(await object.arrayBuffer());
+    const ciphertext = found.kind === "text" ? await this.readText(found) : null;
 
     // Pendant cette attente, une autre page a pu ouvrir le secret, ou l'échéance passer.
     const record = this.load();
@@ -390,6 +389,19 @@ export class SecretBox extends DurableObject<Env> {
       await this.ctx.storage.setAlarm(deadline);
     }
     return ciphertext === null ? { status: "file", size: record.size } : { status: "text", ciphertext: toBase64Url(ciphertext) };
+  }
+
+  /**
+   * Le texte chiffré ; null si R2 ne l'a plus. Le bon jeton s'écrit d'abord, comme un faux, alors que rien ne
+   * change encore. Un objet qui ne peut plus écrire, quota du jour épuisé par exemple, ne compte plus les essais :
+   * il doit les refuser tous pareil, sans que la réponse, ni le temps que prend R2, dise lequel était bon. Un
+   * fichier n'attend pas R2 pour s'ouvrir : l'écriture qui l'ouvre suffit.
+   */
+  private async readText(record: ReadyRecord | OpenedRecord): Promise<Uint8Array | null> {
+    // Sans rien attendre depuis la lecture de cet état : écrit plus tard, il refermerait un secret ouvert entre-temps.
+    if (record.state === "ready") this.save(record);
+    const object = await this.env.BLOBS.get(record.key);
+    return object === null ? null : new Uint8Array(await object.arrayBuffer());
   }
 
   /** Un jeton faux coûte un essai ; au dernier, le secret s'efface. */

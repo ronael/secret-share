@@ -130,10 +130,12 @@ export class RequestDesk {
     if ("status" in found) return found;
     const { passphrase } = found;
     if (passphrase === undefined || passphrase === "spent") return { status: "bad-token", attemptsLeft: 0 };
-    if (sameBytes(presented, fromBase64Url(passphrase.tokenHash))) return { status: "unlocked", spareKey: passphrase.spareKey };
-    const attemptsLeft = passphrase.attemptsLeft - 1;
+    const isRight = sameBytes(presented, fromBase64Url(passphrase.tokenHash));
+    const attemptsLeft = passphrase.attemptsLeft - (isRight ? 0 : 1);
+    // Tout essai s'écrit avant d'avoir sa réponse, le bon comme un faux : un objet qui ne peut plus écrire les refuse
+    // donc tous pareil. Seul le bon répondrait sinon encore, et les faux, que rien ne compterait, n'auraient plus de fin.
     await this.save({ ...found, passphrase: attemptsLeft > 0 ? { ...passphrase, attemptsLeft } : "spent" });
-    return { status: "bad-token", attemptsLeft };
+    return isRight ? { status: "unlocked", spareKey: passphrase.spareKey } : { status: "bad-token", attemptsLeft };
   }
 
   /** Un lien signalé : la demande s'efface, réponse comprise. Null s'il n'y en a jamais eu ici. */
