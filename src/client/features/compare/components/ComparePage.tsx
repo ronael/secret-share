@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { CHECKED_ON, ELSEWHERE, type Fact, QUESTIONS, type QuestionId, SERVICES, UNREAD } from "../../../../project/comparison";
 import { projectConfig } from "../../../../project/config/index";
-import { NEW_TAB } from "../../../core/links";
+import { IN_PLACE, NEW_TAB } from "../../../core/links";
 import { AnswerTable } from "../../../design-system/AnswerTable";
 import { Heading } from "../../../design-system/Heading";
 import { Template } from "../../../design-system/Template";
@@ -45,7 +45,18 @@ export function ComparePage() {
     <>
       <div className={`${WIDTH} pt-8 sm:pt-[clamp(1.5rem,9svh,5rem)]`}>
         <Heading lead={t.title} />
-        <p className="mt-6 max-w-[44rem] text-lead text-muted-foreground">{t.intro}</p>
+        <p className="mt-6 max-w-[44rem] text-lead text-muted-foreground">
+          <Template
+            text={t.intro}
+            slots={{
+              check: (
+                <a href={projectConfig.pages.trust[locale].path} {...IN_PLACE} className={TEXT_LINK}>
+                  {t.check}
+                </a>
+              ),
+            }}
+          />
+        </p>
       </div>
 
       <div className={`${WIDTH} mt-10 sm:mt-14`}>

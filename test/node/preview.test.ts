@@ -18,13 +18,14 @@ describe("aperçu du lien", () => {
   const { name, domain, preview } = projectConfig;
 
   // Un lien de secret s'ouvre à la racine : son aperçu est celui de l'accueil à cette adresse.
-  it.each(publicPages())("présente $path dans une seule langue, avec son image", ({ path, locale, description }) => {
+  it.each(publicPages())("présente $path dans une seule langue, avec son titre et son image", ({ name: page, path, locale, title, description }) => {
     const found = metas(path);
     expect(found.get("description")).toBe(description);
     expect(Object.fromEntries([...found].filter(([key]) => key.startsWith("og:") || key.startsWith("twitter:")))).toEqual({
       "og:type": "website",
       "og:site_name": name.display,
-      "og:title": name.display,
+      // L'accueil, c'est aussi l'aperçu d'un secret : le nom du service, et rien d'autre.
+      "og:title": page === "home" ? name.display : title,
       "og:description": description,
       "og:url": `https://${domain}${path}`,
       "og:image": `https://${domain}${preview.image[locale]}`,

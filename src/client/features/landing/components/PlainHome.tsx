@@ -12,6 +12,7 @@ import { REQUEST_LINKS } from "./AskSection";
 import { FullComparison, ShortTable } from "./CompareSection";
 import { CHUNKS } from "./FilesSection";
 import { Facts, Title, TITLE_FIT } from "./Hero";
+import { StepText } from "./HowItWorks";
 import { verifyCommands, Words } from "./OpenSourceSection";
 import { Evidence } from "./ProofSection";
 import { Limit, LIMITS } from "./ServerSection";
@@ -89,7 +90,9 @@ function Steps() {
           <li key={step.title}>
             <p className="font-mono text-sm text-seal-text">{String(index + 1).padStart(2, "0")}</p>
             <h3 className="mt-3 text-[1.625rem] leading-tight font-medium tracking-[-0.03em] text-balance">{step.title}</h3>
-            <p className="mt-4 max-w-[30rem] text-muted-foreground">{step.body}</p>
+            <p className="mt-4 max-w-[30rem] text-muted-foreground">
+              <StepText text={step.body} />
+            </p>
           </li>
         ))}
       </ol>

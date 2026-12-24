@@ -25,9 +25,9 @@ export function askEn(f: Format): AskMessages {
       lead: "Ask for a password",
       soft: "and keep it out of email.",
       steps: {
-        send: { title: "You send a link", text: "To a client, a colleague or someone in your family. They can use it to answer you, not to read the answer." },
-        answer: { title: "They answer on the page", text: "They type a password or drop a file, and their device encrypts it before sending. They don't need an account." },
-        open: { title: "You open the answer, once", text: "Nobody but you can read it, not even us. After that, it's erased." },
+        send: { title: "You send a link", text: "To a client or a colleague. The link lets them answer you, not read the answer." },
+        answer: { title: "Your client answers on the page", text: "They type a password or drop files, with no account to create. Their device encrypts everything before sending." },
+        open: { title: "You open the answer, just once", text: "It's then erased. Nobody but you can read it, not even us." },
       },
       note: `The request stays open for ${life}.`,
       create: "Create the request",

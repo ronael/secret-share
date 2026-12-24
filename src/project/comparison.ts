@@ -98,8 +98,8 @@ export const SERVICES: readonly Service[] = [
         source: `${OUR_CODE}/src/worker/secret-box.ts#L346-L382`,
       },
       drop: {
-        fr: "La même page peut redemander le secret pendant 15\u00a0minutes",
-        en: "The same page can ask for the secret again for 15\u00a0minutes",
+        fr: "La même page peut réessayer pendant 15\u00a0minutes",
+        en: "The same page can try again for 15\u00a0minutes",
         source: `${OUR_CODE}/docs/security.md?plain=1#L9`,
       },
       preview: {
@@ -627,7 +627,7 @@ export const ELSEWHERE: readonly { name: string; url: string; facts: readonly Fa
         source: "https://send.vis.ee/",
       },
       {
-        fr: "Un téléchargement ne compte qu'une fois le fichier envoyé en entier",
+        fr: "Un téléchargement n'est compté que si le fichier est parti en entier",
         en: "A download counts only once the whole file has been sent",
         source: `${SEND_CODE}/server/routes/download.js#L22-L38`,
       },

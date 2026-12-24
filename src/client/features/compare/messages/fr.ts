@@ -1,13 +1,15 @@
 /**
  * Les textes de la comparaison, en français : la référence des autres langues. Les réponses, elles,
- * sont dans src/project/comparison.ts : une phrase d'ici ne cite donc ni un service, ni un chiffre
- * qu'une correction du tableau rendrait faux.
+ * sont dans src/project/comparison.ts : une phrase d'ici ne cite donc ni un chiffre, ni un service
+ * qu'une correction du tableau rendrait faux. Onetime Secret y restera : c'est à lui qu'on nous compare.
  */
 export function compareFr() {
   return {
     title: "Quel service choisir pour envoyer un mot de passe\u00a0?",
     intro:
-      "Nous tenons l'un de ces services. Pour que vous puissiez vérifier ce que nous en disons, chaque réponse mène à la page où nous l'avons lue. Si vous devez envoyer de très gros fichiers, garder un lien plusieurs semaines, l'ouvrir plusieurs fois ou vous appuyer sur un audit indépendant, prenez-\u2060en un autre que le nôtre. Le nôtre sait reprendre une ouverture coupée, et chacun peut comparer le site à son code.",
+      "Nous avons comparé Onetime Secret et ses alternatives. L'une d'elles est la nôtre, alors chaque réponse mène à la page où nous l'avons lue. Prenez un autre service si vos fichiers sont très gros, si le lien doit durer plusieurs semaines ou s'ouvrir plusieurs fois, ou s'il vous faut un audit indépendant. Le nôtre permet de réessayer quand la connexion coupe pendant l'ouverture, et chacun peut {check}.",
+    /** Le lien de l'introduction, vers la page qui dit comment faire. */
+    check: "comparer le site à son code",
     table: {
       /** `{date}` : le jour de la lecture. */
       caption: "Réponses lues le {date}",

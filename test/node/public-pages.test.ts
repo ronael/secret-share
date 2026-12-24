@@ -110,8 +110,8 @@ describe("texte des pages sans script", () => {
       const { create, [name]: own } = guidesMessages[locale](formatFor(locale));
       // Sans le pied de page, dont un lien porte les mots du bouton.
       const [article = ""] = /<article[\s\S]*<\/article>/.exec(read(path)) ?? [];
-      // Un lien posé au milieu d'une phrase la coupe en deux.
-      const texts = strings({ create, own }, name).flatMap(([part, text]) => text.split(/\{\w+\}/).map((piece) => [part, piece] as const));
+      // Le renvoi à la comparaison ne se lit que si elle est publiée.
+      const texts = pieces(strings({ create, own }, name).filter(([part]) => isPublished("compare") || !part.includes("address.compare")));
       expect(texts.length).toBeGreaterThan(20);
       expect(texts.filter(([, text]) => !article.includes(text))).toEqual([]);
     },

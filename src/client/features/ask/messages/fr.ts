@@ -27,12 +27,12 @@ export function askFr(f: Format) {
   return {
     start: {
       lead: "Demandez un mot de passe",
-      soft: "sans qu'il passe par mail.",
+      soft: "sans le recevoir par mail.",
       /** Ce qui va se passer, dans l'ordre. */
       steps: {
-        send: { title: "Vous envoyez un lien", text: "À un client, un collègue ou un proche. Il sert à vous répondre, pas à lire la réponse." },
-        answer: { title: "La personne répond sur la page", text: "Elle écrit un mot de passe ou dépose un fichier, que son appareil chiffre avant l'envoi. Elle n'a pas de compte à créer." },
-        open: { title: "Vous ouvrez la réponse, une fois", text: "Personne d'autre que vous ne peut la lire, nous compris. Ensuite, elle est effacée." },
+        send: { title: "Vous envoyez un lien", text: "À un client ou à un collègue. Ce lien permet de vous répondre, pas de lire la réponse." },
+        answer: { title: "Votre client répond sur la page", text: "Il écrit un mot de passe ou dépose des fichiers, sans créer de compte. Son appareil les chiffre avant l'envoi." },
+        open: { title: "Vous ouvrez la réponse, une seule fois", text: "Elle est ensuite effacée. Personne d'autre que vous ne peut la lire, même pas nous." },
       },
       note: `La demande reste ouverte ${life}.`,
       create: "Créer la demande",

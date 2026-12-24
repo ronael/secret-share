@@ -5,7 +5,8 @@ export function compareEn(): CompareMessages {
   return {
     title: "Which service should you use to send a password?",
     intro:
-      "We run one of them. So that you can check what we say, every answer links to the page where we read it. If you need to send very large files, keep a link for weeks, open it several times or rely on an independent audit, pick another one than ours. Ours can resume an opening that was cut off, and anyone can compare the site with its code.",
+      "We compared Onetime Secret and its alternatives. One of them is ours, so every answer links to the page where we read it. Pick another service if your files are very large, if the link has to last for weeks or open several times, or if you need an independent audit. Ours lets you try again if the connection drops while you open the link, and anyone can {check}.",
+    check: "compare the site with its code",
     table: {
       caption: "Answers read on {date}",
       corner: "Question",

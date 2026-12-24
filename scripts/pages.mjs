@@ -53,14 +53,18 @@ function facts() {
   return [`<script type="application/ld+json">${JSON.stringify(data).replaceAll("<", "\\u003c")}</script>`];
 }
 
-/** Ce que le modèle public/index.html demande sur une page. Un aperçu de lien porte le nom du service : c'est aussi celui d'un secret. */
-export function pageFields({ name, locale, path, description }) {
+/**
+ * Ce que le modèle public/index.html demande sur une page. L'aperçu d'un lien porte le titre de la page, sauf
+ * à l'accueil : celui d'un secret est le même, et ne dit que le nom du service.
+ */
+export function pageFields({ name, locale, path, title, description }) {
   const { name: service, preview } = projectConfig;
   return {
     lang: locale,
     robots: preview.indexed ? [] : ['<meta name="robots" content="noindex, nofollow" />'],
     name: escaped(service.display),
     title: escaped(pageTitle(name, locale)),
+    previewTitle: escaped(name === "home" ? service.display : title),
     description: escaped(description),
     url: address(path),
     translations: translations(name).map(({ language, url }) => `<link rel="alternate" hreflang="${language}" href="${url}" />`),

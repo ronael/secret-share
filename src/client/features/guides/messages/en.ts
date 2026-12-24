@@ -11,7 +11,7 @@ export function guidesEn(): GuidesMessages {
     sentPassword: {
       title: "Is it safe to send a password by email, text or WhatsApp?",
       intro:
-        "The message stays with you and with the other person, often on the service's servers too, and sometimes in backups. It's usually there until someone deletes it, and deleting it on your side doesn't always delete it on theirs.",
+        "It's best avoided. The message stays with you and with the other person, often on the provider's servers too, and sometimes in backups. Usually nobody deletes it for you, and when you delete it on your side, it often stays on theirs.",
       table: {
         caption: "According to each service's official pages",
         corner: "Sent by",
@@ -106,9 +106,10 @@ export function guidesEn(): GuidesMessages {
         title: "Better ways to send it",
         steps: [
           "Say it over the phone or in person. Nothing is left in writing. For the password of a file sent by email, {authority} also advises using another channel, such as the phone.",
-          "If several people need the access, or for a long time, put it in the shared vault of a password manager. When you change it, everyone gets the new one. Change it when someone leaves, too. Best of all, when you can, let each person sign in with their own account. That's what the {ncsc} advises.",
-          "Otherwise, send a link that opens only once, like the ones from this site. After it's been read, all that's left in the conversation is a link that goes nowhere. Choose the shortest duration, and if you add a passphrase, give it over the phone.",
+          "If several of you use it, or if it's for a long time, put it in the shared vault of a password manager. When you change it, everyone gets the new one. Change it when someone leaves, too. Best of all, when you can, is one account per person, as the {ncsc} advises.",
+          "Otherwise, send a link that opens only once, like the ones from this site or {others}. After it's been read, all that's left in the conversation is a link that no longer works. Choose the shortest duration, and if you add a passphrase, give it over the phone.",
         ],
+        others: "another service",
         authority: { label: "Ireland's data protection authority", href: "https://dataprotection.ie/en/dpc-guidance/case-studies/data-breach-notification/disclosure-due-misdirected-email-0" },
         ncsc: { label: "UK's National Cyber Security Centre", href: "https://www.ncsc.gov.uk/collection/passwords/updating-your-approach" },
       },
@@ -130,15 +131,21 @@ export function guidesEn(): GuidesMessages {
       title: "Can you trust a one-\u2060time link site?",
       answer: "Partly, and you can check.",
       intro:
-        "You can see for yourself that it doesn't receive what it needs to read your secret and, sometimes, that it runs the code it publishes. But nothing guarantees what it will send on your next visit. Here's how to look, on this site or on any other.",
+        "You can see whether a site receives your secret or its key and, sometimes, whether it runs the code it publishes. But nothing guarantees that the code will be the same on your next visit. Here's how to look, on this site or on any other.",
+      imitators: {
+        title: "Check the site's address first",
+        body: "These services have imitators. In 2020, {fake} came second in Google when people searched for Privnote. When a message contained a Bitcoin address, it replaced it with one of its own. So before you paste a secret, read the page's address. Here, it's {domain}.",
+        fake: { label: "a fake site", href: "https://krebsonsecurity.com/2020/06/privnotes-com-is-phishing-bitcoin-from-users-of-private-messaging-service-privnote-com/" },
+      },
       address: {
         title: "Look for a “#” in the link",
         parts: { sent: "Received by the site", kept: "Kept by your browser" },
         body: [
           "Many one-\u2060time links contain one. Your browser sends the site what comes before it, {rule}. If the key that decrypts the secret comes after it, the site stores a text it can't read.",
-          "When there isn't one, the site receives the whole link. And if that link is enough to open the secret, the site has what it needs to read it too.",
+          "When there isn't one, the site receives the whole link. And if that link is enough to open the secret, the site has what it needs to read it too. {compare}",
           "A “#” doesn't prove everything, though, because the page's program can read what comes after it and send it. So you also have to look at what goes out.",
         ],
+        compare: { text: "{link} shows, service by service, who holds the key.", label: "Our comparison" },
         rule: { label: "never what comes after", href: "https://developer.mozilla.org/en-US/docs/Web/URI/Reference/Fragment" },
       },
       network: {
@@ -150,7 +157,7 @@ export function guidesEn(): GuidesMessages {
           "Click each row that has just appeared, and read what is sent. It's under “Payload” in Chrome and under “Request” in Firefox.",
         ],
         expected: "You should find neither your text nor the link's key.",
-        ours: "On this site, you'll only see one row, {row}. It contains your encrypted text, which has the same size for a word and for a page, the duration you chose, and two fingerprints that don't give the key away. The response gives the secret's identifier, which you'll find in the link after “#v1.”. The key comes right after it, and isn't in anything that is sent.",
+        ours: "On this site, you'll only see one row, {row}. It contains your encrypted text, the duration you chose and two fingerprints that don't give the key away. The encrypted text is the same size for a word and for a page. The response gives the secret's identifier, which you'll find in the link after “#v1.”. The key comes right after it, and isn't in anything that is sent.",
       },
       code: {
         title: "Compare the site with its published code",
@@ -184,7 +191,7 @@ export function guidesEn(): GuidesMessages {
       },
       keeper: {
         title: "Who runs this site",
-        body: "One person, who covers the costs. They sell nothing, and the site has no ads, no subscription and no analytics. The {legal} says how to reach them.",
+        body: "Behind this “we” is one person, who pays for the site out of their own pocket. They sell nothing, and the site has no ads and no analytics. The {legal} says how to reach them.",
         legal: "legal notice",
       },
       otherwise: {

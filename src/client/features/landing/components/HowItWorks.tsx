@@ -1,7 +1,11 @@
 import { type Ref, useEffect, useRef, useState } from "react";
+import { projectConfig } from "../../../../project/config/index";
+import { IN_PLACE } from "../../../core/links";
 import { cn } from "../../../design-system/cn";
 import { Heading } from "../../../design-system/Heading";
-import { useMessages } from "../../../i18n/context";
+import { Template } from "../../../design-system/Template";
+import { TEXT_LINK } from "../../../design-system/text-link";
+import { useLocale, useMessages } from "../../../i18n/context";
 import { landingMessages } from "../messages";
 import { Reveal } from "./Reveal";
 import { type Step, StepScene } from "./StepScene";
@@ -49,7 +53,9 @@ export function HowItWorks({ ref }: { ref?: Ref<HTMLElement> }) {
                 >
                   {step.title}
                 </h3>
-                <p className="mt-4 max-w-[30rem] text-lead text-muted-foreground">{step.body}</p>
+                <p className="mt-4 max-w-[30rem] text-lead text-muted-foreground">
+                  <StepText text={step.body} />
+                </p>
               </li>
             );
           })}
@@ -61,5 +67,23 @@ export function HowItWorks({ ref }: { ref?: Ref<HTMLElement> }) {
         </div>
       </div>
     </section>
+  );
+}
+
+/** Le texte d'une étape. La dernière mène à la page qui dit ce que devient un mot de passe envoyé par mail. */
+export function StepText({ text }: { text: string }) {
+  const locale = useLocale();
+  const { mail } = useMessages(landingMessages).steps;
+  return (
+    <Template
+      text={text}
+      slots={{
+        mail: (
+          <a href={projectConfig.pages.sentPassword[locale].path} {...IN_PLACE} className={TEXT_LINK}>
+            {mail}
+          </a>
+        ),
+      }}
+    />
   );
 }

@@ -1,27 +1,30 @@
-import { projectConfig } from "../../../../project/config/index";
+import { isPublished, projectConfig } from "../../../../project/config/index";
 import { apiPaths } from "../../../../shared/protocol";
-import { IN_PLACE } from "../../../core/links";
 import { Slab } from "../../../design-system/Slab";
 import { Template } from "../../../design-system/Template";
-import { TEXT_LINK } from "../../../design-system/text-link";
 import { useLocale, useMessages } from "../../../i18n/context";
 import { guidesMessages } from "../messages";
-import { Cases, Guide, GuideSection, Source, Steps } from "./Guide";
+import { Cases, Guide, GuideSection, PageLink, Source, Steps } from "./Guide";
 
 /** Le nom que l'onglet Réseau donne à l'envoi d'un texte : la fin de son adresse. */
 const SENT_ROW = apiPaths.newText.slice(apiPaths.newText.lastIndexOf("/") + 1);
 
 /** « Peut-on faire confiance à un site de liens à usage unique ? » : quoi regarder soi-même, et ce que personne ne peut vérifier. */
 export function TrustPage() {
-  const locale = useLocale();
-  const { title, answer, intro, address, network, code, limits, promises, keeper, otherwise } = useMessages(guidesMessages).trust;
+  const { title, answer, intro, imitators, address, network, code, limits, promises, keeper, otherwise } = useMessages(guidesMessages).trust;
+  const compare = isPublished("compare") ? <Template text={address.compare.text} slots={{ link: <PageLink name="compare" label={address.compare.label} /> }} /> : null;
   return (
     <Guide title={title} answer={answer} intro={intro}>
+      <GuideSection id="adresse" title={imitators.title}>
+        <p>
+          <Template text={imitators.body} slots={{ fake: <Source {...imitators.fake} />, domain: <Literal>{projectConfig.domain}</Literal> }} />
+        </p>
+      </GuideSection>
       <GuideSection id="diese" title={address.title}>
         <LinkParts {...address.parts} />
         {address.body.map((paragraph) => (
           <p key={paragraph}>
-            <Template text={paragraph} slots={{ rule: <Source {...address.rule} /> }} />
+            <Template text={paragraph} slots={{ rule: <Source {...address.rule} />, compare }} />
           </p>
         ))}
       </GuideSection>
@@ -30,7 +33,7 @@ export function TrustPage() {
         <Steps>{network.steps}</Steps>
         <p>{network.expected}</p>
         <p>
-          <Template text={network.ours} slots={{ row: <code className="font-mono text-[0.9375em] text-foreground">{SENT_ROW}</code> }} />
+          <Template text={network.ours} slots={{ row: <Literal>{SENT_ROW}</Literal> }} />
         </p>
       </GuideSection>
       <PublishedCode {...code} />
@@ -50,22 +53,22 @@ export function TrustPage() {
       </GuideSection>
       <GuideSection id="editeur" title={keeper.title}>
         <p>
-          <Template
-            text={keeper.body}
-            slots={{
-              legal: (
-                <a href={projectConfig.pages.legal[locale].path} {...IN_PLACE} className={TEXT_LINK}>
-                  {keeper.legal}
-                </a>
-              ),
-            }}
-          />
+          <Template text={keeper.body} slots={{ legal: <PageLink name="legal" label={keeper.legal} /> }} />
         </p>
       </GuideSection>
       <GuideSection id="autrement" title={otherwise.title}>
         <p>{otherwise.body}</p>
       </GuideSection>
     </Guide>
+  );
+}
+
+/** Ce qui se lit à l'écran, lettre pour lettre. */
+function Literal({ children }: { children: string }) {
+  return (
+    <code translate="no" className="font-mono text-[0.9375em] text-foreground">
+      {children}
+    </code>
   );
 }
 

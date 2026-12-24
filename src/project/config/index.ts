@@ -37,12 +37,12 @@ export const projectConfig = {
       fr: {
         path: "/fr",
         title: "Envoyer un mot de passe de façon sécurisée",
-        description: "Collez un mot de passe ou un fichier et envoyez le lien. Il ne s'ouvre qu'une fois, puis tout est effacé. Gratuit, sans compte, chiffré de bout en bout.",
+        description: "Collez un mot de passe ou un fichier et envoyez le lien. Il ne s'ouvre qu'une fois, puis le contenu est effacé. Gratuit, sans compte, chiffré de bout en bout.",
       },
       en: {
         path: "/",
-        title: "Send a password securely with a one-time link",
-        description: "Paste a password or a file and send the link. It opens once, then everything is erased. Free, no account, end-to-end encrypted.",
+        title: "Send a password with a secure one-time link",
+        description: "Paste a password or a file and send the link. It opens once, then the content is erased. Free, no account, end-to-end encrypted.",
       },
     },
     /** Demander un secret : obtenir un lien par lequel quelqu'un d'autre en envoie un. Seulement si la création est ouverte à tous (`isPublished`). */
@@ -62,13 +62,13 @@ export const projectConfig = {
     compare: {
       fr: {
         path: "/fr/comparaison",
-        title: "Comparatif\u00a0: Onetime Secret, Password Pusher, Bitwarden Send…",
-        description: "Quel service choisir pour envoyer un mot de passe par un lien à usage unique\u00a0? Les mêmes questions pour tous, avec la source de chaque réponse.",
+        title: "Quelle alternative à Onetime Secret choisir\u00a0?",
+        description: "Qui peut lire ce que vous envoyez\u00a0? Nous avons comparé notre service à Password Pusher, 1time.io, Bitwarden Send et d'autres, avec la source de chaque réponse.",
       },
       en: {
         path: "/compare",
-        title: "Onetime Secret, Password Pusher, Bitwarden Send: alternatives compared",
-        description: "Which service should you use to send a password with a one-time link? The same questions for each of them, with the source of every answer.",
+        title: "Onetime Secret alternatives compared",
+        description: "Who can read what you send? We compared our service with Password Pusher, 1time.io, Bitwarden Send and others, with the source of every answer.",
       },
     },
     /** L'éditeur, un particulier, n'y est pas nommé : voir `legal`. */
@@ -87,14 +87,14 @@ export const projectConfig = {
     /** Ce que devient un mot de passe envoyé par une messagerie, et que faire à la place. */
     sentPassword: {
       fr: {
-        path: "/fr/mot-de-passe-envoye",
-        title: "Envoyer un mot de passe par mail, SMS ou WhatsApp\u00a0: où reste-t-il\u00a0?",
-        description: "Combien de temps Gmail, Outlook, WhatsApp, Slack ou Teams gardent un mot de passe envoyé, comment l'effacer, et comment l'envoyer autrement.",
+        path: "/fr/mot-de-passe-par-mail",
+        title: "Peut-on envoyer un mot de passe par mail\u00a0?",
+        description: "Il vaut mieux éviter. Voici combien de temps Gmail, Outlook, WhatsApp, Slack et Teams le gardent, comment l'effacer, et comment l'envoyer autrement.",
       },
       en: {
-        path: "/sent-password",
-        title: "Is it safe to send a password by email, text or WhatsApp?",
-        description: "How long Gmail, Outlook, WhatsApp, Slack and Teams keep a password you sent, how to delete it, and how to send it another way.",
+        path: "/password-by-email",
+        title: "Is it safe to send a password by email or text?",
+        description: "It's best avoided. Here's how long Gmail, Outlook, WhatsApp, Slack and Teams keep it, how to delete it, and how to send it another way.",
       },
     },
     /** Comment vérifier soi-même un site de liens à usage unique, celui-ci compris, et ce qu'on ne peut pas vérifier. */

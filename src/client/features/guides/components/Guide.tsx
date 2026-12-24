@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { projectConfig } from "../../../../project/config/index";
+import { type PageName, projectConfig } from "../../../../project/config/index";
 import { IN_PLACE, NEW_TAB } from "../../../core/links";
 import { ButtonLink } from "../../../design-system/Button";
 import { Heading } from "../../../design-system/Heading";
@@ -73,6 +73,16 @@ export function Steps({ children }: { children: readonly ReactNode[] }) {
 export function Source({ href, label }: { href: string; label: string }) {
   return (
     <a href={href} {...NEW_TAB} className={TEXT_LINK}>
+      {label}
+    </a>
+  );
+}
+
+/** Une autre page d'ici, citée dans une phrase. */
+export function PageLink({ name, label }: { name: PageName; label: string }) {
+  const locale = useLocale();
+  return (
+    <a href={projectConfig.pages[name][locale].path} {...IN_PLACE} className={TEXT_LINK}>
       {label}
     </a>
   );

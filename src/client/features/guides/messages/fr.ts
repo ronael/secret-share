@@ -12,9 +12,9 @@ export function guidesFr() {
     create: "Créer un lien",
 
     sentPassword: {
-      title: "Où reste un mot de passe envoyé par mail, SMS ou WhatsApp\u00a0?",
+      title: "Peut-\u2060on envoyer un mot de passe par mail, SMS ou WhatsApp\u00a0?",
       intro:
-        "Le message reste chez vous et chez la personne, souvent aussi sur les serveurs du service, et parfois dans des sauvegardes. En général, il y est tant que personne ne l'efface, et l'effacer chez vous ne l'efface pas toujours chez l'autre.",
+        "Il vaut mieux éviter. Le message reste chez vous et chez votre destinataire, souvent aussi sur les serveurs de la messagerie, et parfois dans des sauvegardes. En général, personne ne l'efface à votre place, et quand vous le supprimez chez vous, il reste souvent chez l'autre.",
       table: {
         caption: "D'après les pages officielles de chaque service",
         corner: "Envoyé par",
@@ -109,9 +109,11 @@ export function guidesFr() {
         title: "Comment l'envoyer autrement",
         steps: [
           "Dites-\u2060le au téléphone ou de vive voix. Rien ne reste écrit. Pour le mot de passe d'un fichier envoyé par mail, la {authority} conseille elle aussi de passer par un autre moyen, comme le téléphone.",
-          "Si plusieurs personnes ont besoin de l'accès, ou pour longtemps, mettez-\u2060le dans le coffre partagé d'un gestionnaire de mots de passe. Quand vous le changez, tout le monde a le nouveau. Changez-\u2060le aussi quand quelqu'un s'en va. Le mieux, quand c'est possible, est que chacun entre avec son propre compte. C'est ce que conseille le {ncsc}.",
-          "Sinon, envoyez un lien qui ne s'ouvre qu'une fois, comme ceux de ce site. Après la lecture, il ne reste dans la messagerie qu'un lien qui ne mène à rien. Choisissez la durée la plus courte, et si vous ajoutez une phrase de passe, donnez-\u2060la par téléphone.",
+          "Si vous êtes plusieurs à vous en servir, ou si c'est pour longtemps, mettez-\u2060le dans le coffre partagé d'un gestionnaire de mots de passe. Quand vous le changez, tout le monde a le nouveau. Changez-\u2060le aussi quand quelqu'un s'en va. Le mieux, quand c'est possible, reste un compte par personne, comme le conseille le {ncsc}.",
+          "Sinon, envoyez un lien qui ne s'ouvre qu'une fois, comme ceux de ce site ou d'{others}. Après la lecture, il ne reste dans la messagerie qu'un lien qui ne marche plus. Choisissez la durée la plus courte, et si vous ajoutez une phrase de passe, donnez-\u2060la par téléphone.",
         ],
+        /** `{others}` : le lien vers la comparaison, ou ces mots seuls si elle n'est pas publiée. */
+        others: "un autre service",
         authority: { label: "CNIL", href: "https://www.cnil.fr/fr/securite-securiser-les-echanges-avec-lexterieur" },
         ncsc: { label: "centre britannique de cybersécurité", href: "https://www.ncsc.gov.uk/collection/passwords/updating-your-approach" },
       },
@@ -133,16 +135,24 @@ export function guidesFr() {
       title: "Peut-\u2060on faire confiance à un site de liens à usage unique\u00a0?",
       answer: "En partie, et vous pouvez le vérifier.",
       intro:
-        "Vous pouvez voir vous-\u2060même qu'il ne reçoit pas de quoi lire votre secret et, parfois, qu'il utilise bien le code qu'il publie. En revanche, rien ne vous garantit ce qu'il enverra à votre prochaine visite. Voici comment regarder, sur ce site ou sur un autre.",
+        "Vous pouvez voir si un site reçoit votre secret ou sa clé et, parfois, s'il utilise bien le code qu'il publie. En revanche, rien ne garantit que ce code sera le même à votre prochaine visite. Voici comment regarder, sur ce site ou sur un autre.",
+      imitators: {
+        title: "Vérifiez d'abord l'adresse du site",
+        /** `{domain}` : le nôtre. */
+        body: "Ces services ont des imitateurs. En 2020, {fake} arrivait deuxième dans Google quand on cherchait Privnote. Quand un message contenait une adresse Bitcoin, il la remplaçait par une des siennes. Avant de coller un secret, lisez donc l'adresse de la page. Ici, c'est {domain}.",
+        fake: { label: "un faux site", href: "https://krebsonsecurity.com/2020/06/privnotes-com-is-phishing-bitcoin-from-users-of-private-messaging-service-privnote-com/" },
+      },
       address: {
         title: "Cherchez un «\u00a0#\u00a0» dans le lien",
         /** Un lien, coupé en deux : ce que le navigateur envoie, puis ce qu'il garde. */
         parts: { sent: "Reçu par le site", kept: "Gardé par votre navigateur" },
         body: [
           "Beaucoup de liens à usage unique en contiennent un. Votre navigateur envoie au site ce qui est avant, {rule}. Si la clé qui déchiffre le secret est après, le site garde un texte qu'il ne peut pas lire.",
-          "Quand il n'y en a pas, le site reçoit le lien entier. Et si ce lien suffit à ouvrir le secret, le site a lui aussi de quoi le lire.",
+          "Quand il n'y en a pas, le site reçoit le lien entier. Et si ce lien suffit à ouvrir le secret, le site a lui aussi de quoi le lire. {compare}",
           "Un «\u00a0#\u00a0» ne prouve pourtant pas tout, parce que le programme de la page peut lire ce qui est après et l'envoyer. Il faut donc aussi regarder ce qui part.",
         ],
+        /** Dite seulement si la comparaison est publiée. */
+        compare: { text: "{link} dit, service par service, qui a la clé.", label: "Notre comparaison" },
         rule: { label: "jamais ce qui est après", href: "https://developer.mozilla.org/fr/docs/Web/URI/Reference/Fragment" },
       },
       network: {
@@ -154,7 +164,7 @@ export function guidesFr() {
           "Cliquez sur chaque ligne qui vient d'apparaître, et lisez ce qui est envoyé. C'est sous «\u00a0Charge utile\u00a0» dans Chrome et sous «\u00a0Requête\u00a0» dans Firefox.",
         ],
         expected: "Vous ne devez y trouver ni votre texte, ni la clé du lien.",
-        ours: "Sur ce site, vous ne verrez qu'une ligne, {row}. Elle contient votre texte chiffré, qui a la même taille pour un mot et pour une page, la durée choisie, et deux empreintes dont on ne peut pas tirer la clé. La réponse donne l'identifiant du secret, que vous retrouvez dans le lien après «\u00a0#v1.\u00a0». La clé vient juste après, et n'est dans aucun envoi.",
+        ours: "Sur ce site, vous ne verrez qu'une ligne, {row}. Elle contient votre texte chiffré, la durée choisie et deux empreintes dont on ne peut pas tirer la clé. Le texte chiffré a la même taille pour un mot et pour une page. La réponse donne l'identifiant du secret, que vous retrouvez dans le lien après «\u00a0#v1.\u00a0». La clé vient juste après, et n'est dans aucun envoi.",
       },
       code: {
         title: "Comparez le site au code publié",
@@ -189,7 +199,7 @@ export function guidesFr() {
       keeper: {
         title: "Qui tient ce site",
         /** `{legal}` : le lien vers les mentions légales. */
-        body: "Un particulier, qui prend les frais à sa charge. Il ne vend rien, et le site n'a ni publicité, ni abonnement, ni mesure d'audience. Les {legal} disent comment le joindre.",
+        body: "Derrière ce «\u00a0nous\u00a0», il y a un particulier, qui paie le site de sa poche. Il ne vend rien, et le site n'a ni publicité ni mesure d'audience. Les {legal} disent comment le joindre.",
         legal: "mentions légales",
       },
       otherwise: {
