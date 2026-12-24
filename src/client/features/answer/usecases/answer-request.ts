@@ -56,7 +56,7 @@ export function createAnswering(desk: AnswerDesk, request: RequestLink): Answeri
       if (found.state === "gone") return { state: "closed", reason: found.reason ?? "unknown", spares: {} };
       if (found.state === "answered") return { state: "closed", reason: "answered", spares: found };
       try {
-        recipient = await acceptInvitation(request.key, found.invitation);
+        recipient = await acceptInvitation(request.requestKey, found.invitation);
       } catch (error) {
         if (error instanceof CryptoError) return { state: "unsafe" };
         throw error;
@@ -65,7 +65,7 @@ export function createAnswering(desk: AnswerDesk, request: RequestLink): Answeri
     },
 
     async deliver({ link, followLink }) {
-      const { token } = await answerToken(request.key);
+      const { token } = await answerToken(request.requestKey);
       const reply = await desk.answer(request.id, { token, answer: await sealedFor(link) });
       if (reply.state === "answered") return "delivered";
       await discard(followLink);

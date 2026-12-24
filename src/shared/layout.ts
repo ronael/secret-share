@@ -1,5 +1,5 @@
 /**
- * Tailles du format chiffré, partagées par le navigateur et le Worker.
+ * Tailles du format chiffré, partagées par le Worker, la page et l'outil en ligne de commande.
  * Un fichier chiffré est une suite de blocs de taille fixe ; R2 les reçoit par
  * morceaux de `partRecords` blocs, tous de même taille sauf le dernier.
  */

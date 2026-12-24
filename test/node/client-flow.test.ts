@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../src/client/core/http";
 import type { SendEvents } from "../../src/client/features/create/ports";
-import { problemPlace } from "../../src/client/features/create/problems";
 import { createCreateStore } from "../../src/client/features/create/store";
 import { filesUsage } from "../../src/client/features/create/usage";
 import { createSecret } from "../../src/client/features/create/usecases/create-secret";
@@ -314,11 +313,6 @@ describe("écran de création (store)", () => {
     expect(store.get().phase).toEqual({ name: "editing", problem: "files-too-large" });
     store.removeFile(other);
     expect(store.get().phase).toEqual({ name: "editing", problem: null });
-  });
-
-  it("montre sous les fichiers ce qui s'y corrige, et près du bouton ce qui tient au service", () => {
-    for (const problem of ["files-too-large", "too-many-files", "folder", "file-changed"] as const) expect(problemPlace(problem), problem).toBe("content");
-    expect(problemPlace("network")).toBe("general");
   });
 
   it("oublie les fichiers une fois partis", async () => {

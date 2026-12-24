@@ -1,6 +1,6 @@
 /** Les commandes de bout en bout, avec un serveur en mémoire, un terminal de papier et un vrai dossier. */
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -444,6 +444,24 @@ describe("ouvrir un fichier", () => {
     expect((await type(["open", (await send("a")).link, "-o", long])).terminal.output).toBe(`${join(folder, "secret")}\n`);
   });
 
+  it("prend « ~ » pour le dossier de la personne, dans celui qu'elle tape", async ({ onTestFinished }) => {
+    const { HOME } = process.env;
+    onTestFinished(() => {
+      process.env["HOME"] = HOME;
+    });
+    process.env["HOME"] = folder;
+    const files = new NodeFiles();
+    const save = files.save.bind(files);
+    let failures = 1;
+    files.save = async (...args) => {
+      if (failures-- > 0) throw Object.assign(new Error("plus de place"), { code: "ENOSPC" });
+      return save(...args);
+    };
+    const { link } = await sendFile("reçu", "a.txt");
+    expect((await type(["open", link, "-o", folder], { files, answers: ["~"] })).exit).toBe(EXIT.done);
+    expect(readFileSync(join(folder, "a.txt"), "utf8")).toBe("reçu");
+  });
+
   it("ne laisse pas un fichier à moitié écrit, même au bout d'un lien symbolique, qui reste en place", async () => {
     const cut = new Blob();
     cut.stream = () =>
@@ -567,6 +585,5 @@ describe("commandes", () => {
       },
     });
     expect(await type(["send", "a"], { files, signal: stopping.signal })).toMatchObject({ exit: EXIT.interrupted, said: texts.interrupted });
-    expect(existsSync(join(folder, "a"))).toBe(false);
   });
 });

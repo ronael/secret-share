@@ -114,13 +114,11 @@ export function Button({
   );
 }
 
-export interface ButtonLinkProps extends Look, Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "children"> {
-  ref?: Ref<HTMLAnchorElement>;
-}
+export type ButtonLinkProps = Look & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "children">;
 
-export function ButtonLink({ variant = "primary", size = "md", icon, iconEnd, className, children, ref, ...rest }: ButtonLinkProps) {
+export function ButtonLink({ variant = "primary", size = "md", icon, iconEnd, className, children, ...rest }: ButtonLinkProps) {
   return (
-    <a ref={ref} className={buttonClass(variant, size, className)} {...rest}>
+    <a className={buttonClass(variant, size, className)} {...rest}>
       <Face icon={icon} iconEnd={iconEnd} size={size}>
         {children}
       </Face>

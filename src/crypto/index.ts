@@ -1,5 +1,5 @@
 /**
- * Noyau de chiffrement partagé par les features du navigateur.
+ * Noyau de chiffrement, partagé par la page et par l'outil en ligne de commande.
  * Seul WebCrypto est utilisé : aucune dépendance, rien qui parte sur le réseau.
  */
 export type { Bytes } from "./bytes";
@@ -21,12 +21,12 @@ export {
   newRequest,
   openAnswer,
   openKeyring,
+  type OwnerLink,
   ownerToken,
   parseOwnerFragment,
   parseRequestFragment,
   type RequestLink,
   sealAnswer,
-  type SealedRequest,
 } from "./request";
 export {
   openWithPasskey,

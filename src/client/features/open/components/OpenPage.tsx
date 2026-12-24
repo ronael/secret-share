@@ -36,9 +36,9 @@ export function OpenPage({ store, asked, alone, follows }: OpenPageProps) {
   const sealed = checking || phase.name === "sealed" || phase.name === "opening";
   useLeaveWarning(alone && sealed);
 
-  const awaiting = asked ? t.headings.answer.lead.replace(/\.$/, "") : t.titles.sealed;
+  const awaiting = asked ? t.headings.answer.lead : t.titles.sealed;
   const pageTitle = sealed ? awaiting : t.titles.opened;
-  useDocumentTitle(isEnd(phase) ? t.end(phase).lead.replace(/\.$/, "") : pageTitle);
+  useDocumentTitle(isEnd(phase) ? t.end(phase).lead : pageTitle);
   return (
     <Column>
       <AnimatePresence initial={false}>

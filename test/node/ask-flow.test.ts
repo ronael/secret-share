@@ -42,8 +42,8 @@ describe("demander un secret", () => {
     const toKeep = parsed(parseOwnerFragment(hashOf(privateLink)));
     expect(toKeep.id).toBe(toSend.id);
     const known = JSON.stringify([...requests.requests]);
-    for (const { key } of [toSend, toKeep]) expect(known).not.toContain(Buffer.from(key).toString("base64url"));
-    expect(link).not.toContain(Buffer.from(toKeep.key).toString("base64url"));
+    for (const key of [toSend.requestKey, toKeep.ownerKey]) expect(known).not.toContain(Buffer.from(key).toString("base64url"));
+    expect(link).not.toContain(Buffer.from(toKeep.ownerKey).toString("base64url"));
   });
 
   it("se retrouve par son lien privé, avec le même lien à envoyer", async () => {

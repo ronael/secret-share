@@ -4,7 +4,7 @@
  */
 import { type Bytes, CryptoError, openWithPasskey, openWithPassphrase, passphraseLock, type RequestLink } from "../../../../crypto";
 import type { RequestGoneReason, SpareKeys } from "../../../../shared/protocol";
-import type { PasskeyReader, SpareKeeper } from "../ports";
+import type { PasskeyReader, SpareUnlocker } from "../ports";
 
 /** Les moyens qu'a laissés la personne qui demande. */
 export interface Ways {
@@ -30,7 +30,7 @@ export interface Recovering {
   withPassphrase(passphrase: string): Promise<Recovered>;
 }
 
-export function createRecovering(keeper: SpareKeeper, passkeys: PasskeyReader, request: RequestLink): Recovering {
+export function createRecovering(keeper: SpareUnlocker, passkeys: PasskeyReader, request: RequestLink): Recovering {
   return {
     waysFor: ({ passkey, passphrase }) => ({
       passkey: passkey !== undefined && (passkeys.available || "elsewhere"),
@@ -41,7 +41,7 @@ export function createRecovering(keeper: SpareKeeper, passkeys: PasskeyReader, r
       if (spareKey === undefined) throw new RangeError("Aucune passkey pour cette demande");
       const value = await passkeys.read();
       try {
-        return { state: "found", ownerKey: await openWithPasskey(request.key, value, spareKey) };
+        return { state: "found", ownerKey: await openWithPasskey(request.requestKey, value, spareKey) };
       } catch (error) {
         if (error instanceof CryptoError) return { state: "other-passkey" };
         throw error;
@@ -49,7 +49,7 @@ export function createRecovering(keeper: SpareKeeper, passkeys: PasskeyReader, r
     },
 
     async withPassphrase(passphrase) {
-      const lock = await passphraseLock(request.key, passphrase);
+      const lock = await passphraseLock(request.requestKey, passphrase);
       const reply = await keeper.unlock(request.id, lock.token);
       if (reply.state === "gone") return { state: "gone", reason: reply.reason ?? "unknown" };
       if (reply.state === "wrong") return { state: "wrong-passphrase", attemptsLeft: reply.attemptsLeft };

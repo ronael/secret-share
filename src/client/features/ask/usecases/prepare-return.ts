@@ -23,8 +23,8 @@ export interface Returning {
 }
 
 export function createReturning(keeper: SpareKeeper, passkeys: PasskeyMaker): Returning {
-  async function leave({ id, owner }: OpenRequest["keys"], spare: SpareKey): Promise<Prepared> {
-    const { token } = await ownerToken(owner);
+  async function leave({ id, ownerKey }: OpenRequest["keys"], spare: SpareKey): Promise<Prepared> {
+    const { token } = await ownerToken(ownerKey);
     const reply = await keeper.keepSpareKey(id, { token, ...spare });
     return reply.state === "gone" ? { state: "gone", reason: reply.reason ?? "unknown" } : { state: "kept" };
   }
@@ -34,13 +34,13 @@ export function createReturning(keeper: SpareKeeper, passkeys: PasskeyMaker): Re
 
     async withPasskey({ keys }) {
       const value = await passkeys.own();
-      return leave(keys, { kind: "passkey", spareKey: await sealForPasskey(keys.request, value, keys.owner) });
+      return leave(keys, { kind: "passkey", spareKey: await sealForPasskey(keys.requestKey, value, keys.ownerKey) });
     },
 
     async withPassphrase({ keys }, passphrase) {
       if (passphraseLength(passphrase) < projectConfig.crypto.passphraseAdvisedLength) return { state: "too-short" };
-      const lock = await passphraseLock(keys.request, passphrase);
-      return leave(keys, { kind: "passphrase", spareKey: await sealForPassphrase(lock, keys.owner), tokenHash: lock.tokenHash });
+      const lock = await passphraseLock(keys.requestKey, passphrase);
+      return leave(keys, { kind: "passphrase", spareKey: await sealForPassphrase(lock, keys.ownerKey), tokenHash: lock.tokenHash });
     },
   };
 }

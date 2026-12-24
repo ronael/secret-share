@@ -12,8 +12,8 @@ const hashOf = (link: string) => new URL(link).hash;
 const LINKS = {
   secret: hashOf(buildLink(ORIGIN, { id, master: key, hasPassphrase: false })),
   follow: hashOf(buildFollowLink(ORIGIN, { id, token: newReaderToken() })),
-  request: hashOf(buildRequestLink(ORIGIN, { id, key })),
-  owner: hashOf(buildOwnerLink(ORIGIN, { id, key })),
+  request: hashOf(buildRequestLink(ORIGIN, { id, requestKey: key })),
+  owner: hashOf(buildOwnerLink(ORIGIN, { id, ownerKey: key })),
 };
 const visit = (over: Partial<Visit>): Visit => ({ pathname: "/", search: "", hash: "", state: null, resuming: false, ...over });
 const requestPage = projectConfig.pages.request.fr.path;

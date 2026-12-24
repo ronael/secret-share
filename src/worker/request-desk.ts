@@ -15,17 +15,9 @@
  */
 import { projectConfig } from "../project/config/index";
 import { fromBase64Url } from "../shared/base64url";
-import type { RequestGoneReason, SpareKey, SpareKeys } from "../shared/protocol";
+import type { NewRequestRequest, RequestGoneReason, SpareKey, SpareKeys } from "../shared/protocol";
 import { sameBytes, sha256 } from "./digest";
 import { tombstoneDeadline } from "./tombstone";
-
-/** Ce que la page envoie, en base64url et déjà vérifié : des tailles fixes, et rien de lisible. */
-export interface NewRequestInput {
-  readonly ownerHash: string;
-  readonly answerHash: string;
-  readonly invitation: string;
-  readonly keyring: string;
-}
 
 /** Les doubles de la clé du lien privé, déposés après coup par qui a fait la demande. */
 interface SpareKeyRecords {
@@ -34,7 +26,7 @@ interface SpareKeyRecords {
   readonly passphrase?: { readonly spareKey: string; readonly tokenHash: string; readonly attemptsLeft: number } | "spent";
 }
 
-type LiveRequest = NewRequestInput & SpareKeyRecords & { readonly deadline: number } & (
+type LiveRequest = NewRequestRequest & SpareKeyRecords & { readonly deadline: number } & (
     | { readonly state: "waiting" }
     | { readonly state: "answered"; readonly answer: string }
   );
@@ -73,7 +65,7 @@ export class RequestDesk {
   constructor(private readonly storage: DurableObjectStorage) {}
 
   /** L'échéance de la demande créée ; null si l'objet a déjà servi. */
-  async create(input: NewRequestInput): Promise<number | null> {
+  async create(input: NewRequestRequest): Promise<number | null> {
     if (this.load() !== null) return null;
     const deadline = Date.now() + LIFE_MS;
     await this.save({ ...input, state: "waiting", deadline });

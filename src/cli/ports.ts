@@ -50,4 +50,6 @@ export interface Files {
    * prise, sauf avec `replace`. Un échec ne laisse pas derrière lui un fichier à moitié écrit.
    */
   save(path: string, content: Blob, replace: boolean): Promise<boolean>;
+  /** Un dossier tapé à la main : « ~ » y veut dire le sien, que le terminal n'a pas remplacé. */
+  typed(path: string): string;
 }

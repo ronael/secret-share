@@ -193,11 +193,11 @@ describe("exemples publiés avec la documentation du format", () => {
     const toSend = parseRequestFragment(request.requestLink);
     const toKeep = parseOwnerFragment(request.privateLink);
     if (toSend === null || toKeep === null) throw new Error("lien illisible");
-    expect(toBase64Url(toSend.key)).toBe(request.requestKey);
-    expect(await answerToken(toSend.key)).toEqual({ token: request.answerToken, tokenHash: request.answerHash });
-    expect(await ownerToken(toKeep.key)).toEqual({ token: request.ownerToken, tokenHash: request.ownerHash });
-    expect(toBase64Url(await acceptInvitation(toSend.key, request.invitation))).toBe(request.publicKey);
-    const answered = await openAnswer(toKeep.id, await openKeyring(toKeep.key, request.keyring), request.answer);
+    expect(toBase64Url(toSend.requestKey)).toBe(request.requestKey);
+    expect(await answerToken(toSend.requestKey)).toEqual({ token: request.answerToken, tokenHash: request.answerHash });
+    expect(await ownerToken(toKeep.ownerKey)).toEqual({ token: request.ownerToken, tokenHash: request.ownerHash });
+    expect(toBase64Url(await acceptInvitation(toSend.requestKey, request.invitation))).toBe(request.publicKey);
+    const answered = await openAnswer(toKeep.id, await openKeyring(toKeep.ownerKey, request.keyring), request.answer);
     expect(linkFragment(answered)).toBe(request.answeredLink);
   });
 

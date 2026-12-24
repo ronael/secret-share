@@ -10,8 +10,8 @@ const { token } = await newFollowToken();
 const link = buildLink(ORIGIN, { id, master, hasPassphrase: true });
 const follow = buildFollowLink(ORIGIN, { id, token });
 const { requestKey, ownerKey } = await newRequest();
-const request = buildRequestLink(ORIGIN, { id, key: requestKey });
-const owner = buildOwnerLink(ORIGIN, { id, key: ownerKey });
+const request = buildRequestLink(ORIGIN, { id, requestKey });
+const owner = buildOwnerLink(ORIGIN, { id, ownerKey });
 const LINKS = [
   ["secret", link],
   ["follow", follow],
@@ -23,8 +23,8 @@ describe("lien donné au terminal", () => {
   it("reconnaît les quatre sortes de liens", () => {
     expect(parseGivenLink(link)).toEqual({ kind: "secret", origin: ORIGIN, link: { id, master, hasPassphrase: true } });
     expect(parseGivenLink(follow)).toEqual({ kind: "follow", origin: ORIGIN, link: { id, token } });
-    expect(parseGivenLink(request)).toEqual({ kind: "request", origin: ORIGIN, link: { id, key: requestKey } });
-    expect(parseGivenLink(owner)).toEqual({ kind: "owner", origin: ORIGIN, link: { id, key: ownerKey } });
+    expect(parseGivenLink(request)).toEqual({ kind: "request", origin: ORIGIN, link: { id, requestKey } });
+    expect(parseGivenLink(owner)).toEqual({ kind: "owner", origin: ORIGIN, link: { id, ownerKey } });
   });
 
   it.each([

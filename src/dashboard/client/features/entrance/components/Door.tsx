@@ -49,7 +49,7 @@ export function Door({ step, busy, problem, store }: DoorProps) {
   const creating = step === "creating";
   const { lead, soft } = t.heading[step];
   const showPasskey = () => (creating ? store.create(t.passkeyName) : store.enter());
-  useDocumentTitle(lead.replace(/\.$/, ""));
+  useDocumentTitle(lead);
   return (
     <section>
       {/* Quand la porte se referme sur quelqu'un, le titre prend le focus : il dit pourquoi. */}

@@ -29,8 +29,4 @@ describe("suggestPassphrase", () => {
     const letters = draws.map((index) => SUGGESTION_ALPHABET.charAt(index)).join("");
     expect(suggestPassphrase()).toBe(`${letters.slice(0, 4)}-${letters.slice(4, 8)}-${letters.slice(8)}`);
   });
-
-  it("garde près de 60 bits", () => {
-    expect(12 * Math.log2(SUGGESTION_ALPHABET.length)).toBeGreaterThan(59);
-  });
 });

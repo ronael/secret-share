@@ -148,7 +148,7 @@ async function saveAt(place: Place, name: string, content: Blob, tools: Tools): 
 
 /** Enregistre un secret qui n'existe plus qu'ici : si la place manque, on en demande une autre. */
 async function save(first: Place, name: string, content: Blob, tools: Tools): Promise<string> {
-  const { terminal, texts } = tools;
+  const { files, terminal, texts } = tools;
   let place = first;
   for (;;) {
     try {
@@ -159,7 +159,8 @@ async function save(first: Place, name: string, content: Blob, tools: Tools): Pr
       const problem = texts.open.notSaved(code);
       const folder = ((await terminal.ask(`${problem} ${texts.open.askFolder}`)) ?? "").trim();
       if (folder === "") throw new Failure(EXIT.file, problem);
-      place = { to: "folder", path: folder, room: folder };
+      const path = files.typed(folder);
+      place = { to: "folder", path, room: path };
     }
   }
 }

@@ -140,7 +140,7 @@ export function askFr(f: Format) {
         }
       },
     },
-    /** Le titre de l'onglet, quand elle arrive alors qu'on est ailleurs. */
+    /** Le titre de l'onglet, une fois la réponse là. */
     arrived: "La réponse est arrivée.",
     expires: "Expire",
     answers: "Réponse",

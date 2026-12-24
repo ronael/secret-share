@@ -82,7 +82,7 @@ describe("demander un secret", () => {
     const [mine, other] = [ours, theirs].map(({ privateLink }) => parseOwnerFragment(new URL(privateLink).hash));
     if (!mine || !other) throw new Error("Deux liens privés attendus");
     // La clé d'une demande, l'identifiant d'une autre.
-    const mixed = buildOwnerLink(SITE, { id: other.id, key: mine.key });
+    const mixed = buildOwnerLink(SITE, { id: other.id, ownerKey: mine.ownerKey });
     for (const command of ["open", "erase"]) {
       expect(await type([command, mixed])).toMatchObject({ exit: EXIT.damaged, said: texts.site.ask.problem("refused") });
     }

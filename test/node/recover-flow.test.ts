@@ -20,7 +20,7 @@ async function exhaust(requests: MemoryRequestServer, link: string): Promise<voi
 
 /** La page rend bien la clé du lien privé, et rien d'autre. */
 function expectRecognized(page: AnswerStore, privateLink: string): void {
-  expect(page.get().phase).toEqual({ name: "recognized", ownerKey: parsed(parseOwnerFragment(hashOf(privateLink))).key });
+  expect(page.get().phase).toEqual({ name: "recognized", ownerKey: parsed(parseOwnerFragment(hashOf(privateLink))).ownerKey });
 }
 
 describe("revenir avec une passkey", () => {
@@ -253,7 +253,7 @@ describe("pendant qu'on revient, ou qu'on s'y prépare", () => {
     await store.addPasskey();
     await store.addPassphrase(PHRASE);
     const known = JSON.stringify([...requests.requests]);
-    for (const bytes of [parsed(parseOwnerFragment(hashOf(privateLink))).key, await passkeys.read()]) {
+    for (const bytes of [parsed(parseOwnerFragment(hashOf(privateLink))).ownerKey, await passkeys.read()]) {
       expect(known).not.toContain(Buffer.from(bytes).toString("base64url"));
     }
     expect(known).not.toContain(PHRASE);

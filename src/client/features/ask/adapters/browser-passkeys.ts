@@ -50,6 +50,7 @@ async function fromDevice(asked: () => Promise<Credential | null>): Promise<Publ
   return credential as PublicKeyCredential;
 }
 
+/** Les deux pages d'une demande s'en servent : `own` pour qui la fait, `read` pour qui la retrouve (answer/ports.ts). */
 export class BrowserPasskeys implements PasskeyMaker {
   /** `nameNew` : le nom sous lequel le gestionnaire montrera une nouvelle passkey. */
   constructor(private readonly nameNew: () => string) {}

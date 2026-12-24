@@ -47,10 +47,16 @@ export interface ComposerHandle {
   focus(): void;
 }
 
+/**
+ * « page » : l'écran de création, avec son titre. « embedded » : à côté du titre de la page d'accueil.
+ * « answer » : pour répondre à une demande, sur un écran qui a le sien ; il n'y a rien à régler, et
+ * le lien ne s'affiche pas, puisqu'une seule personne l'attend.
+ */
+export type CreateVariant = "page" | "embedded" | "answer";
+
 export interface ComposerProps {
   handle?: RefObject<ComposerHandle | null>;
-  /** « page » : seul à l'écran, plus haut. « embedded » : à côté du titre de la page d'accueil. « answer » : rien à régler. */
-  variant: "page" | "embedded" | "answer";
+  variant: CreateVariant;
   store: CreateStore;
   state: CreateState;
   /** Texte en train de se chiffrer sous les yeux, pendant l'envoi. */

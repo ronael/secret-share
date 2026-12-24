@@ -58,7 +58,7 @@ export function FollowPage({ store, link, sent }: FollowPageProps) {
     setFresh(false);
     return store.check();
   };
-  useDocumentTitle(tabTitle(phase, fresh, t)?.replace(/\.$/, "") ?? null);
+  useDocumentTitle(tabTitle(phase, fresh, t));
   const announce = useAnnounce(phase.name !== "checking" || phase.slow, sent);
 
   return (

@@ -12,7 +12,7 @@ export interface AnswerDesk {
 }
 
 /** Ce dont a besoin du serveur qui retrouve sa propre demande avec une phrase de passe. */
-export interface SpareKeeper {
+export interface SpareUnlocker {
   /** Rend le double de la clé du lien privé contre le jeton tiré de la phrase. « wrong » : ce n'est pas elle. */
   unlock(id: string, token: string): Promise<UnlockResponse | { state: "wrong"; attemptsLeft: number }>;
 }

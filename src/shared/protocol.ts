@@ -1,7 +1,8 @@
 /**
- * Contrat HTTP entre le navigateur et le Worker. Les valeurs binaires circulent
- * en base64url. Le serveur ne reçoit jamais une clé : seulement des empreintes de
- * jetons et des données chiffrées. En retour, il donne au secret son identifiant.
+ * Contrat HTTP entre le Worker et ce qui l'appelle, la page ou l'outil en ligne de
+ * commande. Les valeurs binaires circulent en base64url. Le serveur ne reçoit jamais
+ * une clé : seulement des empreintes de jetons et des données chiffrées. En retour, il
+ * donne au secret son identifiant.
  */
 import { toBase64Url } from "./base64url";
 

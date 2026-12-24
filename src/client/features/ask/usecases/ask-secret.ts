@@ -5,12 +5,12 @@
 import {
   buildOwnerLink,
   buildRequestLink,
-  type Bytes,
   CryptoError,
   linkFragment,
   newRequest,
   openAnswer,
   openKeyring,
+  type OwnerLink,
   ownerToken,
   type RequestLink,
 } from "../../../../crypto";
@@ -26,14 +26,14 @@ export interface Spares {
 
 /** Une demande à laquelle personne n'a encore répondu. */
 export interface OpenRequest {
-  /** À envoyer : il permet de répondre, une seule fois, et de rien lire. */
+  /** À envoyer : il permet de répondre, une seule fois, sans rien lire. */
   link: string;
   /** À garder pour soi : il ouvre la réponse. */
   privateLink: string;
   expiresAt: number;
   spares: Spares;
   /** Ce que portent ces deux liens. */
-  keys: { id: string; request: Bytes; owner: Bytes };
+  keys: RequestLink & OwnerLink;
 }
 
 export type AskReply =
@@ -57,19 +57,18 @@ function sparesOf({ passkey, passphrase }: SpareKeys): Spares {
 }
 
 /** `arrived` : la demande dont on a ouvert le lien privé ; null quand elle reste à créer. */
-export function createAsking(keeper: RequestKeeper, origin: string, arrived: RequestLink | null): Asking {
+export function createAsking(keeper: RequestKeeper, origin: string, arrived: OwnerLink | null): Asking {
   let owned = arrived;
 
-  async function ours(): Promise<RequestLink & { token: string }> {
+  async function ours(): Promise<OwnerLink & { token: string }> {
     if (owned === null) throw new RangeError("Aucune demande sur cette page");
-    return { ...owned, token: (await ownerToken(owned.key)).token };
+    return { ...owned, token: (await ownerToken(owned.ownerKey)).token };
   }
 
   function waiting(keys: OpenRequest["keys"], expiresAt: number, spares: Spares): OpenRequest {
-    const { id, request, owner } = keys;
     return {
-      link: buildRequestLink(origin, { id, key: request }),
-      privateLink: buildOwnerLink(origin, { id, key: owner }),
+      link: buildRequestLink(origin, keys),
+      privateLink: buildOwnerLink(origin, keys),
       expiresAt,
       spares,
       keys,
@@ -77,14 +76,14 @@ export function createAsking(keeper: RequestKeeper, origin: string, arrived: Req
   }
 
   async function check(): Promise<AskReply> {
-    const { id, key, token } = await ours();
+    const { id, ownerKey, token } = await ours();
     const found = await keeper.collect(id, token);
     if (found.state === "gone") return { state: "gone", reason: found.reason ?? "unknown" };
     try {
-      const keyring = await openKeyring(key, found.keyring);
+      const keyring = await openKeyring(ownerKey, found.keyring);
       const spares = sparesOf(found);
       if (found.state === "answered") return { state: "answered", secret: linkFragment(await openAnswer(id, keyring, found.answer)), spares };
-      return { state: "waiting", request: waiting({ id, request: keyring.requestKey, owner: key }, found.expiresAt, spares) };
+      return { state: "waiting", request: waiting({ id, requestKey: keyring.requestKey, ownerKey }, found.expiresAt, spares) };
     } catch (error) {
       if (error instanceof CryptoError) return { state: "unreadable" };
       throw error;
@@ -95,8 +94,8 @@ export function createAsking(keeper: RequestKeeper, origin: string, arrived: Req
     async create() {
       const { sealed, requestKey, ownerKey } = await newRequest();
       const { id, expiresAt } = await keeper.create(sealed);
-      owned = { id, key: ownerKey };
-      return waiting({ id, request: requestKey, owner: ownerKey }, expiresAt, sparesOf({}));
+      owned = { id, ownerKey };
+      return waiting({ id, requestKey, ownerKey }, expiresAt, sparesOf({}));
     },
 
     check,

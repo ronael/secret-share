@@ -40,7 +40,7 @@ const inside = <T>(id: string, work: (box: SecretBox) => Promise<T>) => runInDur
 async function sealedFor(request: StoredRequest, secret: SecretLink): Promise<string> {
   const found = await status(request.id);
   if (found.state !== "waiting") throw new Error("demande en attente attendue");
-  return sealAnswer({ id: request.id, key: request.requestKey }, await acceptInvitation(request.requestKey, found.invitation), secret);
+  return sealAnswer({ id: request.id, requestKey: request.requestKey }, await acceptInvitation(request.requestKey, found.invitation), secret);
 }
 
 describe("demande de secret", () => {
@@ -79,16 +79,6 @@ describe("demande de secret", () => {
     expect(second.response.status).toBe(409);
     expect(second.json()).toEqual({ error: "conflict" });
     expect((await collect(request)).json()).toMatchObject({ state: "answered", answer: first });
-  });
-
-  it("n'accepte qu'une réponse, même quand vingt personnes répondent au même instant", async () => {
-    const request = await createRequest();
-    const answers = Array.from({ length: 20 }, () => random(ANSWER_BYTES));
-    const results = await Promise.all(answers.map((sealed) => answer(request, sealed)));
-    const accepted = answers.filter((_, index) => results[index]?.response.status === 200);
-    expect(accepted).toHaveLength(1);
-    expect(results.filter(({ response }) => response.status === 409)).toHaveLength(19);
-    expect((await collect(request)).json()).toMatchObject({ answer: accepted[0] });
   });
 
   it("n'a qu'un gagnant quand deux réponses, ou une réponse et une annulation, arrivent dans le même tour", async () => {

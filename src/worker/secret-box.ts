@@ -1,5 +1,6 @@
 /**
- * Un Durable Object par secret : il garde l'état et décide seul qui peut lire.
+ * Un Durable Object par secret, ou par demande de secret (request-desk.ts) : il garde l'état et
+ * décide seul qui peut lire.
  *
  * Il ne stocke jamais le contenu (qui vit chiffré dans R2) ni aucune clé :
  * seulement les empreintes des jetons d'ouverture et de suivi, des tailles et des échéances.
@@ -25,7 +26,7 @@ import { projectConfig } from "../project/config/index";
 import { fromBase64Url, toBase64Url } from "../shared/base64url";
 import type { Ending } from "../shared/daily-totals";
 import { expectedPartBytes } from "../shared/layout";
-import type { GoneReason, RequestGoneReason, SpareKey } from "../shared/protocol";
+import type { GoneReason, NewRequestRequest, RequestGoneReason, SpareKey } from "../shared/protocol";
 import { receiveWindowSeconds } from "../shared/receive-window";
 import type { DailyRefusal, DailyTerms } from "./daily-budget";
 import { sameBytes, sha256 } from "./digest";
@@ -34,7 +35,6 @@ import {
   type AnswerResult,
   type CancelResult,
   type CollectResult,
-  type NewRequestInput,
   RequestDesk,
   type RequestStatusResult,
   type SpareKeyResult,
@@ -151,7 +151,7 @@ const CLEANUP_NEXT_RETRY_MS = 60 * 60 * 1000;
 /** Délai pour déposer un texte chiffré dans R2. */
 const CREATE_WINDOW_MS = 5 * 60 * 1000;
 
-/** Clé du seul enregistrement de l'objet. */
+/** Clé du seul enregistrement d'un secret. */
 export const RECORD_KEY = "record";
 
 /** À l'échéance : expiré s'il attendait encore, ouvert s'il l'était déjà ; rien à dire d'un envoi inachevé. */
@@ -447,7 +447,7 @@ export class SecretBox extends DurableObject<Env> {
 
   // --- Demande d'un secret -----------------------------------------------------
 
-  async createRequest(input: NewRequestInput): Promise<number | null> {
+  async createRequest(input: NewRequestRequest): Promise<number | null> {
     return this.load() === null ? this.desk.create(input) : null;
   }
 

@@ -19,7 +19,7 @@ import { headingFor, RequestScreen } from "./RequestScreen";
 type ShownPhase = Exclude<AskPhase, Answered>;
 const isShown = (phase: AskPhase): phase is ShownPhase => phase.name !== "answered";
 
-/** Le titre de l'onglet. Resté derrière les autres, il dit seul que la réponse est là : l'écran, lui, ne change que sous les yeux. */
+/** Le titre de l'onglet. La page ne vérifie que tant qu'elle est à l'écran (use-repeat.ts) : cachée, elle n'annonce rien. */
 function tabTitle(phase: AskPhase, fresh: boolean, t: AskMessages, startTitle: string): string | null {
   switch (phase.name) {
     case "checking":
@@ -48,7 +48,7 @@ export function AskPage({ store, follows }: AskPageProps) {
   const t = useMessages(askMessages);
   const announce = useAnnounce(phase.name !== "checking" || phase.slow, follows);
   const startTitle = pageTitle("request", useLocale());
-  useDocumentTitle(tabTitle(state.phase, state.fresh, t, startTitle)?.replace(/\.$/, "") ?? null);
+  useDocumentTitle(tabTitle(state.phase, state.fresh, t, startTitle));
 
   const waiting = state.phase.name === "waiting";
   const kept = hasWayBack(state);

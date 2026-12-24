@@ -22,16 +22,14 @@
  * veut. Il faut avoir ce lien et une copie du serveur pour le faire, comme pour un secret protégé par
  * une phrase.
  */
-import { fromBase64Url, toBase64Url } from "../shared/base64url";
+import { toBase64Url } from "../shared/base64url";
 import { SPARE_KEY_BYTES } from "../shared/layout";
 import { type Bytes, concatBytes, utf8 } from "./bytes";
-import { CryptoError } from "./errors";
 import { hkdfAesKey, hkdfBytes } from "./hkdf";
 import { stretchPassphrase } from "./keys";
+import { label, sized } from "./request";
 import { openBytes, sealBytes } from "./sealed-bytes";
 import { type Token, tokenOf } from "./token";
-
-const label = (name: string) => `secret-share/request/v1/${name}`;
 
 /** La valeur gardée avec une passkey : les mêmes octets pour toutes les demandes. */
 export const PASSKEY_VALUE_BYTES = 32;
@@ -75,12 +73,5 @@ async function seal(key: CryptoKey, name: string, ownerKey: Bytes): Promise<stri
 }
 
 async function open(key: CryptoKey, name: string, spareKey: string): Promise<Bytes> {
-  let sealed: Bytes;
-  try {
-    sealed = fromBase64Url(spareKey);
-  } catch {
-    throw new CryptoError("corrupt", "Double mal écrit");
-  }
-  if (sealed.length !== SPARE_KEY_BYTES) throw new CryptoError("corrupt", "Taille inattendue");
-  return openBytes(key, utf8(label(name)), sealed);
+  return openBytes(key, utf8(label(name)), sized(spareKey, SPARE_KEY_BYTES));
 }

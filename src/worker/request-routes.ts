@@ -6,6 +6,7 @@ import {
   type CancelResponse,
   type CollectResponse,
   type CreatedResponse,
+  type NewRequestRequest,
   newSecretId,
   type RequestGoneReason,
   type RequestStatusResponse,
@@ -15,7 +16,6 @@ import {
 } from "../shared/protocol";
 import { binaryField, errorResponse, HttpError, jsonResponse, readJson, tokenField } from "./http";
 import { box } from "./objects";
-import type { NewRequestInput } from "./request-desk";
 
 /** Des données chiffrées de cette taille exacte : le serveur ne garde rien d'autre pour personne. */
 function sealedField(body: unknown, name: string, size: number): string {
@@ -24,7 +24,8 @@ function sealedField(body: unknown, name: string, size: number): string {
   return toBase64Url(bytes);
 }
 
-export function readNewRequest(body: unknown): NewRequestInput {
+/** Des tailles fixes, et rien de lisible. */
+export function readNewRequest(body: unknown): NewRequestRequest {
   return {
     ownerHash: tokenField(body, "ownerHash"),
     answerHash: tokenField(body, "answerHash"),
@@ -33,7 +34,7 @@ export function readNewRequest(body: unknown): NewRequestInput {
   };
 }
 
-export async function createRequest(env: Env, input: NewRequestInput): Promise<Response> {
+export async function createRequest(env: Env, input: NewRequestRequest): Promise<Response> {
   const id = newSecretId();
   const expiresAt = await box(env, id).createRequest(input);
   if (expiresAt === null) throw new HttpError("conflict");

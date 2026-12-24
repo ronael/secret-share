@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { constants, openAsBlob } from "node:fs";
 import { open, rm, stat, statfs, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { isatty } from "node:tty";
 import { cliConfig } from "../../project/config/index";
@@ -75,5 +76,9 @@ export class NodeFiles implements Files {
       await file.close();
     }
     return true;
+  }
+
+  typed(path: string): string {
+    return path.replace(/^~(?=$|[/\\])/, () => homedir());
   }
 }

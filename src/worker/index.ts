@@ -1,8 +1,9 @@
 /**
  * Point d'entrée du Worker : pages, création (ouverte à tous dans une limite
  * par adresse IP, ou réservée par Cloudflare Access, toujours sous le plafond
- * du jour), ouverture, téléchargement et suivi. Le Worker ne voit passer que des
- * données chiffrées ; les clés restent dans le navigateur.
+ * du jour), ouverture, téléchargement, suivi, et demandes de secret
+ * (request-routes.ts). Le Worker ne voit passer que des données chiffrées ; les
+ * clés ne quittent pas le navigateur, ou l'outil en ligne de commande.
  */
 import { projectConfig, publicPages } from "../project/config/index";
 import type { FailedAction } from "../shared/daily-totals";

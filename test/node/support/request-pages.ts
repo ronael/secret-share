@@ -7,7 +7,7 @@ import { createAsking, type OpenRequest } from "../../../src/client/features/ask
 import { createReturning } from "../../../src/client/features/ask/usecases/prepare-return";
 import { createSecret } from "../../../src/client/features/create/usecases/create-secret";
 import { createUnsealer } from "../../../src/client/features/open/usecases/open-secret";
-import { parseLinkFragment, parseOwnerFragment, parseRequestFragment, type RequestLink } from "../../../src/crypto";
+import { type OwnerLink, parseLinkFragment, parseOwnerFragment, parseRequestFragment } from "../../../src/crypto";
 import { projectConfig } from "../../../src/project/config";
 import { MemoryPasskeys } from "./memory-passkeys";
 import { MemoryRequestServer } from "./memory-requests";
@@ -33,7 +33,7 @@ export function service() {
     await store.check();
     return store;
   };
-  const actions = (link: RequestLink | null) => ({ asking: createAsking(requests, ORIGIN, link), returning: createReturning(requests, passkeys) });
+  const actions = (link: OwnerLink | null) => ({ asking: createAsking(requests, ORIGIN, link), returning: createReturning(requests, passkeys) });
   /** `copied` faux : l'onglet s'en souvient, mais on ne l'a pas mis de côté. */
   const askPage = async (privateLink: string, copied = true): Promise<AskStore> => {
     const store = createAskStore(actions(parsed(parseOwnerFragment(hashOf(privateLink)))), "return", copied);

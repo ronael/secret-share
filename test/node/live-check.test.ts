@@ -251,8 +251,8 @@ describe("contrôle d'une visite, sur son export HAR", () => {
     const links = [
       buildLink(ORIGIN, { id, master: key, hasPassphrase: false }),
       buildFollowLink(ORIGIN, { id, token: newReaderToken() }),
-      buildRequestLink(ORIGIN, { id, key }),
-      buildOwnerLink(ORIGIN, { id, key }),
+      buildRequestLink(ORIGIN, { id, requestKey: key }),
+      buildOwnerLink(ORIGIN, { id, ownerKey: key }),
     ];
     // Quand une application a remplacé le « # », la clé est même partie au serveur, dans l'adresse.
     for (const link of [...links, ...links.map((each) => each.replace("#", "%23"))]) {

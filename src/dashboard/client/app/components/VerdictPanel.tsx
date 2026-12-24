@@ -76,7 +76,7 @@ export function VerdictPanel({ store }: { store: BoardStore }) {
   // Le point le plus pressant est le titre de la page : il ne se répète pas dans la liste.
   const worst = verdict.name === "problem" ? lines[0] : undefined;
   const { lead, soft } = t.verdict(verdict, worst?.label ?? "");
-  useDocumentTitle(lead.replace(/\.$/, ""));
+  useDocumentTitle(lead);
   return (
     <section aria-label={t.checks}>
       <div role="status">

@@ -27,7 +27,7 @@ describe("lien signalé", () => {
       expect(findReported(text), text).toEqual({ kind: "secret", id });
     }
     const key = newMasterSecret();
-    for (const text of [buildRequestLink(ORIGIN, { id, key }), `On me demande un code : ${buildOwnerLink(ORIGIN, { id, key }).replace("#", "%23")}`]) {
+    for (const text of [buildRequestLink(ORIGIN, { id, requestKey: key }), `On me demande un code : ${buildOwnerLink(ORIGIN, { id, ownerKey: key }).replace("#", "%23")}`]) {
       expect(findReported(text), text).toEqual({ kind: "request", id });
     }
   });

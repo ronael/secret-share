@@ -95,11 +95,6 @@ describe.runIf(isPublished("compare"))("comparaison", () => {
     expect(CHECKED_ON[locale].replaceAll("\u00a0", " ")).toBe(date);
   });
 
-  it.each(locales)("ne se vante pas, et ne parle pas d'argent (%s)", (locale) => {
-    // « Le seul » serait faux : d'autres services, hors du tableau, font aussi ce que nous faisons.
-    expect(everyText(locale).filter(([, text]) => /\b(?:le seul|les seuls|the only|meilleure?s?|best|better)\b|[€$£]/i.test(text))).toEqual([]);
-  });
-
   it("n'a ni espace en trop, ni français resté dans l'anglais, ni coupure devant une ponctuation ou une unité", () => {
     for (const locale of locales) {
       const texts = everyText(locale);

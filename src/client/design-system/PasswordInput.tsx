@@ -17,7 +17,6 @@ export interface PasswordInputProps extends FieldControlProps {
   value: string;
   onValueChange: (value: string) => void;
   placeholder?: string;
-  disabled?: boolean;
   /** Une opération est en cours avec cette valeur : elle reste lisible, sans pouvoir changer. */
   readOnly?: boolean;
   /** Ce qui précède la saisie, dans le champ (le cachet du pli). */
@@ -61,7 +60,6 @@ export function PasswordInput({
   value,
   onValueChange,
   placeholder,
-  disabled = false,
   readOnly = false,
   leading,
   trailing,
@@ -90,7 +88,6 @@ export function PasswordInput({
         value={value}
         onChange={(event) => onValueChange(event.target.value)}
         placeholder={placeholder}
-        disabled={disabled}
         readOnly={readOnly}
         {...(remembered === undefined ? SECRET_FIELD : { ...REMEMBERED_FIELD, autoComplete: remembered })}
         {...control}
@@ -113,7 +110,6 @@ export function PasswordInput({
         aria-label={revealLabel}
         aria-pressed={visible}
         aria-controls={control.id}
-        disabled={disabled}
         onClick={() => setVisible(!visible)}
         className={cn(
           // Toute la hauteur du champ répond ; la pastille du survol, elle, reste discrète.
@@ -123,7 +119,7 @@ export function PasswordInput({
           ink
             ? "text-ink-muted hover:text-ink-foreground hover:before:bg-[oklch(1_0_0/0.08)]"
             : "text-muted-foreground hover:text-foreground hover:before:bg-muted",
-          "focus-visible:outline-offset-[-6px] disabled:opacity-50",
+          "focus-visible:outline-offset-[-6px]",
         )}
       >
         <svg

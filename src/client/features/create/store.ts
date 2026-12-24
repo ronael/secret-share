@@ -26,7 +26,7 @@ export type CreateProblem =
 export type CreatePhase =
   /** `fileName` : le fichier en cause, avec « file-changed ». */
   | { name: "editing"; problem: CreateProblem | null; fileName?: string }
-  /** `progress` null : durée inconnue (texte, ou fichier en un seul morceau). */
+  /** `progress` null : durée inconnue, celle d'un texte. */
   /** `waiting` : la connexion a lâché, et l'envoi attend son retour. */
   | { name: "working"; progress: number | null; waiting: boolean }
   | { name: "done"; result: CreatedSecret };
@@ -87,9 +87,10 @@ function problemFor(error: unknown, mode: CreateMode): CreateProblem {
   return creationProblem(error);
 }
 
-/** Le problème signalé disparaît dès qu'on corrige ce qui le causait. */
-function clearProblem(state: CreateState): CreatePhase {
-  return state.phase.name === "editing" && state.phase.problem !== null ? { name: "editing", problem: null } : state.phase;
+/** Le problème signalé disparaît dès qu'on corrige ce qui le causait. `only` : celui-là, et pas un autre. */
+function clearProblem({ phase }: CreateState, only?: CreateProblem): CreatePhase {
+  if (phase.name !== "editing" || phase.problem === null) return phase;
+  return only === undefined || phase.problem === only ? { name: "editing", problem: null } : phase;
 }
 
 export function createCreateStore(createSecret: CreateSecretFn): CreateStore {
@@ -145,7 +146,7 @@ export function createCreateStore(createSecret: CreateSecretFn): CreateStore {
         passphraseOn,
         passphrase: passphraseOn ? state.passphrase : "",
         passphraseSuggested: passphraseOn && state.passphraseSuggested,
-        phase: state.phase.name === "editing" && state.phase.problem === "passphrase-empty" ? { name: "editing", problem: null } : state.phase,
+        phase: clearProblem(state, "passphrase-empty"),
       }));
     },
     setPassphrase(passphrase) {
@@ -155,7 +156,7 @@ export function createCreateStore(createSecret: CreateSecretFn): CreateStore {
         passphrase,
         // Retouchée, elle est à la personne : elle la connaît.
         passphraseSuggested: false,
-        phase: state.phase.name === "editing" && state.phase.problem === "passphrase-empty" ? { name: "editing", problem: null } : state.phase,
+        phase: clearProblem(state, "passphrase-empty"),
       }));
     },
     suggestPassphrase() {
@@ -165,7 +166,7 @@ export function createCreateStore(createSecret: CreateSecretFn): CreateStore {
         passphraseOn: true,
         passphrase: suggestPassphrase(),
         passphraseSuggested: true,
-        phase: state.phase.name === "editing" && state.phase.problem === "passphrase-empty" ? { name: "editing", problem: null } : state.phase,
+        phase: clearProblem(state, "passphrase-empty"),
       }));
     },
 

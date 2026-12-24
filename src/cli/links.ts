@@ -5,6 +5,7 @@
 import {
   type FollowLink,
   LINK_FORMAT,
+  type OwnerLink,
   parseFollowFragment,
   parseLinkFragment,
   parseOwnerFragment,
@@ -23,7 +24,7 @@ export type Link =
   /** Répondre à une demande de secret. */
   | { kind: "request"; origin: string; link: RequestLink }
   /** Le lien privé d'une demande : en lire la réponse, ou l'annuler. */
-  | { kind: "owner"; origin: string; link: RequestLink };
+  | { kind: "owner"; origin: string; link: OwnerLink };
 
 export type LinkKind = Link["kind"];
 
@@ -67,9 +68,12 @@ function read(kind: LinkKind, fragment: string, origin: string): Link | null {
       const link = parseFollowFragment(fragment);
       return link && { kind, origin, link };
     }
-    case "request":
+    case "request": {
+      const link = parseRequestFragment(fragment);
+      return link && { kind, origin, link };
+    }
     case "owner": {
-      const link = kind === "request" ? parseRequestFragment(fragment) : parseOwnerFragment(fragment);
+      const link = parseOwnerFragment(fragment);
       return link && { kind, origin, link };
     }
   }

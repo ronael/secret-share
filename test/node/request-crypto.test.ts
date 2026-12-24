@@ -57,7 +57,7 @@ async function invitationFor(requestKey: Uint8Array<ArrayBuffer>, publicKey: Uin
 
 async function answered(request: NewRequest, id: string, secret: SecretLink): Promise<string> {
   const publicKey = await acceptInvitation(request.requestKey, request.sealed.invitation);
-  return sealAnswer({ id, key: request.requestKey }, publicKey, secret);
+  return sealAnswer({ id, requestKey: request.requestKey }, publicKey, secret);
 }
 
 describe("HPKE, en mode PSK", () => {
@@ -201,11 +201,11 @@ describe("demande de secret", () => {
     const context = { info: bytes("secret-share/request/v1/answer"), psk: request.requestKey, pskId: bytes(id) };
     const seal = async (message: Uint8Array<ArrayBuffer>) => toBase64Url(await hpkeSeal(keyring.publicKey, context, message));
     // 74 octets, comme un vrai lien : seul le contenu diffère.
-    for (const message of ["https://ailleurs.exemple/".padEnd(74, "a"), new URL(buildRequestLink(ORIGIN, { id, key: newMasterSecret() })).hash.slice(1)]) {
+    for (const message of ["https://ailleurs.exemple/".padEnd(74, "a"), new URL(buildRequestLink(ORIGIN, { id, requestKey: newMasterSecret() })).hash.slice(1)]) {
       await expect(openAnswer(id, keyring, await seal(bytes(message)))).rejects.toThrow("ne contient pas le lien d'un secret");
     }
     await expect(openAnswer(id, keyring, await seal(new Uint8Array(74).fill(0xff)))).rejects.toThrow("ne contient pas le lien d'un secret");
-    await expect(sealAnswer({ id, key: request.requestKey }, keyring.publicKey, { ...deposited(), hasPassphrase: true })).rejects.toThrow(RangeError);
+    await expect(sealAnswer({ id, requestKey: request.requestKey }, keyring.publicKey, { ...deposited(), hasPassphrase: true })).rejects.toThrow(RangeError);
   });
 
   it("se relit avec la cryptographie de Node, comme le dit la documentation", async () => {
@@ -256,11 +256,12 @@ describe("demande de secret", () => {
 describe("liens d'une demande", () => {
   const ID = "4DMitiiOCu-ef8XwyqDKQw";
   const KEY = new Uint8Array(32).map((_, index) => index);
-  const link = { id: ID, key: KEY };
+  const request = { id: ID, requestKey: KEY };
+  const owner = { id: ID, ownerKey: KEY };
 
   it("se relisent, avec ou sans « # », et ne se prennent pas l'un pour l'autre", () => {
-    const toSend = new URL(buildRequestLink(ORIGIN, link)).hash;
-    const toKeep = new URL(buildOwnerLink(ORIGIN, link)).hash;
+    const toSend = new URL(buildRequestLink(ORIGIN, request)).hash;
+    const toKeep = new URL(buildOwnerLink(ORIGIN, owner)).hash;
     // Valeurs figées : si elles changent, les liens déjà envoyés ne marchent plus.
     expect([toSend, toKeep]).toMatchInlineSnapshot(`
       [
@@ -268,8 +269,8 @@ describe("liens d'une demande", () => {
         "#r1.4DMitiiOCu-ef8XwyqDKQw.AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8.KbBj",
       ]
     `);
-    expect(parseRequestFragment(toSend)).toEqual(link);
-    expect(parseOwnerFragment(toKeep.slice(1))).toEqual(link);
+    expect(parseRequestFragment(toSend)).toEqual(request);
+    expect(parseOwnerFragment(toKeep.slice(1))).toEqual(owner);
     expect(parseOwnerFragment(toSend)).toBeNull();
     expect(parseRequestFragment(toKeep)).toBeNull();
     for (const fragment of [toSend, toKeep]) {
@@ -279,7 +280,7 @@ describe("liens d'une demande", () => {
   });
 
   it("se reconnaissent même abîmés, et sont alors refusés", () => {
-    const toSend = new URL(buildRequestLink(ORIGIN, link)).hash;
+    const toSend = new URL(buildRequestLink(ORIGIN, request)).hash;
     for (const damaged of [toSend.slice(0, -1), toSend.toLowerCase(), toSend.replace("AAEC", "AAED"), "#d1.", "#d2.x"]) {
       expect(isRequestFragment(damaged), damaged).toBe(true);
       expect(isOwnerFragment(damaged), damaged).toBe(false);
@@ -289,7 +290,7 @@ describe("liens d'une demande", () => {
   });
 
   it("ne se fabriquent pas avec un identifiant ou une clé mal formés", () => {
-    expect(() => buildRequestLink(ORIGIN, { id: "court", key: KEY })).toThrow(RangeError);
-    expect(() => buildOwnerLink(ORIGIN, { id: ID, key: new Uint8Array(31) })).toThrow(RangeError);
+    expect(() => buildRequestLink(ORIGIN, { id: "court", requestKey: KEY })).toThrow(RangeError);
+    expect(() => buildOwnerLink(ORIGIN, { id: ID, ownerKey: new Uint8Array(31) })).toThrow(RangeError);
   });
 });

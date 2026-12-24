@@ -24,6 +24,7 @@
  */
 import { fromBase64Url, toBase64Url } from "../shared/base64url";
 import { ANSWER_BYTES, INVITATION_BYTES, KEYRING_BYTES } from "../shared/layout";
+import type { NewRequestRequest } from "../shared/protocol";
 import { type Bytes, concatBytes, fromUtf8, randomBytes, utf8 } from "./bytes";
 import { buildCodedLink, isCodedFragment, parseCodedFragment } from "./coded-link";
 import { CryptoError } from "./errors";
@@ -33,25 +34,24 @@ import { linkFragment, parseLinkFragment, type SecretLink } from "./link";
 import { openBytes, sealBytes } from "./sealed-bytes";
 import { type Token, tokenOf } from "./token";
 
-const label = (name: string) => `secret-share/request/v1/${name}`;
+export const label = (name: string) => `secret-share/request/v1/${name}`;
 const OWNER_KEY_BYTES = 32;
 
-/** Un lien de demande, ou un lien privé : où est la demande, et les 32 octets que le serveur n'a pas. */
+/** Le lien de demande, à envoyer : où est la demande, et K, qui permet d'y répondre. */
 export interface RequestLink {
   readonly id: string;
-  readonly key: Bytes;
+  readonly requestKey: Bytes;
 }
 
-/** Ce que le serveur reçoit d'une demande, en base64url. */
-export interface SealedRequest {
-  readonly ownerHash: string;
-  readonly answerHash: string;
-  readonly invitation: string;
-  readonly keyring: string;
+/** Le lien privé, à garder : où est la demande, et S, qui ouvre la réponse. */
+export interface OwnerLink {
+  readonly id: string;
+  readonly ownerKey: Bytes;
 }
 
 export interface NewRequest {
-  readonly sealed: SealedRequest;
+  /** Ce que le serveur reçoit, en base64url. */
+  readonly sealed: NewRequestRequest;
   /** K : à envoyer, dans le lien de demande. */
   readonly requestKey: Bytes;
   /** S : à garder, dans le lien privé. */
@@ -90,7 +90,7 @@ export async function newRequest(): Promise<NewRequest> {
   };
 }
 
-function sized(encoded: string, bytes: number): Bytes {
+export function sized(encoded: string, bytes: number): Bytes {
   let decoded: Bytes;
   try {
     decoded = fromBase64Url(encoded);
@@ -123,7 +123,7 @@ export async function acceptInvitation(requestKey: Bytes, invitation: string): P
 /** Chiffre le lien du secret déposé pour la personne qui l'a demandé. `answer` : toujours la même taille. */
 export async function sealAnswer(request: RequestLink, publicKey: Bytes, secret: SecretLink): Promise<string> {
   if (secret.hasPassphrase) throw new RangeError("Une réponse n'a pas de phrase de passe");
-  return toBase64Url(await hpkeSeal(publicKey, context(request.id, request.key), utf8(linkFragment(secret))));
+  return toBase64Url(await hpkeSeal(publicKey, context(request.id, request.requestKey), utf8(linkFragment(secret))));
 }
 
 /** Le trousseau ouvert : de quoi refaire le lien de demande, et lire la réponse. */
@@ -162,22 +162,25 @@ export async function openAnswer(id: string, keyring: Keyring, answer: string): 
 
 // --- Liens -------------------------------------------------------------------
 
-function parsed(letter: "d" | "r", fragment: string): RequestLink | null {
-  const link = parseCodedFragment(letter, fragment);
-  return link === null ? null : { id: link.id, key: fromBase64Url(link.token) };
-}
-
 /** Le lien de demande, à envoyer : https://<domaine>/#d1.<identifiant>.<K>.<contrôle> */
-export function buildRequestLink(origin: string, { id, key }: RequestLink): string {
-  return buildCodedLink("d", origin, { id, token: toBase64Url(key) });
+export function buildRequestLink(origin: string, { id, requestKey }: RequestLink): string {
+  return buildCodedLink("d", origin, { id, token: toBase64Url(requestKey) });
 }
 
 /** Le lien privé, à garder : https://<domaine>/#r1.<identifiant>.<S>.<contrôle> */
-export function buildOwnerLink(origin: string, { id, key }: RequestLink): string {
-  return buildCodedLink("r", origin, { id, token: toBase64Url(key) });
+export function buildOwnerLink(origin: string, { id, ownerKey }: OwnerLink): string {
+  return buildCodedLink("r", origin, { id, token: toBase64Url(ownerKey) });
 }
 
 export const isRequestFragment = (fragment: string) => isCodedFragment("d", fragment);
 export const isOwnerFragment = (fragment: string) => isCodedFragment("r", fragment);
-export const parseRequestFragment = (fragment: string) => parsed("d", fragment);
-export const parseOwnerFragment = (fragment: string) => parsed("r", fragment);
+
+export function parseRequestFragment(fragment: string): RequestLink | null {
+  const link = parseCodedFragment("d", fragment);
+  return link === null ? null : { id: link.id, requestKey: fromBase64Url(link.token) };
+}
+
+export function parseOwnerFragment(fragment: string): OwnerLink | null {
+  const link = parseCodedFragment("r", fragment);
+  return link === null ? null : { id: link.id, ownerKey: fromBase64Url(link.token) };
+}
