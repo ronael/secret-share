@@ -17,8 +17,8 @@ const whileThere =
     return words.at(-1) === "wrong" ? only("403 bad-token", world) : [rule(world.box, world, ...words)];
   };
 
-/** Le double de la passkey se donne à tout le monde ; de celui de la phrase, on dit seulement qu'il existe. */
-const waysBack = ({ passkey, passphrase }: Request): string => (passkey === null ? "" : ` passkey${passkey}`) + (passphrase === null ? "" : " true");
+/** Le double de la passkey se donne à tout le monde ; de celui de la phrase, on dit seulement s'il est là, ou s'il n'a plus d'essais. */
+const waysBack = ({ passkey, passphrase }: Request): string => (passkey === null ? "" : ` passkey${passkey}`) + (passphrase === null ? "" : ` ${passphrase.tries > 0}`);
 
 export const look = whileThere((request, world) => [(request.answer === null ? `200 waiting ${request.until} invitation` : "200 answered") + waysBack(request), world]);
 
@@ -44,8 +44,8 @@ export const keep = whileThere((request, world, kind, number = "") => {
 /** Le dernier jeton faux efface le double de la phrase, et lui seul. */
 export const unlock = whileThere((request, world, number) => {
   const { passphrase } = request;
-  if (passphrase === null) return ["403 bad-token 0", world];
+  if (passphrase === null || passphrase.tries === 0) return ["403 bad-token 0", world];
   if (passphrase.number === number) return [`200 unlocked passphrase${number}`, world];
   const tries = passphrase.tries - 1;
-  return [`403 bad-token ${tries}`, become(world, { ...request, passphrase: tries === 0 ? null : { ...passphrase, tries } })];
+  return [`403 bad-token ${tries}`, become(world, { ...request, passphrase: { ...passphrase, tries } })];
 });
