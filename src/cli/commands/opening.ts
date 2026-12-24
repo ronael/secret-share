@@ -53,9 +53,12 @@ async function placeAt({ output, force }: Options, tools: Tools): Promise<Place 
       return { to: "file", path: output, replace: true, room: output };
     case "other":
       return { to: "file", path: output, replace: true, room: null };
-    case "nothing":
-      // « nouveau/ » désigne un dossier, qui n'existe pas.
-      return { to: "file", path: output, replace: false, room: /[/\\]$/.test(output) ? output : dirname(output) };
+    case "nothing": {
+      // « nouveau/ » désigne un dossier, qui n'existe pas ; « notes.txt/nouveau » en suppose un, qui est un fichier.
+      const folder = /[/\\]$/.test(output) ? output : dirname(output);
+      if ((await tools.files.kind(folder)) !== "folder") throw new Failure(EXIT.file, tools.texts.open.noRoom.missing(folder));
+      return { to: "file", path: output, replace: false, room: folder };
+    }
   }
 }
 

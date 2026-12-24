@@ -339,6 +339,11 @@ describe("ouvrir un fichier", () => {
     expect(await type(["open", link, "-o", locked])).toMatchObject({ exit: EXIT.file, said: texts.open.noRoom.protected(locked) });
     expect(await type(["open", link, "-o", join(missing, "a.txt")])).toMatchObject({ exit: EXIT.file, said: texts.open.noRoom.missing(missing) });
     expect(await type(["open", link, "-o", `${missing}/`])).toMatchObject({ exit: EXIT.file, said: texts.open.noRoom.missing(`${missing}/`) });
+    const file = join(folder, "fichier");
+    writeFileSync(file, "a");
+    for (const notFolder of [file, "/dev/null"]) {
+      expect(await type(["open", link, "-o", `${notFolder}/a.txt`])).toMatchObject({ exit: EXIT.file, said: texts.open.noRoom.missing(notFolder) });
+    }
     expect(await type(["open", link, "-o", folder], { files: tiny })).toMatchObject({ exit: EXIT.file, said: texts.open.noRoom.full(folder) });
     expect(await type(["open", link, "-o", "-"], { showsResult: true })).toMatchObject({ exit: EXIT.usage, said: texts.open.notOnScreen });
     expect(await stillWaits(link)).toBe(true);
