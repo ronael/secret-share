@@ -284,6 +284,14 @@ export default [
     caughtBy: "test/node/cli/commands.test.ts",
   },
   {
+    title: "Ne l'attend pas non plus avec « -o - > fichier », où c'est l'affaire du shell",
+    breaks: "I47",
+    file: "src/cli/adapters/node-terminal.ts",
+    before: "    if (resultGoesToFile()) fsyncSync(1);\n",
+    after: "",
+    caughtBy: "test/node/cli/redirected.test.ts",
+  },
+  {
     title: "Dit qu'un secret ouvert est perdu, mais finit par 0",
     breaks: "I47",
     file: "src/cli/commands/opening.ts",
