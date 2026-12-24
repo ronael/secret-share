@@ -331,11 +331,11 @@ describe("commits", () => {
 });
 
 describe("un Node qui ne sait pas dire à un script qu'on le lance", () => {
-  it.each(["20.19.0", "22.17.1", "23.11.1", "24.1.0"])("ne passe pas pour une relecture sans défaut : %s", (node) => {
+  it.each(["20.19.0", "22.18.0", "23.11.1", "24.1.0"])("ne passe pas pour une relecture sans défaut : %s", (node) => {
     expect(review(["--staged"], { node })).toMatchObject({ status: 1, said: expect.stringContaining(`Node ${node} ne convient pas`) });
   });
 
-  it.each(["22.18.0", "24.2.0", "25.0.0"])("laisse relire tous les autres : %s", (node) => {
+  it.each(["22.19.0", "24.2.0", "25.0.0"])("laisse relire tous les autres : %s", (node) => {
     expect(review(["--staged"], { node })).toEqual({ status: 0, said: "" });
   });
 });

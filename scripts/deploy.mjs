@@ -170,7 +170,7 @@ function checkGit() {
 }
 
 /** Une étiquette de mise en ligne publiée, telle que git la liste : le nom que pose `tagDeployment`, et rien autour. */
-const PUBLISHED_TAG = /^[0-9a-f]+\trefs\/tags\/(deploy-\d{8}-\d{4})$/gm;
+const PUBLISHED_TAG = /^[0-9a-f]+\trefs\/tags\/(deploy-\d{8}-\d{4})$/;
 
 /** La fin de la minute que dit le nom d'une étiquette : il ne va pas jusqu'aux secondes. */
 function endOf(tag) {
@@ -187,7 +187,8 @@ function endOf(tag) {
 function lastDeployment(head) {
   // Une étiquette restée sur ce poste, d'une mise en ligne arrêtée avant GitHub, ne compte pas. Datée de l'avenir, une
   // fausse passerait longtemps pour la dernière.
-  const published = [...run("git", ["ls-remote", "--tags", "--refs", "origin"]).matchAll(PUBLISHED_TAG)].map(([, name]) => name);
+  const lines = run("git", ["ls-remote", "--tags", "--refs", "origin"]).split("\n");
+  const published = lines.flatMap((line) => PUBLISHED_TAG.exec(line)?.[1] ?? []);
   const tag = published.filter((name) => endOf(name) <= Date.now() + 60_000).toSorted().at(-1);
   if (tag === undefined) return null;
   if (!isApproved(run("git", ["rev-parse", `refs/tags/${tag}^{commit}`]))) {
@@ -273,19 +274,23 @@ async function checkSameFiles(ciRun) {
   }
 }
 
+/** Les derniers « versions » ou « deployments » du site. wrangler écrit parfois une ligne de plus, pour annoncer une version de lui-même. */
+function askList(what, env) {
+  const answer = askWrangler([what, "list", "--json", "--config", SITE_FILE], env) ?? "";
+  return JSON.parse(answer.slice(answer.indexOf("["), answer.lastIndexOf("]") + 1));
+}
+
 /**
  * L'identifiant de la version qu'on avait envoyée quand l'étiquette `last` a été posée : approuvée, puis contrôlée. La
  * version d'avant celle qu'on vient d'envoyer peut en être une autre, mise en ligne avec un jeton volé, et c'est elle que
- * « wrangler rollback » choisirait seul. Null si on ne la retrouve pas : Cloudflare ne montre que les plus récentes. Un
- * retour en arrière n'en ajoute aucune, alors qu'il allonge la liste des déploiements.
+ * « wrangler rollback » choisirait seul. Null si on ne la retrouve pas : Cloudflare ne montre que les plus récentes.
  */
 function approvedVersion(last, env) {
-  const answer = askWrangler(["versions", "list", "--json", "--config", SITE_FILE], env) ?? "";
   try {
-    // wrangler écrit parfois une ligne de plus, pour annoncer une version de lui-même.
-    const versions = JSON.parse(answer.slice(answer.indexOf("["), answer.lastIndexOf("]") + 1)).map(({ id, metadata }) => ({ id, date: Date.parse(metadata.created_on) }));
-    // L'étiquette suit l'envoi et le contrôle.
-    return versions.toSorted((a, b) => a.date - b.date).findLast(({ date }) => date < endOf(last))?.id ?? null;
+    // L'étiquette suit l'envoi et le contrôle. Une version peut aussi avoir été envoyée pendant ce temps, sans servir.
+    const served = new Set(askList("deployments", env).flatMap(({ versions }) => versions.map(({ version_id: id }) => id)));
+    const sent = askList("versions", env).map(({ id, metadata }) => ({ id, date: Date.parse(metadata.created_on) }));
+    return sent.toSorted((a, b) => a.date - b.date).findLast(({ id, date }) => served.has(id) && date < endOf(last))?.id ?? null;
   } catch {
     // Une réponse illisible ne doit pas cacher le message qui suit : il dit comment revenir à la main.
     return null;

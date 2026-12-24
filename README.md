@@ -54,7 +54,7 @@ It is a single JavaScript file, with no dependency, for Node 22.18 or later. It 
 
 ## Try it locally
 
-You need Node 22.18, 24.2 or later (`.nvmrc` gives the CI's version), and pnpm through Corepack (`corepack enable`), which picks the version pinned in `package.json`. Since version 25, Node no longer ships Corepack: install it first with `npm install -g corepack`.
+You need Node 22.19, 24.2 or later (`.nvmrc` gives the CI's version), and pnpm through Corepack (`corepack enable`), which picks the version pinned in `package.json`. Since version 25, Node no longer ships Corepack: install it first with `npm install -g corepack`.
 
 ```bash
 pnpm install

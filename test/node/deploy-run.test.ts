@@ -49,6 +49,7 @@ ${NOTE}
 case "$*" in
   "secret list"*) echo '[{"name":"PASSKEY_SETUP"}]' ;;
   "versions list"*) printf '%s' "$VERSIONS" ;;
+  "deployments list"*) printf '%s' "$DEPLOYMENTS" ;;
 esac
 `,
   // À côté du jeton, rien ne se construit : les fichiers arrivent d'un autre job.
@@ -154,6 +155,7 @@ function deploy(args: string[] = ["--ci"], changed: Record<string, string> = {},
       APPROVED: "1",
       DASHBOARD: "200",
       VERSIONS: versions(APPROVED_VERSION, ["plus-ancienne", "2025-12-01T10:00:00Z"]),
+      DEPLOYMENTS: deployments("nouvelle", "approuvee", "plus-ancienne"),
       ...changed,
     },
   });
@@ -172,6 +174,8 @@ function forge(tag: string, target = "HEAD") {
 
 /** Les versions que garde Cloudflare : celle qu'on vient d'envoyer, puis celles d'avant. */
 const versions = (...before: [id: string, date: string][]) => JSON.stringify([["nouvelle", new Date().toISOString()], ...before].map(([id, date]) => ({ id, metadata: { created_on: date } })));
+/** Celles qui ont servi. */
+const deployments = (...ids: string[]) => JSON.stringify(ids.map((id) => ({ versions: [{ version_id: id, percentage: 100 }] })));
 /** L'étiquette du banc dit « 1er janvier 2026, 0 h 00 » : la version approuvée était en ligne juste avant. */
 const APPROVED_VERSION: [string, string] = ["approuvee", "2025-12-31T23:58:12.345678Z"];
 
@@ -270,6 +274,7 @@ describe("avant l'approbation", () => {
   it.each([
     ["dont seule la fin a la bonne forme : le début s'écrirait sur la page", "x<details>/deploy-20260202-0000"],
     ["qui a la bonne forme, puis autre chose", "deploy-20260202-0000refs/tags/<details>"],
+    ["qui a la bonne forme jusqu'à un caractère invisible, qu'une expression rationnelle prend pour une fin de ligne", "deploy-20260202-0000\u2029<details>"],
     ["datée de l'avenir : elle passerait longtemps pour la dernière", "deploy-20991231-2359"],
   ])("ne tient aucun compte d'une étiquette %s", (_, tag) => {
     // Sur le commit qui attend : la page dirait « rien de nouveau ».
@@ -362,8 +367,19 @@ describe("après l'approbation", () => {
   });
 
   it("revient à la version approuvée, et non à celle que quelqu'un a mise en ligne depuis", () => {
-    const { calls } = deploy(["--ci"], { LIVE: "raté", VERSIONS: versions(["inconnue", "2026-01-05T03:00:00Z"], APPROVED_VERSION) });
+    const { calls } = deploy(["--ci"], { LIVE: "raté", VERSIONS: versions(["inconnue", "2026-01-05T03:00:00Z"], APPROVED_VERSION), DEPLOYMENTS: deployments("nouvelle", "inconnue", "approuvee") });
     expect(rollbacks(calls)).toEqual(["wrangler rollback approuvee --yes --config wrangler.jsonc"]);
+  });
+
+  it("n'y préfère pas une version envoyée pendant le contrôle, sans avoir jamais servi", () => {
+    const { calls } = deploy(["--ci"], { LIVE: "raté", VERSIONS: versions(["jamais-servie", "2026-01-01T00:00:30Z"], APPROVED_VERSION) });
+    expect(rollbacks(calls)).toEqual(["wrangler rollback approuvee --yes --config wrangler.jsonc"]);
+  });
+
+  it("la retrouve après plusieurs échecs, quand seuls les retours en arrière la montrent encore", () => {
+    const failed = Array.from({ length: 5 }, (_, index): [string, string] => [`ratée-${index}`, `2026-02-0${index + 1}T10:00:00Z`]);
+    const served = deployments("nouvelle", ...failed.toReversed().flatMap(([id]) => ["approuvee", id]).slice(0, 9));
+    expect(rollbacks(deploy(["--ci"], { LIVE: "raté", VERSIONS: versions(...failed, APPROVED_VERSION), DEPLOYMENTS: served }).calls)).toEqual(["wrangler rollback approuvee --yes --config wrangler.jsonc"]);
   });
 
   it("y revient aussi quand wrangler ajoute une ligne à sa réponse, pour annoncer une version de lui-même", () => {
