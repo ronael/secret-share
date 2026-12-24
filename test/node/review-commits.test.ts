@@ -198,7 +198,7 @@ describe("commits", () => {
   it("montre chaque exception au linter ajoutée", () => {
     branch("exception");
     commit(`Garde un caractère de contrôle\n\n${WHY}`, { "src/client/a.ts": "// oxlint-disable-next-line no-control-regex -- on retire justement ceux-là\nexport const a = 1;\n" });
-    expect(review(["main..HEAD"]).said).toContain("exception au linter : // oxlint-disable-next-line no-control-regex");
+    expect(review(["main..HEAD"]).said).toMatch(/exception au linter : .*no-control-regex -- on retire/);
   });
 
   it("relit ce qu'on écrit à la main dans une fusion", () => {

@@ -1,0 +1,42 @@
+# Ce qui touche au service en ligne ou à GitHub : Codex refuse, ou demande à la personne devant lui.
+# Contre l'étourderie, pas une frontière : une variable ou un script y échappent. Le reste tient par les
+# hooks git, la CI et les réglages de GitHub (AGENTS.md).
+ONLINE = ["deploy:prod", "passkey", "neutralize"]
+ACCOUNT = ["deploy", "versions", "rollback", "delete", "secret", "r2", "tail", "triggers", "login"]
+
+prefix_rule(
+    pattern = ["wrangler", ACCOUNT],
+    decision = "forbidden",
+    justification = "Aucun agent n'agit sur le compte Cloudflare : la mise en ligne passe par GitHub.",
+    match = ["wrangler deploy", "wrangler secret list", "wrangler r2 bucket list"],
+    not_match = ["wrangler types", "wrangler dev"],
+)
+prefix_rule(pattern = ["npx", "wrangler", ACCOUNT], decision = "forbidden")
+prefix_rule(pattern = ["pnpm", ["exec", "dlx"], "wrangler", ACCOUNT], decision = "forbidden")
+prefix_rule(
+    pattern = ["security"],
+    decision = "forbidden",
+    justification = "Aucun agent ne lit le trousseau.",
+    match = ["security find-generic-password -s x -w"],
+)
+prefix_rule(pattern = ["gh", "auth", "token"], decision = "forbidden", justification = "Aucun agent ne lit un jeton.")
+prefix_rule(pattern = ["git", "credential"], decision = "forbidden", justification = "Aucun agent ne lit un jeton.")
+prefix_rule(
+    pattern = ["gh", ["api", "secret", "ruleset", "release"]],
+    decision = "prompt",
+    justification = "« gh api » peut approuver une mise en ligne ou retirer une protection : regardez l'appel.",
+    match = ["gh api repos/x/y/actions/runs/1/pending_deployments"],
+)
+prefix_rule(pattern = ["gh", "workflow", "run"], decision = "prompt")
+prefix_rule(pattern = ["gh", "pr", "merge"], decision = "prompt")
+prefix_rule(pattern = ["git", "push"], decision = "prompt", justification = "Le propriétaire dit ce qui part sur GitHub.")
+prefix_rule(
+    pattern = ["pnpm", ONLINE],
+    decision = "prompt",
+    justification = "Touche au service en ligne : le propriétaire le demande lui-même.",
+    match = ["pnpm deploy:prod", "pnpm passkey"],
+    not_match = ["pnpm check", "pnpm deploy:dry-run"],
+)
+prefix_rule(pattern = ["pnpm", "run", ONLINE], decision = "prompt")
+prefix_rule(pattern = ["corepack", "pnpm", ONLINE], decision = "prompt")
+prefix_rule(pattern = ["pnpm", ["add", "update", "dlx"]], decision = "prompt", justification = "Une dépendance de plus se décide d'abord.")

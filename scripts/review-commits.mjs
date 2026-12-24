@@ -24,7 +24,11 @@ import { say } from "./language.mjs";
 
 const SELF = "scripts/review-commits.mjs";
 const PROTECTED = "refs/heads/main";
-/** Les mots du propriétaire, recopiés par qui pousse à sa demande : `OWNER_APPROVED="oui, pousse" git push …`. */
+/**
+ * Les mots du propriétaire, recopiés par qui pousse à sa demande : `OWNER_APPROVED="oui, pousse" git push …`.
+ * Un rappel, pas un verrou : rien n'empêche de les inventer. Le verrou est sur GitHub, qui n'avance main que
+ * si la CI est verte, et ne met en ligne qu'après une approbation donnée hors de ce poste.
+ */
 const approval = (process.env.OWNER_APPROVED ?? "").trim();
 
 /** Ce qui tient les règles. Y toucher s'explique, et se relit avant la fusion. */
@@ -281,9 +285,11 @@ function ownerProblem({ localSha, remoteRef }) {
     return NOBODY.test(localSha) || !isSigned(localSha) ? say(`${remoteRef} : une étiquette deploy-… se pose avec pnpm deploy:prod, par le propriétaire`, `${remoteRef}: a deploy-… tag is created by pnpm deploy:prod, by the owner`) : null;
   }
   if (approval !== "" || (remoteRef !== PROTECTED && !NOBODY.test(localSha))) return null;
+  // Le message ne donne pas la façon de passer outre : elle est dans AGENTS.md, après ce qu'elle engage.
+  const doing = NOBODY.test(localSha) ? say("effacer", "deleting") : say("avancer", "moving");
   return say(
-    `${NOBODY.test(localSha) ? "effacer" : "avancer"} ${remoteRef} sur GitHub attend le « oui » du propriétaire, pour ce changement-ci. S'il l'a donné, recopiez ses mots : OWNER_APPROVED="…" git push …`,
-    `${NOBODY.test(localSha) ? "deleting" : "moving"} ${remoteRef} on GitHub waits for the owner's "yes", for this very change. If it was given, quote it: OWNER_APPROVED="…" git push …`,
+    `${doing} ${remoteRef} sur GitHub attend le « oui » du propriétaire, pour ce changement-ci : demandez-le (AGENTS.md)`,
+    `${doing} ${remoteRef} on GitHub waits for the owner's "yes", for this very change: ask for it (AGENTS.md)`,
   );
 }
 

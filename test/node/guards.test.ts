@@ -344,3 +344,45 @@ request({ hostname: "x.example", rejectUnauthorized: false });
     ]);
   });
 });
+
+describe("garde-fous : les agents de code", () => {
+  const agents = read("AGENTS.md");
+
+  it("donne à tous les mêmes consignes, assez courtes pour être lues en entier", () => {
+    // Lancé depuis un dossier parent, Claude Code montre la première ligne sans charger le fichier : la phrase le dit.
+    expect(read("CLAUDE.md")).toMatch(/^@AGENTS\.md\n\nSi les consignes d'`AGENTS\.md` ne s'affichent pas .*, lis ce fichier en entier avant d'écrire/);
+    // Antigravity coupe à 24 000 octets, et une longue liste est moins bien suivie.
+    expect(Buffer.byteLength(agents)).toBeLessThan(24_000);
+    expect(agents.split("\n").length).toBeLessThan(120);
+  });
+
+  it("n'y cite que des commandes, des fichiers et des règles qui existent", () => {
+    const { scripts = {} } = json("package.json") as Record<string, Record<string, string>>;
+    const commands = [...agents.matchAll(/`pnpm ([\w:-]+)/g)].map(([, name = ""]) => name);
+    expect(commands.length).toBeGreaterThan(5);
+    expect(commands.filter((name) => !(name in scripts) && name !== "vitest")).toEqual([]);
+    const paths = [...agents.matchAll(/`((?:src|test|scripts)\/[\w./-]*|\.(?:claude|codex)\/|[A-Za-z][\w.-]*\.(?:md|ts))`/g)].map(([, path = ""]) => path);
+    expect(paths.length).toBeGreaterThan(8);
+    expect(paths.filter((path) => !existsSync(join(root, path)))).toEqual([]);
+    const hooks = [...agents.matchAll(/hook `([\w-]+)`/g)].map(([, name = ""]) => name);
+    expect(hooks.filter((name) => !existsSync(join(root, ".githooks", name)))).toEqual([]);
+  });
+
+  it("ne laisse aux réglages d'agents que refuser ou demander", () => {
+    // Un hook, un serveur MCP ou une permission glissés dans une pull request agiraient sur le poste de quiconque
+    // ouvre ce dossier avec un agent. Des vers s'en servent depuis l'été 2026.
+    const places = [".claude", ".codex", ".gemini", ".agents", ".agent", ".cursor", ".opencode", ".kimi-code", ".vscode", ".github/hooks", ".github/copilot-instructions.md", ".mcp.json", "opencode.json", "opencode.jsonc", "GEMINI.md", "CLAUDE.local.md", "AGENTS.override.md"];
+    const present = capture("git", ["ls-files", "--cached", "--others", "--exclude-standard", "--", ...places]).stdout.split("\n");
+    expect(present).toEqual([".claude/settings.json", ".codex/rules/project.rules"]);
+    const claude = json(".claude/settings.json") as { permissions: Record<string, unknown> };
+    expect(Object.keys(claude)).toEqual(["$schema", "permissions"]);
+    expect(Object.keys(claude.permissions)).toEqual(["disableBypassPermissionsMode", "deny", "ask"]);
+    expect(claude.permissions.disableBypassPermissionsMode).toBe("disable");
+    expect(claude.permissions.deny).toEqual(expect.arrayContaining(["Bash(*pending_deployments*)", "Bash(*gh auth token*)", "Bash(*security find-*-password*)", "Bash(*wrangler* deploy*)", "Bash(*wrangler*--temporary*)"]));
+    expect(claude.permissions.ask).toEqual(expect.arrayContaining(["Bash(*git push*)", "Bash(*--no-verify*)", "Bash(*gh api*-X*)", "Edit(/.github/**)", "Edit(/.claude/**)", "Edit(/test/node/guards.test.ts)"]));
+    const codex = settings(".codex/rules/project.rules").join("\n");
+    // Sans « decision », une règle de Codex vaut « allow ».
+    expect(codex.match(/decision = "(?:prompt|forbidden)"/g)).toHaveLength(codex.match(/prefix_rule\(/g)?.length ?? 0);
+    expect(codex).not.toMatch(/"allow"|host_executable/);
+  });
+});
