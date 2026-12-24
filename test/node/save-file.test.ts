@@ -35,10 +35,30 @@ it("n'enregistre rien quand la feuille est refermée", async () => {
   expect(downloads).toEqual([]);
 });
 
+/** Un téléphone qui refuse une seconde feuille tant que la première n'a pas répondu ; `close` la referme. */
+function phoneWithSheet() {
+  let close = () => {};
+  const share = vi
+    .fn<() => Promise<void>>(refusal("InvalidStateError"))
+    .mockReturnValueOnce(new Promise((resolve) => (close = resolve)));
+  return { downloads: phone(share), close: () => close() };
+}
+
 it("n'ajoute pas un téléchargement quand on appuie deux fois, la feuille s'ouvrant déjà", async () => {
-  const downloads = phone(refusal("InvalidStateError"));
+  const { downloads, close } = phoneWithSheet();
+  const first = saveFile(content, "contrat.pdf");
   await expect(saveFile(content, "contrat.pdf")).resolves.toBe("cancelled");
+  close();
+  await expect(first).resolves.toBe("shared");
   expect(downloads).toEqual([]);
+});
+
+it("télécharge quand la feuille demandée plus tôt n'a jamais répondu", async () => {
+  const { downloads } = phoneWithSheet();
+  void saveFile(content, "contrat.pdf");
+  vi.advanceTimersByTime(5000);
+  await expect(saveFile(content, "contrat.pdf")).resolves.toBe("downloaded");
+  expect(downloads).toEqual(["contrat.pdf"]);
 });
 
 it("télécharge quand le navigateur refuse la feuille", async () => {

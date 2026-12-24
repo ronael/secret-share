@@ -1,5 +1,11 @@
-/** Où est parti le fichier : téléchargé, confié à la feuille de partage, ou nulle part (partage annulé, ou déjà en cours). */
+/** Où est parti le fichier : téléchargé, confié à la feuille de partage, ou nulle part (partage annulé, ou qui s'ouvre déjà). */
 export type SaveOutcome = "downloaded" | "shared" | "cancelled";
+
+/** Le temps, large, que la feuille de partage met à s'ouvrir : le navigateur lit d'abord tout le fichier. */
+const SHEET_OPENS_MS = 5000;
+
+/** Quand on a demandé une feuille qui n'a pas encore rendu sa réponse. */
+let sheetAsked: number | null = null;
 
 /**
  * Enregistre un contenu sous un nom de fichier. Sur un écran tactile qui sait partager des
@@ -13,15 +19,23 @@ export type SaveOutcome = "downloaded" | "shared" | "cancelled";
 export function saveFile(blob: Blob, name: string): Promise<SaveOutcome> {
   const file = new File([blob], name, { type: "application/octet-stream" });
   if (prefersShareSheet() && navigator.canShare({ files: [file] })) {
-    return navigator.share({ files: [file] }).then(
-      (): SaveOutcome => "shared",
-      (error: unknown): SaveOutcome => {
-        // Refermée, ou déjà en train de s'ouvrir : un second appui n'ajoute pas un téléchargement à la feuille.
-        if (error instanceof DOMException && ["AbortError", "InvalidStateError"].includes(error.name)) return "cancelled";
-        download(file, name);
-        return "downloaded";
-      },
-    );
+    // Un second appui pendant qu'elle s'ouvre : elle arrive. Passé ce temps, elle s'est perdue, comme
+    // dans Safari jusqu'en 2022 : le navigateur refuse la suivante, et le fichier se télécharge.
+    if (sheetAsked !== null && Date.now() - sheetAsked < SHEET_OPENS_MS) return Promise.resolve("cancelled");
+    sheetAsked = Date.now();
+    return navigator
+      .share({ files: [file] })
+      .then(
+        (): SaveOutcome => "shared",
+        (error: unknown): SaveOutcome => {
+          if (error instanceof DOMException && error.name === "AbortError") return "cancelled";
+          download(file, name);
+          return "downloaded";
+        },
+      )
+      .finally(() => {
+        sheetAsked = null;
+      });
   }
   download(file, name);
   return Promise.resolve("downloaded");
