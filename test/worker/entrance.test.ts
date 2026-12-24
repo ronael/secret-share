@@ -183,6 +183,19 @@ describe("création de la passkey", () => {
     expect(await statusOf(post(dashboardPaths.passkey, creation, link))).toBe(404);
   });
 
+  it("refuse un lien qui durerait plus d'une heure : pnpm passkey n'en écrit pas, un jeton volé le pourrait", async () => {
+    const { code, setup } = await newLink();
+    const [codeHash] = setup.split(".");
+    // Une heure, et ce que deux horloges peuvent avoir d'écart.
+    const lasting = (minutes: number) => ({ code, setup: `${codeHash}.${Date.now() + minutes * MINUTE}` });
+    expect(await askToCreate(lasting(64))).toBe(200);
+    const creation = await creationOf(await SoftPasskey.make(), lasting(64));
+    for (const link of [lasting(66), { code, setup: `${codeHash}.9999999999999` }]) {
+      expect(await askToCreate(link)).toBe(404);
+      expect(await statusOf(post(dashboardPaths.passkey, creation, link))).toBe(404);
+    }
+  });
+
   it("refuse une passkey qui ne répond pas à notre défi, ou trop tard", async () => {
     const [soft, link] = [await SoftPasskey.make(), await newLink()];
     const place = { rpId: "localhost", origin: LOCAL };

@@ -15,7 +15,7 @@ import { DurableObject } from "cloudflare:workers";
 import { dashboardConfig } from "../../project/config/index";
 import { fromBase64Url, toBase64Url } from "../../shared/base64url";
 import { sameBytes, sha256 } from "../../worker/digest";
-import type { Setup } from "../setup-link";
+import { CLOCK_SKEW_MS, type Setup } from "../setup-link";
 import { challengeDate, newChallenge, newChallengeKey } from "./challenge";
 import { createdPasskey, type NewPasskey, type Passkey, type Place, type SignedChallenge, signedChallenge } from "./passkey";
 
@@ -139,8 +139,14 @@ export class Doorkeeper extends DurableObject {
     return kv.get(USED_CODE) === codeHash || expiresAt < (kv.get<number>(USED_EXPIRES_AT) ?? 0);
   }
 
+  /**
+   * Le bon code, dans l'heure. Le réglage dit lui-même quand il expire : écrit avec un jeton Cloudflare volé, et non
+   * par `pnpm passkey`, il dirait « dans des années », et servirait encore une fois ce jeton révoqué.
+   */
   private async accepts(code: string, setup: Setup | null): Promise<boolean> {
-    if (setup === null || Date.now() > setup.expiresAt || this.isUsed(setup)) return false;
+    const now = Date.now();
+    const latest = now + dashboardConfig.setupLinkSeconds * 1000 + CLOCK_SKEW_MS;
+    if (setup === null || now > setup.expiresAt || setup.expiresAt > latest || this.isUsed(setup)) return false;
     return sameBytes(await sha256(code), fromBase64Url(setup.codeHash));
   }
 }

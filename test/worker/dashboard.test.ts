@@ -5,12 +5,14 @@ import { DASHBOARD_HEADERS } from "../../src/dashboard/worker/index";
 import { projectConfig } from "../../src/project/config";
 import { SECURITY_HEADERS } from "../../src/shared/security-headers";
 import { Operations } from "../../src/worker/operations";
-import { ask as askStranger, type Asked, files, movedIn } from "./dashboard-support";
+import { ask as askStranger, type Asked, cookieOf, files, movedIn, post, signatureOf } from "./dashboard-support";
+import type { SoftPasskey } from "./soft-passkey";
 import { call, createTextSecret, JSON_HEADERS, LOCAL, openSecret, postJson, REMOTE } from "./support";
 
+let soft: SoftPasskey;
 let cookie: string;
 beforeAll(async () => {
-  ({ cookie } = await movedIn());
+  ({ soft, cookie } = await movedIn());
 });
 
 const ask = (path: string, asked: Asked = {}) => askStranger(path, { cookie, ...asked });
@@ -95,6 +97,25 @@ describe("ce que demande la page du tableau de bord", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ erased: true, reason: "attempts" });
     expect((await openSecret(secret.id, secret.token)).json()).toEqual({ error: "gone", reason: "attempts" });
+  });
+
+  it("n'efface plus rien une fois la session fermée, même pour une demande commencée avant", async () => {
+    const secret = await createTextSecret("signalé trop tard");
+    const lost = cookieOf(await post(dashboardPaths.enter, await signatureOf(soft)));
+    // Le corps n'arrive qu'après la fermeture, depuis un autre appareil : un voleur choisirait ce moment.
+    const body = new ReadableStream<Uint8Array>(
+      {
+        async pull(controller) {
+          expect((await askStranger(dashboardPaths.leave, { cookie: lost, method: "POST" })).status).toBe(204);
+          controller.enqueue(new TextEncoder().encode(JSON.stringify({ id: secret.id })));
+          controller.close();
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const late = await askStranger(dashboardPaths.neutralize, { cookie: lost, method: "POST", headers: JSON_HEADERS, body });
+    expect([late.status, await late.json()]).toEqual([401, { error: "unauthorized" }]);
+    expect((await openSecret(secret.id, secret.token)).response.status).toBe(200);
   });
 
   it("refuse une demande d'effacement venue d'un autre site, ou qui ne désigne pas un secret", async () => {

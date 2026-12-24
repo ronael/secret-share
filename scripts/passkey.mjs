@@ -15,7 +15,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { dashboardPaths } from "../src/dashboard/protocol.ts";
-import { readSetup, SETUP_FRAGMENT, writeSetup } from "../src/dashboard/setup-link.ts";
+import { CLOCK_SKEW_MS, readSetup, SETUP_FRAGMENT, writeSetup } from "../src/dashboard/setup-link.ts";
 import { dashboardConfig, deployConfig } from "../src/project/config/index.ts";
 import { askWrangler, cloudflareEnv, DASHBOARD_FILE, readWranglerConfig, Refusal, takeSecret, wranglerSucceeds } from "./cloudflare.mjs";
 import { conclusionOf, dispatch } from "./github.mjs";
@@ -41,8 +41,6 @@ export function hadPasskeyLink(env) {
 const ORIGIN = `https://${dashboardConfig.domain}`;
 const TRY_EVERY_MS = 5000;
 const TRIES = 24;
-/** L'horloge de GitHub et celle du poste peuvent différer un peu. */
-const CLOCK_SKEW_MS = 5 * 60_000;
 
 /**
  * Ce que le tableau répond à ce code : « known » dès qu'il le reconnaît. Un réglage part en quelques

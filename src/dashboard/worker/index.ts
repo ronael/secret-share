@@ -37,6 +37,8 @@ async function neutralize(request: Request, url: URL, env: WorkerEnv): Promise<R
   if (!isSameOrigin(request, url)) throw new HttpError("forbidden");
   const body = (await readJson(request)) as { id?: unknown } | null;
   if (!isSecretId(body?.id)) throw new HttpError("invalid-request");
+  // Le corps a pu traîner, et la session se fermer entre-temps, depuis un autre appareil : on le redemande juste avant d'effacer.
+  if (!(await isAdmitted(request, url, env))) throw new HttpError("unauthorized");
   return jsonResponse((await env.SERVICE.neutralize(body.id)) satisfies NeutralizeResponse);
 }
 

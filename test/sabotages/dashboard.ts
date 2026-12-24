@@ -14,11 +14,33 @@ export default [
     caughtBy: "test/worker/entrance.test.ts",
   },
   {
-    title: "Effacer un lien signalé sans session, puisque cinq jetons faux y suffisent déjà",
+    title: "Ne demander la session qu'à l'arrivée d'une demande, dont le corps peut attendre qu'elle soit fermée",
     breaks: "I36",
     file: "src/dashboard/worker/index.ts",
-    before: "  if (!(await isAdmitted(request, url, env)))",
-    after: "  if (url.pathname !== dashboardPaths.neutralize && !(await isAdmitted(request, url, env)))",
+    before: `  if (!isSecretId(body?.id)) throw new HttpError("invalid-request");
+  // Le corps a pu traîner, et la session se fermer entre-temps, depuis un autre appareil : on le redemande juste avant d'effacer.
+  if (!(await isAdmitted(request, url, env))) throw new HttpError("unauthorized");
+`,
+    after: `  if (!isSecretId(body?.id)) throw new HttpError("invalid-request");
+`,
+    caughtBy: "test/worker/dashboard.test.ts",
+  },
+  {
+    title: "Croire l'heure de fin qu'écrit le réglage d'un lien, aussi lointaine soit-elle",
+    breaks: "I38",
+    file: "src/dashboard/worker/doorkeeper.ts",
+    before: "now > setup.expiresAt || setup.expiresAt > latest || this.isUsed(setup)",
+    after: "now > setup.expiresAt || this.isUsed(setup)",
+    caughtBy: "test/worker/entrance.test.ts",
+  },
+  {
+    title: "Montrer les totaux sans session, puisqu'ils ne disent rien d'un secret",
+    breaks: "I36",
+    file: "src/dashboard/worker/index.ts",
+    before: `async function api(request: Request, url: URL, env: WorkerEnv): Promise<Response> {
+  if (!(await isAdmitted(request, url, env)))`,
+    after: `async function api(request: Request, url: URL, env: WorkerEnv): Promise<Response> {
+  if (url.pathname !== dashboardPaths.totals && !(await isAdmitted(request, url, env)))`,
     caughtBy: "test/worker/entrance.test.ts",
   },
   {
@@ -184,8 +206,8 @@ export default [
     title: "Laisser au workflow le soin de juger si le lien a expiré",
     breaks: "I38",
     file: "src/dashboard/worker/doorkeeper.ts",
-    before: "setup === null || Date.now() > setup.expiresAt || this.isUsed(setup)",
-    after: "setup === null || this.isUsed(setup)",
+    before: "setup === null || now > setup.expiresAt ||",
+    after: "setup === null ||",
     caughtBy: "test/worker/entrance.test.ts",
   },
   {
