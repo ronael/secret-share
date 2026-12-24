@@ -1,11 +1,9 @@
 // Ce que partagent les scripts qui agissent sur le compte Cloudflare (deploy.mjs, passkey.mjs) :
-// les configurations de wrangler, le jeton du trousseau, et le wrangler du projet.
+// les configurations de wrangler, le jeton, et le wrangler du projet.
 import { spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { deployConfig } from "../src/project/config/index.ts";
-import { say } from "./language.mjs";
 
 export const root = fileURLToPath(new URL("..", import.meta.url));
 
@@ -31,20 +29,19 @@ export async function readWranglerConfig(file) {
   return JSON.parse(json);
 }
 
-/** De quoi agir sur le compte. Le jeton ne quitte le trousseau que pour l'environnement de wrangler ; il n'est jamais affiché. */
-export function cloudflareEnv(accountId) {
-  // Par son chemin complet : un faux « security » placé plus tôt dans le PATH recevrait le jeton.
-  // macOS le livre là, dans un dossier que seul le système peut modifier.
-  const token = capture("/usr/bin/security", ["find-generic-password", "-s", deployConfig.keychainService, "-w"]);
-  if (token.status !== 0 || token.stdout === "") {
-    throw new Refusal(
-      say(
-        `jeton Cloudflare absent du trousseau (service « ${deployConfig.keychainService} »)`,
-        `no Cloudflare token in the keychain (service "${deployConfig.keychainService}")`,
-      ),
-    );
-  }
-  return { ...process.env, CLOUDFLARE_API_TOKEN: token.stdout, CLOUDFLARE_ACCOUNT_ID: accountId, WRANGLER_SEND_METRICS: "false" };
+/**
+ * Lit une valeur secrète que GitHub a mise dans l'environnement, et l'en retire : ce que le script
+ * lance ensuite ne la reçoit plus, sauf s'il la lui donne. Undefined si elle manque.
+ */
+export function takeSecret(name) {
+  const value = process.env[name];
+  delete process.env[name];
+  return value || undefined;
+}
+
+/** De quoi agir sur le compte. Le jeton ne va qu'à l'environnement de wrangler ; il n'est jamais affiché. */
+export function cloudflareEnv(accountId, token) {
+  return { ...process.env, CLOUDFLARE_API_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: accountId, WRANGLER_SEND_METRICS: "false" };
 }
 
 const wrangler = join(root, "node_modules", ".bin", "wrangler");

@@ -39,15 +39,14 @@ function Address({ text }: { text: string }) {
 }
 
 /**
- * Les commandes réelles pour vérifier la signature du dernier déploiement et comparer
- * ce site-ci à sa construction. Les mêmes que dans le README.
+ * Les commandes réelles pour reconstruire le dernier déploiement et comparer ce site-ci à
+ * sa construction. Les mêmes que dans le README.
  */
 export function verifyCommands(origin: string): readonly string[] {
   const source = projectConfig.sourceUrl ?? "https://github.com/…";
   return [
     `git clone ${source} && cd ${source.slice(source.lastIndexOf("/") + 1)}`,
     "tag=$(git describe --tags --match 'deploy-*' --abbrev=0)",
-    'gpg --import .github/deploy-key.asc && git verify-tag "$tag"',
     'git checkout "$tag" && pnpm install --frozen-lockfile',
     `pnpm live-check ${origin}`,
   ];

@@ -1,0 +1,47 @@
+# Donne au tableau de bord le réglage d'un lien qui crée sa passkey. `pnpm passkey` le prépare sur
+# un poste : l'empreinte du code et l'heure où il cesse de servir, rien qui permette de retrouver le
+# code, qui ne quitte pas ce poste. Comme pour une mise en ligne, il faut l'approbation de la
+# personne qui tient le service.
+name: Passkey link
+
+on:
+  workflow_dispatch:
+    inputs:
+      setting:
+        description: "Le réglage que pnpm passkey a préparé : empreinte du code et fin de validité"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: passkey
+  cancel-in-progress: false
+
+jobs:
+  save:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: production
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      # wrangler lit toute la configuration du tableau, dossier de ses fichiers compris.
+      - run: node scripts/build.mjs
+      - name: Give the setting to the dashboard
+        env:
+          # Le script le retire de son environnement, puis ne le donne qu'à wrangler.
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          # Par l'environnement, jamais dans la commande : le champ ne peut rien y ajouter.
+          PASSKEY_SETTING: ${{ inputs.setting }}
+        run: node scripts/passkey.mjs --ci
