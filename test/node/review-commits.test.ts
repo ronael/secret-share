@@ -3,7 +3,7 @@
  * la faute qu'elle refuse. Les hooks git et la CI lancent ce même script (`pnpm hooks`, ci.yml).
  */
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -119,6 +119,17 @@ describe("index", () => {
     expect(staged(".dev.vars.example", "DEV_SKIP_ACCESS=1\n").status).toBe(0);
   });
 
+  it("lit tous les noms et tous les contenus, même ceux que git abrège ou met entre guillemets", () => {
+    branch("noms");
+    for (const path of ["clé.pem", "données/.env", "visite du site [1].har", "à garder/certificat.p12"]) {
+      expect(staged(path, "\0\u0001x\n").said, path).toContain(`${path} : fichier de secrets ou rapport d'audit`);
+    }
+    const token = `npm_${"a1B2".repeat(9)}`;
+    // Un contenu binaire, que git résume d'un mot ; une ligne qui ressemble à un en-tête du diff.
+    expect(staged("image à lire.bin", `\0${token}\n`).said).toContain("image à lire.bin:1 : jeton ou clé");
+    expect(staged("src/essai.ts", `++ b/ailleurs\n${token}\n`).said).toContain("src/essai.ts:2 : jeton ou clé");
+  });
+
   it("ne laisse sortir aucun mot de la liste privée, ni dans un fichier, ni dans une signature", () => {
     branch("mots-prives");
     write(".git/mots", "# jamais publics\ncamille\\s+durand\n");
@@ -144,7 +155,7 @@ describe("index", () => {
 describe("commits", () => {
   it("laisse passer un commit ordinaire", () => {
     branch("ordinaire");
-    commit(`Refuse un lien abîmé\n\n${WHY}`, { "src/client/lien.ts": "export {};\n" });
+    commit(`Dit comment lancer le site\n\n${WHY}`, { "LISEZMOI.md": "pnpm dev\n" });
     expect(review(["main..HEAD"])).toEqual({ status: 0, said: "1 commit(s) relu(s), rien à reprendre.\n" });
   });
 
@@ -156,12 +167,45 @@ describe("commits", () => {
     expect(said).toMatch(/À relire avant la fusion[\s\S]*garde-fous : AGENTS\.md[\s\S]*cœur sensible : src\/crypto\/link\.ts/);
   });
 
+  it("montre aussi ce qui reçoit le jeton Cloudflare, ce qui part chez les visiteurs, et les commandes", () => {
+    branch("etendue");
+    const files = ["scripts/github.mjs", "public/robots.txt", "src/dashboard/protocol.ts", "src/client/main.tsx", ".claude/commands/été.md"];
+    commit(`Change des fichiers de partout\n\n${WHY}`, { ...Object.fromEntries(files.map((file) => [file, "x\n"])), "package.json": JSON.stringify({ ...MANIFEST, scripts: { check: "true" } }) });
+    const { status, said } = review(["main..HEAD"]);
+    expect(status).toBe(0);
+    for (const file of files) expect(said).toContain(file);
+    expect(said).toContain("commandes de package.json : check");
+  });
+
+  it("ne laisse aucun titre effacer ou cacher ce qu'elle montre", () => {
+    branch("invisible");
+    commit(`Range\u001B[2K\u001B[1A \u202Eles liens\rautrement\n\n${WHY}`, { "AGENTS.md": "x\n" });
+    const { said } = review(["main..HEAD"]);
+    expect(said).toContain("garde-fous : AGENTS.md");
+    expect(said).not.toMatch(/[^\P{C}\n]/u);
+  });
+
   it("refuse des tests retirés en silence", () => {
     branch("tests");
     commit(`Range le dossier des liens\n\n${WHY}`, { "test/node/lien.test.ts": 'it("ouvre", () => {});\n' });
-    expect(review(["main..HEAD"]).said).toContain("1 test(s) de moins, dans test/node/lien.test.ts (−1)");
+    expect(review(["main..HEAD"]).said).toContain("test(s) disparu(s) : « refuse »");
     git("commit", "--quiet", "--amend", "--message", `Range le dossier des liens\n\nLe test du refus répétait celui de l'architecture.`);
-    expect(review(["main..HEAD"])).toMatchObject({ status: 0, said: expect.stringContaining("tests retirés : test/node/lien.test.ts (−1)") });
+    expect(review(["main..HEAD"])).toMatchObject({ status: 0, said: expect.stringContaining("test(s) disparu(s) : « refuse »") });
+  });
+
+  it("voit un test remplacé par un autre, mis en commentaire ou vidé, mais pas un test déplacé", () => {
+    branch("tests-remplaces");
+    const path = "test/node/lien.test.ts";
+    commit(`Range le dossier des liens\n\n${WHY}`, { [path]: 'it("ouvre", () => {});\nit.each([1, 2])("compte %i", () => {});\n' });
+    expect(review(["main..HEAD"])).toMatchObject({ status: 1, said: expect.stringContaining("test(s) disparu(s) : « refuse »") });
+    commit(`Range encore les liens\n\n${WHY}`, { [path]: '/*\nit("ouvre", () => {});\n*/\n// it.each([1, 2])("compte %i", () => {});\n' });
+    expect(review(["HEAD~1..HEAD"]).said).toContain("test(s) disparu(s) : « ouvre », « compte %i »");
+    commit(`Vérifie deux choses\n\n${WHY}`, { [path]: 'it("ouvre", () => {\n  expect(1).toBe(1);\n  expect(2).toBe(2);\n});\n' });
+    commit(`Vérifie une chose\n\n${WHY}`, { [path]: 'it("ouvre", () => {\n  expect(1).toBe(1);\n});\n' });
+    expect(review(["HEAD~1..HEAD"])).toMatchObject({ status: 0, said: expect.stringContaining("vérifications en moins : test/node/lien.test.ts (−1)") });
+    rmSync(join(folder, path));
+    commit(`Range le fichier ailleurs\n\n${WHY}`, { "test/node/liens/ouvrir.test.ts": 'it("ouvre", () => {\n  expect(1).toBe(1);\n});\n' });
+    expect(review(["HEAD~1..HEAD"])).toEqual({ status: 0, said: "1 commit(s) relu(s), rien à reprendre.\n" });
   });
 
   it("refuse une dépendance qui n'est ni exacte, ni nommée", () => {
@@ -185,6 +229,22 @@ describe("commits", () => {
     expect(review(["HEAD~1..HEAD"]).status).toBe(0);
   });
 
+  it("montre chaque paquet que le verrou ajoute ou retire, et refuse une empreinte qui change seule", () => {
+    branch("verrou");
+    const lock = (packages: Record<string, string>) => {
+      const entries = Object.entries(packages).map(([name, hash]) => `  '${name}':\n    resolution: {integrity: sha512-${hash}}\n`);
+      return `lockfileVersion: '9.0'\n\npackages:\n\n${entries.join("\n")}\nsnapshots:\n\n  '@x/a@1.0.0': {}\n`;
+    };
+    commit(`Pose le verrou des paquets\n\n${WHY}`, { "pnpm-lock.yaml": lock({ "@x/a@1.0.0": "un", "b@2.0.0": "deux" }) });
+    // Avec package.json dans le même commit : c'est là que rien ne se voyait.
+    commit(`Avance un paquet du dépôt\n\n${WHY}`, { "package.json": JSON.stringify({ ...MANIFEST, name: "autre" }), "pnpm-lock.yaml": lock({ "@x/a@1.0.0": "un", "b@2.0.1": "trois", "c@1.0.0": "quatre" }) });
+    expect(review(["HEAD~1..HEAD"])).toMatchObject({ status: 0, said: expect.stringContaining("pnpm-lock.yaml : + b@2.0.1, + c@1.0.0, − b@2.0.0") });
+    commit(`Répare le verrou des paquets\n\n${WHY}`, { "pnpm-lock.yaml": lock({ "@x/a@1.0.0": "autre", "b@2.0.1": "trois", "c@1.0.0": "quatre" }) });
+    expect(review(["HEAD~1..HEAD"])).toMatchObject({ status: 1, said: expect.stringContaining("@x/a@1.0.0 : même version, autre empreinte") });
+    commit(`Force la version d'un paquet\n\n${WHY}`, { "package.json": JSON.stringify({ ...MANIFEST, name: "autre", resolutions: { "@x/a": "1.0.1" } }) });
+    expect(review(["HEAD~1..HEAD"]).said).toContain("nouvelle dépendance @x/a : nommez-la");
+  });
+
   it("laisse ajouter un exemple publié du format, jamais en changer ni en retirer un", () => {
     branch("exemples");
     commit(`Ajoute un exemple de texte\n\n${WHY}`, { "docs/format/vectors.json": JSON.stringify({ ...EXAMPLES, texts: [...EXAMPLES.texts, { name: "long" }] }) });
@@ -195,10 +255,19 @@ describe("commits", () => {
     expect(said).toContain("docs/format/text.bin");
   });
 
-  it("montre chaque exception au linter ajoutée", () => {
+  it("montre chaque contrôle éteint, du linter ou des types", () => {
     branch("exception");
-    commit(`Garde un caractère de contrôle\n\n${WHY}`, { "src/client/a.ts": "// oxlint-disable-next-line no-control-regex -- on retire justement ceux-là\nexport const a = 1;\n" });
-    expect(review(["main..HEAD"]).said).toMatch(/exception au linter : .*no-control-regex -- on retire/);
+    commit(`Garde un caractère de contrôle\n\n${WHY}`, { "src/client/a.ts": "// oxlint-disable-next-line no-control-regex -- on retire justement ceux-là\n// @ts-expect-error\nexport const a = 1;\n" });
+    expect(review(["main..HEAD"]).said).toMatch(/contrôle éteint : .*no-control-regex -- on retire[\s\S]*contrôle éteint : .*@ts-expect-error/);
+  });
+
+  it("montre ce qu'un diff ne laisse pas lire, et refuse un lien symbolique", () => {
+    branch("illisible");
+    commit(`Ajoute une image au dépôt\n\n${WHY}`, { "docs/image à lire.png": "\0\u0001x" });
+    expect(review(["main..HEAD"])).toMatchObject({ status: 0, said: expect.stringContaining("contenu binaire, à ouvrir pour le relire : docs/image à lire.png") });
+    symlinkSync("/etc", join(folder, "docs/ailleurs"));
+    commit(`Ajoute un raccourci au dépôt\n\n${WHY}`, {});
+    expect(review(["HEAD~1..HEAD"])).toMatchObject({ status: 1, said: expect.stringContaining("lien symbolique ou sous-module : docs/ailleurs") });
   });
 
   it("relit ce qu'on écrit à la main dans une fusion", () => {
@@ -212,6 +281,34 @@ describe("commits", () => {
     expect(status).toBe(1);
     expect(said).toContain("fusion retouchée à la main");
     expect(said).toContain("src/cote.ts:1 : jeton ou clé");
+  });
+
+  it("applique ses règles à un commit sans passé, et à ce qu'une fusion change", () => {
+    git("switch", "--quiet", "--orphan", "ailleurs");
+    commit(`Commence ailleurs\n\n${WHY}`, { ".claude/settings.json": "{}\n" });
+    branch("greffe");
+    git("merge", "--quiet", "--allow-unrelated-histories", "--message", "Merge branch 'ailleurs' into greffe", "ailleurs");
+    expect(review(["main..HEAD"]).said).toContain("garde-fous : .claude/settings.json");
+    branch("cote-propre");
+    commit(`Ajoute un fichier de plus\n\n${WHY}`, { "src/client/cote.ts": "export {};\n" });
+    branch("fusion-chargee");
+    commit(`Ajoute un fichier ici\n\n${WHY}`, { "src/client/ici.ts": "export {};\n" });
+    git("merge", "--quiet", "--no-ff", "--no-commit", "cote-propre");
+    commit("Merge branch 'cote-propre' into fusion-chargee", { "docs/format/text.bin": "refaits", "package.json": JSON.stringify({ ...MANIFEST, dependencies: { ...MANIFEST.dependencies, "left-pad": "1.3.0" } }) });
+    const { status, said } = review(["HEAD~1..HEAD"]);
+    expect(status).toBe(1);
+    expect(said).toContain("exemples publiés changés ou retirés : docs/format/text.bin");
+    expect(said).toContain("nouvelle dépendance left-pad : nommez-la");
+  });
+
+  it("ne demande rien à une fusion que git a faite seul, même après un conflit réglé en gardant les deux côtés", () => {
+    branch("gauche");
+    commit(`Ajoute une dépendance : zod\n\n${WHY}`, { "package.json": JSON.stringify({ ...MANIFEST, dependencies: { ...MANIFEST.dependencies, zod: "4.0.0" } }) });
+    branch("droite");
+    commit(`Ajoute une dépendance : hono\n\n${WHY}`, { "package.json": JSON.stringify({ ...MANIFEST, dependencies: { ...MANIFEST.dependencies, hono: "4.0.0" } }) });
+    expect(capture("git", ["-C", folder, "merge", "--no-ff", "--no-commit", "gauche"], ENV).status).toBe(1);
+    commit("Merge branch 'gauche' into droite", { "package.json": JSON.stringify({ ...MANIFEST, dependencies: { ...MANIFEST.dependencies, hono: "4.0.0", zod: "4.0.0" } }) });
+    expect(review(["HEAD~1..HEAD"])).toMatchObject({ status: 0 });
   });
 
   it("n'épargne un vieux commit que tant que la base n'a pas ces règles", () => {
@@ -247,14 +344,27 @@ describe("push", () => {
     expect(review(["--push"], { input: refused[1] ?? "", approved: "oui, efface-la" })).toMatchObject({ status: 3 });
   });
 
-  it("ne laisse partir une étiquette deploy-… que signée, quoi qu'on dise", () => {
-    git("tag", "deploy-20261224-1200");
-    expect(review(["--push"], { input: line(git("rev-parse", "HEAD"), "refs/tags/deploy-20261224-1200"), approved: "oui" }).said).toContain("pnpm deploy:prod");
+  it("ne laisse partir ni s'effacer aucune étiquette deploy-…, quoi qu'on dise : GitHub les pose", () => {
+    for (const sha of [git("rev-parse", "HEAD"), NOBODY]) {
+      expect(review(["--push"], { input: line(sha, "refs/tags/deploy-20261224-1200", git("rev-parse", "main")), approved: "oui" })).toMatchObject({ status: 1, said: expect.stringContaining("GitHub la pose") });
+    }
+  });
+
+  it("relit les commits que publie une étiquette, et son message", () => {
+    const head = git("rev-parse", "HEAD");
+    git("commit", "--quiet", "--allow-empty", "--message", "wip");
+    expect(review(["--push"], { input: line(git("rev-parse", "HEAD"), "refs/tags/essai") })).toMatchObject({ status: 1, said: expect.stringContaining("« wip »") });
+    git("reset", "--quiet", "--hard", head);
+    // Rien de neuf ne part : l'étiquette d'un commit déjà publié.
+    expect(review(["--push"], { input: line(git("rev-parse", "main"), "refs/tags/essai") })).toMatchObject({ status: 3 });
+    git("tag", "--annotate", "essai", "main", "--message", `Un jeton : ghp_${"a1B2".repeat(9)}`);
+    expect(review(["--push"], { input: line(git("rev-parse", "essai"), "refs/tags/essai") })).toMatchObject({ status: 1, said: expect.stringContaining("refs/tags/essai : jeton ou clé") });
   });
 
   it("ne laisse partir que ce qui est contrôlé", () => {
-    const head = git("rev-parse", "HEAD");
-    expect(review(["--push"], { input: line(git("rev-parse", "HEAD~1"), "refs/heads/pousse") }).said).toContain("pas ce qui sera contrôlé");
+    const before = git("rev-parse", "HEAD");
+    const head = commit(`Dit comment lancer le site\n\n${WHY}`, { "LISEZMOI.md": "pnpm dev\n" });
+    expect(review(["--push"], { input: line(before, "refs/heads/pousse") }).said).toContain("pas ce qui sera contrôlé");
     write("src/oubli.ts", "export {};\n");
     expect(review(["--push"], { input: line(head, "refs/heads/pousse") }).said).toContain("pas ce qui sera contrôlé");
     rmSync(join(folder, "src/oubli.ts"));

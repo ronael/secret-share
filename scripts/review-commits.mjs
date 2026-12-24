@@ -5,12 +5,14 @@
 // changer une règle et l'enfreindre du même geste. Il refuse :
 //   - un message qui ne dit pas ce que fait le commit, ni pourquoi, ou qui porte une autre signature ;
 //   - un secret, un fichier de secrets, un rapport d'audit, ou un mot de la liste privée de ce poste ;
-//   - un commit qui retire des tests ou ajoute une dépendance sans le dire ;
+//   - un commit qui retire des tests ou ajoute une dépendance sans le dire, ou un paquet du verrou
+//     qui change d'empreinte sans changer de version ;
 //   - un exemple publié du format (docs/format/) changé ou retiré ;
-//   - ce que seul le propriétaire décide : pousser sur main, effacer une branche sur GitHub, poser
-//     une étiquette deploy-….
+//   - ce que seul le propriétaire décide : pousser sur main, effacer une branche sur GitHub ;
+//   - une étiquette deploy-… : GitHub les pose, après une mise en ligne approuvée.
 // Ce qu'il accepte parce que c'est expliqué, il le liste : « À relire avant la fusion ». Cette liste
-// est pour une personne : aucun contrôle ne remplace ses yeux sur ces fichiers-là.
+// est pour une personne : aucun contrôle ne remplace ses yeux sur ces fichiers-là. Rien de ce qu'il
+// affiche ne vient tel quel d'un commit, qui pourrait sinon effacer des lignes à l'écran.
 //
 // Il n'emprunte que language.mjs, copié avec lui : rien de l'arbre en cours ne tourne à sa place.
 //
@@ -20,10 +22,12 @@
 //         node scripts/review-commits.mjs --push                ce qui part (hook pre-push, sur l'entrée standard)
 import { spawnSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
-import { say } from "./language.mjs";
+import { printable, say } from "./language.mjs";
 
 const SELF = "scripts/review-commits.mjs";
 const PROTECTED = "refs/heads/main";
+/** En entier : une étiquette nommée « origin/main » passerait sinon devant la branche. */
+const MAIN = "refs/remotes/origin/main";
 /**
  * Les mots du propriétaire, recopiés par qui pousse à sa demande : `OWNER_APPROVED="oui, pousse" git push …`.
  * Un rappel, pas un verrou : rien n'empêche de les inventer. Le verrou est sur GitHub, qui n'avance main que
@@ -35,20 +39,19 @@ const approval = (process.env.OWNER_APPROVED ?? "").trim();
 const GUARDS = [
   /^(?:AGENTS|CLAUDE|THREAT-MODEL)\.md$/,
   /^\.(?:claude|codex|githooks|github)\//,
-  /^(?:oxlint|vitest\.\w+)\.config\.ts$/,
+  /^[\w.]+\.config\.ts$/,
   /(?:^|\/)tsconfig[\w.]*\.json$/,
-  /^(?:pnpm-workspace\.yaml|\.npmrc|\.nvmrc|\.gitignore)$/,
-  /^scripts\/(?:review-commits|hooks|sabotage|sonarjs-for-oxlint)\.mjs$/,
-  /^test\/(?:sabotages\/|node\/(?:architecture|config|format|guards|threat-model|review-commits)\.test\.ts$)/,
+  /^(?:pnpm-workspace\.yaml|\.(?:npmrc|nvmrc|gitignore|gitattributes))$/,
+  /^scripts\/(?:e2e[\w-]*|hooks|language|review-commits|sabotage|sonarjs-for-oxlint)\.mjs$/,
+  /^test\/(?:sabotages\/|node\/(?:architecture|config|deploy-run|format|guards|review-commits|threat-model|workflows)\.test\.ts$)/,
 ];
-/** Le cœur : ce qui chiffre, garde, efface, protège, construit et met en ligne. */
-const CORE = [
-  /^src\/(?:crypto|shared|worker|dashboard\/worker|cli)\//,
-  /^src\/project\/config\//,
-  /^(?:wrangler(?:\.dashboard)?\.jsonc|r2-lifecycle\.json)$/,
-  /^docs\/format\//,
-  /^scripts\/(?:build|build-cli|cloudflare|commit|deploy|live-check|neutralize|original|pages|passkey)\.mjs$/,
-];
+/**
+ * Le cœur : ce qui chiffre, garde, efface, protège, construit et met en ligne. Des dossiers entiers, et non
+ * des noms : tout ce que lance scripts/ peut tourner à côté du jeton Cloudflare, un fichier neuf compris.
+ */
+const CORE = [/^src\/(?:cli|crypto|dashboard|project|shared|worker)\//, /^(?:docs\/format|public|scripts)\//, /^(?:wrangler[\w.]*\.jsonc|r2-lifecycle\.json)$/];
+/** La page du visiteur, qui voit chaque secret en clair. */
+const PAGE = /^src\/client\//;
 
 /** Une signature de trop, ou la réclame d'un outil : un commit est signé par son auteur seul. */
 const SIGNATURES = [/^[\w-]*(?:co-authored|assisted|generated)-(?:by|with)\s*:/im, /\b(?:generated|written|created) (?:with|by|using) \[/i, /\u{1F916}/u];
@@ -72,14 +75,20 @@ const SECRETS = [
 const SECRET_FILES = [
   /(?:^|\/)\.(?:env|dev\.vars)(?:$|\.)/,
   /(?:^|\/)id_(?:rsa|ed25519|ecdsa)$/,
-  /\.(?:pem|key|p12|har|sarif)$/,
+  /\.(?:pem|key|p12|pfx|p8|jks|keystore|har|sarif)$/i,
   /(?:^|\/)(?:final|report|findings|baseline)[\w-]*\.(?:md|json)$/i,
 ];
 const isSecretFile = (path) => matches(SECRET_FILES, path) && !path.endsWith(".example");
 
-const DEPENDENCY_FIELDS = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
+const DEPENDENCY_FIELDS = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies", "resolutions", "overrides"];
+const LOCK = "pnpm-lock.yaml";
 const TESTS = /^test\/.*\.test\.ts$/;
-const TEST_CASE = /^ *(?:it|test)\b[^(\n]*\(/gm;
+/** Le titre d'un test : après `it(`, `it.each(…)(`, ou `])(` quand la liste des cas tient sur plusieurs lignes. */
+const TEST_TITLE = /^ *(?:(?:it|test)\b.*?|\]\))\((["'`])(.+?)\1/gm;
+/** Un commentaire en bloc, qui commence sa ligne : les tests qu'il contient ne tournent pas. */
+const BLOCK_COMMENT = /^ *\/\*[\s\S]*?\*\//gm;
+/** Un commentaire qui fait taire un contrôle. */
+const SILENCED = /(?:\/\/|\/\*)\s*(?:(?:oxlint|eslint)-disable|@ts-(?:ignore|expect-error|nocheck)|NOSONAR)/;
 const TITLE_MAX = 100;
 
 /** Lance git et rend sa sortie ; `null` s'il refuse, ce qui est la réponse attendue pour un fichier absent. */
@@ -89,6 +98,8 @@ function git(...args) {
 }
 
 const lines = (text) => (text ?? "").split("\n").filter(Boolean);
+/** Une liste rendue avec -z : sans elle, git met entre guillemets un nom qui porte un accent. */
+const entries = (text) => (text ?? "").split("\0").filter(Boolean);
 const show = (revision, path) => git("show", `${revision}:${path}`);
 const matches = (patterns, text) => patterns.some((pattern) => pattern.test(text));
 
@@ -134,76 +145,156 @@ export function messageProblems(text, words = []) {
   return [...problems, ...hidden(text, words)];
 }
 
-/** Ce qu'un diff ajoute et qui n'a rien à faire dans un dépôt public : « fichier:ligne : genre », jamais la valeur. */
+const secretFiles = (paths) => paths.filter(isSecretFile).map((path) => say(`${path} : fichier de secrets ou rapport d'audit`, `${path}: secrets file or audit report`));
+
+/** Ce qu'un texte contient et qui n'a rien à faire dans un dépôt public ; jamais la valeur. */
+const leakedIn = (text, words) => [...(matches(SECRETS, text) ? [say("jeton ou clé", "token or key")] : []), ...hidden(text, words)];
+
+/**
+ * Ce qu'un diff ajoute de tel : « fichier:ligne : genre ». Chaque bloc annonce son nombre de lignes : une ligne
+ * ajoutée qui commence par « ++ » ne passe donc pas pour l'en-tête du fichier suivant.
+ */
 export function leaks(diff, words = []) {
   const found = [];
   let file = "";
   let line = 0;
+  let left = 0;
   for (const text of diff.split("\n")) {
-    const hunk = /^@@ -\S+ \+(\d+)/.exec(text);
-    if (text.startsWith("+++ ")) {
-      file = text.slice(4).replace(/^b\//, "");
-      if (isSecretFile(file)) found.push(say(`${file} : fichier de secrets ou rapport d'audit`, `${file}: secrets file or audit report`));
-    } else if (hunk) {
-      line = Number(hunk[1]);
-    } else if (text.startsWith("+")) {
-      const kinds = [...(matches(SECRETS, text) ? [say("jeton ou clé", "token or key")] : []), ...hidden(text, words)];
-      found.push(...kinds.map((kind) => `${file}:${line} : ${kind}`));
-      line += 1;
+    if (left > 0) {
+      if (text.startsWith("+")) {
+        found.push(...leakedIn(text, words).map((kind) => `${file}:${line} : ${kind}`));
+        line += 1;
+      }
+      if (/^[+-]/.test(text)) left -= 1;
+      continue;
+    }
+    const block = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(text);
+    if (block) {
+      left = Number(block[1] ?? 1) + Number(block[3] ?? 1);
+      line = Number(block[2]);
+    } else if (text.startsWith("+++ ")) {
+      file = text.slice(4).replace(/^b\//, "").trimEnd();
     }
   }
   return found;
 }
 
-const diffOf = (from, to) => git("diff", "-U0", "--no-color", "--no-ext-diff", from, to) ?? "";
+/** Le contenu entier de ce qui change, fichiers binaires compris, sans rien lancer que la copie aurait réglé. */
+const DIFF = ["-c", "core.quotePath=false", "diff", "-U0", "--text", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/"];
+const diffOf = (from, to) => git(...DIFF, from, to) ?? "";
 
-/** Garde-fous et cœur touchés, exceptions au linter : permis si le message l'explique, ce que `messageProblems` exige déjà de tous. */
-function sensitiveRule({ sha, parent, paths, notices }) {
+/** Les noms des fichiers qui changent ; `present` : seulement ceux qui existent encore après. */
+function changedPaths(args, { present = false } = {}) {
+  return entries(git("diff", "--name-only", "--no-renames", "-z", ...(present ? ["--diff-filter=d"] : []), ...args));
+}
+
+const scriptsOf = (text) => new Map(Object.entries(parsed(text).scripts ?? {}));
+
+/** Parmi ces fichiers, ceux qui demandent les yeux d'une personne, par genre. */
+export function sensitive(paths) {
   const guards = paths.filter((path) => matches(GUARDS, path));
-  const core = paths.filter((path) => matches(CORE, path));
-  if (guards.length > 0) notices.push(say(`garde-fous : ${guards.join(", ")}`, `safeguards: ${guards.join(", ")}`));
-  if (core.length > 0) notices.push(say(`cœur sensible : ${core.join(", ")}`, `sensitive core: ${core.join(", ")}`));
-  const exceptions = lines(diffOf(parent, sha)).filter((line) => line.startsWith("+") && line.includes("lint-disable"));
-  notices.push(...exceptions.map((line) => say(`exception au linter : ${line.slice(1).trim()}`, `linter exception: ${line.slice(1).trim()}`)));
+  const kinds = [
+    [say("garde-fous", "safeguards"), guards],
+    [say("cœur sensible", "sensitive core"), paths.filter((path) => matches(CORE, path) && !guards.includes(path))],
+    [say("page, qui voit les secrets", "page, which sees the secrets"), paths.filter((path) => PAGE.test(path))],
+  ];
+  return kinds.filter(([, files]) => files.length > 0);
+}
+
+/** Garde-fous, cœur et page touchés, contrôles qu'on fait taire : permis si le message l'explique, ce que `messageProblems` exige déjà de tous. */
+function sensitiveRule({ sha, base, paths, notices }) {
+  notices.push(...sensitive(paths).map(([kind, files]) => `${kind} : ${files.join(", ")}`));
+  if (paths.includes("package.json")) {
+    const [before, after] = [base, sha].map((revision) => scriptsOf(show(revision, "package.json")));
+    const changed = [...new Set([...before.keys(), ...after.keys()])].filter((name) => before.get(name) !== after.get(name));
+    if (changed.length > 0) notices.push(say(`commandes de package.json : ${changed.join(", ")}`, `package.json commands: ${changed.join(", ")}`));
+  }
+  const exceptions = lines(diffOf(base, sha)).filter((line) => line.startsWith("+") && SILENCED.test(line));
+  notices.push(...exceptions.map((line) => say(`contrôle éteint : ${line.slice(1).trim()}`, `check silenced: ${line.slice(1).trim()}`)));
+  // Ce que personne ne lit dans un diff : un contenu binaire, un lien vers ailleurs, un autre dépôt.
+  const binary = entries(git("diff", "--numstat", "--no-renames", "-z", "--diff-filter=d", base, sha)).flatMap((entry) => (entry.startsWith("-\t-\t") ? [entry.slice(4)] : []));
+  if (binary.length > 0) notices.push(say(`contenu binaire, à ouvrir pour le relire : ${binary.join(", ")}`, `binary content, open it to review it: ${binary.join(", ")}`));
+  return lines((git("diff", "--raw", "--no-renames", "--diff-filter=d", base, sha) ?? "").replaceAll("\t", " "))
+    .filter((entry) => /^:\d+ 1[26]0000 /.test(entry))
+    .map((entry) => say(`lien symbolique ou sous-module : ${entry.split(" ").slice(5).join(" ")}`, `symbolic link or submodule: ${entry.split(" ").slice(5).join(" ")}`));
+}
+
+const titlesOf = (text) => [...(text ?? "").replace(BLOCK_COMMENT, "").matchAll(TEST_TITLE)].map(([, , title]) => title);
+const countChecks = (text) => (text ?? "").match(/\bexpect(?:\.\w+)?\(/g)?.length ?? 0;
+
+/** Un test disparu, même remplacé par un autre : le message doit parler de tests, et la relecture le voir. */
+function testsRule({ sha, base, message, paths, notices }) {
+  const files = paths.filter((path) => TESTS.test(path)).map((path) => ({ path, before: show(base, path), after: show(sha, path) }));
+  const kept = new Set(files.flatMap(({ after }) => titlesOf(after)));
+  const lost = [...new Set(files.flatMap(({ before }) => titlesOf(before)))].filter((title) => !kept.has(title));
+  // Une vérification retirée d'un test gardé ne change aucun titre. Un fichier déplacé, lui, n'en perd aucune.
+  const checks = files.map(({ path, before, after }) => ({ path, count: countChecks(before) - countChecks(after) }));
+  if (checks.reduce((sum, { count }) => sum + count, 0) > 0) {
+    const where = checks.filter(({ count }) => count > 0).map(({ path, count }) => `${path} (−${count})`).join(", ");
+    notices.push(say(`vérifications en moins : ${where}`, `fewer checks: ${where}`));
+  }
+  if (lost.length === 0) return [];
+  const which = lost.map((title) => `« ${title} »`).join(", ");
+  const gone = say(`test(s) disparu(s) : ${which}`, `test(s) gone: ${which}`);
+  if (!/\btests?\b/i.test(message)) return [say(`${gone}. Dites-le dans le message, et pourquoi`, `${gone}. Say so in the message, and why`)];
+  notices.push(gone);
   return [];
 }
 
-const countTests = (text) => (text ?? "").match(TEST_CASE)?.length ?? 0;
-
-/** Des tests en moins : le message doit parler de tests, et la relecture les voir. */
-function testsRule({ sha, parent, message, paths, notices }) {
-  const lost = paths.filter((path) => TESTS.test(path)).map((path) => ({ path, count: countTests(show(parent, path)) - countTests(show(sha, path)) }));
-  const total = lost.reduce((sum, { count }) => sum + count, 0);
-  if (total <= 0) return [];
-  const where = lost.filter(({ count }) => count > 0).map(({ path, count }) => `${path} (−${count})`).join(", ");
-  if (!/\btests?\b/i.test(message)) return [say(`${total} test(s) de moins, dans ${where} : dites-le dans le message, et pourquoi`, `${total} fewer test(s), in ${where}: say so in the message, and why`)];
-  notices.push(say(`tests retirés : ${where}`, `tests removed: ${where}`));
-  return [];
+/** Un package.json ; vide s'il manque, ou s'il porte les marques d'un conflit qu'une fusion a réglé. */
+function parsed(text) {
+  try {
+    return JSON.parse(text ?? "{}");
+  } catch {
+    return {};
+  }
 }
 
-/** Les dépendances d'un package.json, tous champs confondus. */
+/** Les dépendances d'un package.json, tous champs confondus : ce que dit pnpm des versions à forcer en est un. */
 function dependencies(text) {
-  const manifest = text === null ? {} : JSON.parse(text);
-  return new Map(DEPENDENCY_FIELDS.flatMap((field) => Object.entries(manifest[field] ?? {}).map(([name, version]) => [name, { version, field }])));
+  const { pnpm = {}, ...manifest } = parsed(text);
+  const fields = [...DEPENDENCY_FIELDS.map((field) => [field, manifest[field]]), ["pnpm.overrides", pnpm.overrides]];
+  return new Map(fields.flatMap(([field, list]) => Object.entries(list ?? {}).map(([name, version]) => [name, { version, field }])));
 }
 
 const isLoose = (version) => !/^\d+\.\d+\.\d+(?:-[\w.]+)?$/.test(version);
 
 /** Une version est exacte, sauf celle qui ne l'a jamais été (les types de Node) ; une dépendance de plus se nomme. */
-function dependencyRule({ sha, parent, message, paths, notices }) {
-  const changed = paths.includes("package.json");
-  if (!changed && paths.includes("pnpm-lock.yaml")) notices.push(say("pnpm-lock.yaml change sans package.json : regardez quelles versions bougent", "pnpm-lock.yaml changes without package.json: look at which versions move"));
-  if (!changed) return [];
-  const before = dependencies(show(parent, "package.json"));
+function dependencyRule({ sha, parents, message, paths, notices }) {
+  if (!paths.includes("package.json")) return [];
+  // Après une fusion, une dépendance venue de l'un ou l'autre côté a déjà été relue avec son commit.
+  const known = parents.map((parent) => dependencies(show(parent, "package.json")));
   const problems = [];
   for (const [name, { version, field }] of dependencies(show(sha, "package.json"))) {
-    if (before.get(name)?.version === version) continue;
-    if (isLoose(version) && !(before.has(name) && isLoose(before.get(name).version))) problems.push(say(`${name}@${version} s'installe en version exacte`, `${name}@${version} must be an exact version`));
-    if (!before.has(name) && !names(message, name)) problems.push(say(`nouvelle dépendance ${name} : nommez-la dans le message, et dites pourquoi`, `new dependency ${name}: name it in the message, and say why`));
-    const was = before.get(name)?.version ?? say("nouvelle", "new");
+    const before = known.flatMap((list) => (list.has(name) ? [list.get(name).version] : []));
+    if (before.includes(version)) continue;
+    if (isLoose(version) && !before.some(isLoose)) problems.push(say(`${name}@${version} s'installe en version exacte`, `${name}@${version} must be an exact version`));
+    if (before.length === 0 && !names(message, name)) problems.push(say(`nouvelle dépendance ${name} : nommez-la dans le message, et dites pourquoi`, `new dependency ${name}: name it in the message, and say why`));
+    const was = before[0] ?? say("nouvelle", "new");
     notices.push(say(`dépendance ${name} : ${was} → ${version} (${field})`, `dependency ${name}: ${was} → ${version} (${field})`));
   }
   return problems;
+}
+
+/** Les paquets du verrou : « nom@version », et l'empreinte que pnpm vérifiera. */
+function lockedPackages(text) {
+  const [, section = ""] = (text ?? "").split(/^packages:$/m);
+  const [packages = ""] = section.split(/^\S/m);
+  return new Map([...packages.matchAll(/^ {2}'?([^\s'][^']*?)'?:\n {4}resolution: (.+)$/gm)].map(([, name, source]) => [name, source]));
+}
+
+/** Chaque paquet que le verrou ajoute ou retire se voit, quoi que change d'autre le commit : c'est lui que la CI installe. */
+function lockRule({ sha, parents, paths, notices }) {
+  if (!paths.includes(LOCK)) return [];
+  const known = parents.map((parent) => lockedPackages(show(parent, LOCK)));
+  const after = lockedPackages(show(sha, LOCK));
+  const added = [...after.keys()].filter((name) => !known.some((list) => list.has(name)));
+  const removed = known.length === 0 ? [] : [...known[0].keys()].filter((name) => !after.has(name) && known.every((list) => list.has(name)));
+  const moves = [...added.map((name) => `+ ${name}`), ...removed.map((name) => `− ${name}`)];
+  if (moves.length > 0) notices.push(`${LOCK} : ${moves.join(", ")}`);
+  // Une version publiée ne change jamais : une autre empreinte sous le même numéro est un autre paquet.
+  const swapped = [...after].filter(([name, source]) => known.some((list) => list.has(name)) && !known.some((list) => list.get(name) === source));
+  return swapped.map(([name]) => say(`${LOCK}, ${name} : même version, autre empreinte`, `${LOCK}, ${name}: same version, another fingerprint`));
 }
 
 const EXAMPLES = "docs/format/vectors.json";
@@ -214,37 +305,40 @@ function examples(text) {
 }
 
 /** Un lien déjà envoyé ressemble à ces exemples : on en ajoute, on n'en change aucun, sinon il ne s'ouvrirait plus. */
-function examplesRule({ sha, parent, paths }) {
-  const kept = new Set(paths.includes(EXAMPLES) ? examples(show(sha, EXAMPLES)) : examples(show(parent, EXAMPLES)));
-  const lost = examples(show(parent, EXAMPLES)).filter((example) => !kept.has(example));
-  const files = paths.filter((path) => /^docs\/format\/.+\.bin$/.test(path) && show(parent, path) !== null);
+function examplesRule({ sha, parents, paths }) {
+  const kept = new Set(examples(show(sha, EXAMPLES)));
+  const lost = paths.includes(EXAMPLES) ? parents.flatMap((parent) => examples(show(parent, EXAMPLES))).filter((example) => !kept.has(example)) : [];
+  const files = paths.filter((path) => /^docs\/format\/.+\.bin$/.test(path) && parents.some((parent) => show(parent, path) !== null));
   if (lost.length + files.length === 0) return [];
   const what = [...lost.map((example) => `${example.slice(0, 60)}…`), ...files].join(", ");
   return [say(`exemples publiés changés ou retirés : ${what}. Un format qui change devient v2, à côté de v1`, `published examples changed or removed: ${what}. A format that changes becomes v2, next to v1`)];
 }
 
-/** Une fusion n'est relue que pour ce que quelqu'un y a écrit à la main : ses commits le sont un par un. */
-function reviewMerge(sha, notices, words) {
-  const byHand = git("show", "--remerge-diff", "--format=", "-U0", "--no-color", sha) ?? "";
-  if (byHand.trim() === "") return [];
-  notices.push(say("fusion retouchée à la main : git show --remerge-diff", "merge edited by hand: git show --remerge-diff"));
-  return leaks(byHand, words);
+/**
+ * À quoi un commit se compare : à son parent ; s'il n'en a pas, à un dossier vide ; et une fusion, à ce que git
+ * aurait écrit seul, pour ne relire que ce qu'une personne y a mis. Ses commits, eux, le sont un par un.
+ */
+function comparedTo(parents) {
+  if (parents.length === 0) return (git("hash-object", "-t", "tree", "/dev/null") ?? "").trim();
+  if (parents.length === 1) return parents[0];
+  // git rend l'arbre même quand il reste des conflits, qu'il laisse marqués ; son code de sortie le dit seulement.
+  const { stdout } = spawnSync("git", ["merge-tree", "--write-tree", "--allow-unrelated-histories", ...parents], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+  return /^[0-9a-f]{40,64}$/m.exec(stdout ?? "")?.[0] ?? null;
 }
 
 /** Ce qui ne va pas dans un commit, et ce qu'il faut y relire. */
 function reviewCommit(sha, words) {
-  const [parent, ...others] = lines(git("rev-list", "--parents", "-n", "1", sha)).join("").split(" ").slice(1);
+  const parents = (git("rev-list", "--parents", "-n", "1", sha) ?? "").trim().split(" ").slice(1);
   const message = git("log", "-1", "--format=%B", sha) ?? "";
   const identity = git("log", "-1", "--format=%an <%ae> %cn <%ce>", sha) ?? "";
   const notices = [];
-  const problems = [...messageProblems(message, words), ...hidden(identity, words)];
-  if (others.length > 0) return { problems: [...problems, ...reviewMerge(sha, notices, words)], notices };
-  const from = parent ?? (git("hash-object", "-t", "tree", "/dev/null") ?? "").trim();
-  problems.push(...leaks(diffOf(from, sha), words));
-  if (parent !== undefined) {
-    const commit = { sha, parent, message, notices, paths: lines(git("diff", "--name-only", "--no-renames", parent, sha)) };
-    for (const rule of [sensitiveRule, testsRule, dependencyRule, examplesRule]) problems.push(...rule(commit));
-  }
+  const problems = [...messageProblems(message, words), ...leakedIn(message, []), ...hidden(identity, words)];
+  const base = comparedTo(parents);
+  if (base === null) return { problems: [...problems, say("fusion que git ne sait pas refaire : elle réunit deux branches, pas plus", "a merge that git cannot redo: it joins two branches, no more")], notices };
+  const paths = changedPaths([base, sha]);
+  if (parents.length > 1 && paths.length > 0) notices.push(say("fusion retouchée à la main : git show --remerge-diff", "merge edited by hand: git show --remerge-diff"));
+  problems.push(...secretFiles(changedPaths([base, sha], { present: true })), ...leaks(diffOf(base, sha), words));
+  for (const rule of [sensitiveRule, testsRule, dependencyRule, lockRule, examplesRule]) problems.push(...rule({ sha, base, parents, message, notices, paths }));
   return { problems, notices };
 }
 
@@ -269,20 +363,12 @@ function reviewRange(args, base) {
   return { problems: reviewed.flatMap(({ problems }) => problems), notices: reviewed.flatMap(({ notices }) => notices), read: reviewed.length };
 }
 
-/** L'étiquette est-elle signée par la clé de déploiement que main épingle ? */
-function isSigned(sha) {
-  const pinned = /signingKeyFingerprint:\s*"([0-9A-F]{40})"/.exec(show("origin/main", "src/project/config/index.ts") ?? "")?.[1];
-  const { status, stderr } = spawnSync("git", ["verify-tag", "--raw", sha], { encoding: "utf8" });
-  const signature = stderr.split("\n").find((line) => line.startsWith("[GNUPG:] VALIDSIG "));
-  return status === 0 && pinned !== undefined && signature?.trim().split(" ").at(-1) === pinned;
-}
-
 const NOBODY = /^0+$/;
 
 /** Ce que seul le propriétaire décide, pour une référence qui part. */
 function ownerProblem({ localSha, remoteRef }) {
   if (remoteRef.startsWith("refs/tags/deploy-")) {
-    return NOBODY.test(localSha) || !isSigned(localSha) ? say(`${remoteRef} : une étiquette deploy-… se pose avec pnpm deploy:prod, par le propriétaire`, `${remoteRef}: a deploy-… tag is created by pnpm deploy:prod, by the owner`) : null;
+    return say(`${remoteRef} : GitHub la pose lui-même, après une mise en ligne approuvée (pnpm deploy:prod)`, `${remoteRef}: GitHub creates it by itself, after an approved deployment (pnpm deploy:prod)`);
   }
   if (approval !== "" || (remoteRef !== PROTECTED && !NOBODY.test(localSha))) return null;
   // Le message ne donne pas la façon de passer outre : elle est dans AGENTS.md, après ce qu'elle engage.
@@ -295,24 +381,40 @@ function ownerProblem({ localSha, remoteRef }) {
 
 /** `pnpm check` lit l'arbre du dossier : il ne dit rien d'un autre commit, ni d'un changement oublié. */
 function treeProblem(localSha) {
-  const same = (git("rev-parse", "HEAD") ?? "").trim() === localSha && (git("status", "--porcelain") ?? "").trim() === "";
+  const pushed = (git("rev-parse", `${localSha}^{commit}`) ?? "").trim();
+  const same = (git("rev-parse", "HEAD") ?? "").trim() === pushed && (git("status", "--porcelain") ?? "").trim() === "";
   return same
     ? null
     : say("ce qui part n'est pas ce qui sera contrôlé : poussez depuis le dossier qui a ce commit, sans rien d'autre dedans (git status)", "what is pushed is not what will be checked: push from the folder that has this commit, with nothing else in it (git status)");
 }
 
-/** Relit ce qui part. `branches` : il y a des commits à contrôler, et pas seulement une étiquette ou un effacement. */
+/** Le message d'une étiquette part avec elle, sans passer par un commit. */
+function tagProblems(localSha, remoteRef, words) {
+  const text = (git("cat-file", "-t", localSha) ?? "").trim() === "tag" ? (git("cat-file", "tag", localSha) ?? "") : "";
+  return leakedIn(text, words).map((kind) => `${remoteRef} : ${kind}`);
+}
+
+/** Les commits que cette référence publierait, branche ou étiquette. */
+function publishedBy(localSha, remoteSha) {
+  const known = !NOBODY.test(remoteSha) && git("cat-file", "-e", remoteSha) !== null;
+  return known ? [`${remoteSha}..${localSha}`] : [localSha, "--not", "--remotes"];
+}
+
+/** Relit ce qui part. `commits` : il y en a de nouveaux, à contrôler, et pas seulement un nom ou un effacement. */
 function reviewPush(input) {
-  const result = { problems: [], notices: [], read: 0, branches: false };
+  const result = { problems: [], notices: [], read: 0, commits: false };
   for (const line of lines(input)) {
     const [, localSha = "", remoteRef = "", remoteSha = ""] = line.split(" ");
-    const branch = !NOBODY.test(localSha) && remoteRef.startsWith("refs/heads/");
-    const refused = [ownerProblem({ localSha, remoteRef }), branch ? treeProblem(localSha) : null];
-    result.problems.push(...refused.filter((problem) => problem !== null));
-    if (!branch) continue;
-    result.branches = true;
-    const known = !NOBODY.test(remoteSha) && git("cat-file", "-e", remoteSha) !== null;
-    const found = reviewRange(known ? [`${remoteSha}..${localSha}`] : [localSha, "--not", "--remotes"], "origin/main");
+    const refused = ownerProblem({ localSha, remoteRef });
+    if (refused !== null) result.problems.push(refused);
+    if (NOBODY.test(localSha)) continue;
+    result.problems.push(...tagProblems(localSha, remoteRef, privateWords()));
+    const range = publishedBy(localSha, remoteSha);
+    if (lines(git("rev-list", "--max-count=1", ...range)).length === 0) continue;
+    result.commits = true;
+    const elsewhere = treeProblem(localSha);
+    if (elsewhere !== null) result.problems.push(elsewhere);
+    const found = reviewRange(range, MAIN);
     result.problems.push(...found.problems);
     result.notices.push(...found.notices);
     result.read += found.read;
@@ -321,18 +423,22 @@ function reviewPush(input) {
 }
 
 function reviewStaged() {
-  const problems = leaks(git("diff", "--cached", "-U0", "--no-color", "--no-ext-diff") ?? "", privateWords());
+  const problems = [...secretFiles(changedPaths(["--cached"], { present: true })), ...leaks(git(...DIFF, "--cached") ?? "", privateWords())];
   if ((git("symbolic-ref", "--quiet", "HEAD") ?? "").trim() === PROTECTED && approval === "") {
     problems.push(say("on ne commite pas sur main : travaillez sur une branche", "do not commit on main: work on a branch"));
   }
   return { problems, notices: [], read: 0 };
 }
 
+/** Une ligne pour chacun, sans caractère qui en efface une autre. */
+const onOneLine = (item) => printable(item).replaceAll("\n", " ");
+
 /** En CI, le verdict et la liste à relire vont aussi dans le résumé du job. */
 function writeJobSummary({ problems, notices }) {
   const file = process.env.GITHUB_STEP_SUMMARY;
   if (!file) return;
-  const section = (title, items) => (items.length === 0 ? [] : [`#### ${title}`, "", ...items.map((item) => `- ${item}`), ""]);
+  // Quatre espaces devant : du texte brut, où un titre de commit ne peut ni fermer un bloc, ni en cacher un autre.
+  const section = (title, items) => (items.length === 0 ? [] : [`#### ${title}`, "", ...items.map((item) => `    ${onOneLine(item)}`), ""]);
   const found = [...section(say("À reprendre", "To fix"), problems), ...section(say("À relire avant la fusion", "To review before merging"), notices)];
   const text = found.length === 0 ? [say("Rien à signaler.", "Nothing to report."), ""] : found;
   appendFileSync(file, [`### ${say("Relecture des commits", "Commit review")}`, "", ...text, ""].join("\n"));
@@ -342,11 +448,11 @@ function run([mode, value, ...others]) {
   if (mode === "--message") return { problems: messageProblems(readFileSync(value, "utf8"), privateWords()), notices: [], read: 0 };
   if (mode === "--staged") return reviewStaged();
   if (mode === "--push") return reviewPush(readFileSync(0, "utf8"));
-  const range = mode ?? "origin/main..HEAD";
-  return reviewRange([range, ...(value === undefined ? [] : [value, ...others])], range.includes("..") ? (range.split("..")[0] ?? "") : "origin/main");
+  const range = mode ?? `${MAIN}..HEAD`;
+  return reviewRange([range, ...(value === undefined ? [] : [value, ...others])], range.includes("..") ? (range.split("..")[0] ?? "") : MAIN);
 }
 
-const listed = (title, items) => [`${title} :`, ...items].join("\n  - ");
+const listed = (title, items) => [`${title} :`, ...items.map(onOneLine)].join("\n  - ");
 
 if (import.meta.main) {
   const result = run(process.argv.slice(2));
@@ -357,6 +463,6 @@ if (import.meta.main) {
     process.exit(1);
   }
   if (result.read > 0) console.log(say(`${result.read} commit(s) relu(s), rien à reprendre.`, `${result.read} commit(s) reviewed, nothing to fix.`));
-  // Le hook de push lance ensuite `pnpm check`, sauf s'il ne part qu'une étiquette ou un effacement.
-  if (result.branches === false) process.exit(3);
+  // Le hook de push lance ensuite `pnpm check`, sauf si aucun commit nouveau ne part.
+  if (result.commits === false) process.exit(3);
 }

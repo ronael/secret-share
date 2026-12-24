@@ -8,3 +8,8 @@ export const french = /^fr(?:[_.-]|$)/i.test(systemLanguage);
 export function say(fr, en) {
   return french ? fr : en;
 }
+
+/** Un texte venu d'ailleurs, sans ses caractères invisibles, qui effaceraient ou retourneraient des lignes à l'écran. */
+export function printable(text) {
+  return text.replace(/[^\P{C}\n]/gu, "\ufffd");
+}
