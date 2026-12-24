@@ -16,8 +16,8 @@ const REWRITE = "\r\u001b[K";
 /** Dans les textes du site, il retient deux mots sur la même ligne. Un terminal l'ignore, ou l'affiche. */
 const WORD_JOINER = "\u2060";
 /**
- * Après une fin de ligne, le temps de voir si la suite d'un texte collé arrive. Sans cela, les
- * lignes suivantes partiraient au terminal, qui les prendrait pour des commandes.
+ * Une fois la saisie finie, le temps de voir si la suite d'un texte collé arrive. Sans cela, elle
+ * partirait au terminal, qui la prendrait pour des commandes.
  */
 const PASTE_PAUSE_MS = 50;
 
@@ -139,9 +139,8 @@ export class NodeTerminal implements Terminal {
       (typed, done) => {
         clearTimeout(pause);
         const state = line.push(typed);
-        if (state === "interrupted") this.#options.interrupt();
-        if (state === "ended") done(line.text);
-        if (state === "entered") pause = setTimeout(() => done(line.text), PASTE_PAUSE_MS);
+        if (state === "more") return;
+        pause = setTimeout(() => (state === "interrupted" ? this.#options.interrupt() : done(line.text)), PASTE_PAUSE_MS);
       },
       true,
     );
