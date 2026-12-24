@@ -186,6 +186,42 @@ describe("frontières", () => {
     }
   });
 
+  it("ne laisse le chiffrement et le protocole toucher à rien de l'appareil", () => {
+    // Une phrase étirée gardée « pour la fois d'après », une mesure du temps de calcul : tout part d'ici.
+    const device = /\b(?:navigator|window|document|location|history|globalThis|self|process|performance)\s*(?:\?\.|[.[])/;
+    expect(using(device).filter((path) => /^(?:crypto|shared|project)\//.test(path))).toEqual([]);
+  });
+
+  it("garde l'outil à un seul réseau, un certificat vérifié, et sa sortie à un seul endroit", () => {
+    const tool = (paths: string[]) => paths.filter((path) => path.startsWith("cli/"));
+    // Un vieux Node, un proxy ou un certificat fait maison : la tentation de ne plus vérifier commence par un de ces mots.
+    expect(tool(using(/NODE_TLS_REJECT_UNAUTHORIZED|rejectUnauthorized:\s*(?!true\b)|checkServerIdentity/))).toEqual([]);
+    expect(tool(using(/node:child_process|node:worker_threads|node:cluster|node:vm|node:inspector/))).toEqual([]);
+    // Une demande écrite sur la sortie d'erreur échapperait à la règle « no-console ».
+    expect(tool(using(/\bprocess\b/))).toEqual(["cli/adapters/node-terminal.ts", "cli/main.ts"]);
+    expect(where((path) => path === "cli/adapters/node-terminal.ts").filter(({ code }) => /process\.env/.test(code))).toEqual([]);
+  });
+
+  it("ne donne les totaux et l'effacement sans jeton qu'au tableau de bord", () => {
+    expect(using(/\.(?:totals|dailyTotals|neutralize)\(/)).toEqual([
+      "dashboard/worker/index.ts",
+      "worker/operations.ts",
+      // L'objet d'un secret passe l'ordre à la demande qu'il abrite peut-être.
+      "worker/secret-box.ts",
+    ]);
+  });
+
+  it("n'écrit une adresse de l'API que dans les deux protocoles, où une liste fermée les compte", () => {
+    // Une adresse écrite sur place échapperait aux tests, qui essaient chacune de celles-là sans jeton ni session.
+    expect(using(/(["'`])(?:[A-Z]+ )?\/api\/[\w/-]*\w\1/)).toEqual(["dashboard/protocol.ts", "shared/protocol.ts"]);
+  });
+
+  it("compare chaque empreinte sans que la durée dise où elle diffère", () => {
+    // Aucun test de comportement ne le verrait : la fonction et son seul appelant sont nommés ici.
+    expect(using(/timingSafeEqual/)).toEqual(["worker/digest.ts"]);
+    expect(where((path) => path === "worker/digest.ts").map(({ code }) => /crypto\.subtle\.timingSafeEqual\(left, right\)/.test(code))).toEqual([true]);
+  });
+
   it("n'insère jamais de HTML par chaîne de caractères", () => {
     for (const file of where(inPage)) {
       expect(file.code, file.path).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|dangerouslySetInnerHTML|document\.write|\beval\(|new Function\(|createContextualFragment|DOMParser|HTMLUnsafe|srcdoc|trustedTypes/i);

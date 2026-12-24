@@ -79,7 +79,8 @@ describe("garde-fous : la configuration de Cloudflare", () => {
 
   it("ne garde aucune ligne par requête", () => {
     // docs/security.fr.md : ni adresse IP, ni chemin conservés.
-    for (const config of [site, dashboard]) expect(config.observability).toEqual({ enabled: true, logs: { invocation_logs: false } });
+    // Une trace dirait de chaque demande la clé R2 touchée, donc l'identifiant du secret : éteintes en toutes lettres.
+    for (const config of [site, dashboard]) expect(config.observability).toEqual({ enabled: true, logs: { invocation_logs: false }, traces: { enabled: false } });
   });
 
   it("garde chaque classe d'objets, avec ce qu'elle a déjà rangé", () => {
@@ -92,6 +93,11 @@ describe("garde-fous : la configuration de Cloudflare", () => {
 
 describe("garde-fous : les paquets", () => {
   const manifest = json("package.json") as Record<string, Record<string, string>> & { pnpm: Record<string, string[]> };
+
+  it("n'a dans package.json aucune clé que personne n'a relue", () => {
+    // « resolutions », « overrides », « imports » ou « workspaces » changent ce qui s'installe ou ce qui se charge.
+    expect(Object.keys(manifest).toSorted()).toEqual(["dependencies", "devDependencies", "engines", "license", "name", "packageManager", "pnpm", "private", "scripts", "type"]);
+  });
 
   it("ne livre au navigateur que React et Motion, à une version exacte", () => {
     // Chaque bibliothèque livrée voit les secrets en clair.
@@ -179,7 +185,8 @@ describe("garde-fous : la CI", () => {
 
   it("joue tous les contrôles, puis construit et signe loin de leurs paquets", () => {
     expect(jobsOf("ci.yml")).toEqual({
-      check: ["checkout", "setup-node", "|", "corepack enable", "pnpm install --frozen-lockfile", "pnpm check", "pnpm e2e"],
+      // Les gardes d'abord, par leur propre commande : une pull request pourrait vider « pnpm check » de ce qu'il lance.
+      check: ["checkout", "setup-node", "|", "corepack enable", "pnpm install --frozen-lockfile", "node_modules/.bin/vitest run --config vitest.node.config.ts test/node/guards.test.ts", "pnpm check", "pnpm e2e"],
       build: ["checkout", "setup-node", "corepack enable", "pnpm install --frozen-lockfile", "node scripts/build.mjs", "upload-artifact"],
       // Ses étapes, toutes : récupérer les listes d'empreintes, les réunir, les signer. Rien du dépôt ne tourne ici.
       attest: ["download-artifact", String.raw`jq -r 'to_entries[] | "\(.value)  \(.key[1:])"' manifest.json cli-manifest.json > files.sha256`, "attest"],
@@ -369,6 +376,11 @@ request({ hostname: "x.example", rejectUnauthorized: false });
     for (const config of [node, worker]) expect(config).not.toMatch(/\b(?:exclude|retry|bail|allowOnly|passWithNoTests|dangerouslyIgnoreUnhandledErrors|onUnhandledError|testNamePattern|skip)\b/);
     // Un fichier de test posé ailleurs ne serait jamais joué.
     expect(sources.filter((path) => /\.(?:test|spec)\./.test(path) && !/^test\/(?:node|worker)\/.*\.test\.ts$/.test(path))).toEqual([]);
+  });
+
+  it("n'écrit aucune valeur attendue que vitest peut récrire de lui-même", () => {
+    // « vitest -u » remplace un instantané par ce que rend le code du moment, faute comprise.
+    expect(sources.filter((path) => /^test\/(?!sabotages\/|node\/guards\.)/.test(path) && /toMatch(?:Inline|File)?Snapshot/.test(read(path)))).toEqual([]);
   });
 
   it("ne saute un test que là où c'est écrit ici", () => {

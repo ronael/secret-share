@@ -53,6 +53,8 @@ jobs:
           node "$RUNNER_TEMP/review/review-commits.mjs" "$BASE..$HEAD_SHA"
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
+      # Les gardes, par leur propre commande : une pull request pourrait vider « pnpm check » de ce qu'il lance.
+      - run: node_modules/.bin/vitest run --config vitest.node.config.ts test/node/guards.test.ts
       - run: pnpm check
       # Le contrôle du site en ligne, joué sur un Worker local dans le Google Chrome de
       # l'image Ubuntu : un texte et un fichier créés, ouverts, puis refusés à un second navigateur.

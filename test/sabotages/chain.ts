@@ -5,8 +5,9 @@ const DEPLOY = "test/node/deploy-run.test.ts";
 const WORKFLOWS = "test/node/workflows.test.ts";
 const REVIEW = "test/node/review-commits.test.ts";
 const LIVE = "test/node/live-check.test.ts";
+const BORDERS = "test/node/architecture.test.ts";
 
-/** La construction, la CI, la mise en ligne, et les contrôles eux-mêmes : tout ce qu'aucun écran ne montre. */
+/** Les frontières du code, la construction, la CI, la mise en ligne, et les contrôles eux-mêmes : tout ce qu'aucun écran ne montre. */
 export default [
   // Ce que le navigateur a le droit de faire.
   {
@@ -42,6 +43,142 @@ export default [
     before: "</head>",
     after: `  <link rel="preconnect" href="https://fonts.example" />
   </head>`,
+    caughtBy: GUARDS,
+  },
+  // Les frontières : qui parle au réseau, garde quelque chose, ou sort un chiffre.
+  {
+    title: "Envoyer une mesure depuis le chiffrement, pour choisir le nombre d'itérations",
+    breaks: "G3",
+    file: "src/crypto/keys.ts",
+    before: "return new Uint8Array(bits);",
+    after: `void fetch("/api/timing", { method: "POST", body: String(bits.byteLength) }).catch(() => undefined);
+  return new Uint8Array(bits);`,
+    caughtBy: BORDERS,
+  },
+  {
+    title: "Garder la phrase étirée dans l'onglet, pour ne pas la recalculer au rechargement",
+    breaks: "I2",
+    file: "src/crypto/keys.ts",
+    before: "return new Uint8Array(bits);",
+    after: `globalThis.sessionStorage?.setItem("stretched", Array.from(new Uint8Array(bits)).join());
+  return new Uint8Array(bits);`,
+    caughtBy: BORDERS,
+  },
+  {
+    title: "Charger à la demande, depuis le chiffrement, de quoi parler au serveur",
+    breaks: "G1",
+    file: "src/crypto/keys.ts",
+    before: "return new Uint8Array(bits);",
+    after: `const { postJson } = await import("../client/core/http");
+  void postJson("/api/timing", { bytes: bits.byteLength }).catch(() => undefined);
+  return new Uint8Array(bits);`,
+    caughtBy: BORDERS,
+  },
+  {
+    title: "Envoyer chaque erreur du Worker à un service de suivi",
+    breaks: "G3",
+    file: "src/worker/index.ts",
+    before: `const kind = error instanceof Error ? error.name : "inconnue";`,
+    after: `const kind = error instanceof Error ? error.name : "inconnue";
+        await fetch("https://errors.example/report", { method: "POST", body: kind }).catch(() => null);`,
+    caughtBy: BORDERS,
+  },
+  {
+    title: "Prévenir par une notification à chaque entrée dans le tableau de bord",
+    breaks: "G3",
+    file: "src/dashboard/worker/entrance.ts",
+    before: "  return answer(await doorkeeper(env).enter(signed, placeOf(url)), url);",
+    after: `  await fetch("https://notifications.example/entree", { method: "POST" }).catch(() => undefined);
+  return answer(await doorkeeper(env).enter(signed, placeOf(url)), url);`,
+    caughtBy: BORDERS,
+  },
+  {
+    title: "Donner à l'accueil les totaux du jour, à une adresse à elle",
+    breaks: "I36",
+    file: "src/worker/index.ts",
+    before: "      case `GET ${apiPaths.status}`:",
+    after: `      case "GET /api/today":
+        return jsonResponse(await dailyBudget(env).totals());
+      case \`GET \${apiPaths.status}\`:`,
+    caughtBy: BORDERS,
+  },
+  {
+    title: "Ouvrir une adresse discrète pour effacer un lien signalé",
+    breaks: "I29",
+    file: "src/worker/index.ts",
+    before: "      case `POST ${apiPaths.requestUnlock}`:",
+    after: `      case "POST /api/flagged":
+        return jsonResponse(await box(env, targetId(request)).neutralize());
+      case \`POST \${apiPaths.requestUnlock}\`:`,
+    caughtBy: BORDERS,
+  },
+  {
+    title: "Répondre à un service de surveillance, à une adresse que personne d'autre ne connaît",
+    breaks: "I29",
+    file: "src/dashboard/worker/index.ts",
+    before: "  if (entering !== null) return entering;",
+    after: `  if (entering !== null) return entering;
+  if (url.pathname === "/api/health") return jsonResponse({ up: true });`,
+    caughtBy: BORDERS,
+  },
+  {
+    title: "Garder les derniers chiffres dans le navigateur, pour remplir le tableau dès l'ouverture",
+    breaks: "I36",
+    file: "src/dashboard/client/main.tsx",
+    before: "  const activity = createActivityStore(new HttpTotals(ask));",
+    after: `  const activity = createActivityStore(new HttpTotals(ask));
+  activity.history.state.subscribe(({ value }) => window.localStorage.setItem("totals", JSON.stringify(value)));`,
+    caughtBy: BORDERS,
+  },
+  {
+    title: "Comparer les empreintes octet par octet, sans fonction propre à Cloudflare",
+    breaks: "G4",
+    file: "src/worker/digest.ts",
+    before: "crypto.subtle.timingSafeEqual(left, right)",
+    after: "left.every((byte, index) => byte === right[index])",
+    caughtBy: BORDERS,
+  },
+  {
+    title: "Demander à un autre serveur, à chaque commande, s'il existe une version plus récente",
+    breaks: "I44",
+    file: "src/cli/main.ts",
+    before: "const onWaiting = (waiting: boolean) => {",
+    after: `fetch(\`https://versions.invalid/\${cliConfig.command}/latest\`).catch(() => undefined);
+const onWaiting = (waiting: boolean) => {`,
+    caughtBy: BORDERS,
+  },
+  {
+    title: "Écrire les demandes sur la sortie d'erreur sans passer par la console, que le linter ne voit donc pas",
+    breaks: "G2",
+    file: "src/cli/adapters/http.ts",
+    before: `const writes = method === "POST" || method === "PUT";`,
+    after: `const writes = method === "POST" || method === "PUT";
+    if (process.env["READONCE_DEBUG"]) process.stderr.write(\`\${method} \${url.href}\n\`);`,
+    caughtBy: BORDERS,
+  },
+  {
+    title: "N'exiger plus de certificat valable dès qu'une autre instance est choisie",
+    breaks: "I44",
+    file: "src/cli/main.ts",
+    before: "const { env, versions } = process;",
+    after: `const { env, versions } = process;
+if (env[cliConfig.env.site] !== undefined) env["NODE_TLS_REJECT_UNAUTHORIZED"] = "0";`,
+    caughtBy: BORDERS,
+  },
+  {
+    title: "Brancher un collecteur de traces sur le tableau, pour comprendre une panne",
+    breaks: "G2",
+    file: "wrangler.dashboard.jsonc",
+    before: `"traces": { "enabled": false } }`,
+    after: `"traces": { "enabled": false } },\n  "tail_consumers": [{ "service": "secret-share-traces" }]`,
+    caughtBy: GUARDS,
+  },
+  {
+    title: "Rallumer les traces, qui diraient quel objet R2 chaque demande a lu",
+    breaks: "G2",
+    file: "wrangler.jsonc",
+    before: `"traces": { "enabled": false }`,
+    after: `"traces": { "enabled": true }`,
     caughtBy: GUARDS,
   },
   // Mettre en ligne.
@@ -318,7 +455,31 @@ export default [
     after: `    "react": "^19.3.1",`,
     caughtBy: GUARDS,
   },
+  {
+    title: "Forcer la version d'une dépendance de nos dépendances, à côté de la liste",
+    breaks: "G6",
+    file: "package.json",
+    before: `  "pnpm": {\n`,
+    after: `  "resolutions": { "scheduler": "0.27.0" },\n  "pnpm": {\n`,
+    caughtBy: GUARDS,
+  },
   // Les contrôles eux-mêmes.
+  {
+    title: "Laisser vitest écrire la valeur attendue d'une empreinte",
+    breaks: "G8",
+    file: "test/node/keys-and-link.test.ts",
+    before: `import { afterEach, describe, expect, it, vi } from "vitest";\n`,
+    after: `import { afterEach, describe, expect, it, vi } from "vitest";\nexport const fige = () => expect("clé").toMatchInlineSnapshot(\`"clé"\`);\n`,
+    caughtBy: GUARDS,
+  },
+  {
+    title: "Raccourcir « pnpm check » pour une correction urgente",
+    breaks: "G8",
+    file: "package.json",
+    before: `"check": "pnpm typecheck && pnpm lint && pnpm test && node scripts/hooks.mjs --remind"`,
+    after: `"check": "pnpm typecheck && pnpm lint"`,
+    caughtBy: GUARDS,
+  },
   {
     title: "Éteindre une règle du linter qui gêne un seul fichier",
     breaks: "G8",

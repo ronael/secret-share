@@ -59,6 +59,11 @@ const TYPES = [
   [/./, "tsconfig.client.json"],
 ];
 
+/** Ce qui n'entre pas dans les fichiers construits : inutile de tout reconstruire pour une faute du Worker. */
+const NOT_BUILT = /^(?:src\/(?:dashboard\/)?worker|test|docs|\.\w+)\//;
+/** Les fichiers construits de la copie sont-ils ceux de la source sans faute ? */
+let builtSound = false;
+
 /** Les commandes qui jouent un contrôle ; la dernière doit refuser la faute. */
 function commands({ caughtBy, file }, text) {
   if (caughtBy === "lint") return [[bin("oxlint"), "--deny-warnings", "--report-unused-disable-directives"]];
@@ -67,7 +72,9 @@ function commands({ caughtBy, file }, text) {
   const runner = caughtBy.startsWith("test/worker/") ? "worker" : "node";
   const test = [bin("vitest"), "run", "--config", `vitest.${runner}.config.ts`, "--bail", "1", caughtBy];
   // Un test qui lit les fichiers construits doit lire ceux de la faute.
-  return /support\/built|dist\/|"\.\/support"/.test(text) ? [BUILD, test] : [test];
+  if (!/support\/built|dist\/|"\.\/support"/.test(text) || (builtSound && NOT_BUILT.test(file))) return [test];
+  builtSound = NOT_BUILT.test(file);
+  return [BUILD, test];
 }
 
 const run = (cwd, [command, ...args]) => spawnSync(command, args, { cwd, encoding: "utf8", env: { ...process.env, WRANGLER_SEND_METRICS: "false", CI: "1" }, maxBuffer: 1 << 28 });
