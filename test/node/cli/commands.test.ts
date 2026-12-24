@@ -238,6 +238,17 @@ describe("phrase de passe", () => {
     expect((await type(["open", link], { env, answers: ["cheval agrafe"] })).terminal.output).toBe("a");
   });
 
+  it("ne part pas non plus vers une adresse qui ressemble à la bonne : le nom entier compte, le port et le https aussi", async () => {
+    const { link } = await send("a", "cheval agrafe");
+    const { domain } = projectConfig;
+    const lookalikes = [`https://www.${domain}`, `https://x${domain}`, `https://${domain}.pli.exemple`, `https://${domain}:8443`].map((address) => [address, SITE] as const);
+    for (const [address, site] of [...lookalikes, ["http://localhost:8787", "https://localhost:8787"] as const]) {
+      const { exit, said, connected } = await type(["open", link.replace(SITE, address)], { env: { site, passphrase: "cheval agrafe" } });
+      expect({ exit, connected }, address).toEqual({ exit: EXIT.usage, connected: [] });
+      expect(said).toContain(texts.passphrase.elsewhere);
+    }
+  });
+
   it("fausse, elle se redemande ; donnée par une variable, elle ne coûte qu'un essai", async () => {
     const { link } = await send("a", "cheval agrafe");
     const typed = await type(["open", link], { answers: ["", "faux", "cheval agrafe"] });

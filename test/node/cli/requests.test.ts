@@ -7,6 +7,7 @@ import { EXIT } from "../../../src/cli/exit";
 import { ApiError } from "../../../src/client/core/http";
 import { createSecret } from "../../../src/client/features/create/usecases/create-secret";
 import { buildOwnerLink, parseLinkFragment, parseOwnerFragment } from "../../../src/crypto";
+import { projectConfig } from "../../../src/project/config";
 import { SITE, type Situation, texts, typeOn } from "../support/command-line";
 import { MemoryRequestServer } from "../support/memory-requests";
 import { MemorySecretServer } from "../support/memory-server";
@@ -276,6 +277,14 @@ describe("répondre", () => {
     expect({ exit, asked: terminal.asked }).toEqual({ exit: EXIT.done, asked: [texts.send.ask] });
     expect(terminal.askedHidden).toEqual(terminal.asked);
     expect((await type(["open", privateLink])).link).toBe("hunter2");
+  });
+
+  it("dit d'abord que le lien mène ailleurs que prévu, avant d'y envoyer quoi que ce soit", async () => {
+    const { link } = await ask();
+    // Le serveur ne répond pas : ce qui se lit avant sa panne a été dit sans l'attendre.
+    requests.offline = true;
+    const { said } = await type(["answer", link], { piped: "hunter2", env: { site: "https://pli.exemple" } });
+    expect(said).toBe(`${texts.link.elsewhere(projectConfig.domain, "pli.exemple")}\n${texts.site.follow.problem("network")}`);
   });
 
   it("envoie des fichiers, comme « send »", async () => {

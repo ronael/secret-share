@@ -134,6 +134,24 @@ export default [
     after: String.raw`(url.protocol === "http:" && (isLocal(url) || /^(?:10|192\.168)\./.test(url.hostname)))`,
     caughtBy: "test/node/cli/links.test.ts",
   },
+  {
+    title: "Ne dit plus à qui répond que le lien mène ailleurs : la mise en garde suffit",
+    breaks: "I44",
+    file: "src/cli/commands/shared.ts",
+    before: "      sayWhereItLeads(found, tools);",
+    after: '      if (found.kind !== "request") sayWhereItLeads(found, tools);',
+    caughtBy: "test/node/cli/requests.test.ts",
+  },
+
+  // I45 : la phrase de passe d'un script ne va qu'à son instance.
+  {
+    title: "Donne la phrase de passe d'un script à tout nom qui finit comme le bon : « www. » est la même instance",
+    breaks: "I45",
+    file: "src/cli/commands/shared.ts",
+    before: "origin !== chosenSite(undefined, tools)",
+    after: "!origin.endsWith(new URL(chosenSite(undefined, tools)).host)",
+    caughtBy: "test/node/cli/commands.test.ts",
+  },
 
   // I48 : rien n'agit sur le terminal, et rien ne s'écrit en plus.
   {
