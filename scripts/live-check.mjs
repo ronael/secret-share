@@ -143,9 +143,10 @@ const API_PREFIX = "/api/";
 /**
  * Après « # », ou « %23 » quand une application l'a remplacé, le lien d'un secret porte sa clé, son lien
  * de suivi de quoi l'effacer, et les deux liens d'une demande de quoi y répondre ou en lire la réponse :
- * un export qui en contient un ne doit pas circuler.
+ * un export qui en contient un ne doit pas circuler. Une page du site montre un lien en exemple, sans son
+ * identifiant entier : lui peut circuler.
  */
-const PRIVATE_LINK = /(?:#|%23)[vsdr]\d+\./i;
+const PRIVATE_LINK = /(?:#|%23)[vsdr]\d+\.[\w-]{16}/i;
 
 function parseHar(text) {
   try {

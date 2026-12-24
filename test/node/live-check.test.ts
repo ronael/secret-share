@@ -247,6 +247,12 @@ describe("contrôle d'une visite, sur son export HAR", () => {
     }
   });
 
+  it("laisse passer un lien montré en exemple par une page du site : son identifiant n'est pas entier", async () => {
+    const example = `${PAGE}<dd>#v1.q7YxT2mB…Kd93nRw8</dd> L'identifiant suit « #v1. »`;
+    const manifest = { ...MANIFEST, "/index.html": sha256(example) };
+    expect((await checkHar(har({ ...VISIT, [`${ORIGIN}/`]: { text: example } }), manifest, ORIGIN)).problems).toEqual([]);
+  });
+
   it("refuse un fichier qui n'est pas un export, ou sans page du site", async () => {
     expect((await checkHar("{}", MANIFEST, ORIGIN)).problems).toHaveLength(1);
     expect((await checkHar("pas du JSON", MANIFEST, ORIGIN)).problems).toHaveLength(1);
