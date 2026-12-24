@@ -15,17 +15,25 @@ const READING: readonly (readonly Action[])[] = [
   ["open A wrong", "open B wrong", "withdraw wrong", "status"],
   ["download A", "download B", "received A", "received B"],
 ];
-const REQUEST_ACTIONS: readonly Action[] = ["look", "answer 1", "answer 2", "answer 1 wrong", "collect", "collect wrong", "cancel", "cancel wrong"];
+const REQUEST_ACTIONS: readonly Action[] = [
+  "look", "answer 1", "answer 2", "answer 1 wrong", "collect", "collect wrong", "cancel", "cancel wrong",
+  "keep passkey 1", "keep passkey 2", "keep passkey 1 wrong", "keep passphrase 1", "keep passphrase 2", "keep passphrase 2 wrong", "unlock 1", "unlock 2",
+];
 
 /** Se fait toujours seul : ce que fera R2 ensuite, et un redémarrage. */
 const isLonely = (action: Action): boolean => action.startsWith("r2") || action === "restart";
 
-/** Une vie ordinaire : le secret est lu, repris ou deviné ; la demande reçoit sa réponse, ou s'annule. */
+/** Une vie ordinaire : le secret est lu, repris ou deviné ; la demande reçoit sa réponse, change de phrase, se fait deviner la sienne ou s'annule. */
 function usualLife(dice: Dice, created: Creation): Action[] {
-  if (created === "create request") return dice.pick<Action[]>([["answer 1", "collect"], ["cancel"]]);
+  const guesses = Array.from({ length: limits.openAttempts });
+  if (created === "create request") {
+    const guessed = guesses.map((): Action => "unlock 2");
+    const newPhrase: Action[] = ["unlock 2", "keep passphrase 2", "unlock 1", "unlock 2"];
+    return ["keep passkey 1", "keep passphrase 1", ...dice.pick<Action[]>([["answer 1", "collect", "unlock 1"], newPhrase, [...guessed, "look"], ["cancel"]])];
+  }
   const page = dice.pick(["A", "B", "C"] as const);
   const read: Action[] = [`open ${page}`, `download ${page}`, `received ${page}`];
-  const guessed = Array.from({ length: limits.openAttempts }, () => dice.pick<Action>(["open A wrong", "open B wrong"]));
+  const guessed = guesses.map(() => dice.pick<Action>(["open A wrong", "open B wrong"]));
   const sending: Action[] = isFile(created) ? [...(["part 1", "part 2"] as const).slice(0, partSizes(created).length), "complete"] : [];
   return [...sending, ...dice.pick<Action[]>([read, read, ["withdraw"], guessed])];
 }

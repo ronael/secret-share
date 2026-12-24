@@ -38,6 +38,9 @@ export type Action =
   | `answer ${1 | 2}${Token}`
   | `collect${Token}`
   | `cancel${Token}`
+  // Un double de la clé du lien privé, déposé par qui a fait la demande, puis celui de la phrase de passe, contre son jeton.
+  | `keep ${"passkey" | "passphrase"} ${1 | 2}${Token}`
+  | `unlock ${1 | 2}`
   // Le tableau de bord, l'alarme de l'objet, son redémarrage, et le temps qui passe, en millisecondes.
   | "neutralize"
   | "ring"
@@ -58,7 +61,14 @@ export type Box =
     }
   | { readonly is: "sealed"; readonly until: number; readonly tries: number }
   | { readonly is: "opened"; readonly until: number; readonly by: string }
-  | { readonly is: "request"; readonly until: number; readonly answer: string | null }
+  | {
+      readonly is: "request";
+      readonly until: number;
+      readonly answer: string | null;
+      /** Le dernier double déposé, de chaque sorte. */
+      readonly passkey: string | null;
+      readonly passphrase: { readonly number: string; readonly tries: number } | null;
+    }
   /** `missedBy` : la page qui l'avait ouvert, si elle n'a pas confirmé à temps. `erased` faux : R2 n'a pas répondu, le contenu reste à effacer. */
   | { readonly is: "gone"; readonly until: number; readonly why: string; readonly missedBy: string | null; readonly erased: boolean };
 

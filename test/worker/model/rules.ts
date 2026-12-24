@@ -1,5 +1,5 @@
 /** Toutes les règles du modèle, avec celles qui valent pour un secret comme pour une demande. */
-import { answer, cancel, collect, createRequest, look } from "./request-rules";
+import { answer, cancel, collect, createRequest, keep, look, unlock } from "./request-rules";
 import { complete, create, download, expire, finish, open, part, received, status, withdraw } from "./secret-rules";
 import { type Action, amid, type Around, become, buried, each, isLate, only, type Outcome, type Rule, why, type World } from "./world";
 
@@ -39,6 +39,8 @@ const RULES: Readonly<Record<string, Rule>> = {
   answer,
   collect,
   cancel,
+  keep,
+  unlock,
   neutralize,
   ring,
   clock: (world, _around, milliseconds) => only("", { ...world, now: world.now + Number(milliseconds) }),

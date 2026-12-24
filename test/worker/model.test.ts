@@ -2,7 +2,7 @@
  * Des suites d'actions tirées au hasard, dans des ordres auxquels personne n'a pensé, jouées sur le
  * vrai service et comparées à un modèle tout simple (model/rules.ts) : ouvrir ou reprendre un secret,
  * à plusieurs en même temps, pendant que R2 tombe en panne, que l'objet redémarre ou que l'échéance
- * passe ; répondre à une demande, l'annuler.
+ * passe ; répondre à une demande, l'annuler, y laisser un double de sa clé.
  *
  * `check` rejoue toujours les mêmes. Pour en essayer d'autres, ou rejouer une graine avec `DRAWS=1` :
  *

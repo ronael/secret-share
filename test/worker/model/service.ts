@@ -6,7 +6,7 @@ import { createExecutionContext, evictDurableObject, runDurableObjectAlarm, runI
 import { env } from "cloudflare:workers";
 import { vi } from "vitest";
 import { fromBase64Url, toBase64Url } from "../../../src/shared/base64url";
-import { ANSWER_BYTES, INVITATION_BYTES, KEYRING_BYTES, TEXT_CIPHERTEXT_BYTES } from "../../../src/shared/layout";
+import { ANSWER_BYTES, INVITATION_BYTES, KEYRING_BYTES, SPARE_KEY_BYTES, TEXT_CIPHERTEXT_BYTES } from "../../../src/shared/layout";
 import { apiPaths } from "../../../src/shared/protocol";
 import { sameBytes, sha256 } from "../../../src/worker/digest";
 import { Operations } from "../../../src/worker/index";
@@ -33,6 +33,8 @@ export class Service {
   private readonly owner = randomToken();
   private readonly guest = randomToken();
   private readonly pages: Readonly<Record<string, string>> = { A: randomToken(), B: randomToken(), C: randomToken() };
+  /** Le jeton de chaque phrase de passe. */
+  private readonly phrases: Readonly<Record<string, string>> = { 1: randomToken(), 2: randomToken() };
   private readonly file: Uint8Array<ArrayBuffer>;
   /** De longues valeurs tirées au hasard, et comment les dire dans une réponse. */
   private readonly values: Readonly<Record<string, string>> = {
@@ -41,6 +43,10 @@ export class Service {
     keyring: random(KEYRING_BYTES),
     answer1: random(ANSWER_BYTES),
     answer2: random(ANSWER_BYTES),
+    passkey1: random(SPARE_KEY_BYTES),
+    passkey2: random(SPARE_KEY_BYTES),
+    passphrase1: random(SPARE_KEY_BYTES),
+    passphrase2: random(SPARE_KEY_BYTES),
   };
   private readonly names = new Map<unknown, string>(Object.entries(this.values).map(([name, value]) => [value, name]));
 
@@ -116,6 +122,11 @@ export class Service {
       answer: () => post(apiPaths.requestAnswer, { token: guest, answer: values[`answer${first}`] }),
       collect: () => post(apiPaths.requestCollect, { token: owner }),
       cancel: () => post(apiPaths.requestCancel, { token: owner }),
+      keep: async () => {
+        const tokenHash = first === "passphrase" ? await hashOf(this.phrases[second] ?? "") : undefined;
+        return post(apiPaths.requestSpareKey, { token: owner, kind: first, spareKey: values[first + second], tokenHash });
+      },
+      unlock: () => post(apiPaths.requestUnlock, { token: this.phrases[first] }),
     };
     const request = requests[verb];
     if (request === undefined) throw new Error(`action inconnue : ${verb}`);
