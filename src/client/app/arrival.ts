@@ -27,6 +27,8 @@ export interface KeptLink {
   asked: boolean;
   /** Et elle ne s'ouvre que depuis cet onglet : on n'a rien d'autre pour retrouver sa demande. */
   alone: boolean;
+  /** Le lien envoyé, si c'est par lui qu'on est revenu à sa demande : l'onglet n'en garde pas plus, sauf le temps d'ouvrir. */
+  sentLink: string | null;
 }
 
 /** Une demande dont on attend la réponse. */
@@ -65,9 +67,9 @@ function fieldsOf(state: unknown): Record<string, unknown> {
 }
 
 function keptLink(state: unknown): KeptLink | null {
-  const { link, reader, tried, asked, alone } = fieldsOf(state);
+  const { link, reader, tried, asked, alone, sentLink } = fieldsOf(state);
   if (typeof link !== "string" || !isToken(reader)) return null;
-  return { link, reader, tried: tried === true, asked: asked === true, alone: alone === true };
+  return { link, reader, tried: tried === true, asked: asked === true, alone: alone === true, sentLink: typeof sentLink === "string" ? sentLink : null };
 }
 
 function keptRequest(state: unknown): KeptRequest | null {

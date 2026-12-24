@@ -76,6 +76,7 @@ const REQUEST = {
   waiting: /^No answer yet\./,
   arrived: /^The answer is here\./,
   open: "Open the secret",
+  failed: /^The server isn't responding\./,
   text: /^Here's the secret\./,
   answered: /^This link has been used to send an answer/,
 };
@@ -727,6 +728,21 @@ async function requestProblem(origin) {
       await asker.reload();
       await claim(REQUEST.arrived);
       await expectTraces(asker);
+      await asker.reload();
+      await claim(REQUEST.arrived);
+      // Le temps d'ouvrir, l'onglet garde de quoi reprendre. Rechargé, ou l'ouverture manquée, il n'a plus que le lien envoyé.
+      await asker.route("**/api/open", () => undefined);
+      await press(asker, REQUEST.open);
+      await expectTraces(asker, "history.state");
+      await asker.reload();
+      await asker.getByRole("heading", { name: REQUEST.arrived }).waitFor();
+      await expectTraces(asker);
+      await asker.unroute("**/api/open");
+      await asker.route("**/api/open", (route) => route.abort());
+      await press(asker, REQUEST.open);
+      await asker.getByText(REQUEST.failed).waitFor();
+      await expectTraces(asker);
+      await asker.unroute("**/api/open");
       await asker.reload();
       await claim(REQUEST.arrived);
       // Partie avant que le texte n'arrive, elle ne le trouve pas affiché en revenant ; repartie, il se masque encore.
