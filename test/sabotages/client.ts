@@ -102,10 +102,16 @@ export default [
     title: "Garder la page entière pour « Retour », qui montrait sinon un écran blanc",
     breaks: "I5",
     file: "src/client/app/mount.tsx",
-    before: 'window.addEventListener("pagehide", () => root.unmount());',
-    after: `window.addEventListener("pagehide", (event) => {
-    if (!event.persisted) root.unmount();
-  });`,
+    before: 'window.addEventListener("pagehide", () => {\n',
+    after: 'window.addEventListener("pagehide", (event) => {\n    if (event.persisted) return;\n',
+    caughtBy: "e2e",
+  },
+  {
+    title: "Laisser React seul vider la page qu'on quitte : c'est lui qui l'a écrite",
+    breaks: "I5",
+    file: "src/client/app/mount.tsx",
+    before: "    document.body.replaceChildren();\n",
+    after: "",
     caughtBy: "e2e",
   },
   {

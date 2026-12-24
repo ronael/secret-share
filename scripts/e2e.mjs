@@ -141,9 +141,19 @@ function setAway(away) {
   document.dispatchEvent(new Event("visibilitychange"));
 }
 
-/** Dans la page : on la quitte, et le navigateur la garde telle quelle pour « Retour ». Rend ce qu'il en remontrerait. */
-function leaveForGood() {
+/**
+ * Dans la page : une extension en a mis tout l'écran dans un cadre à elle, puis on la quitte, et le navigateur
+ * la garde telle quelle pour « Retour ». Rend ce qu'il en remontrerait, une fois passé le temps de la reconstruire.
+ */
+async function leaveForGood() {
+  const [shown] = document.getElementById("app").children;
+  const frame = document.createElement("div");
+  shown.replaceWith(frame);
+  frame.append(shown);
+  // React ne trouve plus ce qu'il doit retirer, et le signale : c'est attendu.
+  window.addEventListener("error", (event) => event.preventDefault());
   window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+  await new Promise((resolve) => setTimeout(resolve, 500));
   return document.body.textContent.trim();
 }
 
