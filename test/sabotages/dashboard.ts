@@ -379,6 +379,23 @@ export async function isAdmitted(request: Request, url: URL, env: EntranceEnv): 
     after: "{ id: match[1], origin: url.origin, link: text }",
     caughtBy: "test/node/neutralize.test.ts",
   },
+  // Le contrôle quotidien, que le tableau montre à la personne qui tient le service.
+  {
+    title: "S'en tenir au tri par branche, que GitHub fait déjà, pour compter les contrôles du jour",
+    breaks: "I51",
+    file: "src/dashboard/client/features/health/adapters/github.ts",
+    before: "finishedRuns(checks.filter(({ event }) => CHECK_EVENTS.has(event)))",
+    after: "finishedRuns(checks)",
+    caughtBy: "test/node/dashboard/health.test.ts",
+  },
+  {
+    title: "Compter aussi un contrôle lancé à la main sur une branche, pour l'essayer avant de la fusionner",
+    breaks: "I51",
+    file: "src/dashboard/client/features/health/adapters/github.ts",
+    before: "/runs?branch=main&per_page=60",
+    after: "/runs?per_page=60",
+    caughtBy: "test/node/dashboard/health.test.ts",
+  },
   // Ce qui vaut pour tout le service, et que le tableau tient de son côté.
   {
     title: "Écrire la demande entière dans les journaux du tableau à chaque erreur",
