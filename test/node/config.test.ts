@@ -12,6 +12,7 @@ import {
   TEXT_CIPHERTEXT_BYTES,
 } from "../../src/shared/layout";
 import { receiveWindowSeconds } from "../../src/shared/receive-window";
+import { WRITES_PER_PART, WRITES_PER_SECRET } from "../shared/writes";
 
 /** Lit une configuration de wrangler en retirant les commentaires de ligne (aucune chaîne n'y contient « // »). */
 function readWranglerConfig(file = "wrangler.jsonc"): Record<string, unknown> {
@@ -182,14 +183,12 @@ describe("configuration", () => {
   it("tient dans l'offre gratuite des Durable Objects, même au plafond du jour", () => {
     const { countedFailures, countedPartMinBytes, daily, lineShares, spareKeyUses } = projectConfig.limits;
     const { creations, bytes } = daily;
-    // Au plus une vingtaine d'écritures par secret, de sa création à la fin de sa trace,
-    // essais ratés compris, une pour compter cette fin dans les totaux du jour, 3 par morceau
-    // de fichier, dont son volume au compteur du jour, et une par erreur que le service compte
-    // encore : l'offre en permet 100 000 par jour. Au pire, un script renvoie le même petit morceau
-    // tant que le volume du jour l'accepte ; ensuite, un morceau refusé n'écrit rien. Compter la part
-    // de chaque connexion n'en ajoute que 3 par jour, pour l'effacer à minuit.
+    // Ce qu'écrivent un secret et un morceau de fichier, au pire (test/worker/writes.test.ts les compte), et une
+    // écriture par erreur que le service compte encore : l'offre en permet 100 000 par jour. Au pire, un script
+    // renvoie le même petit morceau tant que le volume du jour l'accepte ; ensuite, un morceau refusé n'écrit rien.
+    // Compter la part de chaque connexion n'en ajoute que 3 par jour, pour l'effacer à minuit.
     const parts = Math.ceil(bytes / countedPartMinBytes);
-    expect(creations * 21 + parts * 3 + countedFailures + 3).toBeLessThan(100_000);
+    expect(creations * WRITES_PER_SECRET + parts * WRITES_PER_PART + countedFailures + 3).toBeLessThan(100_000);
     // Une demande n'écrit que 8 fois, mais chaque dépôt d'un double de sa clé et chaque essai de sa phrase écrit
     // aussi : il en faut assez pour qui y revient dix fois par jour pendant deux semaines. Une seule connexion, avec
     // toutes les demandes qu'elle peut créer un jour calme et tout ce qu'elles permettent, prend moins de la moitié de

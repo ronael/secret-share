@@ -336,6 +336,53 @@ describe("secret fichier", () => {
     expect(await BLOBS.head(key(id))).toBeNull();
   });
 
+  it("ne vide pas un fichier que R2 vient d'assembler quand l'échéance passe au même instant, sans que rien ne puisse s'écrire", async () => {
+    const keys = await deriveSecretKeys(newMasterSecret());
+    const id = await startFile(keys, ENCRYPTED_RECORD_BYTES);
+    const data = opaque(ENCRYPTED_RECORD_BYTES);
+    await putPart(id, 1, data);
+    const { BLOBS } = env;
+    await replaceStorage(id, {
+      delete: (name: string) => BLOBS.delete(name),
+      resumeMultipartUpload: (name: string, uploadId: string) => ({
+        abort: () => Promise.reject(new Error("déjà assemblé")),
+        async complete(parts: R2UploadedPart[]) {
+          const object = await BLOBS.resumeMultipartUpload(name, uploadId).complete(parts);
+          await expireNow(id);
+          const allowWrites = await refuseWrites(id);
+          await expect(runDurableObjectAlarm(stubFor(id))).rejects.toThrow("quota épuisé");
+          // Le quota revient, à minuit UTC par exemple, avant que l'objet n'ait la réponse de R2.
+          allowWrites();
+          return object;
+        },
+      }),
+    });
+    expect((await completeFile(id)).response.status).toBe(201);
+    expect((await download(id, await openFile(id, keys))).body).toEqual(data);
+  });
+
+  it("abandonne un envoi que R2 n'ouvre qu'après l'échéance", async () => {
+    const id = newSecretId();
+    const opened: string[] = [];
+    const { BLOBS } = env;
+    await replaceStorage(id, {
+      delete: (name: string) => BLOBS.delete(name),
+      resumeMultipartUpload: (name: string, uploadId: string) => BLOBS.resumeMultipartUpload(name, uploadId),
+      async createMultipartUpload(name: string) {
+        // L'alarme ne trouve encore rien à effacer.
+        await expireNow(id);
+        expect(await runDurableObjectAlarm(stubFor(id))).toBe(true);
+        const upload = await BLOBS.createMultipartUpload(name);
+        opened.push(upload.uploadId);
+        return upload;
+      },
+    });
+    const { tokenHash } = await deriveSecretKeys(newMasterSecret());
+    expect(await stubFor(id).createFile({ id, tokenHash, followHash: null, ttlSeconds: 3600, size: ENCRYPTED_RECORD_BYTES, partCount: 1 })).toEqual({ status: "conflict" });
+    expect(opened).toHaveLength(1);
+    await expect(BLOBS.resumeMultipartUpload(key(id), opened[0] ?? "").uploadPart(1, opaque(ENCRYPTED_RECORD_BYTES))).rejects.toThrow("does not exist");
+  });
+
   it("refuse une taille invalide ou trop grande et un nombre de morceaux faux", async () => {
     const keys = await deriveSecretKeys(newMasterSecret());
     expect((await announceFile(keys, ENCRYPTED_RECORD_BYTES + 1)).response.status).toBe(400);

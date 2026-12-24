@@ -301,7 +301,7 @@ export const projectConfig = {
      * panne qui dure n'épuise pas celles dont le reste a besoin, et à ce nombre, le tableau de bord
      * en sait assez.
      */
-    countedFailures: 1_000,
+    countedFailures: 900,
     /** Corps d'une requête JSON. */
     jsonBodyMaxBytes: 256 * KIB,
   },

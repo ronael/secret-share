@@ -197,6 +197,32 @@ describe("secret texte", () => {
     expect(await BLOBS.head(key(secret.id))).toBeNull();
   });
 
+  it.each([
+    ["R2 le range après que l'alarme a tout effacé", async (id: string, put: () => Promise<R2Object | null>) => {
+      await expireNow(id);
+      expect(await runDurableObjectAlarm(stubFor(id))).toBe(true);
+      return put();
+    }],
+    ["l'alarme l'efface sans pouvoir l'écrire, juste après que R2 l'a rangé", async (id: string, put: () => Promise<R2Object | null>) => {
+      const stored = await put();
+      await expireNow(id);
+      const allowWrites = await refuseWrites(id);
+      await expect(runDurableObjectAlarm(stubFor(id))).rejects.toThrow("quota épuisé");
+      allowWrites();
+      return stored;
+    }],
+  ])("n'est pas dit créé, et ne laisse rien dans R2, si l'échéance de sa création passe et que %s", async (_, store) => {
+    const id = newSecretId();
+    const { BLOBS } = env;
+    await replaceStorage(id, {
+      put: (name: string, value: Uint8Array) => store(id, () => BLOBS.put(name, value)),
+      delete: (name: string) => BLOBS.delete(name),
+    });
+    const { tokenHash } = await deriveSecretKeys(newMasterSecret());
+    expect(await stubFor(id).createText({ id, tokenHash, followHash: null, ttlSeconds: 3600, ciphertext: new Uint8Array(TEXT_CIPHERTEXT_BYTES) })).toEqual({ status: "conflict" });
+    expect([await storedState(id), await BLOBS.head(key(id))]).toEqual(["gone", null]);
+  });
+
   it("renvoie l'identifiant du secret et l'échéance demandée", async () => {
     const keys = await deriveSecretKeys(newMasterSecret());
     const before = Date.now();

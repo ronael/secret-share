@@ -107,7 +107,7 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
 - input: méthode, chemin, en-têtes, corps JSON, morceaux de fichier, et l'ordre où tout cela arrive
 - invariants:
   - I19 Un contenu ne se donne qu'à une seule page, même si plusieurs l'ouvrent au même instant. Enforced: `src/worker/secret-box.ts` `open`.
-  - I20 Cinq jetons faux détruisent le secret, arrivés un par un ou ensemble, avant qu'il s'ouvre comme après ; un objet qui ne peut plus écrire, donc plus compter, refuse tous les jetons pareil, le bon comme les faux. Enforced: `src/worker/secret-box.ts` `attemptsLeft`.
+  - I20 Cinq jetons faux détruisent le secret, arrivés un par un ou ensemble, avant qu'il s'ouvre comme après ; tant qu'il attend, un objet qui ne peut plus écrire, donc plus compter, refuse tous les jetons pareil, le bon comme les faux. Enforced: `src/worker/secret-box.ts` `attemptsLeft`.
   - I21 Passé l'échéance ou le délai de réception, rien ne s'ouvre ni ne se télécharge, que l'alarme ait sonné ou non. Enforced: `src/worker/secret-box.ts` `authorizeDownload`.
   - I22 Un contenu lu ou échu quitte R2, même après une panne ; R2 efface de lui-même ce qui a plus de huit jours. Enforced: `src/worker/secret-box.ts` `alarm`.
   - I23 Le contenu, même chiffré, n'entre jamais dans un Durable Object, dont Cloudflare garde l'historique. Enforced: `src/worker/secret-box.ts` `BLOBS`.

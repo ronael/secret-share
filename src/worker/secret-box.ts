@@ -212,8 +212,9 @@ export class SecretBox extends DurableObject<Env> {
       await this.destroy({ key, uploadId: null });
       throw error;
     }
-    // L'échéance a pu passer pendant l'envoi : l'alarme a alors déjà tout effacé.
-    if (this.load()?.state !== "creating") {
+    // L'échéance a pu passer pendant l'envoi : l'alarme a alors déjà tout effacé, même si elle n'a pas pu l'écrire.
+    const created = this.load();
+    if (created?.state !== "creating" || Date.now() >= created.deadline) {
       await this.eraseLate({ key, uploadId: null });
       return { status: "conflict" };
     }
@@ -404,7 +405,8 @@ export class SecretBox extends DurableObject<Env> {
    * Le texte chiffré ; null si R2 ne l'a plus. Le bon jeton s'écrit d'abord, comme un faux, alors que rien ne
    * change encore. Un objet qui ne peut plus écrire, quota du jour épuisé par exemple, ne compte plus les essais :
    * il doit les refuser tous pareil, sans que la réponse, ni le temps que prend R2, dise lequel était bon. Un
-   * fichier n'attend pas R2 pour s'ouvrir : l'écriture qui l'ouvre suffit.
+   * fichier n'attend pas R2 pour s'ouvrir : l'écriture qui l'ouvre suffit. Une fois ouvert, le secret se redonne sans
+   * rien écrire : le refuser le ferait perdre à la page qui est en train de le recevoir.
    */
   private async readText(record: ReadyRecord | OpenedRecord): Promise<Uint8Array | null> {
     // Sans rien attendre depuis la lecture de cet état : écrit plus tard, il refermerait un secret ouvert entre-temps.
@@ -557,8 +559,9 @@ export class SecretBox extends DurableObject<Env> {
       else await this.destroy(cleanup, reasonAtDeadline(record), readerHashOf(record));
     } catch (error) {
       // L'objet ne peut plus écrire, quota du jour épuisé par exemple. Le contenu part quand
-      // même : l'accès est déjà fermé, et la pierre tombale attendra.
-      await this.runCleanup(cleanup);
+      // même : l'accès est déjà fermé, et la pierre tombale attendra. Pas un fichier que R2 assemble
+      // encore : si l'objet peut de nouveau écrire à la fin, `completeFile` l'annoncerait, vide.
+      if (!this.assembling) await this.runCleanup(cleanup);
       throw error;
     }
   }
