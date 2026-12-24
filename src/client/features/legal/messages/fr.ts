@@ -63,10 +63,10 @@ export function legalFr() {
         },
         {
           term: "Rien d'autre",
-          text: "Il n'y a pas de compte, pas de cookie, pas de mesure d'audience ni de journal des visites. Dans votre navigateur, le site ne garde que la langue que vous avez choisie, le fait que vous y avez déjà utilisé une passkey (mais rien de la passkey elle-\u2060même) et, le temps d'ouvrir un secret ou d'attendre une réponse, le lien et ce qu'il faut pour reprendre dans le même onglet.",
+          text: "Il n'y a pas de compte, pas de cookie, pas de traceur, et le service ne tient pas de journal des visites. Dans votre navigateur, le site ne garde que la langue que vous avez choisie, le fait que vous y avez déjà utilisé une passkey (mais rien de la passkey elle-\u2060même) et, le temps d'ouvrir un secret ou d'attendre une réponse, le lien et ce qu'il faut pour reprendre dans le même onglet.",
         },
       ],
-      host: "Comme tout hébergeur, Cloudflare voit les adresses qui se connectent, et les traite selon {policy}. Il garde aussi, pendant 30\u00a0jours, un historique technique qui permet de réparer le service après une panne. Ce que le service a effacé y reste donc pendant ce temps, sauf le contenu des secrets.",
+      host: "Comme tout hébergeur, Cloudflare voit les adresses qui se connectent, et les traite selon {policy}. Il en tire des statistiques sur les visites (pages vues, pays, navigateurs, adresses IP), que l'éditeur peut consulter pour les 30\u00a0derniers jours environ. Cloudflare garde aussi, pendant 30\u00a0jours, un historique technique qui permet de réparer le service après une panne. Ce que le service a effacé y reste donc pendant ce temps, sauf le contenu des secrets.",
       policy: "sa politique de confidentialité",
       rights:
         "Le service ne garde rien qui vous identifie, il n'y a donc rien à consulter ni à effacer. Pour toute question, écrivez à {email}. Vous pouvez aussi vous adresser à la CNIL.",
@@ -75,7 +75,7 @@ export function legalFr() {
       title: "Sans garantie",
       body: "Le service est gratuit, sans compte, et fourni tel quel. Il peut refuser un secret quand la limite du jour est atteinte, et pourrait s'arrêter un jour.",
     },
-    updated: "Mis à jour le 24\u00a0décembre 2026.",
+    updated: "Mis à jour le 25\u00a0décembre 2026.",
   };
 }
 

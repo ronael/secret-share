@@ -61,10 +61,10 @@ export function legalEn(): LegalMessages {
         },
         {
           term: "Nothing else",
-          text: "There are no accounts, no cookies, no visitor analytics and no visit log. In your browser, the site only keeps the language you chose, the fact that you have used a passkey there (but nothing of the passkey itself) and, while you open a secret or wait for an answer, the link and what it needs to pick up where you left off in the same tab.",
+          text: "There are no accounts, no cookies and no trackers, and the service keeps no visit log. In your browser, the site only keeps the language you chose, the fact that you have used a passkey there (but nothing of the passkey itself) and, while you open a secret or wait for an answer, the link and what it needs to pick up where you left off in the same tab.",
         },
       ],
-      host: "Like any host, Cloudflare sees the addresses that connect, and handles them under {policy}. It also keeps, for 30 days, a technical history used to repair the service after a failure. What the service has erased therefore stays in it for that long, except the content of secrets.",
+      host: "Like any host, Cloudflare sees the addresses that connect, and handles them under {policy}. It draws statistics about visits from them (pages viewed, countries, browsers, IP addresses), which the publisher can look up for roughly the last 30 days. Cloudflare also keeps, for 30 days, a technical history used to repair the service after a failure. What the service has erased therefore stays in it for that long, except the content of secrets.",
       policy: "its privacy policy",
       rights:
         "The service keeps nothing that identifies you, so there is nothing to access or erase. If you have a question, write to {email}. You can also contact the CNIL, the French data protection authority.",
@@ -73,6 +73,6 @@ export function legalEn(): LegalMessages {
       title: "No warranty",
       body: "The service is free, needs no account, and is provided as is. It may refuse a secret once the daily limit is reached, and could stop one day.",
     },
-    updated: "Updated December 24, 2026.",
+    updated: "Updated December 25, 2026.",
   };
 }

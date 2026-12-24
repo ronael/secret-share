@@ -74,7 +74,7 @@ All of this is about what the browser receives. The server's program cannot be c
 
 The page is never cached, and it gives the full hash of its script and stylesheet: the browser refuses any other content. A fix therefore applies from the next visit on, including in a tab that a phone restores. Only a page that is already open keeps the old script, until it is reloaded. This is true of the pages we serve. A tampered page can choose how long the browser keeps it (see “After an intrusion”).
 
-Cloudflare sees metadata: IP addresses, times, rounded sizes and, when creation is restricted, the Access identity of the person creating. The Worker's per-request logs are turned off, but Cloudflare's own logs exist.
+Cloudflare sees metadata: IP addresses, times, rounded sizes and, when creation is restricted, the Access identity of the person creating. The Worker's per-request logs are turned off, but Cloudflare's own logs exist. Whoever holds the account can look up statistics drawn from them, for roughly the last 30 days: pages viewed, countries, browsers and IP addresses. The legal notice says so.
 
 Anyone who has the link can find out, without opening it, whether the secret is still waiting, whether it is a text or a file, its encrypted size (the same for all texts, rounded to 64 KiB for a file) and its expiry. That is what lets the page say right away that a link has already been used. The secret's address is enough for that, without the key. It is also enough to use up the attempts and have the secret erased, but not to read it. Nobody can guess it, because the server picks its 16 bytes at random. The page sends it in a header rather than in the URL of its requests, because URLs end up in logs.
 
