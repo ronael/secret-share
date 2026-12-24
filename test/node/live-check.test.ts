@@ -168,12 +168,12 @@ describe("contrôle d'une visite, sur son export HAR", () => {
   /** Le contenu tel que l'export le garde : en base64 pour un binaire, rien pour une copie en cache. */
   function contentOf({ text, base64 }: Response) {
     if (base64 !== undefined) return { size: 6, text: base64, encoding: "base64" };
-    return text === undefined ? { size: 0 } : { size: text.length, text };
+    return text === undefined ? { size: 0 } : { size: text.length, text, mimeType: text.startsWith("<!doctype html>") ? "text/html" : "text/plain" };
   }
 
-  /** L'export qu'un navigateur aurait fait de ces réponses, dans l'ordre. */
-  function har(responses: Record<string, Response>, pageTitle = `${ORIGIN}/`): string {
-    const entries = Object.entries(responses).map(([url, response]) => {
+  /** L'export qu'un navigateur aurait fait de ces réponses, dans l'ordre, puis de `later`, reçues ensuite aux mêmes adresses. */
+  function har(responses: Record<string, Response>, pageTitle = `${ORIGIN}/`, later: Record<string, Response> = {}): string {
+    const entries = [...Object.entries(responses), ...Object.entries(later)].map(([url, response]) => {
       const { status = 200, headers = SECURE } = response;
       const named = Object.entries(headers).map(([name, value]) => ({ name: name.toLowerCase(), value }));
       return {
@@ -183,6 +183,8 @@ describe("contrôle d'une visite, sur son export HAR", () => {
     });
     return JSON.stringify({ log: { version: "1.2", pages: [{ id: "page_1", title: pageTitle }], entries } });
   }
+
+  const TRAPPED = `<!doctype html><script src="https://ailleurs.exemple/vol.js"></script>`;
 
   const VISIT: Record<string, Response> = {
     [`${ORIGIN}/`]: { text: PAGE },
@@ -210,9 +212,29 @@ describe("contrôle d'une visite, sur son export HAR", () => {
     }
   });
 
-  it("ne compte pas une réponse en erreur, que le navigateur n'exécute pas", async () => {
-    const missing = { status: 404, text: PAGE };
-    expect(await checkHar(har({ ...VISIT, [`${ORIGIN}/favicon.ico`]: missing }), MANIFEST, ORIGIN)).toEqual({ problems: [], checked: 2 });
+  it("accepte d'une adresse inconnue la page d'erreur de la construction, ou rien, et signale toute autre page", async () => {
+    const NOT_FOUND = `<!doctype html><p>Ce lien ne mène à rien.</p>`;
+    const manifest = { ...MANIFEST, "/404.html": sha256(NOT_FOUND) };
+    const check = (address: string, response: Response) => checkHar(har({ ...VISIT, [`${ORIGIN}${address}`]: response }), manifest, ORIGIN);
+    for (const harmless of [{ status: 404, text: NOT_FOUND }, { status: 404, text: "" }, { status: 307 }, { status: 0, text: TRAPPED }]) {
+      expect(await check("/icone-oubliee.png", harmless), JSON.stringify(harmless)).toEqual({ problems: [], checked: 2 });
+    }
+    for (const status of [404, 403, 500, 302]) {
+      expect((await check("/fr/ailleurs", { status, text: TRAPPED })).problems, String(status)).toEqual([expect.stringContaining("/fr/ailleurs")]);
+    }
+    // L'API ne répond que des données, même en erreur : une page, à cette adresse, vient d'ailleurs.
+    expect((await check("/api/secret", { status: 410, text: '{"error":"gone"}' })).problems).toEqual([]);
+    expect((await check("/api/secret", { status: 502, text: TRAPPED })).problems).toEqual([expect.stringContaining("/api/secret")]);
+  });
+
+  it("compare tout ce qui est arrivé à une adresse : une page peut changer au second chargement", async () => {
+    const home = `${ORIGIN}/`;
+    const again = (later: Record<string, Response>) => checkHar(har(VISIT, home, later), MANIFEST, ORIGIN);
+    // Le navigateur a repris sa copie, ou reçu la même.
+    for (const same of [{ status: 304 }, { text: PAGE }]) expect(await again({ [home]: same })).toEqual({ problems: [], checked: 2 });
+    for (const address of [home, `${home}?x`]) expect((await again({ [address]: { text: TRAPPED } })).problems, address).toEqual([expect.stringMatching(/^\/ ?:.*(construction|build)/)]);
+    // Un contenu que l'export a perdu peut être n'importe lequel.
+    expect((await again({ [home]: {} })).problems).toEqual([expect.stringMatching(/^\/ ?:.*(export)/)]);
   });
 
   it("lit les en-têtes qu'un export a joints d'un saut de ligne", async () => {

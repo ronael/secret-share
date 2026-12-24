@@ -90,38 +90,27 @@ export async function plainHttpProblem(url, secure) {
   return redirected ? null : say(`${url} : devrait seulement renvoyer vers ${secure}`, `${url}: should only redirect to ${secure}`);
 }
 
+const fingerprint = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
 /**
  * @typedef {{ status: number, headers: Headers, bytes: () => Promise<Uint8Array> }} Received
- * Renvoie la liste des écarts entre ce qu'un navigateur a reçu et la construction ; vide si
- * chaque fichier a son empreinte et exactement les en-têtes du code : une source ajoutée à la
- * CSP est un écart.
+ * De quoi comparer des réponses à la construction, l'une après l'autre. Chaque fichier doit avoir
+ * son empreinte et exactement les en-têtes du code : une source ajoutée à la CSP est un écart.
  *
- * @param {(path: string) => Promise<Received>} get  ce que le navigateur reçoit à cette adresse
  * @param {Record<string, string>} manifest
  * @param {boolean} secure
- * @param {readonly string[]} paths  les adresses à comparer ; par défaut, toute la construction
+ * @returns {(path: string, response: Received) => Promise<string[]>}  les écarts de cette réponse
  */
-export async function compareToBuild(get, manifest, secure, paths = Object.keys(manifest).map(addressOf)) {
+function comparison(manifest, secure) {
   const everywhere = Object.entries({ ...SECURITY_HEADERS, ...(secure ? HTTPS_ONLY_HEADERS : {}) });
   const wrongHeaders = new Set();
-  const problems = [];
-  for (const path of paths) {
+  return async (path, response) => {
+    if (response.status !== (path === UNKNOWN_ADDRESS ? 404 : 200)) return [say(`${path} : réponse ${response.status}`, `${path}: status ${response.status}`)];
     const page = PAGE_FILES.get(path);
-    let response;
-    try {
-      response = await get(path);
-    } catch (error) {
-      problems.push(say(`${path} : injoignable (${firstLine(error)})`, `${path}: unreachable (${firstLine(error)})`));
-      continue;
+    const problems = [];
+    if (fingerprint(await response.bytes()) !== manifest[page ?? path]) {
+      problems.push(say(`${path} : contenu différent de la construction`, `${path}: content differs from the build`));
     }
-    if (response.status !== (path === UNKNOWN_ADDRESS ? 404 : 200)) {
-      problems.push(say(`${path} : réponse ${response.status}`, `${path}: status ${response.status}`));
-      continue;
-    }
-    const actual = createHash("sha256")
-      .update(await response.bytes())
-      .digest("hex");
-    if (actual !== manifest[page ?? path]) problems.push(say(`${path} : contenu différent de la construction`, `${path}: content differs from the build`));
 
     // Un en-tête faux l'est le plus souvent partout : on le signale une fois.
     for (const [name, value] of page === undefined ? everywhere : [...everywhere, ["Cache-Control", PAGE_CACHE_CONTROL]]) {
@@ -134,6 +123,29 @@ export async function compareToBuild(get, manifest, secure, paths = Object.keys(
       wrongHeaders.add(name);
       problems.push(say(`${path} : en-tête ${name} ajouté par quelqu'un d'autre que le code`, `${path}: ${name} header added by something other than the code`));
     }
+    return problems;
+  };
+}
+
+/**
+ * Renvoie la liste des écarts entre le site et toute la construction ; vide s'il n'y en a aucun.
+ *
+ * @param {(path: string) => Promise<Received>} get  ce que le navigateur reçoit à cette adresse
+ * @param {Record<string, string>} manifest
+ * @param {boolean} secure
+ */
+export async function compareToBuild(get, manifest, secure) {
+  const compare = comparison(manifest, secure);
+  const problems = [];
+  for (const path of Object.keys(manifest).map(addressOf)) {
+    let response;
+    try {
+      response = await get(path);
+    } catch (error) {
+      problems.push(say(`${path} : injoignable (${firstLine(error)})`, `${path}: unreachable (${firstLine(error)})`));
+      continue;
+    }
+    problems.push(...(await compare(path, response)));
   }
   return problems;
 }
@@ -158,12 +170,13 @@ function parseHar(text) {
   }
 }
 
-/** La première réponse reçue de `origin` à chaque adresse, comme pendant la visite. */
+/** Toutes les réponses reçues de `origin`, dans l'ordre : une page chargée deux fois a pu changer entre-temps. */
 function harResponses(har, origin) {
-  const received = new Map();
+  const received = [];
   for (const entry of har.log.entries) {
     const url = URL.parse(entry?.request?.url ?? "");
-    if (url?.origin === origin && typeof entry.response === "object" && !received.has(url.pathname)) received.set(url.pathname, entry);
+    // Sans statut, rien n'est arrivé : la demande a été abandonnée, ou bloquée par une extension.
+    if (url?.origin === origin && entry.response?.status > 0) received.push([url.pathname, entry]);
   }
   return received;
 }
@@ -187,35 +200,60 @@ function harHeaders(entry) {
 
 const isOk = (entry) => entry.response.status >= 200 && entry.response.status < 300;
 
+/** Le navigateur sait afficher cette réponse, donc exécuter ce qu'elle contient. */
+const isPage = (entry) => /html|xml/i.test(entry.response.content?.mimeType ?? harHeaders(entry).get("Content-Type") ?? "");
+
 /**
- * Trie ce que le navigateur a reçu : les fichiers de la construction dont l'export garde le
- * contenu, et les problèmes, un fichier qui n'est pas de la construction ou un contenu absent.
- * Une réponse en erreur ne compte pas : un navigateur n'exécute ni script ni style en erreur.
+ * Ce qu'il faut faire d'une réponse : la comparer à la construction, dire que l'export n'en garde pas le
+ * contenu, dire qu'elle n'en vient pas, ou rien. Une page en erreur compte aussi, car un navigateur
+ * l'affiche et l'exécute comme une autre.
+ *
+ * @param {ReadonlySet<string>} seen  les adresses déjà comparées
+ * @returns {"compare" | "missing" | "foreign" | null}
  */
+function verdictOn(path, entry, manifest, seen) {
+  const body = harBody(entry);
+  if ((PAGE_FILES.get(path) ?? path) in manifest) {
+    if (body !== null) return "compare";
+    // « Rien de neuf » : le navigateur a repris ce qu'il venait de recevoir, et qu'on a comparé.
+    return entry.response.status === 304 && seen.has(path) ? null : "missing";
+  }
+  // L'API répond par des données, jamais par une page.
+  if (path.startsWith(API_PREFIX)) return isPage(entry) ? "foreign" : null;
+  if (isOk(entry)) return "foreign";
+  if (body === null) return entry.response.content?.size > 0 ? "missing" : null;
+  // À une adresse inconnue, le site répond par une page de la construction.
+  return body.length === 0 || fingerprint(body) === manifest[UNKNOWN_PAGE_FILE] ? null : "foreign";
+}
+
+/** Trie ce que le navigateur a reçu : les réponses à comparer à la construction, et les problèmes. */
 function sortReceived(received, manifest) {
   const compared = [];
+  const seen = new Set();
   const problems = [];
   for (const [path, entry] of received) {
-    if (!((PAGE_FILES.get(path) ?? path) in manifest)) {
-      if (isOk(entry) && !path.startsWith(API_PREFIX)) problems.push(say(`${path} : reçu, mais absent de la construction`, `${path}: received, but not part of the build`));
-    } else if (harBody(entry) === null) {
+    const verdict = verdictOn(path, entry, manifest, seen);
+    if (verdict === "compare") {
+      compared.push([path, entry]);
+      seen.add(path);
+    } else if (verdict === "missing") {
       problems.push(
         say(
           `${path} : contenu absent de l'export ; refaites la visite dans une fenêtre de navigation privée`,
           `${path}: content missing from the export; visit again in a private window`,
         ),
       );
-    } else {
-      compared.push(path);
+    } else if (verdict === "foreign") {
+      problems.push(say(`${path} : reçu, mais absent de la construction`, `${path}: received, but not part of the build`));
     }
   }
-  return { compared, problems };
+  return { compared, seen, problems };
 }
 
 /**
  * Compare un export HAR à la construction, sans rien demander au site. Les fichiers que la
- * page n'a pas chargés n'ont pas tourné : seuls ceux qu'elle a reçus comptent, et tout
- * fichier reçu doit être de la construction.
+ * page n'a pas chargés n'ont pas tourné : seuls ceux qu'elle a reçus comptent, chaque fois
+ * qu'elle les a reçus, et tout fichier reçu doit être de la construction.
  *
  * @param {string} text  le contenu de l'export
  * @param {Record<string, string>} manifest
@@ -235,20 +273,17 @@ export async function checkHar(text, manifest, origin) {
     );
   }
   const received = harResponses(har, origin);
-  if (![...received.keys()].some((path) => PAGE_FILES.has(path))) {
+  if (!received.some(([path]) => PAGE_FILES.has(path))) {
     problems.push(say(`aucune page de ${origin} dans l'export : ouvrez l'onglet Réseau avant de saisir l'adresse`, `no page from ${origin} in the export: open the Network tab before typing the address`));
     return { problems, checked: 0 };
   }
   const sorted = sortReceived(received, manifest);
   problems.push(...sorted.problems);
-
-  /** @type {(path: string) => Promise<Received>} */
-  const get = async (path) => {
-    const entry = received.get(path);
-    return { status: entry.response.status, headers: harHeaders(entry), bytes: async () => harBody(entry) };
-  };
-  problems.push(...(await compareToBuild(get, manifest, origin.startsWith("https:"), sorted.compared)));
-  return { problems, checked: sorted.compared.length };
+  const compare = comparison(manifest, origin.startsWith("https:"));
+  for (const [path, entry] of sorted.compared) {
+    problems.push(...(await compare(path, { status: entry.response.status, headers: harHeaders(entry), bytes: async () => harBody(entry) })));
+  }
+  return { problems: [...new Set(problems)], checked: sorted.seen.size };
 }
 
 /** Le Google Chrome de la machine : rien à télécharger, et le même moteur réseau que les visiteurs. */
