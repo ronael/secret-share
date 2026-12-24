@@ -39,6 +39,9 @@ function sampleFile(size: number, name = "contrat signé.pdf"): File {
   return new File([bytes], name, { type: "application/pdf" });
 }
 
+/** Une empreinte, ou des données chiffrées. */
+const encoded = expect.stringMatching(/^[\w-]+$/);
+
 /** Attend que le store sorte des états de travail. */
 async function settled<S extends { phase: { name: string } }>(get: () => S, busy: string[]): Promise<S> {
   for (let tries = 0; tries < 500 && busy.includes(get().phase.name); tries++) {
@@ -50,7 +53,10 @@ async function settled<S extends { phase: { name: string } }>(get: () => S, busy
 describe("créer puis ouvrir (cas d'usage)", () => {
   it("transmet un texte une seule fois, la clé restant dans le lien", async () => {
     const server = new MemorySecretServer();
+    const announce = vi.spyOn(server, "createText");
     const created = await create(server, "identifiant : marie / mot de passe : 8hT!q2");
+    // Tout ce qui est parti. Un champ de plus, même « pour aider », dirait au serveur ce qu'il ne doit pas savoir.
+    expect(announce.mock.calls).toEqual([[{ tokenHash: encoded, followHash: encoded, ttlSeconds: 3600, ciphertext: encoded }, undefined]]);
     expect(created.link.startsWith(`${PAGE.origin}/#v1.`)).toBe(true);
     expect(created.hasPassphrase).toBe(false);
 
@@ -90,6 +96,7 @@ describe("créer puis ouvrir (cas d'usage)", () => {
 
   it("transmet un fichier en plusieurs morceaux et le reconstitue à l'identique", async () => {
     const server = new MemorySecretServer();
+    const announce = vi.spyOn(server, "startFile");
     const file = sampleFile(PART_BYTES + 12_345);
     const progress: number[] = [];
     const created = await createSecret(
@@ -99,6 +106,8 @@ describe("créer puis ouvrir (cas d'usage)", () => {
     );
     expect(progress.at(-1)).toBe(1);
     expect(progress.length).toBeGreaterThanOrEqual(2);
+    // Ni son nom, ni son type : seulement une taille, en blocs entiers.
+    expect(announce.mock.calls).toEqual([[{ tokenHash: encoded, followHash: encoded, ttlSeconds: 3600, size: 129 * 65_552, partCount: 2 }, undefined]]);
 
     const opened = await openLink(server, created.link);
     if (opened.kind !== "file") throw new Error("fichier attendu");

@@ -1,5 +1,5 @@
 /** Retrouver sa demande par le lien qu'on a envoyé, avec une passkey ou une phrase de passe : des deux pages au serveur en mémoire. */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { type AnswerStore, isClaimable } from "../../src/client/features/answer/store";
 import { hasWayBack } from "../../src/client/features/ask/store";
 import { parseOwnerFragment, parseRequestFragment } from "../../src/crypto";
@@ -250,9 +250,16 @@ describe("pendant qu'on revient, ou qu'on s'y prépare", () => {
 
   it("ne confie au serveur ni la clé, ni la phrase, ni ce que garde la passkey", async () => {
     const { store, privateLink, requests, passkeys } = await asked();
+    const sent = vi.spyOn(requests, "keepSpareKey");
     await store.addPasskey();
     await store.addPassphrase(PHRASE);
-    const known = JSON.stringify([...requests.requests]);
+    // Tout ce qui est parti, et pas seulement ce que le serveur en garde.
+    const encoded = expect.stringMatching(/^[\w-]+$/);
+    expect(sent.mock.calls.map(([, spare]) => spare)).toEqual([
+      { token: encoded, kind: "passkey", spareKey: encoded },
+      { token: encoded, kind: "passphrase", spareKey: encoded, tokenHash: encoded },
+    ]);
+    const known = JSON.stringify([[...requests.requests], sent.mock.calls]);
     for (const bytes of [parsed(parseOwnerFragment(hashOf(privateLink))).ownerKey, await passkeys.read()]) {
       expect(known).not.toContain(Buffer.from(bytes).toString("base64url"));
     }
