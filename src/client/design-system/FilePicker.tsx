@@ -1,5 +1,5 @@
 import { AnimatePresence, m } from "motion/react";
-import { type ChangeEvent, type ReactNode, type RefObject, useId, useRef } from "react";
+import { type ChangeEvent, type ReactNode, type RefObject, useEffect, useId, useRef } from "react";
 import { flushSync } from "react-dom";
 import { AutoHeight } from "./AutoHeight";
 import { cn } from "./cn";
@@ -62,6 +62,17 @@ function Tile({ icon, className }: { icon: IconName; className: string }) {
   );
 }
 
+/**
+ * Donne au champ caché le nom des fichiers choisis. Un lecteur d'écran lit aussi ce que le
+ * navigateur sait du champ : vidé, il disait « Aucun fichier choisi » juste après leur nom. Ces
+ * fichiers-là sont vides, et ne servent qu'à cela : on peut choisir le même une seconde fois.
+ */
+function nameFiles(input: HTMLInputElement, files: readonly PickedFile[]): void {
+  const named = new DataTransfer();
+  for (const { name } of files) named.items.add(new File([], name));
+  input.files = named.files;
+}
+
 /** Le nom, dont l'extension reste visible même quand il est coupé. */
 function FileName({ name }: { name: string }) {
   const [base, extension] = splitFileName(name);
@@ -110,10 +121,14 @@ export function FilePicker({
     };
   };
 
+  useEffect(() => {
+    if (inputRef.current !== null) nameFiles(inputRef.current, files);
+  }, [files, inputRef]);
+
   const pick = (event: ChangeEvent<HTMLInputElement>) => {
     const chosen = [...(event.target.files ?? [])];
-    // Permet de choisir à nouveau le même fichier.
-    event.target.value = "";
+    // Le navigateur a remplacé les fichiers du champ par ceux qu'on vient de choisir : ils s'ajoutent aux autres.
+    nameFiles(event.target, files);
     if (chosen.length > 0) onAdd(chosen);
   };
 
