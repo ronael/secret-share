@@ -144,7 +144,7 @@ describe("création de la passkey", () => {
       expect(await statusOf(post(dashboardPaths.challenge, { code: link.code }, { ...(setup !== undefined && { setup }) })), setup).toBe(404);
       expect(await statusOf(post(dashboardPaths.passkey, creation, { ...(setup !== undefined && { setup }) })), setup).toBe(404);
     }
-    wait(dashboardConfig.setupLinkSeconds * 1000 + 1);
+    wait(60 * MINUTE + 1);
     expect(await askToCreate(link)).toBe(404);
     expect(await statusOf(post(dashboardPaths.passkey, creation, link))).toBe(404);
   });

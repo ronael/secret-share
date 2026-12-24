@@ -56,7 +56,7 @@ async function isAccepted(code) {
 }
 
 /** Sur GitHub, dans passkey.yml : donne au tableau le réglage reçu, s'il est bien formé et encore valable. */
-async function saveSetting() {
+export async function saveSetting() {
   const token = takeSecret("CLOUDFLARE_API_TOKEN");
   if (process.env.GITHUB_ACTIONS !== "true") {
     throw new Refusal(say(`--ci ne sert que dans le workflow ${deployConfig.passkeyWorkflow}, sur GitHub`, `--ci only runs in the ${deployConfig.passkeyWorkflow} workflow, on GitHub`));
@@ -95,7 +95,7 @@ async function saveSetting() {
 }
 
 /** Sur le poste : tire le code, fait donner son empreinte au tableau par GitHub, puis affiche le lien. */
-async function giveLink() {
+export async function giveLink() {
   const { code, fragment, setting } = newPasskeyLink();
   const { expiresAt } = readSetup(setting);
   const { id, url } = await dispatch(deployConfig.passkeyWorkflow, { setting });
