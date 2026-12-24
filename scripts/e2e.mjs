@@ -87,7 +87,7 @@ const KEYBOARD = {
 
 /**
  * La page ne prend pas pour un oui un clic trop proche du premier (CONFIRM_AFTER_MS,
- * features/follow/store.ts), et la question finit d'abord de s'ouvrir.
+ * src/client/core/watch.ts), et la question finit d'abord de s'ouvrir.
  */
 const CONFIRM_PAUSE_MS = 1500;
 
@@ -457,6 +457,22 @@ async function severalFilesProblem(origin) {
   }
 }
 
+/** Un texte trop long, refusé, puis envoyé comme fichier : le lien s'affiche, animations comprises. */
+async function longTextProblem(origin) {
+  const browser = await chromium.launch({ channel: "chrome" });
+  try {
+    return await stage(say("texte trop long", "text too long"), async () => {
+      const sender = await visitor(browser);
+      await sender.goto(new URL("/", origin).href);
+      await sender.getByLabel(REQUEST.write, { exact: true }).fill("x".repeat(projectConfig.limits.textMaxBytes + 1));
+      for (const name of [FILES.create, "Send it as a file", FILES.create]) await sender.getByRole("button", { name, exact: true }).click();
+      await sender.getByText(/#v\d+\./).waitFor();
+    });
+  } finally {
+    await browser.close();
+  }
+}
+
 /**
  * Une demande de secret, de la création à la réponse. La personne qui demande n'a gardé qu'une
  * passkey : elle revient par le lien qu'elle a envoyé, où la page la reconnaît et lui ouvre la
@@ -520,7 +536,7 @@ try {
   const board = problems.length === 0 ? await dashboardProblem(origin) : null;
   if (board !== null) problems.push(board);
   // Après le tableau, qui n'attend pas ces secrets-là dans ses comptes.
-  problems.push(...[await severalFilesProblem(origin), await requestProblem(origin), await keyboardProblem(origin)].filter((problem) => problem !== null));
+  problems.push(...[await severalFilesProblem(origin), await longTextProblem(origin), await requestProblem(origin), await keyboardProblem(origin)].filter((problem) => problem !== null));
 } finally {
   await service.dispose();
   await rm(registry, { recursive: true, force: true });

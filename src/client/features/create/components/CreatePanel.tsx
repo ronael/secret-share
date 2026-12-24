@@ -14,7 +14,7 @@ import { useLocale, useMessages } from "../../../i18n/context";
 import type { IncomingFiles } from "../incoming-files";
 import { createMessages } from "../messages";
 import type { CreateStore } from "../store";
-import { Composer, type ComposerHandle } from "./Composer";
+import { Composer, type ComposerHandle, type CreateVariant } from "./Composer";
 import { DropOverlay } from "./DropOverlay";
 import { ResultView } from "./ResultView";
 import { usePastedFiles } from "./use-pasted-files";
@@ -32,13 +32,6 @@ export interface CreatePanelHandle {
   /** Amène la création à l'écran : le champ du secret, ou le lien s'il vient d'être créé. */
   focus(): void;
 }
-
-/**
- * « page » : l'écran de création, avec son titre. « embedded » : à côté du titre de la page d'accueil.
- * « answer » : pour répondre à une demande, sur un écran qui a le sien ; il n'y a rien à régler, et
- * le lien ne s'affiche pas, puisqu'une seule personne l'attend.
- */
-export type CreateVariant = "page" | "embedded" | "answer";
 
 export interface CreatePanelProps {
   store: CreateStore;
@@ -79,10 +72,11 @@ export function CreatePanel({ store, variant, onSealed, ref }: CreatePanelProps)
   );
 
   const submit = () => {
-    const current = store.get();
-    if (current.phase.name !== "editing") return;
-    if (current.mode === "text" && current.text.trim() !== "" && !reduce) setSealing({ text: current.text, finished: false });
+    const { phase: before, mode, text } = store.get();
+    if (before.name !== "editing") return;
     void store.submit();
+    // Refusé d'emblée (vide, trop long, sans phrase de passe), rien ne part : rien ne se chiffre sous les yeux.
+    if (mode === "text" && !reduce && store.get().phase.name === "working") setSealing({ text, finished: false });
   };
 
   const take = ({ files, folder }: IncomingFiles) => {
