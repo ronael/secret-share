@@ -13,6 +13,7 @@ describe("texte chiffré", () => {
     ["court", "mot de passe du Wi-Fi : 8 caractères"],
     ["avec emoji et accents", "Clé 🔑 — « ça marche » \u0000 fin"],
     ["précédé de la marque invisible que Windows met au début d'un fichier", "\uFEFFmot de passe"],
+    ["que la composition d'Unicode écrirait autrement", "e\u0301 \u212b \ufb01"],
   ])("fait l'aller-retour (%s)", async (_label, text) => {
     const keys = await freshKeys();
     expect(await decryptText(keys, await encryptText(keys, text))).toBe(text);
