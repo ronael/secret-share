@@ -1,6 +1,7 @@
 /** Les commandes de bout en bout, avec un serveur en mémoire, un terminal de papier et un vrai dossier. */
 import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { open } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -447,6 +448,23 @@ describe("ouvrir un fichier", () => {
     // À chaque écriture, le serveur avait encore sa copie ; il ne l'a plus ensuite.
     expect(Math.min(...kept)).toBeGreaterThan(0);
     expect(server.secrets.get(id)?.ciphertext).toHaveLength(0);
+  });
+
+  it("ne le dit reçu qu'une fois vraiment sur le disque : en mémoire seulement, une coupure de courant l'emporterait", async () => {
+    const { link } = await sendFile("reçu", "a.txt");
+    const probe = await open(folder);
+    const sync = vi.spyOn(Object.getPrototypeOf(probe) as typeof probe, "sync");
+    await probe.close();
+    const received = vi.spyOn(server, "received");
+    expect((await type(["open", link, "-o", folder])).exit).toBe(EXIT.done);
+    expect(sync).toHaveBeenCalledBefore(received);
+  });
+
+  it("le dit perdu, et non reçu, quand la sortie standard qui devait le prendre casse", async () => {
+    const received = vi.spyOn(server, "received");
+    const { exit, said } = await type(["open", (await sendFile("reçu", "a.txt")).link, "-o", "-"], { closed: true });
+    expect({ exit, said }).toEqual({ exit: EXIT.file, said: `${texts.fileProblem("EPIPE")}\n${texts.open.lost}` });
+    expect(received).not.toHaveBeenCalled();
   });
 
   it("le garde sous un nom ordinaire quand le disque refuse celui d'origine, au lieu de le perdre", async () => {

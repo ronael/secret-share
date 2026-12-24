@@ -1,5 +1,5 @@
 /** Demander un secret et répondre, d'un terminal à l'autre, avec le serveur en mémoire. */
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -121,6 +121,27 @@ describe("attendre la réponse", () => {
     expect(readFileSync(path, "utf8")).toBe("sk_live_hunter2");
     expect(statSync(path).mode & 0o777).toBe(0o600);
     expect([...terminal.said, ...terminal.noted, ...terminal.asked].join()).not.toContain("hunter2");
+  });
+
+  it("n'écrase pas ce qui apparaît à cet endroit pendant l'attente, et n'écrit pas au bout d'un lien symbolique", async () => {
+    const elsewhere = join(folder, "ailleurs");
+    const appearing: [string, (path: string) => void][] = [
+      ["fichier", (path) => writeFileSync(path, "avant")],
+      ["lien", (path) => symlinkSync(elsewhere, path)],
+    ];
+    for (const [name, appears] of appearing) {
+      const path = join(folder, name);
+      const { exit, link } = await type(["request", "--wait", "-o", path], {
+        meanwhile(_, { said }) {
+          appears(path);
+          return answer(publicLinkIn(said.join("\n")), "après");
+        },
+      });
+      expect({ exit, link }, name).toEqual({ exit: EXIT.done, link: `${path} (1)` });
+      expect(readFileSync(link, "utf8")).toBe("après");
+    }
+    expect(readFileSync(join(folder, "fichier"), "utf8")).toBe("avant");
+    expect(existsSync(elsewhere)).toBe(false);
   });
 
   it("enregistre un fichier reçu sous son nom", async () => {
