@@ -238,10 +238,11 @@ describe("pull request : les commits relus avec les règles de la base", () => {
     expect(summary).toContain("garde-fous : scripts/review-commits.mjs");
   });
 
-  it("se sert des siennes tant que la base n'en a pas", () => {
-    const base = commit("Avant les règles", { "LISEZMOI.md": "1" });
+  it("se sert des siennes, et d'elles seules, tant que la base n'en a pas", () => {
+    // La base a déjà le module de langue, mais une version d'avant : mêler les deux ne marcherait pas.
+    const base = commit("Avant les règles", { "LISEZMOI.md": "1", "scripts/language.mjs": "export const say = (fr) => fr;\n" });
     commit("Pose les règles", { "scripts/review-commits.mjs": reviewer("review-commits.mjs"), "scripts/language.mjs": reviewer("language.mjs") });
     git("commit", "--quiet", "--allow-empty", "--message", "wip");
-    expect(play(script, {}, { BASE: base, HEAD_SHA: git("rev-parse", "HEAD") }).status).toBe(1);
+    expect(play(script, {}, { BASE: base, HEAD_SHA: git("rev-parse", "HEAD") })).toMatchObject({ status: 1, said: expect.stringContaining("« wip » : le titre dit en une phrase") });
   });
 });

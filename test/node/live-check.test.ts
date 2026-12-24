@@ -292,13 +292,15 @@ describe("contrôle d'une visite, sur son export HAR", () => {
     const { checkHar: check } = await import("../../scripts/live-check.mjs");
     vi.doUnmock("../../src/project/config");
 
-    const cleaning = { ...SECURE, "Clear-Site-Data": '"cache", "storage"' };
+    // Les en-têtes sans celui-là, même le jour où le réglage est vraiment allumé : la CI doit alors rester verte.
+    const ordinary = Object.fromEntries(Object.entries(SECURE).filter(([name]) => name !== "Clear-Site-Data"));
+    const cleaning = { ...ordinary, "Clear-Site-Data": '"cache", "storage"' };
     const visit = Object.fromEntries(Object.entries(VISIT).map(([url, response]) => [url, { ...response, headers: cleaning, _transferSize: 591 }]));
-    const again = (response: Response) => check(har(visit, `${ORIGIN}/`, { [`${ORIGIN}/assets/app.js`]: { text: SCRIPT, ...response } }), MANIFEST, ORIGIN);
+    const again = (response: Response) => check(har(visit, `${ORIGIN}/`, { [`${ORIGIN}/assets/app.js`]: { text: SCRIPT, headers: ordinary, ...response } }), MANIFEST, ORIGIN);
     expect(await again({ _transferSize: 0 })).toEqual({ problems: [], checked: 2 });
     // Venu du site, le même fichier doit le porter ; et une copie garde tous les autres.
     expect((await again({ _transferSize: 591 })).problems).toEqual([expect.stringContaining("Clear-Site-Data")]);
-    const weakened = { ...SECURE, "Content-Security-Policy": "default-src *" };
+    const weakened = { ...ordinary, "Content-Security-Policy": "default-src *" };
     expect((await again({ headers: weakened, _transferSize: 0 })).problems).toEqual([expect.stringContaining("Content-Security-Policy")]);
   });
 

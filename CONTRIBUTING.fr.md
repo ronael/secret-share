@@ -14,7 +14,7 @@ Ne signalez jamais une faille de sécurité dans une issue publique. La marche �
 
 ## Préparer votre poste
 
-Il faut Node 22.18 ou plus récent (`.nvmrc` donne la version de la CI), et pnpm par Corepack (`corepack enable`). Depuis sa version 25, Node ne fournit plus Corepack : installez-le d'abord avec `npm install -g corepack`.
+Il faut Node 22.18, 24.2 ou plus récent (`.nvmrc` donne la version de la CI), et pnpm par Corepack (`corepack enable`). Les tests se servent aussi de `jq`, que macOS a déjà ; sous Linux, installez-le avec votre gestionnaire de paquets. Depuis sa version 25, Node ne fournit plus Corepack : installez-le d'abord avec `npm install -g corepack`.
 
 ```bash
 pnpm install

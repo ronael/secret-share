@@ -37,8 +37,9 @@ jobs:
           node-version: 24
           package-manager-cache: false
       # Ce que disent et touchent les commits (scripts/review-commits.mjs), avec les règles de la base :
-      # une pull request ne peut pas changer une règle et l'enfreindre du même geste. Ce qu'une personne
-      # doit relire avant la fusion s'affiche dans le résumé du lancement.
+      # une pull request ne peut pas changer une règle et l'enfreindre du même geste. Tant que la base n'en a
+      # pas, avec les siennes, et rien de mêlé. Ce qu'une personne doit relire avant la fusion s'affiche dans
+      # le résumé du lancement.
       - name: Review the commits with the rules of the base
         if: github.event_name == 'pull_request'
         env:
@@ -46,9 +47,10 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           mkdir "$RUNNER_TEMP/review"
+          rules=$BASE
+          git cat-file -e "$BASE:scripts/review-commits.mjs" 2> /dev/null || rules=$HEAD_SHA
           for script in review-commits language; do
-            git show "$BASE:scripts/$script.mjs" > "$RUNNER_TEMP/review/$script.mjs" 2> /dev/null \
-              || cp "scripts/$script.mjs" "$RUNNER_TEMP/review/$script.mjs"
+            git show "$rules:scripts/$script.mjs" > "$RUNNER_TEMP/review/$script.mjs"
           done
           node "$RUNNER_TEMP/review/review-commits.mjs" "$BASE..$HEAD_SHA"
       - run: corepack enable

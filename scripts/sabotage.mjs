@@ -35,6 +35,9 @@ async function chosen() {
 /** Les types que wrangler tire des deux configurations : git ne les suit pas, et une CI toute neuve ne les a pas. */
 const GENERATED_TYPES = ["worker-configuration.d.ts", "dashboard-configuration.d.ts"];
 
+// Lancé par « git rebase --exec », ce script recevrait l'adresse du vrai dépôt (GIT_DIR), et y commiterait sa copie.
+for (const name of Object.keys(process.env)) if (name.startsWith("GIT_")) delete process.env[name];
+
 /** Ce que git suit ou suivrait, tel qu'il est sur le disque : la copie essaie le travail en cours. */
 function copyTree(target) {
   const files = capture("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"]).stdout.split("\0").filter((file) => file !== "" && existsSync(join(root, file)));

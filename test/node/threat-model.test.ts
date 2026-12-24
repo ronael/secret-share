@@ -61,6 +61,7 @@ describe("modèle de menace", () => {
       expect(ids.has(breaks), `${label} casse ${breaks}, qui n'existe pas`).toBe(true);
       expect(readFileSync(join(root, file), "utf8").split(before).length - 1, `${label} : l'extrait doit être une seule fois dans ${file}`).toBe(1);
       expect(after, label).not.toBe(before);
+      expect(before, `${label} : une version citée ferait échouer ce test à chaque mise à jour que propose Dependabot`).not.toMatch(/\d+\.\d+\.\d+|[0-9a-f]{40}/);
       expect(["lint", "types", "e2e"].includes(caughtBy) || existsSync(join(root, caughtBy)), `${label} : ${caughtBy} n'existe pas`).toBe(true);
     }
     expect(new Set(sabotages.map(({ title }) => title)).size).toBe(sabotages.length);

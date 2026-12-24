@@ -238,6 +238,10 @@ describe("garde-fous : la CI", () => {
     const [, matrix = ""] = /^ {8}faults: \[(.+)\]$/m.exec(settings(".github/workflows/sabotage.yml").join("\n")) ?? [];
     const lists = readdirSync(join(root, "test/sabotages")).map((file) => file.replace(/\.ts$/, "")).filter((name) => name !== "sabotage");
     expect(matrix.split(", ").toSorted()).toEqual([...lists, "--e2e --part 1/4", "--e2e --part 2/4", "--e2e --part 3/4", "--e2e --part 4/4"].toSorted());
+    // La répétition du nettoyage d'urgence compte autant : le seul job qu'exige GitHub attend les deux.
+    expect(settings(".github/workflows/sabotage.yml").map((line) => line.trim())).toEqual(
+      expect.arrayContaining(["needs: [faults, emergency]", "RESULTS: ${{ needs.faults.result }} ${{ needs.emergency.result }}", 'run: test "$RESULTS" = "success success"']),
+    );
   });
 
   it("compare le site et les protections chaque jour, et échoue au premier écart", () => {

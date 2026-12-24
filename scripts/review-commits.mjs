@@ -134,14 +134,15 @@ function parseMessage(text) {
 /** Ce qui ne va pas dans un message de commit. */
 export function messageProblems(text, words = []) {
   const { title, body } = parseMessage(text);
-  if (/^(?:Merge|Revert) /.test(title)) return hidden(text, words);
   const problems = [];
+  if (matches(SIGNATURES, text)) problems.push(say("un commit est signé par son auteur seul : ni co-auteur, ni mention d'un outil", "a commit is signed by its author alone: no co-author, no mention of a tool"));
+  // Git écrit lui-même le titre d'une fusion ou d'un retour en arrière, et ce titre dit assez pourquoi.
+  if (/^(?:Merge|Revert) /.test(title)) return [...problems, ...hidden(text, words)];
   if (title.split(/\s+/).length < 3 || /^(?:wip|tmp|fixup!|squash!)/i.test(title)) {
     problems.push(say(`le titre dit en une phrase ce que fait le commit (« Refuse un lien abîmé ») ; reçu : « ${title} »`, `the title says in one sentence what the commit does ("Refuse a damaged link"); got "${title}"`));
   }
   if (title.length > TITLE_MAX) problems.push(say(`titre trop long : ${title.length} caractères, ${TITLE_MAX} au plus`, `title too long: ${title.length} characters, ${TITLE_MAX} at most`));
   if (body === "") problems.push(say("le corps du message dit pourquoi, en une phrase au moins", "the message body says why, in at least one sentence"));
-  if (matches(SIGNATURES, text)) problems.push(say("un commit est signé par son auteur seul : ni co-auteur, ni mention d'un outil", "a commit is signed by its author alone: no co-author, no mention of a tool"));
   return [...problems, ...hidden(text, words)];
 }
 
@@ -367,7 +368,7 @@ const NOBODY = /^0+$/;
 
 /** Ce que seul le propriétaire décide, pour une référence qui part. */
 function ownerProblem({ localSha, remoteRef }) {
-  if (remoteRef.startsWith("refs/tags/deploy-")) {
+  if (remoteRef.startsWith("refs/tags/deploy-") && !NOBODY.test(localSha)) {
     return say(`${remoteRef} : GitHub la pose lui-même, après une mise en ligne approuvée (pnpm deploy:prod)`, `${remoteRef}: GitHub creates it by itself, after an approved deployment (pnpm deploy:prod)`);
   }
   if (approval !== "" || (remoteRef !== PROTECTED && !NOBODY.test(localSha))) return null;

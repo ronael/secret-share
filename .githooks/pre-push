@@ -12,5 +12,9 @@ case $? in
   *) exit 1 ;;
 esac
 
+# Depuis un second dossier de travail, git nous dit où est le vrai dépôt (GIT_DIR) : les tests qui s'en font un à eux
+# écriraient dedans.
+unset $(git rev-parse --local-env-vars)
+
 echo "pnpm check…"
 exec corepack pnpm check

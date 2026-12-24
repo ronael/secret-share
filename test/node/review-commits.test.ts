@@ -95,8 +95,10 @@ describe("message", () => {
 
   it("n'a qu'une signature, celle de son auteur", () => {
     for (const line of ["Co-Authored-By: Quelqu'un <a@b.example>", "Assisted-by: un outil", "Generated with [un outil](https://outil.example)", "\u{1F916}"]) {
-      expect(said(`Refuse un lien abîmé\n\n${WHY}\n\n${line}`).said, line).toContain("signé par son auteur seul");
+      // Git écrit lui-même le titre d'une fusion ou d'un retour en arrière, mais pas cela.
+      for (const title of ["Refuse un lien abîmé", "Merge branch 'essai'", 'Revert "Refuse un lien abîmé"']) expect(said(`${title}\n\n${WHY}\n\n${line}`).said, line).toContain("signé par son auteur seul");
     }
+    expect(said("Merge branch 'essai'")).toEqual({ status: 0, said: "" });
   });
 });
 
@@ -368,10 +370,14 @@ describe("push", () => {
     expect(review(["--push"], { input: line(older, "refs/heads/pousse", head) }).said).not.toContain("reculerait");
   });
 
-  it("ne laisse partir ni s'effacer aucune étiquette deploy-…, quoi qu'on dise : GitHub les pose", () => {
-    for (const sha of [git("rev-parse", "HEAD"), NOBODY]) {
-      expect(review(["--push"], { input: line(sha, "refs/tags/deploy-20261224-1200", git("rev-parse", "main")), approved: "oui" })).toMatchObject({ status: 1, said: expect.stringContaining("GitHub la pose") });
+  it("ne laisse partir aucune étiquette deploy-…, quoi qu'on dise : GitHub les pose ; et n'en efface qu'avec l'accord", () => {
+    const [tag, head] = ["refs/tags/deploy-20261224-1200", git("rev-parse", "HEAD")];
+    for (const before of [NOBODY, git("rev-parse", "main")]) {
+      expect(review(["--push"], { input: line(head, tag, before), approved: "oui" })).toMatchObject({ status: 1, said: expect.stringContaining("GitHub la pose") });
     }
+    // Une copie retire celles de l'original, et chacun les siennes quand GitHub en a oublié l'approbation (docs/deploy.fr.md).
+    expect(review(["--push"], { input: line(NOBODY, tag, head) })).toMatchObject({ status: 1, said: expect.stringContaining("attend le « oui » du propriétaire") });
+    expect(review(["--push"], { input: line(NOBODY, tag, head), approved: "oui, retire-la" })).toMatchObject({ status: 3 });
   });
 
   it("relit les commits que publie une étiquette, et son message", () => {
