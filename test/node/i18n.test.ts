@@ -29,7 +29,7 @@ import { arrivalLocale, detectLocale, type Locale, regionalTag } from "../../src
 import { projectConfig, publicPages } from "../../src/project/config";
 import { nextUtcDay } from "../../src/shared/day";
 import { GONE_REASONS, REQUEST_GONE_REASONS } from "../../src/shared/protocol";
-import { stillFrench, strings, type Texts, untidy } from "./support/texts";
+import { splitBySafari, stillFrench, strings, type Texts, untidy } from "./support/texts";
 
 const NBSP = "\u00a0";
 
@@ -235,6 +235,10 @@ function everyText(locale: Locale): Texts {
 describe("dictionnaires", () => {
   it.each(projectConfig.locales)("n'ont aucun texte vide ni d'espace en trop (%s)", (locale) => {
     expect(untidy(everyText(locale))).toEqual([]);
+  });
+
+  it.each(projectConfig.locales)("n'ont aucune ligne qui commencerait par « : » sur un iPhone (%s)", (locale) => {
+    expect(splitBySafari(everyText(locale))).toEqual([]);
   });
 
   it("ne laissent pas de français dans l'anglais", () => {

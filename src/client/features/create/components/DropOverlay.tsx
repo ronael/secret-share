@@ -83,7 +83,7 @@ export function DropOverlay({ enabled, chosen, onFiles }: DropOverlayProps) {
             initial={{ scale: 0.96, y: 6 }}
             animate={{ scale: 1, y: 0, transition: { type: "spring", duration: 0.4, bounce: 0.2 } }}
             exit={{ scale: 0.98, transition: { duration: 0.2, ease: EASE_EXIT } }}
-            className="flex size-full max-h-[34rem] max-w-[46rem] flex-col items-center justify-center gap-4 rounded-window bg-card/80 text-center shadow-[inset_0_0_0_1.5px_var(--seal),0_24px_60px_-20px_hsl(var(--shadow-tint)/0.3)]"
+            className="flex size-full max-h-[34rem] max-w-[46rem] flex-col items-center justify-center gap-4 rounded-window bg-card/80 px-6 text-center shadow-[inset_0_0_0_1.5px_var(--seal),0_24px_60px_-20px_hsl(var(--shadow-tint)/0.3)]"
           >
             <span className="grid size-14 place-items-center rounded-full bg-seal text-seal-foreground">
               <Icon name="upload" className="size-6" strokeWidth={1.9} />
