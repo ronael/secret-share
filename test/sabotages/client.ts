@@ -227,6 +227,14 @@ export default [
     caughtBy: "test/node/risky-archive.test.ts",
   },
   {
+    title: "Se fier à la liste d'un ZIP même s'il contient une autre archive, puisqu'on a pu la lire",
+    breaks: "I7",
+    file: "src/client/features/open/risky-archive.ts",
+    before: "      nested ||= isArchive(visibleExtension(part));\n",
+    after: "",
+    caughtBy: "test/node/risky-archive.test.ts",
+  },
+  {
     title: "Ne juger un fichier reçu que sur son nom, pour ne plus attendre de savoir ce que contient une archive",
     breaks: "I7",
     file: "src/client/features/open/components/FilePanel.tsx",
