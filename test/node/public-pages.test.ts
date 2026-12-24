@@ -145,6 +145,8 @@ function table(path: string): { text: string; source: string | undefined }[][] {
 
 describe.runIf(isPublished("compare"))("comparaison avec les autres services, sans script", () => {
   const questions = Object.keys(QUESTIONS) as QuestionId[];
+  /** Un trait d'union collé à ce qui le suit : sinon « existe-t-il » se coupe en deux au bord de sa colonne. */
+  const unbroken = (question: string) => question.replaceAll("-", "-\u2060");
 
   it.each(locales)("donne toutes les réponses, chacune sous son service et avec sa source (%s)", (locale) => {
     const { corner, kind } = compareMessages[locale](formatFor(locale)).table;
@@ -152,7 +154,7 @@ describe.runIf(isPublished("compare"))("comparaison avec les autres services, sa
       [corner, ...SERVICES.map(({ name }) => name)].map((text) => ({ text, source: undefined })),
       [{ text: kind, source: undefined }, ...SERVICES.map(({ name, url, kind: own }) => ({ text: `${name} ${own[locale]}`, source: url }))],
       ...questions.map((id) => [
-        { text: QUESTIONS[id][locale], source: undefined },
+        { text: unbroken(QUESTIONS[id][locale]), source: undefined },
         ...SERVICES.map(({ name, answers }) => ({ text: `${name} ${answers[id][locale]}`, source: answers[id].source })),
       ]),
     ]);
@@ -170,7 +172,7 @@ describe.runIf(isPublished("compare"))("comparaison avec les autres services, sa
       [compareMessages[locale](formatFor(locale)).table.corner, ...shown.map(({ name }) => name)],
       ...questions
         .filter((id) => QUESTIONS[id].home)
-        .map((id) => [(QUESTIONS[id].short ?? QUESTIONS[id])[locale], ...shown.map(({ name, answers }) => `${name} ${(answers[id].short ?? answers[id])[locale]}`)]),
+        .map((id) => [unbroken((QUESTIONS[id].short ?? QUESTIONS[id])[locale]), ...shown.map(({ name, answers }) => `${name} ${(answers[id].short ?? answers[id])[locale]}`)]),
     ]);
     expect(read(path)).toMatch(new RegExp(`<a [^>]*href="${pages.compare[locale].path}"`));
     for (const { name } of OTHER_SERVICES) expect(read(path)).toContain(name);

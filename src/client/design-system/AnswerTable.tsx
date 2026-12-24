@@ -10,6 +10,9 @@ const COLUMNS = "xl:grid-cols-[minmax(0,1.35fr)_repeat(5,minmax(0,1fr))]";
 /** Le fond de la première colonne : un voile d'encre, qui se voit autant sur le papier clair que sur le sombre. */
 const OWN = "bg-foreground/5";
 
+/** Une question ne passe jamais à la ligne sur un trait d'union : « existe- / t-il » se lirait mal. La police n'a pas de trait d'union insécable. */
+const unbroken = (question: string) => question.replaceAll("-", "-\u2060");
+
 export interface AnswerTableProps {
   caption: ReactNode;
   /** Le titre de la colonne des questions. */
@@ -66,7 +69,7 @@ export function AnswerTable({ caption, corner, columns, rows }: AnswerTableProps
                 oneLine ? "xl:py-7" : "xl:row-span-2",
               )}
             >
-              {question}
+              {unbroken(question)}
             </th>
             {answers.map((answer, index) => (
               <td
