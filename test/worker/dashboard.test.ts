@@ -1,7 +1,7 @@
 /** Ce que sert le Worker du tableau de bord à qui est entré (./entrance.test.ts dit comment). */
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { DASHBOARD_HEADERS } from "../../src/dashboard/headers";
 import { dashboardPaths, totalsPath, type TotalsResponse } from "../../src/dashboard/protocol";
-import { DASHBOARD_HEADERS } from "../../src/dashboard/worker/index";
 import { projectConfig } from "../../src/project/config";
 import { SECURITY_HEADERS } from "../../src/shared/security-headers";
 import { Operations } from "../../src/worker/operations";
@@ -43,8 +43,6 @@ describe("page du tableau de bord", () => {
     expect(others).toEqual(publicOthers);
     expect(policy?.replace(" https://api.github.com;", ";")).toBe(publicPolicy);
     expect(publicPolicy).not.toContain("github");
-    expect((await ask("/assets/app-0123456789abcdef.js")).headers.get("Cache-Control")).toContain("immutable");
-    expect((await ask("/inconnu")).status).toBe(404);
   });
 });
 

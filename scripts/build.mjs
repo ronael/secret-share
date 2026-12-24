@@ -17,6 +17,7 @@ import { dirname, join, parse, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, context } from "esbuild";
 // Node lit directement ce fichier TypeScript (types effacés) : une seule source pour le nom.
+import { DASHBOARD_HEADERS } from "../src/dashboard/headers.ts";
 import { projectConfig, publicPages } from "../src/project/config/index.ts";
 import { assetCacheControl, HTTPS_ONLY_HEADERS, PAGE_CACHE_CONTROL, SECURITY_HEADERS } from "../src/shared/security-headers.ts";
 import { buildCli } from "./build-cli.mjs";
@@ -31,8 +32,8 @@ const dist = join(root, "dist");
 const require = createRequire(import.meta.url);
 
 /**
- * @typedef {{ out: string, assets: string, page: string, script: string, style: string }} Target
- * Une page et ses fichiers : où ils vont, et de quoi ils partent.
+ * @typedef {{ out: string, assets: string, page: string, script: string, style: string, headers: Readonly<Record<string, string>> }} Target
+ * Une page et ses fichiers : où ils vont, de quoi ils partent, et les en-têtes qui les protègent.
  */
 
 /** @type {Target} Le site public. */
@@ -42,6 +43,7 @@ const site = {
   page: "public/index.html",
   script: "src/client/main.tsx",
   style: "src/client/styles/app.css",
+  headers: SECURITY_HEADERS,
 };
 
 /** @type {Target} Le tableau de bord privé (wrangler.dashboard.jsonc). */
@@ -51,9 +53,12 @@ const dashboard = {
   page: "src/dashboard/client/index.html",
   script: "src/dashboard/client/main.tsx",
   style: "src/dashboard/client/styles/dashboard.css",
+  headers: DASHBOARD_HEADERS,
 };
 /** Le même, rempli de données inventées, pour en voir chaque état. En développement seulement. */
 const EXAMPLE = { page: "example.html", script: "src/dashboard/client/example/main.tsx" };
+/** La page du tableau de bord aux adresses inconnues : elle n'a pas de script. */
+const DASHBOARD_UNKNOWN_PAGE = "src/dashboard/client/404.html";
 
 const targets = !watch || process.argv.includes("--dashboard") ? [site, dashboard] : [site];
 
@@ -153,10 +158,15 @@ async function writePages(code, script, style) {
   await copyFile(join(site.out, pageFile(projectConfig.paths.open)), join(site.out, UNKNOWN_PAGE_FILE));
 }
 
-/** Écrit la page du tableau de bord, la même pour tous : son script la traduit. */
-async function writeDashboard(script, style, output = "index.html") {
-  const template = withFonts(await readFile(join(root, dashboard.page), "utf8"));
+/** Écrit une page du tableau de bord, la même pour tous : son script la traduit, ou elle parle les deux langues. */
+async function writeDashboardPage(page, output, script, style) {
+  const template = withFonts(await readFile(join(root, page), "utf8"));
   await writeFile(join(dashboard.out, output), fill(template, { lang: projectConfig.fallbackLocale, name: projectConfig.name.display, script: reference("src", script), style: reference("href", style) }));
+}
+
+async function writeDashboard(script, style) {
+  await writeDashboardPage(dashboard.page, "index.html", script, style);
+  await writeDashboardPage(DASHBOARD_UNKNOWN_PAGE, UNKNOWN_PAGE_FILE, script, style);
 }
 
 /**
@@ -211,10 +221,10 @@ function waitFor(child) {
   });
 }
 
-/** Chaque fichier du site, avec son adresse. `_headers` est lu par Cloudflare, jamais servi. */
-async function servedFiles() {
-  const files = await listFiles(site.out);
-  return files.map((file) => ({ file, path: `/${relative(site.out, file).split(sep).join("/")}` })).filter(({ path }) => path !== "/_headers");
+/** Chaque fichier servi, avec son adresse. `_headers` est lu par Cloudflare, jamais servi. */
+async function servedFiles({ out }) {
+  const files = await listFiles(out);
+  return files.map((file) => ({ file, path: `/${relative(out, file).split(sep).join("/")}` })).filter(({ path }) => path !== "/_headers");
 }
 
 /**
@@ -222,15 +232,13 @@ async function servedFiles() {
  * les siens. La règle générale vaut seule pour les pages, et pour toute adresse inconnue : rien
  * n'en est gardé. Chaque autre fichier a sa durée, et sa règle commence par effacer Cache-Control :
  * sans cela, Cloudflare joindrait sa valeur à celle de la règle générale, ou à la sienne.
- * Le Worker du tableau de bord, lui, voit passer tous ses fichiers et pose les siens.
  */
-async function writeHeaders() {
-  const security = Object.entries({ ...SECURITY_HEADERS, ...HTTPS_ONLY_HEADERS }).map(([name, value]) => `  ${name}: ${value}`);
+async function writeHeaders(target) {
+  const security = Object.entries({ ...target.headers, ...HTTPS_ONLY_HEADERS }).map(([name, value]) => `  ${name}: ${value}`);
   const kept = (value) => ["  ! Cache-Control", `  Cache-Control: ${value}`];
-  const pages = new Set([...publicPages().map(({ path }) => pageFile(path)), UNKNOWN_PAGE_FILE]);
-  const files = (await servedFiles()).filter(({ path }) => !pages.has(path));
+  const files = (await servedFiles(target)).filter(({ path }) => !path.endsWith(".html"));
   const rules = [["/*", ...security, ...kept(PAGE_CACHE_CONTROL)], ...files.map(({ path }) => [path, ...kept(assetCacheControl(path))])];
-  await writeFile(join(site.out, "_headers"), `${rules.map((lines) => lines.join("\n")).join("\n\n")}\n`);
+  await writeFile(join(target.out, "_headers"), `${rules.map((lines) => lines.join("\n")).join("\n\n")}\n`);
 }
 
 /** Écrit une liste d'empreintes ; rend le nombre de fichiers. */
@@ -241,7 +249,7 @@ async function writeList(name, list) {
 
 async function writeManifest() {
   const manifest = {};
-  for (const { file, path } of await servedFiles()) manifest[path] = await sha256(file);
+  for (const { file, path } of await servedFiles(site)) manifest[path] = await sha256(file);
   return writeList("manifest.json", manifest);
 }
 
@@ -275,7 +283,7 @@ async function keepBuilding(target) {
   const entries = [scriptOptions(target, target.script, "app")];
   if (target === dashboard) {
     await writeDashboard({ name: "app.js" }, { name: "app.css" });
-    await writeDashboard({ name: "example.js" }, { name: "app.css" }, EXAMPLE.page);
+    await writeDashboardPage(target.page, EXAMPLE.page, { name: "example.js" }, { name: "app.css" });
     entries.push(scriptOptions(target, EXAMPLE.script, "example"));
   } else {
     entries.push({ ...plainOptions, plugins: [rewritePages] });
@@ -303,7 +311,7 @@ if (targets.includes(dashboard)) await copyIcons();
 if (watch) {
   const stops = [];
   for (const target of targets) stops.push(await keepBuilding(target));
-  await writeHeaders();
+  await Promise.all(targets.map(writeHeaders));
   const stop = async () => {
     await Promise.all(stops.map((end) => end()));
     process.exit(0);
@@ -314,7 +322,7 @@ if (watch) {
   console.log(say(`${folders} : reconstruit à chaque modification (Ctrl+C pour arrêter)`, `${folders}: rebuilt on every change (Ctrl+C to stop)`));
 } else {
   await Promise.all([buildSite(), buildDashboard()]);
-  await writeHeaders();
+  await Promise.all(targets.map(writeHeaders));
   const count = await writeManifest();
   await writeList(SENT_LIST, await sentFiles(dist));
   console.log(say(`dist/client : ${count} fichiers, empreintes dans dist/manifest.json`, `dist/client: ${count} files, hashes in dist/manifest.json`));

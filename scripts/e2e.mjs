@@ -15,6 +15,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
+import { DASHBOARD_HEADERS } from "../src/dashboard/headers.ts";
 import { GITHUB_API } from "../src/dashboard/protocol.ts";
 import { isPublished, pageTitle, projectConfig, publicPages } from "../src/project/config/index.ts";
 import { readZip } from "../test/node/support/zip-reader.ts";
@@ -42,6 +43,8 @@ const NOWHERE = /^This link leads nowhere\./;
 
 /** L'entrée du tableau de bord : la passkey se crée avec un lien, qui ne sert qu'une fois, puis elle seule l'ouvre. */
 const DOOR = { create: "Create my passkey", enter: "Open with my passkey", leave: "Sign out", left: /^Session closed\./, linkOver: /^This link has already been used/ };
+/** Le lien vers le tableau, sur la page que Cloudflare y sert aux adresses inconnues. */
+const WAY_BACK = "Open the dashboard";
 
 /** Ce que dit alors le tableau : trois secrets créés, deux ouverts, un effacé, aucune erreur, et un site que GitHub n'a jamais vu en ligne. */
 const BOARD = { today: "Today", created: `3 of ${projectConfig.limits.daily.creations.toLocaleString("en-US")}`, opened: "2 opened", errors: /^No errors today/, verdict: /^Not online yet\./ };
@@ -472,6 +475,25 @@ async function readBoard(page) {
   await page.getByRole("heading", { name: BOARD.verdict }).waitFor();
 }
 
+/**
+ * Cloudflare sert le tableau sans son Worker, sauf la page et l'API : chaque appel au Worker entame le
+ * quota du jour, que le site partage. Lui répondrait en JSON à ces adresses, et sans page.
+ */
+async function checkServedWithoutWorker(origin) {
+  const [, script = ""] = /<script[^>]* src="([^"]+)"/.exec(await (await fetch(origin)).text()) ?? [];
+  const asked = [
+    { path: script, method: "GET", status: 200, type: "text/javascript" },
+    { path: UNKNOWN_ADDRESS, method: "GET", status: 404, type: "text/html" },
+    { path: UNKNOWN_ADDRESS, method: "POST", status: 405, type: null },
+  ];
+  for (const { path, method, status, type } of asked) {
+    const response = await fetch(new URL(path, origin), { method });
+    const wrong = Object.entries(DASHBOARD_HEADERS).flatMap(([name, value]) => (response.headers.get(name) === value ? [] : [name]));
+    const received = response.headers.get("Content-Type")?.split(";")[0] ?? null;
+    if (response.status !== status || received !== type || wrong.length > 0) throw new Error(`${method} ${path} : ${[response.status, received, ...wrong].join(", ")}`);
+  }
+}
+
 /** Le tableau de bord, à la suite de ces trois secrets : une passkey se crée et l'ouvre, on en sort, elle l'ouvre encore, et rien n'échoue dans sa page. */
 async function dashboardProblem(site) {
   const { fragment, setting } = newPasskeyLink();
@@ -488,7 +510,9 @@ async function dashboardProblem(site) {
         route.fulfill({ json: route.request().url().includes("/runs") ? { workflow_runs: [] } : [], headers: { "Access-Control-Allow-Origin": "*" } }),
       );
       await addPasskeyKeeper(page);
-      const link = new URL(fragment, await worker.url).href;
+      const { origin } = await worker.url;
+      await checkServedWithoutWorker(origin);
+      const link = new URL(fragment, origin).href;
       await page.goto(link);
       await page.getByRole("button", { name: DOOR.create }).click();
       await readBoard(page);
@@ -497,6 +521,9 @@ async function dashboardProblem(site) {
       await page.getByRole("button", { name: DOOR.enter }).click();
       await readBoard(page);
       if (errors.length > 0) throw new Error(errors.join(" ; "));
+      await page.goto(new URL(UNKNOWN_ADDRESS, origin).href);
+      await page.getByRole("link", { name: WAY_BACK }).click();
+      await readBoard(page);
       const late = await visitor(browser);
       await late.goto(link);
       await late.getByRole("button", { name: DOOR.create }).click();

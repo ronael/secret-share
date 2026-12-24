@@ -98,11 +98,12 @@ describe("sans passkey", () => {
     expect(await footprint(door())).toEqual(NOTHING);
   });
 
-  it("ne dit pas à une adresse inconnue ce que contient le tableau, mais sert sa page et ses scripts", async () => {
-    expect(await statusOf(ask("/assets/app-0123456789abcdef.js"))).toBe(200);
-    expect(await statusOf(ask("/inconnu"))).toBe(404);
-    expect(await statusOf(ask("/", { method: "DELETE" }))).toBe(404);
-    expect(files).toHaveBeenCalled();
+  it("ne sert que sa page : Cloudflare envoie ses fichiers, et répond sans lui aux adresses inconnues", async () => {
+    files.mockClear();
+    for (const path of ["/inconnu", "/index.html", "/assets/app-0123456789abcdef.js"]) expect(await statusOf(ask(path)), path).toBe(404);
+    for (const method of ["POST", "DELETE"]) expect(await statusOf(ask("/", { method })), method).toBe(404);
+    expect(files).not.toHaveBeenCalled();
+    for (const method of ["GET", "HEAD"]) expect(await statusOf(ask("/", { method })), method).toBe(200);
   });
 });
 

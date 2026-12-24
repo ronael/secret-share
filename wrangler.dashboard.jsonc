@@ -16,11 +16,15 @@
   "workers_dev": false,
   "preview_urls": false,
 
-  // Le Worker voit tout passer, fichiers compris, et pose lui-même leurs en-têtes.
+  // Le Worker ne voit que l'API et sa page, où il écrit si la porte est ouverte. Cloudflare sert le
+  // reste, avec les en-têtes de dist/dashboard/_headers (scripts/build.mjs), et répond par 404.html
+  // aux adresses inconnues, que des robots essaient sans cesse : les 100 000 requêtes du jour de
+  // l'offre gratuite valent pour les deux Workers, et ce que celui-ci en prend manque au site.
   "assets": {
     "directory": "./dist/dashboard",
     "binding": "ASSETS",
-    "run_worker_first": true
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/", "/api/*"]
   },
 
   // Le service, par le seul point d'entrée prévu pour le tableau de bord (src/worker/operations.ts).

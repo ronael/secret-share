@@ -34,8 +34,8 @@ describe("fichiers construits", () => {
     expect(board.filter((path) => path.includes("example"))).toEqual([]);
   });
 
-  it("donnent au tableau une page qu'aucun moteur ne garde, avec ses propres fichiers", () => {
-    const page = text("dashboard/index.html");
+  it.each(["index.html", "404.html"])("n'ont dans %s que les propres fichiers du tableau, et rien qu'un moteur garde", (name) => {
+    const page = text(`dashboard/${name}`);
     expect(page).toContain('<meta name="robots" content="noindex, nofollow" />');
     const files = [...page.matchAll(/(?:src|href)="\/([^"]+)"/g)].map(([, path = ""]) => path);
     expect(files.length).toBeGreaterThan(2);

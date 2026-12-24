@@ -11,6 +11,14 @@ Il vous faut un compte GitHub, un nom de domaine et, sur votre ordinateur, Node 
 1. Créez un compte Cloudflare réservé au service, avec une adresse qui ne sert qu'à lui, une clé d'accès (passkey) et la double authentification. L'offre gratuite suffit pour commencer : [security.fr.md](security.fr.md#création-ouverte-à-tous) dit ce qu'elle permet.
 2. Achetez le domaine dans ce compte, ou ajoutez sa zone. Dans les options de la zone, désactivez tout ce qui réécrit les pages ou y ajoute quelque chose : Email Address Obfuscation, Automatic HTTPS Rewrites, Rocket Loader, Web Analytics, Zaraz, Bot Fight Mode, Speed Brain, et Network Error Logging, qui fait envoyer à Cloudflare des rapports par le navigateur des visiteurs. Le contrôle d'intégrité échouerait sinon, et c'est voulu. Activez Always Use HTTPS : Cloudflare sert la page sans passer par le Worker, et c'est cette option qui la redirige quand on la demande en clair. Exigez au moins TLS 1.2, activez DNSSEC et, comme le domaine n'envoie aucun courriel, publiez une règle DMARC `p=reject` : personne ne pourra écrire en son nom. Pour que `www.<domaine>` mène au site, ajoutez un enregistrement DNS `www` proxifié (un AAAA vers `100::` suffit) et une règle de redirection 301 vers `https://<domaine>` (modèle « Redirect from WWW to root »). Activez enfin Certificate Transparency Monitoring : Cloudflare prévient alors à chaque certificat émis pour le domaine, et un faux certificat permettrait une copie parfaite du site.
 
+   Créez aussi la règle de débit que permet l'offre gratuite (Security rules, « Rate limiting rules »), pour les seules adresses qui réveillent un Worker :
+
+   ```text
+   starts_with(http.request.uri.path, "/api/") or http.request.uri.path in {"/" "/new" "/404" "/404.html"}
+   ```
+
+   Au-delà de 50 requêtes en 10 secondes depuis une même adresse IP, qu'elle bloque cette adresse pendant 10 secondes. Personne ne va si vite, même pour envoyer 100 Mo. Sans elle, un script épuise en un quart d'heure les 100 000 requêtes du jour, que le site et le tableau de bord se partagent. L'offre gratuite ne distingue pas les sous-domaines : `/` y est pour la page du tableau de bord.
+
    Un sous-domaine du vôtre convient aussi. Mais ces réglages valent pour le domaine entier : regardez d'abord ce qui y vit, surtout le courrier.
 3. Forkez ce dépôt sur GitHub, en laissant cochée la case « Copy the `main` branch only ». Dans l'onglet Actions, activez les workflows, que GitHub laisse éteints sur un fork : la CI tourne ensuite à chaque commit sur `main`. Clonez votre fork, puis lancez `pnpm install`. Les étiquettes `deploy-…` de l'original retracent ses mises en ligne, pas les vôtres, et la vôtre s'arrêterait dessus : si votre fork les a quand même, `git push --delete origin $(git tag --list 'deploy-*')` les retire.
 4. Choisissez qui peut créer des secrets, avec `projectConfig.creation` dans `src/project/config/index.ts`.

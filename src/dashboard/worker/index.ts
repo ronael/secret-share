@@ -2,22 +2,21 @@
  * Le Worker du tableau de bord, à sa propre adresse. Sa page et ses fichiers se servent à tous : ils
  * viennent d'un dépôt public et ne contiennent aucun chiffre. Les chiffres, et l'effacement d'un
  * lien, demandent une session, que seule la passkey ouvre (./entrance.ts). Il ne tient aucune donnée
- * du service : il les lui demande, par le point d'entrée prévu pour lui.
+ * du service : il les lui demande, par le point d'entrée prévu pour lui. Cloudflare n'appelle ce
+ * Worker que pour la page et pour l'API, et sert lui-même tout le reste (wrangler.dashboard.jsonc).
  */
 import { projectConfig } from "../../project/config/index";
 import { isSecretId } from "../../shared/protocol";
-import { assetCacheControl, contentSecurityPolicy, PAGE_CACHE_CONTROL, SECURITY_HEADERS } from "../../shared/security-headers";
+import { PAGE_CACHE_CONTROL } from "../../shared/security-headers";
 import { errorResponse, HttpError, inHttps, isLocal, isSameOrigin, jsonResponse, readJson, secured, withHeaders } from "../../worker/http";
-import { dashboardPaths, type Door, DOOR_ATTRIBUTE, GITHUB_API, type NeutralizeResponse, type SiteResponse, type TotalsResponse } from "../protocol";
+import { DASHBOARD_HEADERS } from "../headers";
+import { dashboardPaths, type Door, DOOR_ATTRIBUTE, type NeutralizeResponse, type SiteResponse, type TotalsResponse } from "../protocol";
 import { type EntranceEnv, entrance, isAdmitted } from "./entrance";
 
 export { Doorkeeper } from "./doorkeeper";
 
 /** `SITE_ORIGIN` : le site à contrôler en développement local (scripts/dev.mjs) ; en ligne, c'est le domaine. */
 type WorkerEnv = Pick<DashboardEnv, "ASSETS" | "SERVICE"> & EntranceEnv & { readonly SITE_ORIGIN?: string };
-
-/** Les en-têtes du site, plus le droit d'interroger GitHub. */
-export const DASHBOARD_HEADERS = { ...SECURITY_HEADERS, "Content-Security-Policy": contentSecurityPolicy([GITHUB_API]) };
 
 /** Au-delà, un visiteur serait déjà parti. */
 const SITE_TIMEOUT_MS = 8_000;
@@ -65,17 +64,12 @@ async function page(request: Request, url: URL, env: WorkerEnv): Promise<Respons
   return withHeaders(written, { "Cache-Control": PAGE_CACHE_CONTROL });
 }
 
-async function file(request: Request, url: URL, env: WorkerEnv): Promise<Response> {
-  const asset = await env.ASSETS.fetch(request);
-  return asset.ok || asset.status === 304 ? withHeaders(asset, { "Cache-Control": assetCacheControl(url.pathname) }) : asset;
-}
-
 async function route(request: Request, url: URL, env: WorkerEnv): Promise<Response> {
   const entering = await entrance(request, url, env);
   if (entering !== null) return entering;
   if (url.pathname.startsWith("/api/")) return api(request, url, env);
-  if (request.method !== "GET" && request.method !== "HEAD") throw new HttpError("not-found");
-  return url.pathname === "/" ? page(request, url, env) : file(request, url, env);
+  if (url.pathname === "/" && (request.method === "GET" || request.method === "HEAD")) return page(request, url, env);
+  throw new HttpError("not-found");
 }
 
 export default {

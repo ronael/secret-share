@@ -13,7 +13,7 @@ export function pageFile(path) {
 
 /**
  * Ce que Cloudflare sert à une adresse inconnue, avec le statut 404 (wrangler.jsonc) : il cherche ce
- * nom-là. C'est une copie de l'accueil, dont le script dit que l'adresse ne mène à rien.
+ * nom-là. Sur le site, c'est une copie de l'accueil, dont le script dit que l'adresse ne mène à rien.
  */
 export const UNKNOWN_PAGE_FILE = "/404.html";
 
