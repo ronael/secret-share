@@ -372,12 +372,35 @@ export function creationPage(origin) {
   return new URL(creation === "private" ? paths.create : paths.open, origin).href;
 }
 
+/**
+ * Le problème que rend une création refusée parce que la journée du service est pleine, ou que Cloudflare n'a plus de
+ * requêtes à donner. Le site sert alors ce qu'il doit, et n'importe qui peut le mettre dans cet état : une mise en ligne
+ * ne doit pas s'en défaire, ou personne ne pourrait plus rien corriger tant qu'il dure (scripts/deploy.mjs).
+ */
+export const FULL_DAY = say(
+  "le site refuse toute création pour l'instant : trop de secrets ou de requêtes aujourd'hui. Les secrets de test n'ont pas été essayés",
+  "the site refuses every creation for now: too many secrets or requests today. The test secrets were not tried",
+);
+
+/** Vrai si cette réponse refuse une création sans que le service ait échoué : une panne, elle, ne dit pas quand revenir. */
+function isRefusedForToday(response) {
+  if (!new URL(response.url()).pathname.startsWith("/api/new/")) return false;
+  return response.status() === 429 || (response.status() === 503 && response.headers()["retry-after"] !== undefined);
+}
+
 /** Crée le lien depuis cette page, où `fill` met le secret, et le rend. */
 async function createLink(sender, origin, fill) {
+  let refused = false;
+  sender.on("response", (response) => {
+    refused ||= isRefusedForToday(response);
+  });
   await sender.goto(creationPage(origin));
   await fill();
   await sender.getByRole("button", { name: SCREEN.create, exact: true }).click();
-  const link = ((await sender.getByText(/#v\d+\./).textContent()) ?? "").trim();
+  const shown = await sender.getByText(/#v\d+\./).textContent().catch((error) => {
+    throw refused ? new Error(FULL_DAY) : error;
+  });
+  const link = (shown ?? "").trim();
   if (!link.startsWith(`${origin}/#`)) throw new Error(say(`lien inattendu : ${link}`, `unexpected link: ${link}`));
   return link;
 }
@@ -421,7 +444,7 @@ export async function stage(name, action) {
     await action();
     return null;
   } catch (error) {
-    return `${name} : ${firstLine(error)}`;
+    return error.message === FULL_DAY ? FULL_DAY : `${name} : ${firstLine(error)}`;
   }
 }
 
@@ -476,7 +499,7 @@ async function fileTrip(browser, origin, userAgent) {
  */
 async function roundTrip(browser, origin, userAgent) {
   const problems = [await textTrip(browser, origin, userAgent), await fileTrip(browser, origin, userAgent)];
-  return problems.filter((problem) => problem !== null);
+  return [...new Set(problems.filter((problem) => problem !== null))];
 }
 
 /** En ligne, une création réservée n'admet pas ce contrôle, qui n'a pas de compte ; en local, elle le laisse passer. */

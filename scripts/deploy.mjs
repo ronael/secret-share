@@ -12,8 +12,8 @@
 // Avec --ci, après l'approbation : il refait ces vérifications, puis exige que les fichiers à envoyer,
 // construits à part par un job qui n'a pas le jeton, soient un à un ceux de la CI. Il déploie, puis
 // contrôle le site en ligne dans Chrome (scripts/live-check.mjs) : si le contrôle échoue, il revient de
-// lui-même à la version précédente. Sinon, il pose l'étiquette deploy-…, la trace de ce qui est en
-// ligne, puis met en ligne le tableau de bord privé.
+// lui-même à la dernière version approuvée. Sinon, il pose l'étiquette deploy-…, la trace de ce qui est
+// en ligne, puis met en ligne le tableau de bord privé.
 //
 // Sans l'un ni l'autre, sur un poste, il fait les mêmes vérifications, lance le workflow et donne
 // l'adresse où l'approuver : ni la construction, ni les tests, ni aucune dépendance ne tournent alors
@@ -28,7 +28,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { dashboardConfig, deployConfig, projectConfig } from "../src/project/config/index.ts";
-import { capture, cloudflareEnv, DASHBOARD_FILE, readWranglerConfig, Refusal, root, SITE_FILE, takeSecret, wranglerSucceeds } from "./cloudflare.mjs";
+import { askWrangler, capture, cloudflareEnv, DASHBOARD_FILE, readWranglerConfig, Refusal, root, SITE_FILE, takeSecret, wranglerSucceeds } from "./cloudflare.mjs";
 import { SENT_LIST, sentFiles } from "./fingerprints.mjs";
 import { dispatch } from "./github.mjs";
 import { printable, say } from "./language.mjs";
@@ -173,17 +173,24 @@ function checkGit() {
 const TAG_PATTERN = `deploy-${"[0-9]".repeat(8)}-${"[0-9]".repeat(4)}`;
 
 /**
- * L'étiquette de la dernière mise en ligne publiée sur GitHub dont `head` descend ; null s'il n'y en a pas.
- * Qui peut écrire dans le dépôt peut y poser une étiquette : sur un commit piégé, une fausse le ferait
- * disparaître de ce qu'on relit avant d'approuver. Il faut donc qu'elle ait été approuvée.
+ * L'étiquette de la dernière mise en ligne publiée sur GitHub ; null s'il n'y en a pas. Qui peut écrire dans le
+ * dépôt peut y poser une étiquette, ou ramener main en arrière. Une fausse, sur un commit piégé, le ferait
+ * disparaître de ce qu'on relit avant d'approuver ; et un main revenu à une vieille version la ferait passer pour
+ * celle qui est en ligne. Il faut donc que `head` en descende, et qu'elle ait été approuvée.
  */
 function lastDeployment(head) {
-  const published = new Set(run("git", ["ls-remote", "--tags", "--refs", "origin", TAG_PATTERN]).split("\n").map((line) => line.split("refs/tags/")[1]));
-  // Une étiquette restée sur ce poste, d'une mise en ligne arrêtée avant GitHub, ne compte pas.
-  const local = run("git", ["tag", "--list", TAG_PATTERN]).split("\n").filter((tag) => tag !== "" && !published.has(tag));
-  const last = capture("git", ["describe", "--tags", "--match", TAG_PATTERN, ...local.flatMap((tag) => ["--exclude", tag]), "--abbrev=0", head]);
-  if (last.status !== 0) return null;
-  const tag = last.stdout;
+  // Son nom dit sa date. Une étiquette restée sur ce poste, d'une mise en ligne arrêtée avant GitHub, ne compte pas.
+  const published = run("git", ["ls-remote", "--tags", "--refs", "origin", TAG_PATTERN]).split("\n").filter(Boolean);
+  const tag = published.map((line) => line.split("refs/tags/")[1]).toSorted().at(-1);
+  if (tag === undefined) return null;
+  if (capture("git", ["merge-base", "--is-ancestor", `refs/tags/${tag}`, head]).status !== 0) {
+    throw new Refusal(
+      say(
+        `main ne descend pas de ${tag}, la dernière mise en ligne : une version plus ancienne repartirait sans que rien ne le dise. Cherchez qui a ramené main en arrière, ou posé cette étiquette. Pour revenir sur un changement, défaites-le avec « git revert »`,
+        `main does not descend from ${tag}, the last deployment: an older version would go out without anything saying so. Find out who moved main back, or created this tag. To undo a change, use \`git revert\``,
+      ),
+    );
+  }
   if (!isApproved(run("git", ["rev-parse", `refs/tags/${tag}^{commit}`]))) {
     throw new Refusal(
       say(
@@ -259,12 +266,29 @@ async function checkSameFiles(ciRun) {
   }
 }
 
-/** Le site est en ligne mais ne passe pas le contrôle : revient de lui-même à la version d'avant, s'il y en a une. */
+/**
+ * L'identifiant de la version que servait Cloudflare quand l'étiquette `last` a été posée : celle qu'on a approuvée et
+ * contrôlée. La version d'avant celle qu'on vient d'envoyer peut en être une autre, mise en ligne avec un jeton volé, et
+ * c'est elle que « wrangler rollback » choisirait seul. Null si on ne la retrouve pas : Cloudflare ne montre que ses dix
+ * derniers déploiements.
+ */
+function approvedVersion(last, env) {
+  const [, year, month, day, hour, minute] = /^deploy-(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)$/.exec(last).map(Number);
+  // L'étiquette ne dit que la minute, et suit le contrôle : le déploiement date au plus tard de la fin de celle-ci.
+  const checked = Date.UTC(year, month - 1, day, hour, minute + 1);
+  const deployments = JSON.parse(askWrangler(["deployments", "list", "--json", "--config", SITE_FILE], env) || "[]").map(({ created_on: date, versions }) => ({ date: Date.parse(date), versions }));
+  // Le dernier est celui qu'on vient d'envoyer.
+  const earlier = deployments.toSorted((a, b) => a.date - b.date).slice(0, -1);
+  return earlier.findLast(({ date }) => date < checked)?.versions.find(({ percentage }) => percentage === 100)?.version_id ?? null;
+}
+
+/** Le site est en ligne mais ne passe pas le contrôle : revient de lui-même à la dernière version approuvée, s'il la retrouve. */
 function stopAfterFailedCheck(problems, head, last, env) {
   console.error(say(`  Déployé, mais le site ne passe pas le contrôle :\n    ${problems.join("\n    ")}`, `  Deployed, but the site fails the check:\n    ${problems.join("\n    ")}`));
   // La première fois, il n'y a pas de version précédente.
   const short = head.slice(0, 7);
-  const back = last !== null && wranglerSucceeds(["rollback", "--message", say(`Contrôle en ligne échoué pour ${short}`, `Live check failed for ${short}`), "--yes"], env);
+  const version = last === null ? null : approvedVersion(last, env);
+  const back = version !== null && wranglerSucceeds(["rollback", version, "--message", say(`Contrôle en ligne échoué pour ${short}`, `Live check failed for ${short}`), "--yes", "--config", SITE_FILE], env);
   throw new Incident(
     [
       say(
@@ -272,7 +296,7 @@ function stopAfterFailedCheck(problems, head, last, env) {
         "Look for what changes the responses (the Cloudflare zone's settings, in particular) or breaks the run (Durable Objects jurisdiction, R2).",
       ),
       back
-        ? say(`La version précédente, ${last}, est de nouveau en ligne.`, `The previous version, ${last}, is live again.`)
+        ? say(`La dernière version approuvée, celle de ${last}, est de nouveau en ligne.`, `The last approved version, the one of ${last}, is live again.`)
         : say(
             "Le site reste en ligne tel quel. Pour revenir à une version précédente : tableau de bord Cloudflare, Workers, ce Worker, onglet Deployments.",
             "The site stays live as it is. To go back to a previous version: Cloudflare dashboard, Workers, this Worker, Deployments tab.",
@@ -368,20 +392,20 @@ async function deploy(wrangler, head, last) {
 
   step(say("7. Vérification en ligne", "7. Live check"));
   // Chargé ici seulement : il apporte Playwright, que le poste n'a pas à faire tourner pour lancer la mise en ligne.
-  const { checkLiveSite } = await import("./live-check.mjs");
+  const { checkLiveSite, FULL_DAY } = await import("./live-check.mjs");
   const ip = await publishedAddress(projectConfig.domain);
   let problems = [];
   for (let attempt = 1; attempt <= 6; attempt++) {
     problems = await checkLiveSite(undefined, ip);
-    if (problems.length === 0) break;
+    if (problems.every((problem) => problem === FULL_DAY)) break;
     // Un essai crée jusqu'à deux secrets : cette pause les garde sous la limite par adresse (`limits.creationsPerMinute`).
     await sleep(10_000);
   }
-  if (problems.length > 0) stopAfterFailedCheck(problems, head, last, env);
-  const tried =
-    projectConfig.creation === "private"
-      ? say("la page où l'on crée est fermée à qui n'est pas admis", "the page for creating secrets is closed to anyone not admitted")
-      : say("deux secrets de test, un texte et un fichier, s'ouvrent une fois", "two test secrets, a text and a file, open once");
+  if (problems.some((problem) => problem !== FULL_DAY)) stopAfterFailedCheck(problems, head, last, env);
+  let tried = say("deux secrets de test, un texte et un fichier, s'ouvrent une fois", "two test secrets, a text and a file, open once");
+  if (projectConfig.creation === "private") tried = say("la page où l'on crée est fermée à qui n'est pas admis", "the page for creating secrets is closed to anyone not admitted");
+  // Revenir en arrière n'y changerait rien, et laisserait à qui remplit la journée le pouvoir d'empêcher une correction.
+  if (problems.length > 0) tried = say(`la nouvelle version reste en ligne, mais ${FULL_DAY}`, `the new version stays online, but ${FULL_DAY}`);
   console.log(say(`  Chaque fichier servi a l'empreinte de la construction, et ${tried}.`, `  Every file served carries the build's fingerprint, and ${tried}.`));
 
   step(say("8. Étiquette", "8. Tag"));

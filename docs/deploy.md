@@ -84,9 +84,11 @@ It opens with the passkey. There is no password and no account to create. You cr
 
 Every change goes through a pull request, merged once the CI is green. Then run `pnpm deploy:prod`. Without a computer, the “Run workflow” button of the “Deploy” workflow, in the Actions tab, does the same.
 
-Before you approve it, the run's page shows every commit since the last deployment, then the files to review: those that encrypt, keep the secrets, show them, or decide what is tested and deployed. If the CI is not green, if it did not run every test, or if nobody approved the previous deployment, the page says so, and you are not asked for anything.
+Before you approve it, the run's page shows every commit since the last deployment, then the files to review: those that encrypt, keep the secrets, show them, or decide what is tested and deployed. If the CI is not green, if it did not run every test, if nobody approved the previous deployment, or if `main` no longer descends from it, the page says so, and you are not asked for anything.
 
-Once approved, the deployment makes these checks again. It also refuses to go out if `main` has moved on since the launch, or if a single file to send, built by a machine that does not have the Cloudflare token, differs from the CI's. It then deploys, checks the live site and creates a `deploy-…` tag. If the check fails, it puts the previous version back. If it stops along the way, start a new one: the same version goes out.
+GitHub has this page written by the version that is waiting for your approval. So if someone else, or an agent, was able to merge into `main`, do not rely on it alone: open the comparison GitHub draws itself, `https://github.com/<owner>/<repository>/compare/<tag>...main`, from the latest `deploy-…` tag in the “Tags” tab.
+
+Once approved, the deployment makes these checks again. It also refuses to go out if `main` has moved on since the launch, or if a single file to send, built by a machine that does not have the Cloudflare token, differs from the CI's. It then deploys, checks the live site and creates a `deploy-…` tag. If the check fails, it puts the last approved version back. When the site only refuses to create the test secrets, because its day is full, the new version stays and the log says so: otherwise, filling the day would be enough to keep a fix from going out. If it stops along the way, start a new one: the same version goes out.
 
 `pnpm deploy:prod` is a script in your copy of the repository. If someone else may have pushed code to it, look at what is coming before you pull it (`git fetch`, then `git diff HEAD origin/main`), or use the Actions tab: nothing then runs on your computer.
 

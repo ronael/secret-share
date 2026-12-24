@@ -8,7 +8,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildProblem, checkHar, compareToBuild, openDoorProblems, plainHttpProblem, UNKNOWN_ADDRESS } from "../../scripts/live-check.mjs";
+import { buildProblem, checkHar, compareToBuild, FULL_DAY, openDoorProblems, plainHttpProblem, sendSecret, stage, UNKNOWN_ADDRESS } from "../../scripts/live-check.mjs";
 import { UNKNOWN_PAGE_FILE } from "../../scripts/pages.mjs";
 import { buildFollowLink, buildLink, buildOwnerLink, buildRequestLink, newMasterSecret } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
@@ -137,6 +137,35 @@ describe("contrôle du site en ligne", () => {
       server?.close();
       expect(await plainHttpProblem(await serve({ "/": "" }, { location }, 301), secure), location).not.toBeNull();
     }
+  });
+});
+
+describe("création refusée pour aujourd'hui", () => {
+  /** La page où l'on crée, réduite à ce qu'y fait le contrôle : le lien ne vient jamais, et le site a répondu cela. */
+  function creation(status: number, headers: Record<string, string> = {}, path = "/api/new/text") {
+    const listeners: ((response: object) => void)[] = [];
+    const answer = { url: () => `https://coffre.example${path}`, status: () => status, headers: () => headers };
+    const sender = {
+      on: (_event: string, listener: (response: object) => void) => listeners.push(listener),
+      goto: async () => undefined,
+      getByLabel: () => ({ fill: async () => undefined }),
+      getByRole: () => ({ click: async () => listeners.forEach((listener) => listener(answer)) }),
+      getByText: () => ({ textContent: () => Promise.reject(new Error("Timeout 30000ms exceeded.")) }),
+    };
+    return stage("création d'un texte", () => sendSecret(sender as never, "https://coffre.example", "essai"));
+  }
+
+  it.each([
+    ["la journée est pleine", 503, { "retry-after": "3600" }],
+    ["cette connexion a pris sa part", 429, { "retry-after": "3600" }],
+    ["Cloudflare n'a plus de requêtes à donner", 429, {}],
+  ])("se dit à part quand %s : le site n'y est pour rien", async (_, status, headers) => {
+    expect(await creation(status, headers)).toBe(FULL_DAY);
+  });
+
+  it("reste un défaut du site quand le service échoue, ou quand autre chose est refusé", async () => {
+    expect(await creation(503)).toBe("création d'un texte : Timeout 30000ms exceeded.");
+    expect(await creation(429, {}, "/assets/app.js")).toBe("création d'un texte : Timeout 30000ms exceeded.");
   });
 });
 

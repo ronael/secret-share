@@ -58,6 +58,8 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
 - N9 Un texte reçu qui agit sur un terminal resté hors de l'UTF-8, où certaines lettres passent pour des commandes. Reason: tout programme qui les affiche y fait de même, et les écrire en toutes lettres abîmerait les émojis et d'autres langues partout où `LANG` manque. Source: `docs/security.fr.md`.
 - N10 Épuiser les 100 000 requêtes par jour de l'offre gratuite, même depuis une seule connexion. Reason: Cloudflare les compte avant que le Worker réponde ; seule une règle de débit de la zone, ou l'offre payante, l'arrête. Source: `docs/security.fr.md`.
 
+- N11 Qui peut fusionner dans `main` écrit aussi la page qu'on lit avant d'approuver. Reason: GitHub lance le workflow de la version à approuver ; la comparaison qu'il dessine lui-même n'en dépend pas, et le guide y renvoie. Source: `docs/deploy.fr.md`.
+
 ## Validation
 
 - V1 Un constat nomme qui agit (P…), ce qu'il envoie, le chemin dans le code jusqu'à l'effet, et la promesse cassée (I…, G…).
@@ -162,7 +164,7 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
 - reached by: P6, P7
 - input: un commit, une pull request, une dépendance, une étiquette, l'approbation d'une mise en ligne
 - invariants:
-  - I49 Une mise en ligne attend l'approbation du propriétaire, qui voit d'abord chaque commit depuis la précédente ; elle part de `main`, et n'envoie que des fichiers identiques, un à un, à ceux de la CI. Enforced: `scripts/deploy.mjs` `checkSameFiles`.
+  - I49 Une mise en ligne attend l'approbation du propriétaire, qui voit d'abord chaque commit depuis la précédente ; elle part de `main`, qui en descend, n'envoie que des fichiers identiques, un à un, à ceux de la CI, et ne revient en arrière que vers une version approuvée. Enforced: `scripts/deploy.mjs` `checkSameFiles`.
   - I50 Le jeton Cloudflare n'est donné qu'à wrangler et à l'API de Cloudflare, sur une machine où rien ne se construit ni ne s'installe par script, et ne s'affiche jamais. Enforced: `scripts/cloudflare.mjs` `cloudflareEnv`.
   - I51 Chaque jour, un écart entre le site et la dernière mise en ligne approuvée fait échouer le contrôle, qui dit lequel ; le tableau de bord n'en compte que les passages lancés sur main, par l'horloge ou à la main. Enforced: `scripts/live-check.mjs` `checkLiveSite`.
   - I52 La CI teste une proposition sans droit d'écrire, sans secret, avec des actions épinglées par empreinte et les paquets exacts du verrou. Enforced: `.github/workflows/ci.yml` `--frozen-lockfile`.

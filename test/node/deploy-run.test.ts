@@ -46,16 +46,21 @@ esac
 `,
   "copie/node_modules/.bin/wrangler": `#!/bin/sh
 ${NOTE}
-case "$*" in "secret list"*) echo '[{"name":"PASSKEY_SETUP"}]' ;; esac
+case "$*" in
+  "secret list"*) echo '[{"name":"PASSKEY_SETUP"}]' ;;
+  "deployments list"*) printf '%s' "$DEPLOYMENTS" ;;
+esac
 `,
   // À côté du jeton, rien ne se construit : les fichiers arrivent d'un autre job.
   "copie/scripts/build.mjs": `import { appendFileSync } from "node:fs";
 appendFileSync(process.env.JOURNAL, "construction\\n");
 `,
   "copie/scripts/live-check.mjs": `import { appendFileSync } from "node:fs";
+export const FULL_DAY = "la journée est pleine";
+const PROBLEMS = { raté: ["/ : autre contenu"], plein: [FULL_DAY], "raté et plein": [FULL_DAY, "/ : autre contenu"] };
 export async function checkLiveSite() {
   appendFileSync(process.env.JOURNAL, "contrôle du site\\n");
-  return process.env.LIVE === "raté" ? ["/ : autre contenu"] : [];
+  return PROBLEMS[process.env.LIVE] ?? [];
 }
 `,
   "reseau.mjs": `import dns from "node:dns/promises";
@@ -148,6 +153,7 @@ function deploy(args: string[] = ["--ci"], changed: Record<string, string> = {},
       RUNS: "[7,99]",
       APPROVED: "1",
       DASHBOARD: "200",
+      DEPLOYMENTS: deployments(APPROVED_VERSION, ["plus-ancienne", "2025-12-01T10:00:00Z"]),
       ...changed,
     },
   });
@@ -156,6 +162,12 @@ function deploy(args: string[] = ["--ci"], changed: Record<string, string> = {},
 }
 
 const published = () => capture("git", ["-C", origin, "tag", "--list", "deploy-*"]).stdout.split("\n").filter(Boolean);
+
+/** Ce que Cloudflare a servi, du plus récent au plus ancien : celle qu'on vient d'envoyer, puis celles d'avant. */
+const deployments = (...before: [version: string, date: string][]) =>
+  JSON.stringify([["nouvelle", new Date().toISOString()], ...before].map(([version, date]) => ({ created_on: date, versions: [{ version_id: version, percentage: 100 }] })));
+/** L'étiquette du banc dit « 1er janvier 2026, 0 h 00 » : la version approuvée était en ligne juste avant. */
+const APPROVED_VERSION: [string, string] = ["approuvee", "2025-12-31T23:58:12.345678Z"];
 
 beforeAll(() => {
   const needed = ["scripts", "src/project", "src/shared", "src/dashboard/protocol.ts", "src/dashboard/setup-link.ts", "wrangler.jsonc", "wrangler.dashboard.jsonc", "r2-lifecycle.json", "package.json", ".gitignore"];
@@ -224,6 +236,20 @@ describe("avant l'approbation", () => {
     expect(status).toBe(1);
     expect(shown).toMatch(/\*\*Rien ne partira :\*\*\n\n {4}/);
     expect(shown).toContain(reason);
+  });
+
+  it("s'arrête quand main ne descend plus de la dernière mise en ligne : la page dirait « rien de nouveau »", () => {
+    git("tag", "deploy-20260202-0000");
+    git("push", "--quiet", "origin", "deploy-20260202-0000");
+    const ahead = git("rev-parse", "HEAD");
+    git("reset", "--quiet", "--hard", "HEAD~1");
+    git("push", "--quiet", "--force", "origin", "main");
+    try {
+      for (const mode of ["--summary", "--ci"]) expect(deploy([mode])).toMatchObject({ status: 1, sent: [], said: expect.stringContaining("main ne descend pas de deploy-20260202-0000") });
+    } finally {
+      git("reset", "--quiet", "--hard", ahead);
+      git("push", "--quiet", "origin", "main");
+    }
   });
 
   it("ne tient pas pour approuvée une étiquette neuve, sur la foi de l'approbation qu'on va donner ou qu'on vient de donner", () => {
@@ -303,13 +329,40 @@ describe("après l'approbation", () => {
     }
   });
 
-  it("revient à la version d'avant si le site ne passe pas le contrôle, sans étiquette ni tableau", () => {
-    const { status, said, calls } = deploy(["--ci"], { LIVE: "raté" });
+  const rollbacks = (calls: string[]) => calls.filter((call) => call.startsWith("wrangler rollback")).map((call) => call.replace(/ --message.*(?= --yes)/, "").replace(/ \[.*/, ""));
+
+  it.each(["raté", "raté et plein"])("revient à la version approuvée si le site ne passe pas le contrôle (%s), sans étiquette ni tableau", (live) => {
+    const { status, said, calls } = deploy(["--ci"], { LIVE: live });
     expect(status).toBe(1);
-    expect(said).toContain("est de nouveau en ligne");
-    expect(calls.filter((call) => call.startsWith("wrangler rollback"))).toHaveLength(1);
+    expect(said).toContain("celle de deploy-20260101-0000, est de nouveau en ligne");
+    expect(rollbacks(calls)).toEqual(["wrangler rollback approuvee --yes --config wrangler.jsonc"]);
     expect(calls.filter((call) => call.includes("wrangler.dashboard.jsonc"))).toEqual([]);
     expect(published()).toEqual(["deploy-20260101-0000"]);
+  });
+
+  it("revient à la version approuvée, et non à celle que quelqu'un a mise en ligne depuis", () => {
+    const { calls } = deploy(["--ci"], { LIVE: "raté", DEPLOYMENTS: deployments(["inconnue", "2026-01-05T03:00:00Z"], APPROVED_VERSION) });
+    expect(rollbacks(calls)).toEqual(["wrangler rollback approuvee --yes --config wrangler.jsonc"]);
+  });
+
+  it.each([
+    ["Cloudflare ne montre plus la version approuvée", deployments(["inconnue", "2026-01-05T03:00:00Z"])],
+    ["Cloudflare ne répond pas", ""],
+  ])("ne revient à rien quand %s, et le dit", (_, answer) => {
+    const { status, said, calls } = deploy(["--ci"], { LIVE: "raté", DEPLOYMENTS: answer });
+    expect(status).toBe(1);
+    expect(rollbacks(calls)).toEqual([]);
+    expect(said).toContain("Le site reste en ligne tel quel");
+  });
+
+  it("garde la version neuve quand seul le plafond du jour empêche d'essayer un secret : n'importe qui peut l'atteindre", () => {
+    const { status, said, calls } = deploy(["--ci"], { LIVE: "plein" });
+    expect(status, said).toBe(0);
+    expect(rollbacks(calls)).toEqual([]);
+    expect(calls.filter((call) => call === "contrôle du site")).toHaveLength(1);
+    expect(said).toContain("la journée est pleine");
+    expect(said).not.toContain("s'ouvrent une fois");
+    expect(published()).toHaveLength(2);
   });
 });
 
