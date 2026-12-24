@@ -1,5 +1,5 @@
 /** Retrouver sa demande avec une passkey ou une phrase de passe : le double de la clé du lien privé. */
-import { createDecipheriv, createHash, hkdfSync, pbkdf2Sync } from "node:crypto";
+import { createDecipheriv, hash, hkdfSync, pbkdf2Sync } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { CryptoError, newMasterSecret, openWithPasskey, openWithPassphrase, passphraseLock, sealForPasskey, sealForPassphrase } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
@@ -70,7 +70,7 @@ describe("double de la clé du lien privé", () => {
     const ikm = Buffer.concat([requestKey, stretched]);
     const token = derive(ikm, "passphrase-token");
     expect(lock.token).toBe(token.toString("base64url"));
-    expect(lock.tokenHash).toBe(createHash("sha256").update(token).digest("base64url"));
+    expect(lock.tokenHash).toBe(hash("sha256", token, "base64url"));
     expect(decrypt(ikm, "passphrase", await sealForPassphrase(lock, ownerKey))).toEqual(ownerKey);
   });
 });

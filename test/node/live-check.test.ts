@@ -312,7 +312,7 @@ describe("contrôle d'une visite, sur son export HAR", () => {
       buildOwnerLink(ORIGIN, { id, ownerKey: key }),
     ];
     // Quand une application a remplacé le « # », la clé est même partie au serveur, dans l'adresse.
-    for (const link of [...links, ...links.map((each) => each.replace("#", "%23"))]) {
+    for (const link of [...links, ...links.map((each) => each.replaceAll("#", "%23"))]) {
       expect((await checkHar(har(VISIT, link), MANIFEST, ORIGIN)).problems, link).toHaveLength(1);
     }
   });

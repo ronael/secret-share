@@ -101,12 +101,14 @@ async function stateOf(link) {
  * à cette adresse, après tant d'octets de la réponse. Le Worker a donc déjà fait ce qu'on lui demandait.
  */
 async function startRelay(origin) {
+  const { host, hostname, port } = new URL(origin);
   const cuts = [];
   const relay = createServer((request, response) => {
     const at = cuts.findIndex(({ path }) => path === request.url);
     const [cut] = at < 0 ? [] : cuts.splice(at, 1);
-    const headers = { ...request.headers, host: new URL(origin).host, ...(request.headers.origin === undefined ? {} : { origin }) };
-    const onward = httpRequest(new URL(request.url, origin), { method: request.method, headers }, (answer) => {
+    const headers = { ...request.headers, host, ...(request.headers.origin === undefined ? {} : { origin }) };
+    // L'hôte à part du chemin : quoi qu'on lui demande, ce relais ne parle qu'au Worker.
+    const onward = httpRequest({ hostname, port, path: request.url, method: request.method, headers }, (answer) => {
       if (cut === undefined) {
         response.writeHead(answer.statusCode, answer.headers);
         answer.pipe(response);

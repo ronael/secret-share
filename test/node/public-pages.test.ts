@@ -63,7 +63,7 @@ describe.each(publicPages())("page $path, sans script", ({ name, locale, path, d
 
   it("n'a en ligne ni style, ni script, ni réaction à un clic : la CSP les bloquerait", () => {
     expect(html).not.toMatch(/<style\b|<[^>]*\s(?:style|on\w+)=/i);
-    const scripts = [...html.matchAll(/<script\b([^>]*)>/g)].map(([, attributes = ""]) => attributes.trim());
+    const scripts = [...html.matchAll(/<script\b([^>]*)>/gi)].map(([, attributes = ""]) => attributes.trim());
     const program = scripts.filter((attributes) => attributes !== 'type="application/ld+json"');
     const ours = expect.stringMatching(/^type="module" src="\/assets\/app-[0-9a-f]{16}\.js" integrity="[^"]+"$/);
     // Une page de texte n'a pas de script du tout.
@@ -129,7 +129,7 @@ describe("texte des pages sans script", () => {
   });
 
   it("fait entrer dans le dossier que crée le clone, quel que soit le nom du dépôt", () => {
-    const text = read(pages.home[fallbackLocale].path).replaceAll("</p>", "\n").replace(/<[^>]*>/g, "");
+    const text = read(pages.home[fallbackLocale].path).replaceAll("</p>", "\n").split(/<[^>]*>/).join("");
     const [, source = "", folder] = /git clone (\S+) && cd (\S+)/.exec(text) ?? [];
     expect(folder).toBe(source.split("/").at(-1));
   });

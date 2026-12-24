@@ -62,9 +62,10 @@ describe("paquet de l'outil", () => {
   it.skipIf(process.platform === "win32")("ne dit pas que tout va bien quand la fin ne tient pas dans le fichier où l'on envoie sa sortie", () => {
     const folder = mkdtempSync(join(tmpdir(), "outil-"));
     // Comme un disque presque plein : le système écrit ce qui tient, un ou deux blocs, sans erreur.
-    const command = `ulimit -f 2; "$1" "$2" --help > "$3"`;
-    const { status, stderr } = spawnSync("/bin/sh", ["-c", command, "sh", process.execPath, tool, join(folder, "aide.txt")], { encoding: "utf8", env: { LANG: "en" } });
-    const written = statSync(join(folder, "aide.txt")).size;
+    const command = `ulimit -f 2; "$NODE" "$TOOL" --help > "$OUTPUT"`;
+    const output = join(folder, "aide.txt");
+    const { status, stderr } = spawnSync("/bin/sh", ["-c", command], { encoding: "utf8", env: { LANG: "en", NODE: process.execPath, TOOL: tool, OUTPUT: output } });
+    const written = statSync(output).size;
     rmSync(folder, { recursive: true });
     expect(written).toBeLessThan(Buffer.byteLength(execFileSync(process.execPath, [tool, "--help"], { env: { LANG: "en" } })));
     expect(stderr).toContain("EFBIG");

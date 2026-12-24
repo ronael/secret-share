@@ -81,7 +81,7 @@ function read(kind: LinkKind, fragment: string, origin: string): Link | null {
 
 export function parseGivenLink(text: string): GivenLink {
   // Le « # » récrit en « %23 » se répare : contrairement au navigateur, on n'a encore rien envoyé.
-  const address = bare(text).replace(/%23/i, "#");
+  const address = bare(text).replace(/%23/gi, "#");
   const fragment = URL.parse(address)?.hash ?? "";
   const [, letter = "", format = ""] = /^#([vsdr])(\d{1,3})\./i.exec(fragment) ?? [];
   if (Number(format) > LINK_FORMAT) return { kind: "newer" };

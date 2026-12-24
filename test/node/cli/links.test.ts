@@ -31,7 +31,7 @@ describe("lien donné au terminal", () => {
     ["une fin de ligne", (given: string) => `  ${given}\r\n`],
     ["des chevrons", (given: string) => `<${given}>`],
     ["les apostrophes que garde cmd.exe", (given: string) => `'${given}'`],
-    ["un « # » récrit en « %23 »", (given: string) => given.replace("#", "%23")],
+    ["un « # » récrit en « %23 »", (given: string) => given.replaceAll("#", "%23")],
   ])("le lit malgré %s", (_, alter) => {
     for (const [kind, given] of LINKS) {
       expect(parseGivenLink(alter(given))).toEqual(parseGivenLink(given));
