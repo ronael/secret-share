@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { pageFile } from "../../scripts/pages.mjs";
 import { publicPages } from "../../src/project/config";
+import { assetCacheControl } from "../../src/shared/security-headers";
 import { built } from "./support/built";
 
 const PAGES = [...publicPages().map(({ path }) => ["client", pageFile(path)] as const), ["dashboard", "/index.html"] as const];
@@ -19,6 +20,25 @@ describe("empreinte des fichiers que charge une page", () => {
     for (const { path, rest } of files) {
       const hash = createHash("sha256").update(built(`${site}${path}`)).digest("base64");
       expect(rest, path).toBe(` integrity="sha256-${hash}"`);
+    }
+  });
+});
+
+describe("polices d'une page", () => {
+  const fonts = (text: string) => [...text.matchAll(/\/assets\/fonts\/[^"')]+/g)].map(([path]) => path);
+
+  /** Redemandée à chaque visite, une police laisse d'abord voir celle de secours, et Safari 27 peut ne jamais finir de charger la page. */
+  it.each(PAGES)("sont gardées sans plus être redemandées, sous un nom qui suit leur contenu (%s%s)", (site, page) => {
+    const html = built(`${site}${page}`).toString("utf8");
+    const [, style = ""] = /<link rel="stylesheet" href="([^"]+)"/.exec(html) ?? [];
+    const used = fonts(built(`${site}${style}`).toString("utf8"));
+    expect(used).toHaveLength(2);
+    // Demandée d'avance sous un autre nom, une police serait téléchargée deux fois.
+    expect(used).toEqual(expect.arrayContaining(fonts(html)));
+    for (const path of used) {
+      const hash = createHash("sha256").update(built(`${site}${path}`)).digest("hex");
+      expect(path).toContain(`-${hash.slice(0, 16)}.`);
+      expect(assetCacheControl(path)).toContain("immutable");
     }
   });
 });

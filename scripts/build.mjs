@@ -66,6 +66,24 @@ async function sha256(file) {
   return createHash("sha256").update(await readFile(file)).digest("hex");
 }
 
+/** Le nom d'un fichier, suivi de l'empreinte de son contenu : le navigateur peut le garder sans plus rien redemander. */
+function uniqueName(file, hash) {
+  const { name, ext } = parse(file);
+  return `${name}-${hash.slice(0, 16)}${ext}`;
+}
+
+/**
+ * Le nom servi de chaque police : celui de FONTS en continu, et sinon un nom qui suit son contenu.
+ * Revérifiée à chaque visite, une police arrive après le texte, qui change alors de dessin sous les
+ * yeux ; et quand le site répond aussitôt qu'elle n'a pas changé, Safari 27 peut ne jamais finir de
+ * charger la page.
+ */
+const fontNames = new Map();
+for (const [source, name] of FONTS) fontNames.set(name, watch ? name : uniqueName(name, await sha256(require.resolve(source))));
+
+/** Une page ou une feuille de style, où chaque police prend son nom servi. */
+const withFonts = (text) => [...fontNames].reduce((changed, [name, served]) => changed.replaceAll(`/assets/fonts/${name}`, `/assets/fonts/${served}`), text);
+
 async function copySite() {
   await cp(join(root, "public"), site.out, { recursive: true });
   if (projectConfig.preview.indexed) {
@@ -87,7 +105,7 @@ async function copyIcons() {
 async function copyFonts({ assets }) {
   const fonts = join(assets, "fonts");
   await mkdir(fonts, { recursive: true });
-  for (const [source, name] of FONTS) await copyFile(require.resolve(source), join(fonts, name));
+  for (const [source, name] of FONTS) await copyFile(require.resolve(source), join(fonts, fontNames.get(name)));
   // Licence des polices (SIL OFL 1.1), qui doit les accompagner.
   await copyFile(require.resolve("@fontsource-variable/geist/LICENSE"), join(fonts, "LICENSE.txt"));
 }
@@ -130,7 +148,7 @@ const loaded = (script, style) => ({ script: reference("src", script), style: re
  * `code` est src/client/plain.tsx, compilé, qu'on exécute ici.
  */
 async function writePages(code, script, style) {
-  const template = await readFile(join(root, site.page), "utf8");
+  const template = withFonts(await readFile(join(root, site.page), "utf8"));
   const { renderPage } = await import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
   for (const page of publicPages()) {
     const file = join(site.out, pageFile(page.path));
@@ -141,7 +159,7 @@ async function writePages(code, script, style) {
 
 /** Écrit la page du tableau de bord, la même pour tous : son script la traduit. */
 async function writeDashboard(script, style, output = "index.html") {
-  const template = await readFile(join(root, dashboard.page), "utf8");
+  const template = withFonts(await readFile(join(root, dashboard.page), "utf8"));
   await writeFile(join(dashboard.out, output), fill(template, { lang: projectConfig.fallbackLocale, name: projectConfig.name.display, ...loaded(script, style) }));
 }
 
@@ -152,9 +170,8 @@ async function writeDashboard(script, style, output = "index.html") {
  * une mise à jour.
  */
 async function fingerprint({ assets }, file) {
-  const { name, ext } = parse(file);
   const hash = await sha256(join(assets, file));
-  const unique = `${name}-${hash.slice(0, 16)}${ext}`;
+  const unique = uniqueName(file, hash);
   await rename(join(assets, file), join(assets, unique));
   return { name: unique, integrity: `sha256-${Buffer.from(hash, "hex").toString("base64")}` };
 }
@@ -239,6 +256,8 @@ async function writeManifest() {
 /** Construit le script et la feuille de style d'une page, une fois pour toutes, sous des noms qui portent l'empreinte de leur contenu. */
 async function buildOnce(target) {
   await Promise.all([build(scriptOptions(target, target.script, "app")), waitFor(tailwind(target, []))]);
+  const style = join(target.assets, "app.css");
+  await writeFile(style, withFonts(await readFile(style, "utf8")));
   return [await fingerprint(target, "app.js"), await fingerprint(target, "app.css")];
 }
 
