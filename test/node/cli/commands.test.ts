@@ -270,13 +270,13 @@ describe("ouvrir un texte", () => {
 
   it("refusé par Cloudflare, dit si le secret attendra encore à la réouverture", async () => {
     const reopening = nextUtcDay(Date.now());
-    for (const [expiresAt, attends] of [[reopening, false], [reopening + 1, true]] as const) {
+    for (const [expiresAt, waits] of [[reopening, false], [reopening + 1, true]] as const) {
       const { link } = await send("a");
       for (const secret of server.secrets.values()) secret.expiresAt = expiresAt;
       server.open = () => Promise.reject(new ApiError("quota", 429));
       const { exit, said } = await type(["open", link]);
       expect(exit).toBe(EXIT.refused);
-      expect(said.includes("still waiting"), said).toBe(attends);
+      expect(said.includes("still waiting"), said).toBe(waits);
     }
   });
 
