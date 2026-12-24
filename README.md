@@ -21,7 +21,7 @@ The server picks a secret's address at random, and the person who creates the se
 
 You can add a passphrase, which is mixed into the key (PBKDF2-SHA-256, 600,000 iterations). Someone who only has the link then can't read the secret, and after 5 wrong attempts it is destroyed.
 
-When someone follows a link, the page first asks the server whether the secret is still there. If it has been read or has expired, the page says so right away, without a click. If the connection drops during the opening, the same page can try again for 15 minutes, longer for a large file (27 minutes for 100 MB). On any other page, the secret has already been opened. The server erases the content as soon as the page confirms it has received it, or when that time runs out. An opened text hides as soon as you switch to another tab or app, and takes a click to show again.
+When someone follows a link, the page first asks the server whether the secret is still there. If it has been read or has expired, the page says so right away, without a click. If the connection drops during the opening, the same page can try again for 15 minutes, longer for a large file (27 minutes for 100 MB). On any other page, the secret has already been opened. The server erases the content as soon as the page confirms it has received it, or when that time runs out. An opened text hides as soon as the page is no longer on screen, and takes a click to show again.
 
 You can copy the link, share it, or show it as a QR code to move from a computer to a phone. The QR code is computed in the page, with no outside library or service.
 
