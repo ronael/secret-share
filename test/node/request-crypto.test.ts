@@ -25,7 +25,7 @@ import {
 } from "../../src/crypto";
 import { hpkeOpen, hpkeSeal, importPrivateKey, newKeyPair } from "../../src/crypto/hpke";
 import { fromBase64Url, toBase64Url } from "../../src/shared/base64url";
-import { ANSWER_BYTES, INVITATION_BYTES, KEYRING_BYTES, PUBLIC_KEY_BYTES } from "../../src/shared/layout";
+import { PUBLIC_KEY_BYTES } from "../../src/shared/layout";
 import { newSecretId } from "../../src/shared/protocol";
 
 const ORIGIN = "https://pli.exemple";
@@ -156,15 +156,18 @@ describe("demande de secret", () => {
     await expect(openAnswer(id, await openKeyring(other.ownerKey, other.sealed.keyring), answer)).rejects.toThrow(CryptoError);
   });
 
-  it("n'envoie au serveur que des tailles fixes, et aucune des deux clés", async () => {
+  it("n'envoie au serveur que des tailles fixes et deux empreintes, jamais une clé, même la publique", async () => {
     const request = await newRequest();
-    expect(fromBase64Url(request.sealed.invitation)).toHaveLength(INVITATION_BYTES);
-    expect(fromBase64Url(request.sealed.keyring)).toHaveLength(KEYRING_BYTES);
-    expect(fromBase64Url(await answered(request, newSecretId(), deposited()))).toHaveLength(ANSWER_BYTES);
-    const sent = JSON.stringify(request.sealed);
-    for (const key of [request.requestKey, request.ownerKey]) expect(sent).not.toContain(toBase64Url(key));
-    expect(request.sealed.answerHash).toBe((await answerToken(request.requestKey)).tokenHash);
-    expect(request.sealed.ownerHash).toBe((await ownerToken(request.ownerKey)).tokenHash);
+    const { invitation, keyring } = request.sealed;
+    expect(fromBase64Url(invitation)).toHaveLength(93);
+    expect(fromBase64Url(keyring)).toHaveLength(125);
+    expect(fromBase64Url(await answered(request, newSecretId(), deposited()))).toHaveLength(155);
+    const { tokenHash: answerHash } = await answerToken(request.requestKey);
+    const { tokenHash: ownerHash } = await ownerToken(request.ownerKey);
+    expect(request.sealed).toEqual({ ownerHash, answerHash, invitation, keyring });
+    // De la clé publique se déduit K, celle du lien envoyé : elle ne part que chiffrée.
+    const publicKey = await acceptInvitation(request.requestKey, invitation);
+    for (const key of [request.requestKey, request.ownerKey, publicKey]) expect(JSON.stringify(request.sealed)).not.toContain(toBase64Url(key));
   });
 
   it("refuse une clé que le lien ne reconnaît pas : le serveur ne peut pas se glisser entre les deux", async () => {
