@@ -9,12 +9,12 @@ import { deriveSecretKeys, encryptText, newMasterSecret } from "../../src/crypto
 import { projectConfig } from "../../src/project/config";
 import { toBase64Url } from "../../src/shared/base64url";
 import { DAY_MS, nextUtcDay, utcDay } from "../../src/shared/day";
-import { ENCRYPTED_RECORD_BYTES, expectedPartBytes, FILE_CIPHERTEXT_MAX_BYTES, partCountFor } from "../../src/shared/layout";
+import { ENCRYPTED_RECORD_BYTES, expectedPartBytes, FILE_CIPHERTEXT_MAX_BYTES, partCountFor, TEXT_CIPHERTEXT_BYTES } from "../../src/shared/layout";
 import { countedBytes, type DailyBudget, type DailyRefusal, type DailyUsage, USAGE_KEY } from "../../src/worker/daily-budget";
 import { createWorker } from "../../src/worker/index";
 import { LINE_NUMBERS, lineNumber, TOR_NUMBERS } from "../../src/worker/line";
 import { dailyBudget } from "../../src/worker/objects";
-import { call, type CallInit, footprint, LOCAL, NOTHING, postJson, REMOTE, storedRecord } from "./support";
+import { call, type CallInit, footprint, LOCAL, NOTHING, postJson, randomToken, REMOTE, storedRecord } from "./support";
 
 const { daily, lineShares, linePartsBeyondShare, totalsDays } = projectConfig.limits;
 const last = lineShares.at(-1)?.share ?? 0;
@@ -62,6 +62,13 @@ describe("part de chaque connexion", () => {
     const budget = await dayWith("rempli à 99 %", { creations: daily.creations - last - 1 });
     expect(await repeated(last + 1, () => budget.reserve(0, mine))).toEqual([...accepted(last), "line-limit"]);
     expect([await budget.reserve(0, other), await budget.reserve(0, other)]).toEqual([true, "daily-limit"]);
+  });
+
+  it("n'accepte pas une création de plus quand elles arrivent toutes ensemble", async () => {
+    const budget = await dayWith("rafale", { creations: daily.creations - 3 });
+    const answers = await Promise.all(Array.from({ length: 12 }, (_, line) => budget.reserve(0, { ...daily, line })));
+    expect(answers.filter((answer) => answer === true)).toHaveLength(3);
+    expect(await record(budget)).toMatchObject({ creations: daily.creations });
   });
 
   it("ne compte rien par connexion tant qu'il reste de la place, ni quand la création est réservée", async () => {
@@ -171,5 +178,23 @@ describe("création depuis une connexion qui a déjà sa part", () => {
     const refused = await send();
     expect([refused.response.status, refused.json()]).toEqual([429, { error: "line-limit" }]);
     expect(await storedRecord(id)).toEqual(before);
+  });
+});
+
+describe("plafonds du Worker mis en ligne", () => {
+  // `call` s'adresse au Worker que sert Cloudflare, et ces nombres sont ceux de docs/security.fr.md. Relus dans la configuration, ils la suivraient où qu'elle aille.
+  const deposit = (path: string, content: object) => postJson(path, { tokenHash: randomToken(), ttlSeconds: 3600, ...content });
+  const text = () => deposit("/api/new/text", { ciphertext: toBase64Url(new Uint8Array(TEXT_CIPHERTEXT_BYTES)) });
+  const file = () => deposit("/api/new/file", { size: ENCRYPTED_RECORD_BYTES, partCount: 1 });
+
+  it("sont de 3 000 créations et de 20 Go de fichiers par jour", async () => {
+    await fill(dailyBudget(env), { creations: 2_999 });
+    expect((await text()).response.status).toBe(201);
+    expect((await text()).json()).toEqual({ error: "daily-limit" });
+    // Un fichier d'un seul bloc compte pour 2 Mo : le premier finit de remplir la journée, l'autre la dépasse d'un octet.
+    await fill(dailyBudget(env), { bytes: 19_998_000_000 });
+    expect((await file()).response.status).toBe(201);
+    await fill(dailyBudget(env), { bytes: 19_998_000_001 });
+    expect((await file()).json()).toEqual({ error: "daily-limit" });
   });
 });

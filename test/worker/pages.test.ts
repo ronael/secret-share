@@ -1,3 +1,4 @@
+import { listDurableObjectIds } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import { deriveSecretKeys, encryptText, newMasterSecret, newRequest } from "../../src/crypto";
@@ -241,6 +242,7 @@ describe("création ouverte", () => {
     const text = async () => postJson("/api/new/text", await textPayload(), { base: REMOTE, worker: capped });
     const request = async () => postJson("/api/new/request", (await newRequest()).sealed, { base: REMOTE, worker: capped });
     for (const create of [text, request, text]) expect((await create()).response.status).toBe(201);
+    const boxes = await listDurableObjectIds(env.SECRET_BOX);
     for (const create of [text, request]) {
       const refused = await create();
       expect(refused.response.status).toBe(503);
@@ -249,8 +251,9 @@ describe("création ouverte", () => {
       expect(retryAfter).toBeGreaterThan(0);
       expect(retryAfter).toBeLessThanOrEqual(24 * 3600);
     }
-    // Une création refusée ne compte pas.
+    // Une création refusée ne compte pas, et ne range rien : comptée après coup, elle ferait grossir le stockage sans fin.
     expect(await usedToday()).toEqual({ ...before, creations: before.creations + 2, requests: before.requests + 1 });
+    expect(await listDurableObjectIds(env.SECRET_BOX)).toHaveLength(boxes.length);
   });
 
   it("plafonne le volume des fichiers reçus, pas annoncés, sans jamais bloquer les textes", async () => {

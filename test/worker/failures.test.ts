@@ -2,14 +2,14 @@
  * Les erreurs du service : comptées pour le tableau de bord, selon ce que voulait le visiteur, sans
  * rien qui dise qui, ni quel secret, et sans jamais aggraver la panne qu'elles racontent.
  */
-import { createExecutionContext, runInDurableObject } from "cloudflare:test";
+import { createExecutionContext, listDurableObjectIds, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { newRequest } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
 import { toBase64Url } from "../../src/shared/base64url";
 import { FAILED_ACTIONS, type FailedAction, failedActions, type Failures, NO_FAILURES } from "../../src/shared/daily-totals";
-import { ANSWER_BYTES, ENCRYPTED_RECORD_BYTES } from "../../src/shared/layout";
+import { ANSWER_BYTES, ENCRYPTED_RECORD_BYTES, TEXT_CIPHERTEXT_BYTES } from "../../src/shared/layout";
 import { newSecretId, SECRET_ID_HEADER, type StartedFileResponse } from "../../src/shared/protocol";
 import worker, { createWorker } from "../../src/worker/index";
 import { dailyBudget } from "../../src/worker/objects";
@@ -24,7 +24,9 @@ import {
   postJson,
   randomToken,
   REMOTE,
+  storedRecord,
   storedState,
+  stubFor,
   withdraw,
 } from "./support";
 
@@ -169,6 +171,27 @@ describe("erreurs du service", () => {
 
     await breakStorage(secret.id);
     expect((await openSecret(secret.id, secret.token)).response.status).toBe(200);
+  });
+
+  it("ferment la création quand c'est le compteur du jour qui manque : rien ne se crée sans être compté", async () => {
+    const broken = failing("compteur en panne");
+    const counter = { idFromName: String, get: () => ({ reserve: broken, reserveRequest: broken, receive: broken, countFailure: broken }) };
+    const init = { bindings: { DAILY_BUDGET: counter } };
+    const common = { tokenHash: randomToken(), ttlSeconds: 3600 };
+    const id = await startFile();
+    const boxes = await listDurableObjectIds(env.SECRET_BOX);
+    await unavailable(postJson("/api/new/text", { ...common, ciphertext: toBase64Url(new Uint8Array(TEXT_CIPHERTEXT_BYTES)) }, init));
+    await unavailable(postJson("/api/new/file", { ...common, size: ENCRYPTED_RECORD_BYTES, partCount: 1 }, init));
+    await unavailable(postJson("/api/new/request", (await newRequest()).sealed, init));
+    expect(await listDurableObjectIds(env.SECRET_BOX)).toHaveLength(boxes.length);
+
+    // Un morceau non plus n'entre pas : c'est alors l'objet du fichier qui demande au compteur.
+    const waiting = await storedRecord(id);
+    await runInDurableObject(stubFor(id), (instance) => {
+      Object.assign(instance, { env: { ...env, DAILY_BUDGET: counter } });
+    });
+    await unavailable(putPart(id));
+    expect(await storedRecord(id)).toEqual(waiting);
   });
 
   it("n'écrivent plus rien une fois leur compte plein : une panne n'épuise pas les écritures du jour", async () => {
