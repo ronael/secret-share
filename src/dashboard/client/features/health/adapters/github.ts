@@ -45,13 +45,17 @@ interface Release {
   readonly at: number;
 }
 
-/** Les mises en ligne, de la plus ancienne à la plus récente, d'après le nom de leur étiquette. */
-export function releases(refs: readonly GithubRef[]): Release[] {
+/**
+ * Les mises en ligne, de la plus ancienne à la plus récente, d'après le nom de leur étiquette. Qui peut écrire dans le
+ * dépôt peut en poser une datée de l'avenir : elle ferait oublier jusque-là tous les contrôles qui échouent.
+ */
+export function releases(refs: readonly GithubRef[], now = Date.now()): Release[] {
   return refs
     .flatMap(({ ref }) => {
       const [, tag, year, month, day, hour, minute] = DEPLOY_TAG.exec(ref) ?? [];
       return tag === undefined ? [] : [{ tag, at: Date.UTC(Number(year), Number(month) - 1, Number(day), Number(hour), Number(minute)) }];
     })
+    .filter(({ at }) => at <= now)
     .toSorted((a, b) => a.at - b.at);
 }
 

@@ -99,7 +99,7 @@ describe("ce que répond GitHub", () => {
 
   it("lit la date d'une mise en ligne dans son étiquette, à l'heure UTC", () => {
     const refs = ["deploy-20261224-0905", "deploy-20261223-1405", "deploy-brouillon", "v1"].map((name) => ({ ref: `refs/tags/${name}` }));
-    expect(releases(refs)).toEqual([
+    expect(releases(refs, Date.UTC(2026, 11, 24, 9, 5))).toEqual([
       { tag: "deploy-20261223-1405", at: Date.UTC(2026, 11, 23, 14, 5) },
       { tag: "deploy-20261224-0905", at: Date.UTC(2026, 11, 24, 9, 5) },
     ]);
@@ -134,6 +134,18 @@ describe("ce que répond GitHub", () => {
     // Sans compte, GitHub n'accepte que soixante demandes par heure.
     expect(asked).toHaveLength(4);
     expect(asked.every((url) => url.startsWith("https://api.github.com/repos/qui/quoi/"))).toBe(true);
+  });
+
+  it("ne croit pas une étiquette datée de l'avenir : elle ferait oublier tous les contrôles qui échouent d'ici là", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: NOW });
+    try {
+      github(["deploy-20261220-0800", "deploy-20991224-1200"], [githubRun("failure", "2026-12-23T06:17:00Z")]);
+      const state = await reader.read();
+      expect(state.deployment?.at).toBe(Date.UTC(2026, 11, 20, 8));
+      expect(integrityCheck(state, NOW)).toMatchObject({ state: "problem", kind: "failed" });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("ne compte que les contrôles lancés sur main, par l'horloge ou à la main", async () => {

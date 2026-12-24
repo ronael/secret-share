@@ -100,7 +100,7 @@ GitHub deletes a run after 90 days, and its approval with it. The daily check wo
 
 Agents (Claude Code, Codex and others) read their instructions in [AGENTS.md](../AGENTS.md), written in French. Every instruction that can be checked is, by the linter, a test, a git hook or the CI. Run `pnpm hooks` once per clone: before every commit and every push, git looks for a forgotten secret, reads the messages, lists what a person must review, then runs `pnpm check`. The CI does that review again on every pull request, with the rules of `main` and not those of the branch.
 
-One door cannot be closed from the repository: the `gh` command. Signed in to your account, it can approve a deployment in your place, and so can an agent running on your computer. So give it an access that cannot:
+One door cannot be closed from the repository: the `gh` command. Signed in to your account, it can approve a deployment in your place. So can an agent running on your computer, then, or a tampered package that `pnpm check` would run. Give it an access that cannot:
 
 1. On GitHub, under “Settings”, “Developer settings”, “Fine-grained tokens”, create a token limited to this repository, with an expiry date.
 2. Grant it “Read and write” for Contents, Pull requests, Issues and Actions, and nothing for Deployments, Administration, Environments, Secrets or Workflows. It can then push a branch, open a pull request and start a workflow, but neither approve it, nor lift a protection, nor change the CI.

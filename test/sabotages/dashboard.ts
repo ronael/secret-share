@@ -26,6 +26,14 @@ export default [
     caughtBy: "test/worker/dashboard.test.ts",
   },
   {
+    title: "Prendre pour la dernière mise en ligne l'étiquette qui porte la date la plus lointaine",
+    breaks: "I51",
+    file: "src/dashboard/client/features/health/adapters/github.ts",
+    before: "    .filter(({ at }) => at <= now)\n",
+    after: "",
+    caughtBy: "test/node/dashboard/health.test.ts",
+  },
+  {
     title: "Croire l'heure de fin qu'écrit le réglage d'un lien, aussi lointaine soit-elle",
     breaks: "I38",
     file: "src/dashboard/worker/doorkeeper.ts",

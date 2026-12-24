@@ -100,7 +100,7 @@ GitHub efface un lancement au bout de 90 jours, et son approbation avec lui. Le 
 
 Les agents (Claude Code, Codex et les autres) lisent leurs consignes dans [AGENTS.md](../AGENTS.md). Chaque consigne qui peut se vérifier l'est, par le linter, un test, un hook git ou la CI. Lancez `pnpm hooks` une fois par clone : avant chaque commit et chaque push, git cherche un secret oublié, relit les messages, liste ce qu'une personne doit relire, puis lance `pnpm check`. La CI refait cette relecture sur chaque pull request, avec les règles de `main` et non celles de la branche.
 
-Une porte ne se ferme pas depuis le dépôt : la commande `gh`. Connectée à votre compte, elle peut approuver une mise en ligne à votre place, et un agent qui tourne sur votre ordinateur aussi. Donnez-lui donc un accès qui ne le peut pas :
+Une porte ne se ferme pas depuis le dépôt : la commande `gh`. Connectée à votre compte, elle peut approuver une mise en ligne à votre place. Un agent qui tourne sur votre ordinateur le peut donc aussi, comme un paquet piégé que lancerait `pnpm check`. Donnez-lui un accès qui ne le peut pas :
 
 1. Sur GitHub, dans « Settings », « Developer settings », « Fine-grained tokens », créez un jeton limité à ce dépôt, avec une date d'expiration.
 2. Accordez-lui « Read and write » pour Contents, Pull requests, Issues et Actions, et rien pour Deployments, Administration, Environments, Secrets ni Workflows. Il pourra pousser une branche, ouvrir une pull request et lancer un workflow, mais ni l'approuver, ni lever une protection, ni changer la CI.
