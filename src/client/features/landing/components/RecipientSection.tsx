@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { type Ref, useId, useRef, useState } from "react";
 import { Button } from "../../../design-system/Button";
 import { CipherText } from "../../../design-system/CipherText";
 import { cn } from "../../../design-system/cn";
@@ -53,6 +53,7 @@ function OneReadTrial() {
     if (reader === null) setReader(visitor);
     else setLate(true);
   };
+  const first = useRef<HTMLButtonElement>(null);
   const moment = late ? "both" : "one";
   const story = reader === null ? trial.start : trial.stories[reader][moment];
 
@@ -60,12 +61,20 @@ function OneReadTrial() {
     <TrialWindow className="bg-card shadow-card">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5 md:grid-cols-2">
         {VISITORS.map((visitor) => (
-          <Visit key={visitor} name={trial.visitors[visitor]} sight={sight(visitor)} onOpen={() => open(visitor)} />
+          <Visit
+            key={visitor}
+            action={visitor === VISITORS[0] ? first : null}
+            name={trial.visitors[visitor]}
+            sight={sight(visitor)}
+            onOpen={() => open(visitor)}
+          />
         ))}
       </div>
       <div className="flex min-h-16 flex-wrap items-center justify-between gap-x-6 gap-y-1 px-3.5 pt-3 pb-2.5">
         <div
           role="status"
+          // La consigne de départ ne s'annonce pas : ni à l'arrivée sur la page, ni quand elle change de langue.
+          aria-live={reader === null ? "off" : undefined}
           className={cn(
             "min-w-0 flex-1 basis-64 text-[0.9375rem] text-pretty transition-colors duration-300 max-sm:min-h-[4.25rem]",
             reader === null && "text-muted-foreground",
@@ -83,6 +92,8 @@ function OneReadTrial() {
             onClick={() => {
               setReader(null);
               setLate(false);
+              // Ce bouton s'efface : le focus revient au premier des deux liens.
+              first.current?.focus();
             }}
           >
             {trial.restart}
@@ -94,7 +105,7 @@ function OneReadTrial() {
 }
 
 /** La page de l'une des deux personnes, telle que le site la montre. */
-function Visit({ name, sight, onOpen }: { name: string; sight: Sight; onOpen: () => void }) {
+function Visit({ action, name, sight, onOpen }: { action: Ref<HTMLButtonElement>; name: string; sight: Sight; onOpen: () => void }) {
   const { demo, received } = useMessages(landingMessages);
   const { trial } = received;
   const nameId = useId();
@@ -130,6 +141,7 @@ function Visit({ name, sight, onOpen }: { name: string; sight: Sight; onOpen: ()
         </Crossfade>
       </Slab>
       <Button
+        ref={action}
         variant={sight === "sealed" ? "primary" : "ghost"}
         size="lg"
         aria-describedby={nameId}

@@ -214,5 +214,5 @@ export function CipherField({ pulse, origin, className }: { pulse: Pulse; origin
     };
   }, [pulse, origin, reduce]);
 
-  return <canvas ref={canvasRef} aria-hidden="true" className={cn("pointer-events-none absolute inset-0 size-full text-foreground", className)} />;
+  return <canvas ref={canvasRef} aria-hidden="true" className={cn("pointer-events-none absolute inset-0 size-full text-foreground contrast-more:hidden forced-colors:hidden", className)} />;
 }

@@ -15,12 +15,14 @@ import { useFormat, useMessages } from "../../../i18n/context";
 import { type FollowMessages, followMessages } from "../messages";
 import type { FollowEnd, FollowStore, Waiting } from "../store";
 
+type StepTitle = { step: string; quiet?: true; lead: string; soft: string };
+
 /** `fresh` : le secret vient de partir, en réponse à une demande. */
-export function waitingHeading(fresh: boolean, t: FollowMessages): { step: string; lead: string; soft: string } {
-  return fresh ? { step: "sent", ...t.sent } : { step: "waiting", lead: t.waiting.lead, soft: t.waiting.soft };
+export function waitingHeading(fresh: boolean, t: FollowMessages): StepTitle {
+  return fresh ? { step: "sent", ...t.sent } : { step: "waiting", quiet: true, lead: t.waiting.lead, soft: t.waiting.soft };
 }
 
-function headingFor(phase: Waiting | FollowEnd, fresh: boolean, t: FollowMessages): { step: string; lead: string; soft: string } {
+function headingFor(phase: Waiting | FollowEnd, fresh: boolean, t: FollowMessages): StepTitle {
   if (phase.name === "waiting") return waitingHeading(fresh, t);
   const { lead, soft } = t.end(phase);
   return { step: phase.name === "gone" ? phase.reason : phase.name, lead, soft };

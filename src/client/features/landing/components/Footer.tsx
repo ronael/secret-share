@@ -8,6 +8,8 @@ import { useLocale, useMessages } from "../../../i18n/context";
 import { landingMessages } from "../messages";
 
 const LINK = "touch-target relative rounded-sm transition-colors duration-150 hover:text-foreground";
+/** Sur un téléphone, un nom passe sur deux lignes : il reste d'un seul bloc, qui répond partout. */
+const LIST_LINK = `${LINK} inline-block text-left`;
 /** Un lien pris dans une phrase : souligné, sinon rien ne le distingue des mots voisins. */
 const LINK_IN_TEXT = `${LINK} underline decoration-border-strong underline-offset-[0.2em]`;
 
@@ -30,50 +32,50 @@ export function Footer({ onCreate }: { onCreate?: () => void }) {
         <nav aria-label={t.nav} className="grid grid-cols-2 gap-x-8 gap-y-10 sm:grid-cols-[auto_auto_auto] sm:justify-between lg:gap-x-16">
           <Group title={t.groups.service}>
             {onCreate === undefined ? (
-              <a href={creation === "private" ? paths.create : pages.home[locale].path} {...IN_PLACE} className={LINK}>
+              <a href={creation === "private" ? paths.create : pages.home[locale].path} {...IN_PLACE} className={LIST_LINK}>
                 {creation === "private" ? t.createPrivate : t.create}
               </a>
             ) : (
-              <button type="button" onClick={onCreate} className={LINK}>
+              <button type="button" onClick={onCreate} className={LIST_LINK}>
                 {t.create}
               </button>
             )}
             {isPublished("request") ? (
-              <a href={pages.request[locale].path} {...IN_PLACE} className={LINK}>
+              <a href={pages.request[locale].path} {...IN_PLACE} className={LIST_LINK}>
                 {t.request}
               </a>
             ) : null}
           </Group>
           <Group title={t.groups.project}>
             {sourceUrl === null ? null : (
-              <a href={sourceUrl} {...NEW_TAB} className={LINK}>
+              <a href={sourceUrl} {...NEW_TAB} className={LIST_LINK}>
                 {t.source}
               </a>
             )}
             {sourceUrl === null ? null : (
-              <a href={`${sourceUrl}/security/policy`} {...NEW_TAB} className={LINK}>
+              <a href={`${sourceUrl}/security/policy`} {...NEW_TAB} className={LIST_LINK}>
                 {t.security}
               </a>
             )}
             {contact.abuse === null ? null : (
-              <a href={`mailto:${contact.abuse}`} className={LINK}>
+              <a href={`mailto:${contact.abuse}`} className={LIST_LINK}>
                 {t.abuse}
               </a>
             )}
-            <a href={pages.legal[locale].path} {...IN_PLACE} className={LINK}>
+            <a href={pages.legal[locale].path} {...IN_PLACE} className={LIST_LINK}>
               {t.legal}
             </a>
           </Group>
           <Group title={t.groups.reading} className="col-span-2 sm:col-span-1">
             {isPublished("compare") ? (
-              <a href={pages.compare[locale].path} {...IN_PLACE} className={LINK}>
+              <a href={pages.compare[locale].path} {...IN_PLACE} className={LIST_LINK}>
                 {t.compare}
               </a>
             ) : null}
-            <a href={pages.sentPassword[locale].path} {...IN_PLACE} className={LINK}>
+            <a href={pages.sentPassword[locale].path} {...IN_PLACE} className={LIST_LINK}>
               {t.sentPassword}
             </a>
-            <a href={pages.trust[locale].path} {...IN_PLACE} className={LINK}>
+            <a href={pages.trust[locale].path} {...IN_PLACE} className={LIST_LINK}>
               {t.trust}
             </a>
           </Group>

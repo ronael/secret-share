@@ -118,7 +118,7 @@ export function LegalPage() {
         <p>{t.warranty.body}</p>
       </Section>
 
-      <p className="mt-16 text-sm text-soft">{t.updated}</p>
+      <p className="mt-16 text-sm text-muted-foreground">{t.updated}</p>
     </div>
   );
 }

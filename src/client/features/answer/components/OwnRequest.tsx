@@ -6,6 +6,7 @@ import { Crossfade } from "../../../design-system/Crossfade";
 import { Field } from "../../../design-system/Field";
 import { Icon } from "../../../design-system/Icon";
 import { PasswordInput } from "../../../design-system/PasswordInput";
+import { useArrivals } from "../../../design-system/use-arrivals";
 import { useMessages } from "../../../i18n/context";
 import { type AnswerMessages, answerMessages } from "../messages";
 import type { AnswerState, AnswerStore, Claim } from "../store";
@@ -36,6 +37,7 @@ export function OwnRequest({ store, state, body, main = false }: OwnRequestProps
   // Sous le champ, ce qui concerne la phrase, tant qu'il est là ; ici, tout le reste.
   const inField = claim?.way === "passphrase" && withPassphrase;
   const problem = claim === null || claim.problem === null || inField ? null : t.problem(claim.problem);
+  const arrivals = useArrivals(problem !== null);
   // Au dernier essai raté, le champ s'en va : le focus passe à ce qui explique pourquoi.
   const explanation = useRef<HTMLParagraphElement>(null);
   const spent = problem !== null && claim?.way === "passphrase";
@@ -45,7 +47,7 @@ export function OwnRequest({ store, state, body, main = false }: OwnRequestProps
   return (
     <div className="text-[0.9375rem] [text-wrap:pretty]">
       <AutoHeight>
-        <Crossfade id={problem ?? "texte"}>
+        <Crossfade id={problem === null ? "texte" : `${arrivals} ${problem}`}>
           {problem === null ? (
             <p className="text-muted-foreground">{introduction(ways, t, body)}</p>
           ) : (

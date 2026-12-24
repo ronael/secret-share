@@ -76,7 +76,7 @@ export function ServerSection() {
                     <dt className="font-mono text-[0.8125rem] text-ink-muted">{row.label}</dt>
                     <dd className="min-w-0">
                       <p className="font-mono text-[0.875rem] break-all text-ink-foreground">
-                        {seen ? <CipherText text={row.value} mode="decipher" /> : <span className="invisible">{row.value}</span>}
+                        {seen ? <CipherText text={row.value} mode="decipher" /> : <span className="opacity-0">{row.value}</span>}
                       </p>
                       <p className="mt-0.5 text-sm text-ink-muted">{row.note}</p>
                     </dd>

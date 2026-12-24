@@ -444,6 +444,10 @@
     linear-gradient(to right, transparent calc(var(--cleared) * 118% - 18%), #000 calc(var(--cleared) * 118%));
   mask-composite: intersect;
   transition: --cleared 400ms linear;
+  /* Un texte se lit par-dessus. Qui demande plus de contraste n'a pas ces faux mots derrière les vrais. */
+  @media (prefers-contrast: more), (forced-colors: active) {
+    visibility: hidden;
+  }
 }
 
 /* Marges de la page : celles du dessin, ou l'encoche d'un téléphone couché si elle est plus large. */
@@ -454,16 +458,20 @@
   }
 }
 
-/* Sous le doigt, une petite commande répond sur 44 px de haut sans paraître plus grande. */
+/* Une petite commande répond sur 24 px de haut, et sur 44 px sous le doigt, sans paraître plus grande.
+   Cette zone passe sous son contenu : le texte, l'icône ou l'infobulle restent ce qu'on touche en premier. */
 @utility touch-target {
-  @variant pointer-coarse {
-    &::after {
-      content: "";
-      position: absolute;
-      inset-inline: 0;
-      top: 50%;
+  isolation: isolate;
+  &::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset-inline: 0;
+    top: 50%;
+    height: max(100%, 1.5rem);
+    translate: 0 -50%;
+    @variant pointer-coarse {
       height: max(100%, 2.75rem);
-      translate: 0 -50%;
     }
   }
 }

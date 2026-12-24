@@ -42,7 +42,9 @@ function Face({ children, className }: { children: ReactNode; className: string 
       initial="initial"
       animate="animate"
       exit="exit"
-      // Celui qui part ne compte plus dans la hauteur : le bloc prend tout de suite celle du nouveau.
+      // Celui qui part ne se lit déjà plus : une annonce ne redit pas l'ancien texte avant le nouveau.
+      aria-hidden={!present || undefined}
+      // Il ne compte plus non plus dans la hauteur : le bloc prend tout de suite celle du nouveau.
       className={cn("col-start-1 row-start-1 min-w-0", !present && "h-0", className)}
     >
       {children}

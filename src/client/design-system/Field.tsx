@@ -2,6 +2,7 @@ import { type ReactNode, useId } from "react";
 import { cn } from "./cn";
 import { Crossfade } from "./Crossfade";
 import { Icon } from "./Icon";
+import { useArrivals } from "./use-arrivals";
 
 export interface FieldControlProps {
   id: string;
@@ -27,6 +28,7 @@ export function Field({ label, hideLabel = false, hint, error = null, tone = "pa
   const id = useId();
   const noteId = `${id}-aide`;
   const ink = tone === "ink";
+  const arrivals = useArrivals(error !== null);
   return (
     <div className={cn("flex flex-col gap-2", className)}>
       <label htmlFor={id} className={hideLabel ? "sr-only" : cn("text-sm font-medium", ink && "text-ink-foreground")}>
@@ -34,7 +36,7 @@ export function Field({ label, hideLabel = false, hint, error = null, tone = "pa
       </label>
       {children({ id, "aria-describedby": noteId, ...(error === null ? {} : { "aria-invalid": true as const }) })}
       <div id={noteId} className="text-sm">
-        <Crossfade id={error === null ? "aide" : "souci"}>
+        <Crossfade id={error === null ? "aide" : `souci ${arrivals}`}>
           {error === null ? (
             <p className={ink ? "text-ink-muted" : "text-muted-foreground"}>{hint}</p>
           ) : (

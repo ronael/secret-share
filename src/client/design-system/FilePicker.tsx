@@ -1,5 +1,5 @@
 import { AnimatePresence, m } from "motion/react";
-import { type ChangeEvent, type ReactNode, type RefObject, useId, useRef } from "react";
+import { type ChangeEvent, type ReactNode, type RefObject, useEffect, useId, useRef } from "react";
 import { flushSync } from "react-dom";
 import { AutoHeight } from "./AutoHeight";
 import { cn } from "./cn";
@@ -47,10 +47,13 @@ const FACE = {
   exit: { opacity: 0, scale: 0.97, filter: "blur(3px)", transition: { duration: 0.18, ease: EASE_EXIT } },
 };
 
-/** Le cadre, tracé par-dessus tout le reste : ni la liste qui défile ni le survol ne le couvrent. */
+/**
+ * Le cadre, tracé par-dessus tout le reste : ni la liste qui défile ni le survol ne le couvrent.
+ * C'est une ombre ; les couleurs forcées effacent les ombres, et c'est alors un trait.
+ */
 const FRAME =
   "relative rounded-field bg-muted/70 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-3 " +
-  "after:pointer-events-none after:absolute after:inset-0 after:rounded-field after:transition-shadow after:duration-200 after:ease-out";
+  "after:pointer-events-none after:absolute after:inset-0 after:rounded-field after:transition-shadow after:duration-200 after:ease-out forced-colors:after:border";
 const FRAME_EDGE = "after:shadow-[inset_0_0_0_1px_var(--control)] has-[label:hover]:after:shadow-[inset_0_0_0_1px_var(--control-hover)] has-[input:focus-visible]:outline-ring";
 const FRAME_INVALID = "after:shadow-[inset_0_0_0_1.5px_var(--danger)] has-[input:focus-visible]:outline-danger";
 
@@ -60,6 +63,17 @@ function Tile({ icon, className }: { icon: IconName; className: string }) {
       <Icon name={icon} />
     </span>
   );
+}
+
+/**
+ * Donne au champ caché le nom des fichiers choisis. Un lecteur d'écran lit aussi ce que le
+ * navigateur sait du champ : vidé, il disait « Aucun fichier choisi » juste après leur nom. Ces
+ * fichiers-là sont vides, et ne servent qu'à cela : on peut choisir le même une seconde fois.
+ */
+function nameFiles(input: HTMLInputElement, files: readonly PickedFile[]): void {
+  const named = new DataTransfer();
+  for (const { name } of files) named.items.add(new File([], name));
+  input.files = named.files;
 }
 
 /** Le nom, dont l'extension reste visible même quand il est coupé. */
@@ -110,10 +124,14 @@ export function FilePicker({
     };
   };
 
+  useEffect(() => {
+    if (inputRef.current !== null) nameFiles(inputRef.current, files);
+  }, [files, inputRef]);
+
   const pick = (event: ChangeEvent<HTMLInputElement>) => {
     const chosen = [...(event.target.files ?? [])];
-    // Permet de choisir à nouveau le même fichier.
-    event.target.value = "";
+    // Le navigateur a remplacé les fichiers du champ par ceux qu'on vient de choisir : ils s'ajoutent aux autres.
+    nameFiles(event.target, files);
     if (chosen.length > 0) onAdd(chosen);
   };
 

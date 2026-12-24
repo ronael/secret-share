@@ -63,7 +63,7 @@ export function AnswerPage({ store, composer, sealed, onSent }: AnswerPageProps)
   const latest = state.phase;
   const phase = useLast(latest, isShown, { name: "checking", slow: false });
   const t = useMessages(answerMessages);
-  const announce = useAnnounce(phase.name !== "checking");
+  const announce = useAnnounce(phase.name !== "checking" || phase.slow);
   useDocumentTitle(titleFor(phase, t)?.replace(/\.$/, "") ?? null);
   useReturn(useCallback(() => void store.comeBack(), [store]));
   // Le secret est déposé, mais seule cette page sait encore à qui le donner.

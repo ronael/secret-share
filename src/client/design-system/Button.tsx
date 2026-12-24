@@ -157,7 +157,12 @@ export function ProgressButton({
     <span className="inline-flex items-center gap-2">
       {filling ? null : <Spinner />}
       <span>{busyLabel}</span>
-      {filling ? <span className="w-[4.5ch] text-left tabular-nums">{progressLabel}</span> : null}
+      {/* Le nom du bouton ne change pas à chaque pour cent : un lecteur d'écran le redirait sans fin. */}
+      {filling ? (
+        <span aria-hidden="true" className="w-[4.5ch] text-left tabular-nums">
+          {progressLabel}
+        </span>
+      ) : null}
     </span>
   );
   const ratio = Math.min(Math.max(progress ?? 0, 0), 1);

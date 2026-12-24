@@ -31,7 +31,7 @@ export function HowItWorks({ ref }: { ref?: Ref<HTMLElement> }) {
   }, []);
 
   return (
-    <section ref={ref} aria-labelledby="etapes-titre" className="gutter mx-auto w-full max-w-[76rem] scroll-mt-6 py-24 lg:pt-32 lg:pb-20">
+    <section ref={ref} tabIndex={-1} aria-labelledby="etapes-titre" className="gutter mx-auto w-full max-w-[76rem] scroll-mt-6 py-24 outline-none lg:pt-32 lg:pb-20">
       <Reveal>
         <Heading id="etapes-titre" level={2} size="heading" lead={steps.title} />
       </Reveal>

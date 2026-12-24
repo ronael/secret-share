@@ -76,9 +76,8 @@ function Terminal({ origin }: { origin: string }) {
           >
             {line.kind === "result" ? <Icon name="check" className="mt-0.5 size-4 shrink-0 text-seal" strokeWidth={2} /> : <span className="shrink-0 select-none text-ink-muted">$</span>}
             {/* Une ligne trop longue passe à la suivante entre deux mots, alignée sur la commande. */}
-            <span className="min-w-0">
-              <Words text={line.text} />
-            </span>
+            {/* La réponse est une phrase : coupée en mots, un lecteur d'écran de téléphone s'arrêterait à chacun. */}
+            <span className="min-w-0">{line.kind === "result" ? line.text : <Words text={line.text} />}</span>
           </m.p>
         ))}
       </div>
