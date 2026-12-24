@@ -55,7 +55,7 @@ export function askFr(f: Format) {
         case "daily-limit":
           return `Le service a été trop demandé aujourd'hui. Réessayez ${f.deadline(nextUtcDay(Date.now()))}.`;
         case "line-limit":
-          return `Beaucoup de secrets ont été créés aujourd'hui depuis cette connexion. Réessayez ${f.deadline(nextUtcDay(Date.now()))}, ou depuis une autre connexion.`;
+          return `Trop de créations aujourd'hui depuis cette connexion. Réessayez ${f.deadline(nextUtcDay(Date.now()))}, ou depuis une autre.`;
         case "quota":
           return `Le service a atteint sa limite de requêtes du jour. Il rouvre ${f.deadline(nextUtcDay(Date.now()))}.`;
         case "network":

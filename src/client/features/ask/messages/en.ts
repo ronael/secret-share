@@ -50,7 +50,7 @@ export function askEn(f: Format): AskMessages {
         case "daily-limit":
           return `The service has been too busy today. Try again ${f.deadline(nextUtcDay(Date.now()))}.`;
         case "line-limit":
-          return `Many secrets were created from this connection today. Try again ${f.deadline(nextUtcDay(Date.now()))}, or from another connection.`;
+          return `Too many creations from this connection today. Try again ${f.deadline(nextUtcDay(Date.now()))}, or from another one.`;
         case "quota":
           return `The service has reached its daily request limit. It reopens ${f.deadline(nextUtcDay(Date.now()))}.`;
         case "network":
