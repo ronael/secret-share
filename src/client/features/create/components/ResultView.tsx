@@ -63,7 +63,7 @@ export function ResultView({ result, onStartOver, titled }: ResultViewProps) {
         ) : null}
         {/* Un lien à ouvrir, pas un bouton « Copier » : le lien de suivi, copié par erreur, partirait à la place du secret. */}
         <Detail icon="eye" term={t.follow}>
-          <a href={result.followLink} {...NEW_TAB} className={`${TEXT_LINK} touch-target relative rounded-sm`}>
+          <a href={result.followLink} {...NEW_TAB} className={`${TEXT_LINK} touch-target relative inline-block rounded-sm`}>
             {t.followAction}
           </a>
         </Detail>
