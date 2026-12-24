@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from "react";
+import { type ReactNode, type Ref, useId } from "react";
 import { AutoHeight } from "./AutoHeight";
 import { cn } from "./cn";
 import { Crossfade } from "./Crossfade";
@@ -34,6 +34,7 @@ export interface IconRowProps {
 export function IconRow({ icon, title, titleRef, level = 2, text, progress, action, children }: IconRowProps) {
   const Title = level === 2 ? "h2" : "h3";
   const alone = action === undefined;
+  const titleId = useId();
   return (
     <li className="py-4 text-[0.9375rem]">
       {/* Sur un téléphone, le texte passe sous le bouton : il a toute la largeur. */}
@@ -43,6 +44,7 @@ export function IconRow({ icon, title, titleRef, level = 2, text, progress, acti
         </span>
         <Title
           ref={titleRef}
+          id={alone ? undefined : titleId}
           tabIndex={titleRef === undefined ? undefined : -1}
           className={cn("col-start-2 self-center font-medium outline-none", alone && "col-end-4")}
         >
@@ -51,7 +53,12 @@ export function IconRow({ icon, title, titleRef, level = 2, text, progress, acti
         <div className={cn("col-start-2 col-end-4 row-start-2", !alone && "sm:col-end-3")}>
           {progress === undefined ? <p className="pt-1 text-muted-foreground">{text}</p> : <Outcome text={text} error={progress.error} />}
         </div>
-        {alone ? null : <div className="col-start-3 row-start-1 sm:row-end-3">{action}</div>}
+        {/* D'une ligne à l'autre, « Copier » ne copie pas la même chose : le bouton se lit avec le titre de la sienne. */}
+        {alone ? null : (
+          <div role="group" aria-labelledby={titleId} className="col-start-3 row-start-1 sm:row-end-3">
+            {action}
+          </div>
+        )}
       </div>
       {children}
     </li>
