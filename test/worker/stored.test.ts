@@ -116,6 +116,19 @@ describe("demande faite avant une mise en ligne", () => {
     expect((await postJson("/api/request/answer", { token: guest, answer }, { id })).json()).toEqual({ state: "answered" });
     expect((await postJson("/api/request/collect", { token: owner }, { id })).json()).toMatchObject({ state: "answered", keyring: "trousseau", answer });
   });
+
+  it("se souvient des essais déjà comptés, et d'une phrase qui n'en a plus", async () => {
+    const [id, phrase] = [newSecretId(), randomToken()];
+    const tokenHash = await hashOf(phrase);
+    const sealed = { ownerHash: await hashOf(randomToken()), answerHash: await hashOf(randomToken()), invitation: "invitation", keyring: "trousseau" };
+    const waiting = { ...sealed, state: "waiting", deadline: Date.now() + HOUR };
+    const refused = { error: "bad-token", attemptsLeft: 0 };
+    await store(id, { ...waiting, usesLeft: 41, passphrase: { spareKey: "double de la clé, chiffré", tokenHash, attemptsLeft: 1 } }, "request");
+    expect((await postJson("/api/request/unlock", { token: randomToken() }, { id })).json()).toEqual(refused);
+    await store(id, { ...waiting, usesLeft: 40, passphrase: { tokenHash, attemptsLeft: 0 } }, "request");
+    expect((await call("/api/request/status", { id, origin: null })).json()).toMatchObject({ state: "waiting", passphrase: false });
+    expect((await postJson("/api/request/unlock", { token: phrase }, { id })).json()).toEqual(refused);
+  });
 });
 
 describe("lieu où vivent les secrets", () => {

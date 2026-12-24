@@ -318,6 +318,32 @@ export default [
     caughtBy: "test/worker/failures.test.ts",
   },
   {
+    title: "Range de nouveau un double déjà là, sans chercher s'il a changé",
+    breaks: "I27",
+    file: "src/worker/request-desk.ts",
+    before: `    if (spare.kind === "passkey" && passkey === spareKey) return { status: "kept" };
+`,
+    after: "",
+    caughtBy: "test/worker/request.test.ts",
+  },
+  {
+    title: "Ne limite plus les dépôts, que seul le lien privé permet",
+    breaks: "I27",
+    file: "src/worker/request-desk.ts",
+    before: `    if (usesLeft < ATTEMPTS) return { status: "conflict" };
+`,
+    after: "",
+    caughtBy: "test/worker/request.test.ts",
+  },
+  {
+    title: "Ne compte que les essais faux dans ce qu'une demande peut écrire",
+    breaks: "I27",
+    file: "src/worker/request-desk.ts",
+    before: "await this.save({ ...found, usesLeft, passphrase",
+    after: "await this.save({ ...found, ...(isRight ? {} : { usesLeft }), passphrase",
+    caughtBy: "test/worker/request.test.ts",
+  },
+  {
     title: "Ne compte un texte qu'une fois déposé, pour ne pas compter ceux que R2 a manqués",
     breaks: "I27",
     file: "src/worker/index.ts",
@@ -448,26 +474,42 @@ export default [
     title: "N'efface jamais le double de la clé : une faute de frappe de plus ne doit pas le coûter",
     breaks: "I35",
     file: "src/worker/request-desk.ts",
-    before: `attemptsLeft > 0 ? { ...passphrase, attemptsLeft } : "spent"`,
-    after: "{ ...passphrase, attemptsLeft: Math.max(attemptsLeft, 1) }",
+    before: "attemptsLeft, ...(attemptsLeft > 0 ? { spareKey } : {})",
+    after: "attemptsLeft: Math.max(attemptsLeft, 1), spareKey",
     caughtBy: "test/worker/request.test.ts",
   },
   {
     title: "Ralentit qui essaie des phrases de passe à la chaîne sur une demande",
     breaks: "I35",
     file: "src/worker/request-desk.ts",
-    before: "    const attemptsLeft = passphrase.attemptsLeft - ",
+    before: "    const isRight = ",
     after: `    await scheduler.wait(100);
-    const attemptsLeft = passphrase.attemptsLeft - `,
+    const isRight = `,
     caughtBy: "test/worker/request.test.ts",
   },
   {
     title: "Rend le double de la clé sans rien écrire quand la phrase est bonne : le compte n'a pas bougé",
     breaks: "I35",
     file: "src/worker/request-desk.ts",
-    before: "    const attemptsLeft = passphrase.attemptsLeft - (isRight ? 0 : 1);",
-    after: `    if (isRight) return { status: "unlocked", spareKey: passphrase.spareKey };
-    const attemptsLeft = passphrase.attemptsLeft - 1;`,
+    before: "    const attemptsLeft = Math.min(",
+    after: `    if (isRight) return { status: "unlocked", spareKey };
+    const attemptsLeft = Math.min(`,
+    caughtBy: "test/worker/request.test.ts",
+  },
+  {
+    title: "Rend ses cinq essais à une phrase redéposée : qui la dépose la connaît",
+    breaks: "I35",
+    file: "src/worker/request-desk.ts",
+    before: `if (spare.kind === "passphrase" && passphrase?.tokenHash === spare.tokenHash) return`,
+    after: `if (spare.kind === "passphrase" && passphrase?.spareKey === spareKey) return`,
+    caughtBy: "test/worker/request.test.ts",
+  },
+  {
+    title: "Laisse revenir une phrase bloquée, si la personne y tient",
+    breaks: "I35",
+    file: "src/worker/request-desk.ts",
+    before: `passphrase?.tokenHash === spare.tokenHash) return { status: passphrase.spareKey === undefined ? "conflict" : "kept" };`,
+    after: `passphrase?.tokenHash === spare.tokenHash && passphrase.spareKey !== undefined) return { status: "kept" };`,
     caughtBy: "test/worker/request.test.ts",
   },
   {

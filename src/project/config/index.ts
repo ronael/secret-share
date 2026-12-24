@@ -260,6 +260,12 @@ export const projectConfig = {
     requestSeconds: 7 * 24 * HOUR,
     /** Essais d'ouverture (phrase de passe fausse) avant destruction du secret. */
     openAttempts: 5,
+    /**
+     * Dépôts d'un double de la clé d'une demande et essais de sa phrase de passe, bons compris : chacun
+     * écrit, et une seule demande suffirait sinon à un script pour épuiser les écritures du jour. De quoi
+     * y revenir quatre fois par jour pendant ses deux semaines.
+     */
+    spareKeyUses: 60,
     /** Délai pour terminer l'envoi d'un fichier. */
     uploadWindowSeconds: 1 * HOUR,
     /**

@@ -330,6 +330,60 @@ describe("demande de secret", () => {
     expect((await unlock(request, phrase)).json()).toEqual({ state: "unlocked", spareKey });
   });
 
+  it("n'écrit rien pour un double déjà là, et ne rend pas ses essais à la même phrase", async () => {
+    const request = await createRequest();
+    const passkey = { kind: "passkey", spareKey: random(SPARE_KEY_BYTES) };
+    const tokenHash = await hashOf(randomToken());
+    // Chiffré deux fois, le double d'une même phrase ne se ressemble pas : on la reconnaît à l'empreinte de son jeton.
+    const samePhrase = () => ({ kind: "passphrase", spareKey: random(SPARE_KEY_BYTES), tokenHash });
+    await keepSpare(request, passkey);
+    await keepSpare(request, samePhrase());
+    for (const attemptsLeft of [4, 3]) expect((await unlock(request, randomToken())).json()).toEqual({ error: "bad-token", attemptsLeft });
+    const before = await contents(request.id);
+    const allowWrites = await refuseWrites(request.id);
+    for (const spare of [passkey, samePhrase()]) expect((await keepSpare(request, spare)).json()).toEqual({ state: "kept" });
+    allowWrites();
+    expect(await contents(request.id)).toEqual(before);
+    expect((await unlock(request, randomToken())).json()).toEqual({ error: "bad-token", attemptsLeft: 2 });
+  });
+
+  it("ne reprend pas une phrase dont les essais sont épuisés, seulement une autre", async () => {
+    const request = await createRequest();
+    const [spent, other] = [randomToken(), randomToken()];
+    const deposit = async (phrase: string) => keepSpare(request, { kind: "passphrase", spareKey: random(SPARE_KEY_BYTES), tokenHash: await hashOf(phrase) });
+    await deposit(spent);
+    for (let attempt = 0; attempt < 5; attempt++) await unlock(request, randomToken());
+    const again = await deposit(spent);
+    // Dire « gardé » serait faux : la personne fermerait sa page en comptant dessus.
+    expect([again.response.status, again.json()]).toEqual([409, { error: "conflict" }]);
+    expect(await status(request.id)).toMatchObject({ passphrase: false });
+    expect((await deposit(other)).json()).toEqual({ state: "kept" });
+    expect((await unlock(request, other)).json()).toMatchObject({ state: "unlocked" });
+  });
+
+  it("n'écrit pas plus de soixante fois pour les doubles d'une même demande, dépôts et essais compris", async () => {
+    const request = await createRequest();
+    const { token } = await ownerToken(request.ownerKey);
+    const phrase = randomToken();
+    const spareKey = random(SPARE_KEY_BYTES);
+    const tokenHash = await hashOf(phrase);
+    await runInDurableObject(stubFor(request.id), async (box: SecretBox, { storage }) => {
+      const put = vi.spyOn(storage.kv, "put");
+      const depositPasskey = () => box.keepSpareKey(token, { kind: "passkey", spareKey: random(SPARE_KEY_BYTES) });
+      await box.keepSpareKey(token, { kind: "passphrase", spareKey, tokenHash });
+      for (let deposit = 2; deposit <= 55; deposit++) expect(await depositPasskey()).toEqual({ status: "kept" });
+      // Il reste de quoi faire les cinq essais de la phrase, et rien d'autre.
+      expect(await depositPasskey()).toEqual({ status: "conflict" });
+      for (let time = 0; time < 4; time++) expect(await box.unlockRequest(phrase)).toEqual({ status: "unlocked", spareKey });
+      expect(await box.unlockRequest(randomToken())).toEqual({ status: "bad-token", attemptsLeft: 0 });
+      expect(await box.unlockRequest(phrase)).toEqual({ status: "bad-token", attemptsLeft: 0 });
+      expect(put).toHaveBeenCalledTimes(60);
+    });
+    // La demande, elle, attend toujours, et dit que cette phrase n'ouvre plus rien.
+    expect(await status(request.id)).toMatchObject({ state: "waiting", passphrase: false });
+    expect((await answer(request, random(ANSWER_BYTES))).json()).toEqual({ state: "answered" });
+  });
+
   it("n'écrit qu'une fois par double déposé et par jeton faux, sans remettre l'alarme à la même heure", async () => {
     const request = await createRequest();
     const { token } = await ownerToken(request.ownerKey);

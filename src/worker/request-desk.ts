@@ -22,8 +22,13 @@ import { tombstoneDeadline } from "./tombstone";
 /** Les doubles de la clé du lien privé, déposés après coup par qui a fait la demande. */
 interface SpareKeyRecords {
   readonly passkey?: string;
-  /** « spent » : trop de jetons faux ont effacé ce double. Il reste à le dire à qui comptait dessus. */
-  readonly passphrase?: { readonly spareKey: string; readonly tokenHash: string; readonly attemptsLeft: number } | "spent";
+  /**
+   * Sans `spareKey`, les essais sont épuisés et ce double est effacé. Il reste à le dire à qui comptait dessus, et
+   * à reconnaître cette phrase si elle revient : elle regagnerait sinon cinq essais.
+   */
+  readonly passphrase?: { readonly spareKey?: string; readonly tokenHash: string; readonly attemptsLeft: number };
+  /** Dépôts et essais encore permis ; absent tant qu'il n'y en a eu aucun. */
+  readonly usesLeft?: number;
 }
 
 type LiveRequest = NewRequestRequest & SpareKeyRecords & { readonly deadline: number } & (
@@ -41,7 +46,7 @@ export type CollectResult =
   | (SpareKeys & { expiresAt: number; keyring: string } & ({ status: "waiting" } | { status: "answered"; answer: string }))
   | Refused;
 export type CancelResult = { status: "answered" } | Refused;
-export type SpareKeyResult = { status: "kept" } | Refused;
+export type SpareKeyResult = { status: "kept" | "conflict" } | Refused;
 export type UnlockResult = { status: "unlocked"; spareKey: string } | { status: "bad-token"; attemptsLeft: number } | RequestGone;
 
 /** L'empreinte d'un jeton : le serveur n'a gardé qu'elle. */
@@ -49,6 +54,9 @@ const printOf = (token: string) => sha256(fromBase64Url(token));
 
 /** Jetons de phrase faux avant que le double de la clé ne s'efface : autant que pour ouvrir un secret. */
 const ATTEMPTS = projectConfig.limits.openAttempts;
+
+/** Ce qu'il restera à cette demande de dépôts et d'essais, après celui-ci. */
+const usesLeftAfter = ({ usesLeft = projectConfig.limits.spareKeyUses }: SpareKeyRecords): number => usesLeft - 1;
 
 /** Clé du seul enregistrement d'une demande. */
 export const REQUEST_KEY = "request";
@@ -58,7 +66,7 @@ const LIFE_MS = projectConfig.limits.requestSeconds * 1000;
 
 /** Par quoi on peut revenir. Le double de la phrase ne sort que contre son jeton : ici, on dit seulement s'il est là, ou s'il n'y est plus. */
 function spareKeysOf({ passkey, passphrase }: SpareKeyRecords): SpareKeys {
-  return { ...(passkey === undefined ? {} : { passkey }), ...(passphrase === undefined ? {} : { passphrase: passphrase !== "spent" }) };
+  return { ...(passkey === undefined ? {} : { passkey }), ...(passphrase === undefined ? {} : { passphrase: passphrase.spareKey !== undefined }) };
 }
 
 export class RequestDesk {
@@ -108,34 +116,47 @@ export class RequestDesk {
     return this.end("cancelled");
   }
 
-  /** Garde un double de la clé du lien privé. Un second pour la même sorte remplace le premier, essais compris. */
+  /**
+   * Garde un double de la clé du lien privé, à la place de celui de la même sorte. Déjà là, ou refait pour la même
+   * phrase, il n'écrit rien et ne rend aucun essai. « conflict » : cette phrase a usé les siens, ou la demande, ses dépôts.
+   */
   async keepSpareKey(token: string, spare: SpareKey): Promise<SpareKeyResult> {
     const found = this.allowed(await printOf(token), "ownerHash");
     if ("status" in found) return found;
     const { spareKey } = spare;
+    const { passkey, passphrase } = found;
+    if (spare.kind === "passkey" && passkey === spareKey) return { status: "kept" };
+    if (spare.kind === "passphrase" && passphrase?.tokenHash === spare.tokenHash) return { status: passphrase.spareKey === undefined ? "conflict" : "kept" };
+    const usesLeft = usesLeftAfter(found);
+    // Un dépôt accepté laisse toujours de quoi faire les essais d'une phrase.
+    if (usesLeft < ATTEMPTS) return { status: "conflict" };
     await this.save({
       ...found,
+      usesLeft,
       ...(spare.kind === "passkey" ? { passkey: spareKey } : { passphrase: { spareKey, tokenHash: spare.tokenHash, attemptsLeft: ATTEMPTS } }),
     });
     return { status: "kept" };
   }
 
   /**
-   * Rend le double de la clé contre le jeton de la phrase de passe. Le dernier jeton faux l'efface :
-   * cette phrase n'ouvre plus rien, mais la demande reste, avec son lien privé et sa passkey.
+   * Rend le double de la clé contre le jeton de la phrase de passe. Le dernier jeton faux l'efface, comme
+   * le dernier essai que permet la demande : cette phrase n'ouvre plus rien, mais la demande reste, avec
+   * son lien privé et sa passkey.
    */
   async unlock(token: string): Promise<UnlockResult> {
     const presented = await printOf(token);
     const found = this.current();
     if ("status" in found) return found;
     const { passphrase } = found;
-    if (passphrase === undefined || passphrase === "spent") return { status: "bad-token", attemptsLeft: 0 };
-    const isRight = sameBytes(presented, fromBase64Url(passphrase.tokenHash));
-    const attemptsLeft = passphrase.attemptsLeft - (isRight ? 0 : 1);
+    if (passphrase?.spareKey === undefined) return { status: "bad-token", attemptsLeft: 0 };
+    const { spareKey, tokenHash } = passphrase;
+    const isRight = sameBytes(presented, fromBase64Url(tokenHash));
+    const usesLeft = usesLeftAfter(found);
+    const attemptsLeft = Math.min(passphrase.attemptsLeft - (isRight ? 0 : 1), usesLeft);
     // Tout essai s'écrit avant d'avoir sa réponse, le bon comme un faux : un objet qui ne peut plus écrire les refuse
     // donc tous pareil. Seul le bon répondrait sinon encore, et les faux, que rien ne compterait, n'auraient plus de fin.
-    await this.save({ ...found, passphrase: attemptsLeft > 0 ? { ...passphrase, attemptsLeft } : "spent" });
-    return isRight ? { status: "unlocked", spareKey: passphrase.spareKey } : { status: "bad-token", attemptsLeft };
+    await this.save({ ...found, usesLeft, passphrase: { tokenHash, attemptsLeft, ...(attemptsLeft > 0 ? { spareKey } : {}) } });
+    return isRight ? { status: "unlocked", spareKey } : { status: "bad-token", attemptsLeft };
   }
 
   /** Un lien signalé : la demande s'efface, réponse comprise. Null s'il n'y en a jamais eu ici. */
@@ -187,8 +208,8 @@ export class RequestDesk {
   }
 
   /**
-   * L'alarme ne se remet que si l'échéance change : la remettre compte comme une écriture. Un script
-   * qui redépose des doubles sans fin viderait sinon les écritures du jour deux fois plus vite.
+   * L'alarme ne se remet que si l'échéance change : la remettre compte comme une écriture, et chaque
+   * double déposé ou essayé en coûterait deux.
    */
   private async save(record: RequestRecord): Promise<void> {
     const before = this.load()?.deadline;
