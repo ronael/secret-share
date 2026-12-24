@@ -82,7 +82,7 @@ function FileName({ name }: { name: string }) {
   return (
     <span translate="no" title={name} className="flex max-w-full min-w-0 text-[0.9375rem] font-medium">
       <span className="truncate">{base}</span>
-      <span className="shrink-0">{extension}</span>
+      <span className="max-w-full shrink-0 truncate">{extension}</span>
     </span>
   );
 }

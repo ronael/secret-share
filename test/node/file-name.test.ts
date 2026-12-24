@@ -9,6 +9,17 @@ describe("nom d'un fichier reçu", () => {
     expect(splitFileName(`rapport.pdf${" ".repeat(200)}.exe`)).toEqual([`rapport.pdf${" ".repeat(200)}`, ".exe"]);
     expect(splitFileName(".bashrc")).toEqual([".bashrc", ""]);
     expect(splitFileName("sans-extension")).toEqual(["sans-extension", ""]);
+    // Une phrase n'est pas une extension : jamais coupée, elle déborderait.
+    expect(splitFileName("Compte rendu. Suite de la réunion de lundi")).toEqual(["Compte rendu. Suite de la réunion de lundi", ""]);
+  });
+
+  it("garde aussi à part les plus longues des extensions dangereuses, que personne ne connaît par cœur", () => {
+    const long = "msixbundle appxbundle appinstaller application settingcontent-ms library-ms searchconnector-ms sparseimage applescript mobileconfig flatpakref";
+    const hidden = `Facture.pdf${" ".repeat(200)}`;
+    for (const extension of long.split(" ")) {
+      expect(isRiskyFile(`${hidden}.${extension}`), extension).toBe(true);
+      expect(splitFileName(`${hidden}.${extension}`)).toEqual([hidden, `.${extension}`]);
+    }
   });
 
   it("prévient d'un fichier qui agit à l'ouverture, quelle que soit la casse, et de rien d'autre", () => {
