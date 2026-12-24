@@ -191,10 +191,13 @@ describe("configuration", () => {
     const parts = Math.ceil(bytes / countedPartMinBytes);
     expect(creations * 21 + parts * 3 + countedFailures + 3).toBeLessThan(100_000);
     // Une demande n'écrit que 8 fois, mais chaque dépôt d'un double de sa clé et chaque essai de sa phrase écrit
-    // aussi. Une seule connexion, avec toutes les demandes qu'elle peut créer un jour calme et tout ce qu'elles
-    // permettent, prend moins du quart de ces écritures.
+    // aussi : il en faut assez pour qui y revient dix fois par jour pendant deux semaines. Une seule connexion, avec
+    // toutes les demandes qu'elle peut créer un jour calme et tout ce qu'elles permettent, prend moins de la moitié de
+    // ces écritures. Serrer davantage ne protégerait pas mieux : chaque écriture coûte déjà une requête au même script,
+    // et l'offre permet autant de requêtes que d'écritures.
     const [quiet] = lineShares;
-    expect((creations * quiet.from + quiet.share) * (8 + spareKeyUses)).toBeLessThan(25_000);
+    expect(spareKeyUses).toBeGreaterThanOrEqual(10 * 14);
+    expect((creations * quiet.from + quiet.share) * (8 + spareKeyUses)).toBeLessThan(50_000);
     // Environ 12 Ko pendant tout ce temps, un jour de plus pour l'arrondi, pour 5 Go en tout.
     const seconds = Math.max(...projectConfig.ttl.optionsSeconds) + projectConfig.limits.tombstoneSeconds + 24 * 3600;
     expect(creations * (seconds / (24 * 3600)) * 12 * 1024).toBeLessThan(5_000_000_000);

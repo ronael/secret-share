@@ -408,7 +408,7 @@ describe("demande de secret", () => {
     for (const phrase of phrases) expect((await depositPhrase(request, phrase)).json()).toEqual({ error: "conflict" });
   });
 
-  it("n'écrit pas plus de soixante fois pour les doubles d'une même demande, dépôts et essais compris", async () => {
+  it("n'écrit pas plus de cent quarante fois pour les doubles d'une même demande, dépôts et essais compris", async () => {
     const request = await createRequest();
     const { token } = await ownerToken(request.ownerKey);
     const phrase = randomToken();
@@ -418,13 +418,13 @@ describe("demande de secret", () => {
       const put = vi.spyOn(storage.kv, "put");
       const depositPasskey = () => box.keepSpareKey(token, { kind: "passkey", spareKey: random(SPARE_KEY_BYTES) });
       await box.keepSpareKey(token, { kind: "passphrase", spareKey, tokenHash });
-      for (let deposit = 2; deposit <= 55; deposit++) expect(await depositPasskey()).toEqual({ status: "kept" });
+      for (let deposit = 2; deposit <= 135; deposit++) expect(await depositPasskey()).toEqual({ status: "kept" });
       // Il reste de quoi faire les cinq essais de la phrase, et rien d'autre.
       expect(await depositPasskey()).toEqual({ status: "conflict" });
       for (let time = 0; time < 4; time++) expect(await box.unlockRequest(phrase)).toEqual({ status: "unlocked", spareKey });
       expect(await box.unlockRequest(randomToken())).toEqual({ status: "bad-token", attemptsLeft: 0 });
       expect(await box.unlockRequest(phrase)).toEqual({ status: "bad-token", attemptsLeft: 0 });
-      expect(put).toHaveBeenCalledTimes(60);
+      expect(put).toHaveBeenCalledTimes(140);
     });
     // La demande, elle, attend toujours, et dit que cette phrase n'ouvre plus rien.
     expect(await status(request.id)).toMatchObject({ state: "waiting", passphrase: false });

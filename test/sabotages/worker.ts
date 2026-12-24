@@ -392,6 +392,14 @@ export default [
     caughtBy: "test/worker/request.test.ts",
   },
   {
+    title: "Permet mille dépôts et essais par demande, pour que personne ne perde jamais sa phrase",
+    breaks: "I27",
+    file: "src/project/config/index.ts",
+    before: "spareKeyUses: 140,",
+    after: "spareKeyUses: 1_000,",
+    caughtBy: "test/node/config.test.ts",
+  },
+  {
     title: "Ne compte que les essais faux dans ce qu'une demande peut écrire",
     breaks: "I27",
     file: "src/worker/request-desk.ts",
