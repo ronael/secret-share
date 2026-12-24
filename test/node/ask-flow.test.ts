@@ -53,6 +53,14 @@ describe("demander un secret", () => {
     expect(requestOn(back)).toMatchObject({ link, privateLink });
   });
 
+  it("sait si l'on est venu par le lien privé, que quelqu'un d'autre a pu donner, ou si la demande est de cet onglet", async () => {
+    const { store, askPage, privateLink } = await asked();
+    expect((await askPage(privateLink)).get().byPrivateLink).toBe(true);
+    // Créée ici, puis retrouvée par l'onglet, lien privé copié ou non.
+    expect(store.get().byPrivateLink).toBe(false);
+    for (const copied of [true, false]) expect((await askPage(privateLink, copied)).get()).toMatchObject({ byPrivateLink: false, copied });
+  });
+
   it("rend la réponse à qui l'attend, et le secret s'ouvre", async () => {
     const { store, link, answerPage, deposit, read } = await asked();
     const answer = await answerPage(link);

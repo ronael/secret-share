@@ -52,6 +52,8 @@ export interface AskState {
   fresh: boolean;
   /** Le lien privé est copié, ou c'est par lui qu'on est arrivé. */
   copied: boolean;
+  /** C'est par lui qu'on est arrivé. Si quelqu'un l'a donné, il lira la réponse aussi : la page le dit. */
+  byPrivateLink: boolean;
   adding: Adding | null;
 }
 
@@ -136,18 +138,19 @@ export interface AskActions {
 }
 
 /**
- * `arrival` : ce qu'on vient faire ici. « start » : créer une demande. « return » : retrouver la
- * sienne, par son lien privé ou parce que l'onglet s'en souvient. Sinon, pourquoi ce lien ne sert à
- * rien. `copied` : on a déjà son lien privé.
+ * `arrival` : ce qu'on vient faire ici. « start » : créer une demande. « link » : en retrouver une par son
+ * lien privé. « return » : retrouver la sienne, dont l'onglet se souvient, ou qu'une passkey ou une phrase de
+ * passe a rendue. Sinon, pourquoi ce lien ne sert à rien. `copied` : on a déjà son lien privé.
  */
-export function createAskStore({ asking, returning }: AskActions, arrival: "start" | "return" | "damaged" | "exposed", copied = arrival === "return"): AskStore {
+export function createAskStore({ asking, returning }: AskActions, arrival: "start" | "link" | "return" | "damaged" | "exposed", copied = arrival === "link"): AskStore {
   const phases: Record<typeof arrival, AskPhase> = {
     start: { name: "start", creating: false, problem: null },
+    link: CHECKING,
     return: CHECKING,
     damaged: { name: "damaged" },
     exposed: { name: "exposed" },
   };
-  const store = createStore<AskState>({ phase: phases[arrival], fresh: false, copied, adding: null });
+  const store = createStore<AskState>({ phase: phases[arrival], fresh: false, copied, byPrivateLink: arrival === "link", adding: null });
   const show = (phase: AskPhase) => store.set((state) => ({ ...state, phase }));
   let taken = false;
   /** Combien de moyens de revenir ont été ajoutés sur cette page. */
@@ -202,6 +205,7 @@ export function createAskStore({ asking, returning }: AskActions, arrival: "star
           phase: { name: "waiting", info, checkedAt: Date.now(), asking: null, confirmingSince: null, failure: null },
           fresh: true,
           copied: false,
+          byPrivateLink: false,
           adding: null,
         });
       } catch (error) {

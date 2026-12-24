@@ -63,7 +63,7 @@ export function AskPage({ store, follows }: AskPageProps) {
   return (
     <Column>
       <Crossfade id={screenFor(phase)}>
-        <Screen store={store} phase={phase} fresh={state.fresh} kept={kept} adding={state.adding} announce={announce} />
+        <Screen store={store} phase={phase} fresh={state.fresh} byPrivateLink={state.byPrivateLink} kept={kept} adding={state.adding} announce={announce} />
       </Crossfade>
     </Column>
   );
@@ -79,12 +79,13 @@ interface ScreenProps {
   store: AskStore;
   phase: ShownPhase;
   fresh: boolean;
+  byPrivateLink: boolean;
   kept: boolean;
   adding: AskState["adding"];
   announce: boolean;
 }
 
-function Screen({ store, phase, fresh, kept, adding, announce }: ScreenProps) {
+function Screen({ store, phase, announce, ...rest }: ScreenProps) {
   const t = useMessages(askMessages);
   switch (phase.name) {
     case "checking":
@@ -102,6 +103,6 @@ function Screen({ store, phase, fresh, kept, adding, announce }: ScreenProps) {
         />
       );
     default:
-      return <RequestScreen store={store} phase={phase} fresh={fresh} kept={kept} adding={adding} announce={announce} />;
+      return <RequestScreen store={store} phase={phase} announce={announce} {...rest} />;
   }
 }

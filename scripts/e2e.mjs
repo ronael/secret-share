@@ -74,6 +74,8 @@ const REQUEST = {
   asking: "Is this your request?",
   own: "Open with my passkey",
   waiting: /^No answer yet\./,
+  given: /^This private link lets you read the answer\. If someone gave it to you/,
+  another: "Create a new request",
   arrived: /^The answer is here\./,
   open: "Open the secret",
   failed: /^The server isn't responding\./,
@@ -676,6 +678,22 @@ async function phoneProblem(origin) {
 }
 
 /**
+ * Une personne ouvre, sur un téléphone, le lien privé d'une demande. Si quelqu'un le lui a donné, il lirait
+ * aussi la réponse : la page le dit avant de montrer quoi envoyer, même rechargée, et mène à une demande à soi.
+ */
+async function openGivenLink(page, privateLink) {
+  const caution = page.getByText(REQUEST.given);
+  await page.setViewportSize(PHONE);
+  await page.goto(privateLink);
+  await caution.evaluate(untilInSight, say("l'avertissement reste hors de l'écran", "the warning stays off screen"));
+  await page.reload();
+  await caution.waitFor();
+  await page.getByRole("link", { name: REQUEST.another, exact: true }).click();
+  await page.getByRole("button", { name: REQUEST.create, exact: true }).waitFor();
+  await expectTraces(page);
+}
+
+/**
  * Une demande de secret, de la création à la réponse. La personne qui demande n'a gardé qu'une
  * passkey : elle revient par le lien qu'elle a envoyé, où la page la reconnaît et lui ouvre la
  * réponse. Tant qu'elle ne l'ouvre pas, l'onglet n'en retient rien : rechargé, il ne la reconnaît
@@ -699,11 +717,14 @@ async function requestProblem(origin) {
       const link = await linkShownBy(asker, "d");
       await asker.evaluate(refuseCopy);
       await asker.getByRole("group", { name: REQUEST.privateLink }).getByRole("button").click();
-      await linkShownBy(asker, "r");
+      await openGivenLink(await visitor(browser), await linkShownBy(asker, "r"));
       await press(asker, REQUEST.addPasskey);
       await asker.getByText(REQUEST.added, { exact: true }).waitFor();
       // Le temps d'attendre, l'onglet garde le lien privé dans son état, et nulle part ailleurs.
       await expectTraces(asker, "history.state");
+      await asker.reload();
+      await linkShownBy(asker, "d");
+      if ((await asker.getByText(REQUEST.given).count()) > 0) throw new Error(say("la page met en garde contre sa propre demande", "the page warns about one's own request"));
 
       await asker.goto(link);
       await press(asker, REQUEST.asking);

@@ -62,6 +62,10 @@ export function askEn(f: Format): AskMessages {
     checking: "Checking…",
     ready: { lead: "The request is ready", soft: "to send." },
     waiting: { lead: "No answer yet.", soft: "It will arrive here." },
+    given: {
+      title: "Is this your request?",
+      body: "This private link lets you read the answer. If someone gave it to you, they can read it too. Create your own request instead.",
+    },
     link: {
       label: "Link to send",
       qr: "QR code",
