@@ -267,6 +267,26 @@
     outline: 2px solid var(--ring);
     outline-offset: 3px;
   }
+  /*
+   * Le vrai champ d'une pastille ou de la zone de fichiers est caché : son cadre montre le focus à sa
+   * place, par « :has(:focus-visible) ». Deux navigateurs n'y suffisent pas. Safari oublie qu'on est au
+   * clavier quand une flèche passe d'une pastille à l'autre ; reconnu ici à une police qu'il est seul à
+   * nommer, il ne donne de toute façon le focus à une pastille qu'au clavier. Firefox, lui, n'a « :has() »
+   * que depuis sa version 121, et s'arrête à la 115 sur Windows 7 et macOS 10.14.
+   */
+  @supports (font: -apple-system-body) or (not selector(:has(a))) {
+    label:focus-within {
+      outline: 2px solid var(--ring);
+      outline-offset: 2px;
+    }
+  }
+  @supports not selector(:has(a)) {
+    input[type="file"]:focus-visible + * {
+      border-radius: var(--radius-field);
+      outline: 2px solid var(--ring);
+      outline-offset: 3px;
+    }
+  }
 
   button,
   [role="button"] {
