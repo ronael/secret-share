@@ -1,9 +1,10 @@
-/** L'entrée du tableau de bord : le lien qui crée la passkey, le sens de chaque refus, et où mène chaque essai. */
+/** L'entrée du tableau de bord : le lien qui crée la passkey, le sens de chaque refus, ce qu'on demande à l'appareil, et où mène chaque essai. */
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { newPasskeyLink } from "../../../scripts/passkey.mjs";
 import { SourceError } from "../../../src/dashboard/client/core/problem";
+import { BrowserPasskeys } from "../../../src/dashboard/client/features/entrance/adapters/browser-passkeys";
 import { HttpGatekeeper } from "../../../src/dashboard/client/features/entrance/adapters/http-gatekeeper";
 import { EntranceError, type Gatekeeper, type PasskeyDevice } from "../../../src/dashboard/client/features/entrance/ports";
 import { createEntranceStore } from "../../../src/dashboard/client/features/entrance/store";
@@ -16,6 +17,8 @@ const { code: CODE, fragment: FRAGMENT, setting: SETTING } = newPasskeyLink(NOW)
 const CHALLENGE = { challenge: "", rpId: dashboardConfig.domain };
 const SIGNED = { id: "ma-passkey", authenticatorData: "", clientData: "", signature: "" };
 const CREATED = { attestation: "", clientData: "" };
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe("lien de création", () => {
   it("porte un code que la page lit, et dont le Worker ne connaît que l'empreinte et la fin", () => {
@@ -51,7 +54,6 @@ describe("lien de création", () => {
 });
 
 describe("refus du Worker", () => {
-  afterEach(() => vi.unstubAllGlobals());
   const answering = (status: number) => vi.stubGlobal("fetch", () => Promise.resolve(Response.json({}, { status })));
   const door = new HttpGatekeeper();
   const ASKED: Record<string, () => Promise<unknown>> = {
@@ -76,6 +78,29 @@ describe("refus du Worker", () => {
   it.each(Object.keys(ASKED))("une panne reste une panne, quand on demande %s", async (asked) => {
     answering(503);
     await expect(ASKED[asked]?.()).rejects.toEqual(new SourceError({ name: "refused", status: 503 }));
+  });
+});
+
+describe("appareil de la personne", () => {
+  it("doit la reconnaître s'il le peut, pour créer la passkey comme pour entrer", async () => {
+    const asked: unknown[] = [];
+    const nothing = new ArrayBuffer();
+    const credential = { id: "", response: { attestationObject: nothing, authenticatorData: nothing, clientDataJSON: nothing, signature: nothing } };
+    const answer = (verification: unknown) => {
+      asked.push(verification);
+      return Promise.resolve(credential);
+    };
+    vi.stubGlobal("window", { PublicKeyCredential: true });
+    vi.stubGlobal("navigator", {
+      credentials: {
+        create: ({ publicKey }: CredentialCreationOptions) => answer(publicKey?.authenticatorSelection?.userVerification),
+        get: ({ publicKey }: CredentialRequestOptions) => answer(publicKey?.userVerification),
+      },
+    });
+    const device = new BrowserPasskeys();
+    await device.create(CHALLENGE, "Tableau");
+    await device.sign(CHALLENGE);
+    expect(asked).toEqual(["preferred", "preferred"]);
   });
 });
 
