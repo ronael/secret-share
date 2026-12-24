@@ -56,6 +56,8 @@ The interface exists in English and French. Each feature keeps its texts in `mes
 
 Texts speak to someone who has never seen the code: short sentences, everyday words, no technical terms such as “fragment” or “token”. Put a non-breaking space (` `) between a number and its unit, and in French also before « : ; ! ? ». A title that changes in place (the steps of the opening screen) stays within two lines on a computer, in both languages.
 
+To correct the comparison with other services, change the answer in `src/project/comparison.ts`, in both languages, with the address where you read it. “Not found” means looked for without result, and the questions this service loses stay in.
+
 Every component handles all its states: loading, disabled, error, visible keyboard focus, and reduced motion (`prefers-reduced-motion`). An interaction animation lasts less than 300 ms; what disappears fades out completely, without a cut.
 
 Before proposing a visible change, try it in the browser, in both languages, in the light and dark themes, on a phone screen and on a computer screen.

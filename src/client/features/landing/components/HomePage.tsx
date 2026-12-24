@@ -1,8 +1,9 @@
 import { useRef } from "react";
-import { projectConfig } from "../../../../project/config/index";
+import { isPublished } from "../../../../project/config/index";
 import type { DemoStore } from "../store";
 import { AskSection } from "./AskSection";
 import { ClosingSection } from "./ClosingSection";
+import { CompareSection } from "./CompareSection";
 import { FilesSection } from "./FilesSection";
 import { Hero, type HeroStart } from "./Hero";
 import { HowItWorks } from "./HowItWorks";
@@ -18,7 +19,7 @@ export interface HomePageProps {
   origin: string;
 }
 
-/** Page d'accueil : de quoi s'en servir tout de suite, de quoi le vérifier, puis comment ça marche et à quelles conditions. */
+/** Page d'accueil : de quoi s'en servir tout de suite, comment ça marche et à quoi ça sert, puis pourquoi s'y fier, et jusqu'où. */
 export function HomePage({ start, trial, origin }: HomePageProps) {
   const steps = useRef<HTMLElement>(null);
   return (
@@ -30,13 +31,14 @@ export function HomePage({ start, trial, origin }: HomePageProps) {
           steps.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
         }}
       />
-      <ProofSection trial={trial} />
       <HowItWorks ref={steps} />
       <RecipientSection />
-      <ServerSection />
       <FilesSection />
-      {projectConfig.creation === "public" ? <AskSection /> : null}
+      {isPublished("request") ? <AskSection /> : null}
+      <ServerSection />
+      <ProofSection trial={trial} />
       <OpenSourceSection origin={origin} />
+      {isPublished("compare") ? <CompareSection /> : null}
       {start.kind === "tool" ? <ClosingSection onCreate={start.onCreate} /> : null}
     </>
   );

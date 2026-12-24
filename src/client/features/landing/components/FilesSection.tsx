@@ -53,10 +53,10 @@ function ChunkVisual() {
 export function FilesSection() {
   const { files } = useMessages(landingMessages);
   return (
-    <section aria-labelledby="fichiers-titre" className="gutter mx-auto w-full max-w-[76rem] py-24 lg:py-36">
+    <section aria-labelledby="fichiers-titre" className="gutter mx-auto w-full max-w-[76rem] pb-24 lg:pt-4 lg:pb-32">
       <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-20">
         <Reveal>
-          <Heading id="fichiers-titre" level={2} size="heading" lead={files.lead} soft={files.soft} />
+          <Heading id="fichiers-titre" level={2} size="heading" lead={files.title} />
           <p className="mt-6 max-w-[30rem] text-lead text-muted-foreground">{files.body}</p>
         </Reveal>
         <Reveal delay={0.1}>

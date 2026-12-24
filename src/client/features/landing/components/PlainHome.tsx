@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { projectConfig } from "../../../../project/config/index";
+import { isPublished, projectConfig } from "../../../../project/config/index";
 import { TEXT_CIPHERTEXT_BYTES } from "../../../../shared/layout";
 import { IN_PLACE, NEW_TAB } from "../../../core/links";
 import { ButtonLink } from "../../../design-system/Button";
@@ -9,11 +9,12 @@ import { Icon } from "../../../design-system/Icon";
 import { useFormat, useLocale, useMessages } from "../../../i18n/context";
 import { landingMessages } from "../messages";
 import { REQUEST_LINKS } from "./AskSection";
+import { FullComparison, ShortTable } from "./CompareSection";
 import { CHUNKS } from "./FilesSection";
 import { Facts, Title, TITLE_FIT } from "./Hero";
 import { verifyCommands, Words } from "./OpenSourceSection";
 import { Evidence } from "./ProofSection";
-import { LIMIT_ICONS } from "./ServerSection";
+import { Limit, LIMITS } from "./ServerSection";
 
 const WIDTH = "gutter mx-auto w-full max-w-[76rem]";
 const TWO_COLUMNS = "grid grid-cols-[minmax(0,1fr)] gap-x-20 gap-y-10 lg:grid-cols-2";
@@ -29,13 +30,14 @@ export function PlainHome({ notice }: { notice: ReactNode }) {
   return (
     <>
       <Start notice={notice} />
-      <Proof />
       <Steps />
       <Received />
-      <Storage />
       <Files />
-      {projectConfig.creation === "public" ? <Asking /> : null}
+      {isPublished("request") ? <Asking /> : null}
+      <Storage />
+      <Proof />
       <OpenSource />
+      {isPublished("compare") ? <Comparing /> : null}
     </>
   );
 }
@@ -67,9 +69,9 @@ function Proof() {
   const { proof } = useMessages(landingMessages);
   const { sourceUrl } = projectConfig;
   return (
-    <section aria-labelledby="preuve-titre" className={cn(WIDTH, TWO_COLUMNS, "py-16 lg:py-24")}>
+    <section aria-labelledby="preuve-titre" className={cn(WIDTH, TWO_COLUMNS, "py-20 lg:py-28")}>
       <div>
-        <Heading id="preuve-titre" level={2} size="heading" lead={proof.lead} soft={proof.soft} />
+        <Heading id="preuve-titre" level={2} size="heading" lead={proof.title} />
         <p className={BODY}>{proof.body}</p>
       </div>
       {sourceUrl === null ? null : <Evidence sourceUrl={sourceUrl} />}
@@ -81,16 +83,13 @@ function Steps() {
   const { steps } = useMessages(landingMessages);
   return (
     <section aria-labelledby="etapes-titre" className={cn(WIDTH, "py-16 lg:py-24")}>
-      <Heading id="etapes-titre" level={2} size="heading" lead={steps.lead} soft={steps.soft} className="max-w-[44rem]" />
+      <Heading id="etapes-titre" level={2} size="heading" lead={steps.title} />
       <ol className="mt-14 grid gap-x-12 gap-y-14 lg:grid-cols-3">
         {steps.items.map((step, index) => (
           <li key={step.title}>
             <p className="font-mono text-sm text-seal-text">{String(index + 1).padStart(2, "0")}</p>
             <h3 className="mt-3 text-[1.625rem] leading-tight font-medium tracking-[-0.03em] text-balance">{step.title}</h3>
             <p className="mt-4 max-w-[30rem] text-muted-foreground">{step.body}</p>
-            <p className="mt-5 max-w-[30rem] border-t border-border pt-4 text-muted-foreground">
-              <span className="font-medium text-foreground">{steps.instead}</span> {step.instead}
-            </p>
           </li>
         ))}
       </ol>
@@ -102,7 +101,7 @@ function Received() {
   const { received } = useMessages(landingMessages);
   return (
     <section aria-labelledby="destinataire-titre" className={cn(WIDTH, "pt-8 pb-24 lg:pt-12 lg:pb-32")}>
-      <Heading id="destinataire-titre" level={2} size="heading" lead={received.lead} soft={received.soft} className="max-w-[44rem]" />
+      <Heading id="destinataire-titre" level={2} size="heading" lead={received.title} className="max-w-[44rem]" />
       <p className="mt-6 max-w-[36rem] text-lead text-muted-foreground">{received.body}</p>
     </section>
   );
@@ -124,7 +123,7 @@ function Storage() {
   return (
     <section aria-labelledby="serveur-titre" className="px-3 sm:px-4">
       <div className="ink-surface mx-auto w-full max-w-[82rem] rounded-[2rem] px-5 py-20 sm:rounded-[2.5rem] sm:px-10 lg:px-16 lg:py-28">
-        <Heading id="serveur-titre" level={2} size="heading" tone="ink" lead={server.lead} soft={server.soft} className="max-w-[44rem]" />
+        <Heading id="serveur-titre" level={2} size="heading" tone="ink" lead={server.title} className="max-w-[44rem]" />
         <div className="mt-14 grid gap-12 lg:grid-cols-[1.25fr_1fr] lg:gap-16">
           <figure className="rounded-[22px] bg-ink-raised p-5 shadow-[inset_0_0_0_1px_var(--ink-border)] sm:p-7">
             <figcaption className="flex items-center gap-2 text-sm text-ink-muted">
@@ -157,16 +156,10 @@ function Storage() {
           </div>
         </div>
         <div className="mt-24 border-t border-ink-border pt-14 lg:mt-28">
-          <h3 className="text-heading text-ink-foreground">
-            {server.limitsLead} <span className="text-ink-muted">{server.limitsSoft}</span>
-          </h3>
+          <h3 className="text-heading text-ink-foreground">{server.limitsTitle}</h3>
           <div className="mt-10 grid gap-x-12 gap-y-10 sm:grid-cols-2">
-            {(Object.keys(LIMIT_ICONS) as (keyof typeof LIMIT_ICONS)[]).map((key) => (
-              <div key={key}>
-                <Icon name={LIMIT_ICONS[key]} className="size-5 text-ink-muted" />
-                <h4 className="mt-4 font-medium text-ink-foreground">{server.limits[key].title}</h4>
-                <p className="mt-2 text-ink-muted">{server.limits[key].body}</p>
-              </div>
+            {LIMITS.map((limit) => (
+              <Limit key={limit} limit={limit} />
             ))}
           </div>
         </div>
@@ -178,9 +171,9 @@ function Storage() {
 function Files() {
   const { files } = useMessages(landingMessages);
   return (
-    <section aria-labelledby="fichiers-titre" className={cn(WIDTH, TWO_COLUMNS, "items-center py-24 lg:py-28")}>
+    <section aria-labelledby="fichiers-titre" className={cn(WIDTH, TWO_COLUMNS, "items-center pb-24 lg:pb-28")}>
       <div>
-        <Heading id="fichiers-titre" level={2} size="heading" lead={files.lead} soft={files.soft} />
+        <Heading id="fichiers-titre" level={2} size="heading" lead={files.title} />
         <p className={BODY}>{files.body}</p>
       </div>
       <div className="rounded-window bg-card p-5 shadow-card sm:p-7">
@@ -205,7 +198,7 @@ function Asking() {
   return (
     <section aria-labelledby="demander-titre" className={cn(WIDTH, TWO_COLUMNS, "items-center pt-6 pb-24 lg:pt-8 lg:pb-32")}>
       <div>
-        <Heading id="demander-titre" level={2} size="heading" lead={ask.lead} soft={ask.soft} />
+        <Heading id="demander-titre" level={2} size="heading" lead={ask.title} />
         <p className={BODY}>{ask.body}</p>
         <ButtonLink href={projectConfig.pages.request[locale].path} {...IN_PLACE} variant="secondary" size="lg" iconEnd="arrow-right" className="mt-8">
           {ask.action}
@@ -236,7 +229,7 @@ function OpenSource() {
     <section aria-labelledby="code-titre" className={cn(WIDTH, "pt-8 pb-14 lg:pb-20")}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-12 rounded-window bg-card p-6 shadow-card sm:p-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-14 lg:p-14">
         <div>
-          <Heading id="code-titre" level={2} size="heading" lead={openSource.lead} soft={openSource.soft} />
+          <Heading id="code-titre" level={2} size="heading" lead={openSource.title} />
           <p className="mt-6 text-muted-foreground">{openSource.body}</p>
           {creation === "private" ? <p className="mt-4 text-muted-foreground">{openSource.private}</p> : null}
           {sourceUrl === null ? null : (
@@ -266,6 +259,18 @@ function OpenSource() {
           </div>
         </div>
       </div>
+    </section>
+  );
+}
+
+function Comparing() {
+  const { compare } = useMessages(landingMessages);
+  return (
+    <section aria-labelledby="comparer-titre" className={cn(WIDTH, "pt-14 pb-24 lg:pt-20 lg:pb-32")}>
+      <Heading id="comparer-titre" level={2} size="heading" lead={compare.title} className="max-w-[44rem]" />
+      <p className="mt-6 mb-10 max-w-[36rem] text-lead text-muted-foreground lg:mb-14">{compare.body}</p>
+      <ShortTable />
+      <FullComparison />
     </section>
   );
 }

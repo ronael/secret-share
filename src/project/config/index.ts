@@ -36,26 +36,39 @@ export const projectConfig = {
     home: {
       fr: {
         path: "/fr",
-        title: "Envoyer un mot de passe par un lien à usage unique",
-        description: "Partagez un mot de passe ou un fichier par un lien qui ne s'ouvre qu'une fois, chiffré dans votre navigateur.",
+        title: "Envoyer un mot de passe de façon sécurisée",
+        description: "Collez un mot de passe ou un fichier et envoyez le lien. Il ne s'ouvre qu'une fois, puis tout est effacé. Gratuit, sans compte, chiffré de bout en bout.",
       },
       en: {
         path: "/",
-        title: "Share a password with a one-time link",
-        description: "Share a password or a file through a link that opens only once, encrypted in your browser.",
+        title: "Send a password securely with a one-time link",
+        description: "Paste a password or a file and send the link. It opens once, then everything is erased. Free, no account, end-to-end encrypted.",
       },
     },
-    /** Demander un secret : obtenir un lien par lequel quelqu'un d'autre en envoie un. Seulement si la création est ouverte à tous (`publicPages`). */
+    /** Demander un secret : obtenir un lien par lequel quelqu'un d'autre en envoie un. Seulement si la création est ouverte à tous (`isPublished`). */
     request: {
       fr: {
         path: "/fr/demande",
         title: "Demander un mot de passe à un client",
-        description: "Envoyez un lien à votre client : il y dépose son mot de passe ou son fichier, que vous seul pouvez ouvrir. Gratuit, sans compte.",
+        description: "Envoyez un lien à votre client. Il y écrit son mot de passe ou y dépose un fichier, et vous seul pouvez l'ouvrir. Gratuit, sans compte.",
       },
       en: {
         path: "/request",
-        title: "Ask a client for a password",
-        description: "Send your client a link: they leave a password or a file there, which only you can open. Free, with no account.",
+        title: "Ask a client for a password securely",
+        description: "Send your client a link. They type the password or drop a file there, and only you can open it. Free, with no account.",
+      },
+    },
+    /** Les mêmes questions posées à d'autres services. Publiée ou non : voir `comparison`. */
+    compare: {
+      fr: {
+        path: "/fr/comparaison",
+        title: "Comparatif\u00a0: Onetime Secret, Password Pusher, Bitwarden Send…",
+        description: "Quel service choisir pour envoyer un mot de passe par un lien à usage unique\u00a0? Les mêmes questions pour tous, avec la source de chaque réponse.",
+      },
+      en: {
+        path: "/compare",
+        title: "Onetime Secret, Password Pusher, Bitwarden Send: alternatives compared",
+        description: "Which service should you use to send a password with a one-time link? The same questions for each of them, with the source of every answer.",
       },
     },
     /** L'éditeur, un particulier, n'y est pas nommé : voir `legal`. */
@@ -71,6 +84,32 @@ export const projectConfig = {
         description: "Who publishes and hosts the service, what it forbids, how to report a link, and what it keeps.",
       },
     },
+    /** Ce que devient un mot de passe envoyé par une messagerie, et que faire à la place. */
+    sentPassword: {
+      fr: {
+        path: "/fr/mot-de-passe-envoye",
+        title: "Envoyer un mot de passe par mail, SMS ou WhatsApp\u00a0: où reste-t-il\u00a0?",
+        description: "Combien de temps Gmail, Outlook, WhatsApp, Slack ou Teams gardent un mot de passe envoyé, comment l'effacer, et comment l'envoyer autrement.",
+      },
+      en: {
+        path: "/sent-password",
+        title: "Is it safe to send a password by email, text or WhatsApp?",
+        description: "How long Gmail, Outlook, WhatsApp, Slack and Teams keep a password you sent, how to delete it, and how to send it another way.",
+      },
+    },
+    /** Comment vérifier soi-même un site de liens à usage unique, celui-ci compris, et ce qu'on ne peut pas vérifier. */
+    trust: {
+      fr: {
+        path: "/fr/confiance",
+        title: "Peut-on faire confiance à un site de liens à usage unique\u00a0?",
+        description: "Comment vérifier vous-même ce que reçoit un tel site, s'il utilise bien le code qu'il publie, et ce que personne ne peut vous promettre.",
+      },
+      en: {
+        path: "/trust",
+        title: "Can you trust a one-time secret link site?",
+        description: "How to check for yourself what such a site receives, whether it runs the code it publishes, and what nobody can promise you.",
+      },
+    },
   },
 
   /**
@@ -83,8 +122,8 @@ export const projectConfig = {
     image: { fr: "/og-fr.png", en: "/og.png" },
     /** Son titre : celui de l'accueil. */
     headline: {
-      fr: ["Un lien, une\u00a0lecture.", "Le serveur, lui, ne lit rien."],
-      en: ["One link, one read.", "The server reads nothing."],
+      fr: ["Envoyez un mot de passe", "sans le laisser traîner."],
+      en: ["Send a password", "without leaving it lying around."],
     } as Record<"fr" | "en", readonly [string, string]>,
     /**
      * Les moteurs de recherche peuvent-ils garder la page ? Oui : le service est lancé. À
@@ -100,12 +139,14 @@ export const projectConfig = {
   /** Adresse publique du code source, affichée sur la page une fois le dépôt publié. */
   sourceUrl: "https://github.com/ronael/secret-share" as string | null,
 
-  /** Ce que la page d'accueil donne à vérifier dans ce dépôt ; un test s'assure que chaque fichier existe. */
+  /** Ce que les pages donnent à vérifier dans ce dépôt ; un test s'assure que chaque fichier existe. */
   evidence: {
     /** Le test où plusieurs visiteurs ouvrent le même lien au même instant. */
     singleReadTest: "test/worker/single-read.test.ts",
     /** Le contrôle quotidien du site en ligne : GitHub montre à tous chacun de ses passages. */
     dailyCheck: "integrity.yml",
+    /** Le mode d'emploi pour comparer sa propre visite au code publié, dans chaque langue. */
+    visitCheck: { fr: "docs/security.fr.md#vérifier-sa-visite", en: "docs/security.md#check-your-own-visit" },
   },
 
   /**
@@ -130,6 +171,13 @@ export const projectConfig = {
    * d'accueil propose alors l'essai local et le code source.
    */
   creation: "public" as "private" | "public",
+
+  /**
+   * Publier la comparaison avec d'autres services (src/project/comparison.ts) : la page
+   * `pages.compare`, et le tableau court de l'accueil. Elle parle de readoncesecret.com : une autre
+   * instance la retire en écrivant `false`. Une création réservée la retire aussi (`isPublished`).
+   */
+  comparison: true as boolean,
 
   /** Où s'ouvre tout lien de secret, et où l'on crée si la création est réservée. Les autres adresses sont dans `pages`. */
   paths: {
@@ -285,14 +333,20 @@ export function pageTitle(page: PageName, locale: PublicPage["locale"]): string 
   return page === "home" ? `${name} · ${title}` : `${title} · ${name}`;
 }
 
-/** Sans création ouverte à tous, personne ne pourrait répondre à une demande. */
-const NEEDS_OPEN_CREATION: ReadonlySet<PageName> = new Set(["request"]);
+/**
+ * Cette page est-elle servie ? Quand la création est réservée, personne ne pourrait répondre à une
+ * demande, et la comparaison dirait à tort qu'on envoie d'ici sans compte.
+ */
+export function isPublished(name: PageName): boolean {
+  const { creation, comparison } = projectConfig;
+  if (name === "compare") return comparison && creation === "public";
+  return name !== "request" || creation === "public";
+}
 
 /** Les pages publiques à plat, une par adresse. Le typage refuse une page à qui il manque une langue. */
 export function publicPages(): readonly PublicPage[] {
   const pages: Record<PageName, Record<PublicPage["locale"], Omit<PublicPage, "name" | "locale">>> = projectConfig.pages;
-  const open = projectConfig.creation === "public";
-  const names = (Object.keys(pages) as PageName[]).filter((name) => open || !NEEDS_OPEN_CREATION.has(name));
+  const names = (Object.keys(pages) as PageName[]).filter(isPublished);
   return names.flatMap((name) => projectConfig.locales.map((locale) => ({ name, locale, ...pages[name][locale] })));
 }
 

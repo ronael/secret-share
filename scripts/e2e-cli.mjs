@@ -26,7 +26,6 @@ const SCREEN = {
   file: "File",
   fileLabel: "File to send",
   passphrase: "Passphrase",
-  choosePassphrase: "Choose one",
   create: "Create the link",
   answer: "Send the secret",
   sent: /^It is sent\./,
@@ -157,7 +156,8 @@ async function sendFileFromSite(browser, origin, path) {
   await page.getByRole("group", { name: SCREEN.modes }).getByText(SCREEN.file, { exact: true }).click();
   await page.getByLabel(SCREEN.fileLabel).setInputFiles(path);
   await page.getByRole("switch", { name: SCREEN.passphrase }).click();
-  await page.getByPlaceholder(SCREEN.choosePassphrase).fill(PASSPHRASE);
+  // L'interrupteur et le champ portent le même nom.
+  await page.getByLabel(SCREEN.passphrase).and(page.locator("input")).fill(PASSPHRASE);
   await page.getByRole("button", { name: SCREEN.create, exact: true }).click();
   return ((await page.getByText(/#v\d+\./).textContent({ timeout: FILE_MS })) ?? "").trim();
 }

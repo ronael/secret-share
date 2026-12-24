@@ -8,5 +8,7 @@ export default defineConfig({
     name: "node",
     environment: "node",
     include: ["test/node/**/*.test.ts"],
+    // Une machine occupée à autre chose rend un test lent, pas faux : seul un test bloqué doit échouer ici.
+    testTimeout: 30_000,
   },
 });

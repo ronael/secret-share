@@ -26,13 +26,13 @@ export function askFr(f: Format) {
   };
   return {
     start: {
-      lead: "Demandez un secret.",
-      soft: "Rien que pour vous.",
+      lead: "Demandez un mot de passe",
+      soft: "sans qu'il passe par mail.",
       /** Ce qui va se passer, dans l'ordre. */
       steps: {
-        send: { title: "Vous envoyez un lien", text: "À un client, à un collègue, à un proche. Il permet de vous répondre, pas de lire la réponse." },
-        answer: { title: "La personne y met son secret", text: "Un mot de passe, un texte ou un fichier. Il est chiffré sur son appareil, sans compte à créer." },
-        open: { title: "Vous l'ouvrez, une seule fois", text: "Vous êtes la seule personne à pouvoir le lire. Le serveur l'efface ensuite." },
+        send: { title: "Vous envoyez un lien", text: "À un client, un collègue ou un proche. Il sert à vous répondre, pas à lire la réponse." },
+        answer: { title: "La personne répond sur la page", text: "Elle écrit un mot de passe ou dépose un fichier, que son appareil chiffre avant l'envoi. Elle n'a pas de compte à créer." },
+        open: { title: "Vous ouvrez la réponse, une fois", text: "Personne d'autre que vous ne peut la lire, nous compris. Ensuite, elle est effacée." },
       },
       note: `La demande reste ouverte ${life}.`,
       create: "Créer la demande",
@@ -95,14 +95,15 @@ export function askFr(f: Format) {
         /** Le nom sous lequel le gestionnaire de mots de passe la retient : chaque demande a la sienne. */
         name: (expiry: string) => `Demande qui expire ${expiry}`,
         label: "Votre phrase de passe",
-        placeholder: `Au moins ${crypto.passphraseAdvisedLength}\u00a0caractères`,
+        /** Il partage le champ avec « Proposer », jusque sur le plus petit téléphone : très court. */
+        placeholder: "À choisir",
         reveal: "Afficher la phrase de passe",
         suggest: "Proposer",
         suggestedAnnouncement: "Phrase de passe proposée, visible dans le champ.",
         copy: "Copier",
         copied: "Copiée",
         copiedAnnouncement: "Phrase de passe copiée.",
-        hint: "Vous seul la connaîtrez\u00a0: le service ne peut pas vous la rendre.",
+        hint: `Au moins ${crypto.passphraseAdvisedLength}\u00a0caractères. Personne d'autre ne la connaîtra\u00a0: le service ne peut pas vous la rendre.`,
         suggested: "Copiez-\u2060la maintenant\u00a0: elle ne s'affichera plus.",
         copyRefused: "Votre navigateur a refusé la copie. La phrase est sélectionnée\u00a0: copiez-\u2060la à la main.",
         save: "Enregistrer",
