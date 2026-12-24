@@ -61,6 +61,21 @@ describe("nom d'un fichier reçu", () => {
     for (const extension of blocked.split(" ")) expect(isRiskyFile(`fichier.${extension}`), extension).toBe(true);
   });
 
+  it("prévient aussi, dans chaque famille, des types que cette liste oublie", () => {
+    const families = {
+      raccourci: "website rdp",
+      "image disque": "sparsebundle cdr toast",
+      "document à macros": "vsdm vssm vstm vsd vss vst xlm xlw",
+      "requête d'Excel": "slk iqy oqy dqy rqy",
+      "page web": "webarchive",
+    };
+    for (const [family, extensions] of Object.entries(families)) {
+      for (const extension of extensions.split(" ")) expect(isRiskyFile(`fichier.${extension}`), `${family} : ${extension}`).toBe(true);
+    }
+    // Une clé publique SSH porte la même extension qu'un document Publisher, et c'est elle qu'on s'envoie ici.
+    for (const name of ["id_ed25519.pub", "plan.vsdx"]) expect(isRiskyFile(name), name).toBe(false);
+  });
+
   it("ne se laisse pas cacher une extension derrière des points, des espaces ou de l'invisible", () => {
     // Firefox et Chrome retirent ces fins de nom en enregistrant : « maj.command. » devient « maj.command ».
     for (const end of [".", "...", " ", "\u00a0", "\u3000", " . .", "\u2003.\u2028"]) {

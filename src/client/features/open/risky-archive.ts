@@ -15,7 +15,7 @@ const DIRECTORY_MAX_BYTES = 8 * 1024 * 1024;
 
 /** Ce qui s'ouvre d'un double clic et en contient d'autres. La page ne sait lire que la liste d'un ZIP. */
 const ZIPS: ReadonlySet<string> = new Set(["zip", "zipx"]);
-const OTHER_ARCHIVES: ReadonlySet<string> = new Set(["7z", "rar", "tar", "gz", "tgz", "bz2", "tbz", "tbz2", "xz", "txz", "zst", "tzst"]);
+const OTHER_ARCHIVES: ReadonlySet<string> = new Set("7z rar tar gz tgz bz2 tbz tbz2 xz txz zst tzst lzma z lzh lha arj ace cpio cpgz 001".split(" "));
 
 /** Ce qu'on apprend d'une archive : rien à signaler, un fichier risqué, ou rien du tout, faute de pouvoir en lire la liste. */
 export type Inside = { readonly found: "nothing" } | { readonly found: "risky"; readonly extension: string } | { readonly found: "unreadable" };

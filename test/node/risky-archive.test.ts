@@ -70,7 +70,8 @@ describe("archive reçue", () => {
   });
 
   it("dit qu'il ne voit pas ce que contient une archive d'un autre format", async () => {
-    for (const name of ["a.rar", "a.7z", "A.TAR.GZ", "a.tgz"]) expect(await insideArchive(name, new Blob(["x"])), name).toEqual(UNREADABLE);
+    const names = ["a.rar", "a.7z", "A.TAR.GZ", "a.tgz", "a.lzh", "a.arj", "a.cpio", "a.Z", "a.7z.001"];
+    for (const name of names) expect(await insideArchive(name, new Blob(["x"])), name).toEqual(UNREADABLE);
   });
 
   it("dit de même, sans échouer ni figer, d'une archive abîmée ou piégée", async () => {
