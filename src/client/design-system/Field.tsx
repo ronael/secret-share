@@ -67,12 +67,15 @@ export const REMEMBERED_FIELD = {
   "data-lt-active": "false",
 } as const;
 
-/** Attributs d'un champ de secret : les mêmes, et pas de mémorisation non plus. */
+/** Attributs d'un champ de secret : les mêmes, et pas de mémorisation non plus. Chaque gestionnaire de mots de passe a le sien. */
 export const SECRET_FIELD = {
   ...REMEMBERED_FIELD,
   autoComplete: "off",
   "data-1p-ignore": "true",
   "data-lpignore": "true",
+  "data-bwignore": "true",
+  "data-protonpass-ignore": "true",
+  "data-form-type": "other",
 } as const;
 
 /**
