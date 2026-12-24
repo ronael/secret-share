@@ -6,7 +6,7 @@
  */
 import { createCipheriv, createDecipheriv, createHash, hkdfSync, pbkdf2Sync } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   acceptInvitation,
   answerToken,
@@ -53,6 +53,11 @@ const MASTER = Buffer.from(Array.from({ length: 32 }, (_, index) => index));
 
 function derive(ikm: Uint8Array, label: string, length: number): Buffer {
   return Buffer.from(hkdfSync("sha256", ikm, new Uint8Array(0), `secret-share/v1/${label}`, length));
+}
+
+/** Ce dont tout découle quand il y a une phrase de passe, ici déjà mise en forme : `ikm` dans la documentation. */
+function withPassphrase(master: Buffer, passphrase: string): Buffer {
+  return Buffer.concat([master, pbkdf2Sync(passphrase, derive(master, "passphrase-salt", 16), 600_000, 32, "sha256")]);
 }
 
 /** AES-256-GCM, l'étiquette d'authentification à la fin. */
@@ -103,8 +108,7 @@ async function openFile(keys: SecretKeys, sealed: Uint8Array) {
 describe("format v1", () => {
   it("chiffre un texte protégé par une phrase de passe comme le dit la documentation", async () => {
     const keys = await deriveSecretKeys(new Uint8Array(MASTER), "été");
-    const stretched = pbkdf2Sync("\u00e9t\u00e9", derive(MASTER, "passphrase-salt", 16), 600_000, 32, "sha256");
-    const ikm = Buffer.concat([MASTER, stretched]);
+    const ikm = withPassphrase(MASTER, "\u00e9t\u00e9");
 
     const token = derive(ikm, "open-token", 32);
     expect(keys.token).toBe(token.toString("base64url"));
@@ -116,6 +120,20 @@ describe("format v1", () => {
     const end = 4 + plain.readUInt32BE(0);
     expect(plain.subarray(4, end).toString("utf8")).toBe("clé du local : 4721");
     expect(plain.subarray(end).every((byte) => byte === 0)).toBe(true);
+  });
+
+  it("étire la même phrase autrement pour chaque lien, l'un après l'autre sur la même page, si longue soit-elle", async () => {
+    const passphrase = "cheval correct agrafe batterie, ".repeat(4).trim();
+    for (const master of [MASTER, Buffer.alloc(32, 9)]) {
+      const { token } = await deriveSecretKeys(new Uint8Array(master), passphrase);
+      expect(token).toBe(derive(withPassphrase(master, passphrase), "open-token", 32).toString("base64url"));
+    }
+  });
+
+  it("compose les accents d'une phrase, et ne touche pas au reste", async () => {
+    // NFKC, qu'on conseille parfois pour un mot de passe, écrirait « no 2... » : la bonne phrase serait refusée.
+    const { token } = await deriveSecretKeys(new Uint8Array(MASTER), "Cafe\u0301 n\u00ba\u00a02\u2026");
+    expect(token).toBe(derive(withPassphrase(MASTER, "Caf\u00e9 n\u00ba\u00a02\u2026"), "open-token", 32).toString("base64url"));
   });
 
   it("chiffre un fichier bloc par bloc, le dernier marqué comme tel", async () => {
@@ -168,6 +186,10 @@ async function keysOf({ link, id, master, passphrase, normalizedPassphrase, open
 
 /** Les exemples publiés ne se refabriquent pas : s'ils ne s'ouvrent plus, les liens déjà envoyés non plus. */
 describe("exemples publiés avec la documentation du format", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it.each([vectors.text, vectors.emptyText, vectors.windowsText])("ouvrent un texte : $ciphertext", async (text) => {
     expect(await decryptText(await keysOf(text), published(`format/${text.ciphertext}`))).toBe(text.plaintext);
   });
@@ -181,6 +203,15 @@ describe("exemples publiés avec la documentation du format", () => {
     // Rien n'y est tiré au hasard : avec la même clé, le site refait les mêmes octets.
     const again = await new FileEncryptor(keys, blob, file.header).encryptPart(1);
     expect(Buffer.from(again).equals(sealed)).toBe(true);
+  });
+
+  it.each([
+    ["iPhone", "Mozilla/5.0 (iPhone; CPU iPhone OS 16_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.4 Mobile/15E148 Safari/604.1"],
+    ["Android", "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/111.0.0.0 Mobile Safari/537.36"],
+  ])("donnent les mêmes clés sur un vieux téléphone (%s), si lente que soit la phrase à étirer", async (_name, userAgent) => {
+    vi.stubGlobal("navigator", { userAgent, hardwareConcurrency: 2, deviceMemory: 1, maxTouchPoints: 5 });
+    const { master, passphrase, openToken } = vectors.text;
+    expect((await deriveSecretKeys(fromBase64Url(master), passphrase)).token).toBe(openToken);
   });
 
   it("disent ce qui reste d'un nom de fichier", () => {
