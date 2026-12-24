@@ -3,7 +3,6 @@
  * construit les adaptateurs, relie les cas d'usage aux stores et monte l'écran.
  */
 import {
-  buildOwnerLink,
   LINK_FORMAT,
   linkFormatOf,
   parseFollowFragment,
@@ -58,9 +57,16 @@ const { arrival, address } = readArrival({
 });
 if (address !== null) window.history.replaceState(null, "", address);
 
-/** Ce que l'onglet retrouvera s'il est rechargé, à l'adresse où il est. */
-const keep = (state: KeptLink | KeptRequest) => window.history.replaceState(state, "");
+/** Ce que l'onglet retrouvera s'il est rechargé, à cette adresse ; sans `at`, celle où il est. */
+const keep = (state: KeptLink | KeptRequest, at?: string) => window.history.replaceState(state, "", at);
 const forget = () => window.history.replaceState(null, "");
+
+/**
+ * On est venu par le lien d'une demande. Si c'est la sienne, qu'une passkey ou une phrase de passe a
+ * fait retrouver, l'onglet ne retient rien de plus que ce lien, jusqu'à ce qu'on ouvre la réponse :
+ * on est peut-être chez quelqu'un d'autre, où un onglet fermé se rouvre, et où « Retour » y ramène.
+ */
+const bySentLink = arrival.kind === "answer";
 
 // Un autre lien collé dans cet onglet ne change que le fragment : le navigateur
 // ne recharge pas la page. On la recharge pour le lire et le retirer pareil.
@@ -127,12 +133,13 @@ function openSecret(fragment: string, state: Omit<KeptLink, "link">): Route {
     const reason = (linkFormatOf(fragment) ?? 0) > LINK_FORMAT ? "newer" : "damaged";
     return { name: "open", store: createOpenStore({ name: "invalid-link", reason }, false), asked, alone: false };
   }
-  keep({ link: fragment, reader, tried, asked, alone });
+  const kept: KeptLink = { ...state, link: fragment };
+  if (!(asked && bySentLink)) keep(kept, projectConfig.paths.open);
   const fetcher = new HttpSecretFetcher();
   const unseal = createUnsealer(fetcher, link, { readerToken: reader, onReceived: forget });
   const store = createOpenStore(
     (passphrase) => {
-      keep({ link: fragment, reader, tried: true, asked, alone });
+      keep({ ...kept, tried: true }, projectConfig.paths.open);
       return unseal(passphrase);
     },
     link.hasPassphrase,
@@ -167,37 +174,44 @@ function askActions(link: RequestLink | null): AskActions {
 function askSecret(returning: { fragment: string; copied: boolean } | null): AskRoute {
   const link = returning === null ? null : parseOwnerFragment(returning.fragment);
   const actions = askActions(link);
-  if (returning === null) return waitForAnswer(createAskStore(actions, "start"));
+  if (returning === null) return waitForAnswer(remembered(createAskStore(actions, "start")));
   if (link === null) return { name: "ask", store: createAskStore(actions, "damaged") };
   keep({ request: returning.fragment, copied: returning.copied });
-  const store = createAskStore(actions, "return", returning.copied);
+  const store = remembered(createAskStore(actions, "return", returning.copied));
   void store.check();
   return waitForAnswer(store);
 }
 
-/** L'onglet se souvient de la demande tant qu'on attend ; puis, à la même place, la réponse s'ouvre comme tout autre secret. */
-function waitForAnswer(store: AskRoute["store"]): AskRoute {
-  store.subscribe((state) => {
-    const { phase, copied } = state;
+/** Tant qu'on attend, l'onglet se souvient de la demande : rechargé, il la retrouve. */
+function remembered(store: AskRoute["store"]): AskRoute["store"] {
+  store.subscribe(({ phase, copied }) => {
     if (phase.name === "waiting") keep({ request: new URL(phase.info.privateLink).hash, copied });
     if (phase.name === "gone" || phase.name === "unreadable") forget();
-    if (phase.name !== "answered") return;
-    window.history.replaceState(null, "", projectConfig.paths.open);
-    routes.set(openSecret(`#${phase.secret}`, { reader: newReaderToken(), tried: false, asked: true, alone: !hasWayBack(state) }));
+  });
+  return store;
+}
+
+/** Une fois arrivée, la réponse s'ouvre à la même place, comme tout autre secret. */
+function waitForAnswer(store: AskRoute["store"]): AskRoute {
+  store.subscribe((state) => {
+    const { phase } = state;
+    if (phase.name === "answered") routes.set(openSecret(`#${phase.secret}`, { reader: newReaderToken(), tried: false, asked: true, alone: !hasWayBack(state) }));
   });
   return { name: "ask", store };
 }
 
 /** On a retrouvé sa demande : la page qui attend la réponse prend la suite, dès que le serveur lui a dit où elle en est. */
-function recognize(fragment: string): void {
-  // Revenu avec une passkey ou une phrase de passe, on n'a toujours pas son lien privé.
-  const route = askSecret({ fragment, copied: false });
-  const stop = route.store.subscribe(({ phase }) => {
+function recognize(link: RequestLink): void {
+  // Une passkey ou une phrase de passe a rendu la clé : on n'a toujours pas copié son lien privé.
+  const store = createAskStore(askActions(link), "return", false);
+  const route = waitForAnswer(store);
+  const stop = store.subscribe(({ phase }) => {
     if (phase.name === "checking") return;
     stop();
     // La réponse est déjà là : `waitForAnswer` vient de l'ouvrir à la place.
     if (phase.name !== "answered") routes.set(route);
   });
+  void store.check();
 }
 
 /** Répondre à une demande : y déposer un secret comme un autre, que la page confie à qui l'attend ; puis suivre ce secret. */
@@ -206,8 +220,7 @@ function answerRequest(fragment: string): Route {
   const desk = new HttpAnswerDesk();
   const store = createAnswerStore(link === null ? null : { answering: createAnswering(desk, link), recovering: createRecovering(desk, passkeys, link) });
   store.subscribe(({ phase }) => {
-    if (phase.name !== "recognized" || link === null) return;
-    recognize(new URL(buildOwnerLink(origin, { id: link.id, key: phase.ownerKey })).hash);
+    if (phase.name === "recognized" && link !== null) recognize({ id: link.id, key: phase.ownerKey });
   });
   // La personne ne règle rien : son secret attend aussi longtemps que la demande a attendu.
   const secret = newSecret({ ttlSeconds: projectConfig.limits.requestSeconds, passphrase: null });
@@ -272,10 +285,10 @@ const routes = createStore<Route>(firstRoute());
 
 // --- L'adresse de la page ----------------------------------------------------
 
-/** La page publique à l'écran ; aucune quand c'est un secret, un suivi ou une réponse. */
+/** La page publique à l'écran ; aucune quand c'est un secret, un suivi, une réponse, ou sa demande retrouvée par le lien envoyé. */
 function pageOf(route: Route): PageName | null {
   if (route.name === "home") return "home";
-  if (route.name === "ask") return "request";
+  if (route.name === "ask") return bySentLink ? null : "request";
   return route.name === "text" ? route.page : null;
 }
 
