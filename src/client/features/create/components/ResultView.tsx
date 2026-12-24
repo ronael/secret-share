@@ -19,7 +19,7 @@ function SentFile({ file }: { file: { name: string; size: number } }) {
     <span className="flex min-w-0 items-baseline gap-2">
       <span translate="no" className="flex min-w-0" title={file.name}>
         <span className="truncate">{base}</span>
-        <span className="shrink-0">{extension}</span>
+        <span className="max-w-full shrink-0 truncate">{extension}</span>
       </span>
       <span className="shrink-0 text-sm font-normal text-muted-foreground tabular-nums">{format.size(file.size)}</span>
     </span>
