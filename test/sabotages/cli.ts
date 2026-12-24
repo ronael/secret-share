@@ -11,4 +11,12 @@ export default [
     after: "/^--?[a-z-]+$/i.test(rawName) ? rawName : null",
     caughtBy: "test/node/cli/arguments.test.ts",
   },
+  {
+    title: "Ne reconnaît une phrase de passe collée à « -p » qu'après un « = »",
+    breaks: "I42",
+    file: "src/cli/arguments.ts",
+    before: String.raw`/^-p(?!e(?:\d+[hd])?$)./`,
+    after: "/^-p=./",
+    caughtBy: "test/node/cli/arguments.test.ts",
+  },
 ] satisfies Sabotage[];
