@@ -12,12 +12,12 @@ export function openEn(f: Format): OpenMessages {
     headings: {
       sealed: { lead: "Someone sent you", soft: "a secret to read once." },
       answer: { lead: "The answer is here.", soft: "You can open it once." },
-      text: "Here is the secret.",
+      text: "Here's the secret.",
       downloading: { lead: "Decrypting the file", soft: "on your device." },
-      failed: { lead: "The file did not arrive.", soft: "You can try again." },
+      failed: { lead: "The file didn't arrive.", soft: "You can try again." },
       ready: "The file is ready.",
-      erased: "The server erased it.",
-      toErase: "The server will erase it.",
+      erased: "We've erased it from the server.",
+      toErase: "We'll erase it from the server.",
     },
     sealed: {
       content: "Encrypted content",
@@ -42,7 +42,7 @@ export function openEn(f: Format): OpenMessages {
       serviceProblem(problem, expiresAt) {
         switch (problem) {
           case "network":
-            return "The server is not responding. Check your connection, then try again without closing this page.";
+            return "The server isn't responding. Check your connection, then try again without closing this page.";
           case "server":
             return "The service is having a problem. Try again in a moment, without closing this page.";
           case "throttled":
@@ -83,10 +83,10 @@ export function openEn(f: Format): OpenMessages {
       points: [
         {
           term: "If in doubt, call",
-          text: "Ask the person if the answer really came from them. If it contains bank details, always call them, on a number you already had.",
+          text: "Ask the person if the answer really came from them. If it contains bank details, always call them at a number you already had.",
         },
         {
-          term: "If it was not them",
+          term: "If it wasn't them",
           text: "Someone else got hold of your link and answered instead. Don't use that answer. Create a new request, and send it another way.",
         },
       ],
@@ -104,7 +104,7 @@ export function openEn(f: Format): OpenMessages {
       copiedAnnouncement: "Secret copied.",
       copyValue: (label: string) => `Copy the value of “${label}”`,
       copyLine: (rank: number) => `Copy line ${rank}`,
-      copyRefused: "Your browser refused to copy. The text is selected: copy it by hand.",
+      copyRefused: "Couldn't copy the text. It's selected, so you can copy it yourself.",
     },
     file: {
       encrypted: "Name and size encrypted",
@@ -119,8 +119,8 @@ export function openEn(f: Format): OpenMessages {
       save: "Save the file",
       started: "Download started",
       shared: "Done",
-      check: "Check that it is in your downloads before closing the page.",
-      checkShared: "Check that it is where you put it before closing the page.",
+      check: "Check that it's in your downloads before closing the page.",
+      checkShared: "Check that it's where you put it before closing the page.",
     },
     discover: `About ${name.display}`,
     end(phase) {

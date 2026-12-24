@@ -26,7 +26,7 @@ export function followEn(f: Format): FollowMessages {
     problem(problem) {
       switch (problem) {
         case "network":
-          return "The server is not responding. Check your connection, then try again.";
+          return "The server isn't responding. Check your connection, then try again.";
         case "server":
           return "The service is having a problem. Try again in a moment.";
         case "throttled":
@@ -45,7 +45,7 @@ export function followEn(f: Format): FollowMessages {
       copy: "Copy the status link",
       copied: "Copied",
       copiedAnnouncement: "Status link copied.",
-      copyRefused: "Your browser refused to copy. The link is selected below, so you can copy it yourself.",
+      copyRefused: "Couldn't copy the link. It's selected below, so you can copy it yourself.",
     },
     withdraw: {
       title: "Sent to the wrong person?",

@@ -50,12 +50,12 @@ export const projectConfig = {
       fr: {
         path: "/fr/demande",
         title: "Demander un mot de passe à un client",
-        description: "Envoyez un lien à votre client. Il y écrit son mot de passe ou y dépose un fichier, et vous seul pouvez l'ouvrir. Gratuit, sans compte.",
+        description: "Envoyez un lien à votre client. Il y écrit son mot de passe ou y dépose un fichier, et nous ne pouvons rien lire. Gratuit, sans compte.",
       },
       en: {
         path: "/request",
         title: "Ask a client for a password securely",
-        description: "Send your client a link. They type the password or drop a file there, and only you can open it. Free, with no account.",
+        description: "Send your client a link. They type the password or drop a file there, and we can't read any of it. Free, no account needed.",
       },
     },
     /** Les mêmes questions posées à d'autres services. Publiée ou non : voir `comparison`. */
@@ -94,7 +94,7 @@ export const projectConfig = {
       en: {
         path: "/password-by-email",
         title: "Is it safe to send a password by email or text?",
-        description: "It's best avoided. Here's how long Gmail, Outlook, WhatsApp, Slack and Teams keep it, how to delete it, and how to send it another way.",
+        description: "Not really. Here's how long Gmail, Outlook, WhatsApp, Slack and Teams keep it, how to delete it, and how to send it another way.",
       },
     },
     /** Comment vérifier soi-même un site de liens à usage unique, celui-ci compris, et ce qu'on ne peut pas vérifier. */
@@ -123,7 +123,7 @@ export const projectConfig = {
     /** Son titre : celui de l'accueil. */
     headline: {
       fr: ["Envoyez un mot de passe", "sans le laisser traîner."],
-      en: ["Send a password", "without leaving it lying around."],
+      en: ["Send a password", "as a link that opens once."],
     } as Record<"fr" | "en", readonly [string, string]>,
     /**
      * Les moteurs de recherche peuvent-ils garder la page ? Oui : le service est lancé. À

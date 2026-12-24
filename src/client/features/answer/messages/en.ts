@@ -11,7 +11,7 @@ export function answerEn(f: Format): AnswerMessages {
   const watched = (problem: WatchProblem): string => {
     switch (problem) {
       case "network":
-        return "The server is not responding. Check your connection, then try again.";
+        return "The server isn't responding. Check your connection, then try again.";
       case "server":
         return "The service is having a problem. Try again in a moment.";
       case "throttled":
@@ -21,7 +21,7 @@ export function answerEn(f: Format): AnswerMessages {
       case "quota":
         return `The service has reached its daily limit. Come back ${f.deadline(nextUtcDay(Date.now()))}.`;
       case "refused":
-        return "The server does not recognize this link.";
+        return "The server doesn't recognize this link.";
     }
   };
   const spent =
@@ -31,7 +31,7 @@ export function answerEn(f: Format): AnswerMessages {
     writing: { title: "Someone is asking you for a secret", lead: "Someone is asking you", soft: "for a secret." },
     caution: {
       title: "Do you know the person who sent you this link?",
-      body: "We don't know who they are. If you're not sure, call them on a number you already had. A bank, a tax office or a delivery company will never ask you for a password this way. And never give anyone a code you got by text message.",
+      body: "We don't know who they are. If you're not sure, call them at a number you already had. A bank, a government agency or a delivery company will never ask you for a password this way. And never share a code you got by text.",
     },
     unreachable: { lead: "We can't check", soft: "right now.", retry: "Try again" },
     problem: watched,
@@ -54,21 +54,21 @@ export function answerEn(f: Format): AnswerMessages {
           case "quota":
             return `The service has reached its daily limit. Keep this page open, and try again ${f.deadline(nextUtcDay(Date.now()))}.`;
           case "refused":
-            return "The server does not recognize this link. Ask the person who sent it for a new one.";
+            return "The server doesn't recognize this link. Ask the person who sent it for a new one.";
         }
       },
     },
     own: {
       waiting: {
-        question: "Did you make this request?",
+        question: "Is this your request?",
         body: "Nobody has answered yet. Get back to your request with your passkey or your passphrase.",
       },
       answered: {
-        question: "Did you make this request?",
+        question: "Is this your request?",
         body: "Open the answer with your passkey or your passphrase.",
       },
       spent,
-      elsewhere: "This browser cannot use your passkey. Open this link in another one, such as Safari or Chrome.",
+      elsewhere: "This browser can't use your passkey. Open this link in another one, such as Safari or Chrome.",
       passkey: "Open with my passkey",
       busy: "Waiting…",
       passphrase: "Your passphrase",
@@ -80,9 +80,9 @@ export function answerEn(f: Format): AnswerMessages {
           case "cancelled":
             return "Nothing was opened. Try again whenever you like.";
           case "unsupported":
-            return "This device does not allow it. Try from another one, or with your private link.";
+            return "This device doesn't allow it. Try from another one, or with your private link.";
           case "other-passkey":
-            return "This passkey does not belong to this request. Try another one.";
+            return "This passkey doesn't belong to this request. Try another one.";
           case "wrong-passphrase":
             if (problem.attemptsLeft === 0) return spent;
             return `That's not the right passphrase. You have ${problem.attemptsLeft}\u00a0${problem.attemptsLeft > 1 ? "attempts" : "attempt"} left before yours stops working.`;
@@ -102,14 +102,14 @@ export function answerEn(f: Format): AnswerMessages {
           };
         case "unsafe":
           return {
-            lead: "This link is not safe.",
+            lead: "This link isn't safe.",
             soft: "Nothing was sent.",
             body: "The server gave a different key from the one in the link, so someone else could have read your answer. Tell the person who sent you this link, and ask them for a new one.",
           };
         case "closed":
           break;
       }
-      const lost = phase.lost ? "Your secret was not sent. " : "";
+      const lost = phase.lost ? "Your secret wasn't sent. " : "";
       switch (phase.reason) {
         case "answered":
           return {
@@ -119,9 +119,9 @@ export function answerEn(f: Format): AnswerMessages {
           };
         case "cancelled":
           return {
-            lead: "The request is cancelled.",
-            soft: "There's nothing to do.",
-            body: `${lost}The person who sent you this link cancelled it, or we erased it after a report. If you do not know this person, do not answer any other link from them.`,
+            lead: "The request is canceled.",
+            soft: "You can close this tab.",
+            body: `${lost}The person who sent you this link canceled it, or we erased it after a report. If you don't know this person, don't answer any other link from them.`,
           };
         case "expired":
           return {

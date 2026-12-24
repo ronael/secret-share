@@ -10,7 +10,7 @@ const { limits, ttl } = projectConfig;
 export function legalFr() {
   return {
     lead: "Mentions légales",
-    soft: "et règles du service.",
+    soft: "et règles du service",
     publisher: {
       label: "Éditeur",
       name: "Un particulier, à titre non professionnel",

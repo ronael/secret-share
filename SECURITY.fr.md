@@ -18,7 +18,7 @@ Tout ce qui permettrait de lire un secret sans le lien, de lire un secret plus d
 
 ## Ce qui est déjà connu
 
-Ces limites sont documentées dans [docs/security.fr.md](docs/security.fr.md) et ne sont pas des failles : un appareil infecté voit ce qu'il affiche ; quelqu'un qui obtient le lien avant le destinataire peut l'ouvrir, sauf phrase de passe transmise à part ; une phrase de passe faible se devine hors ligne par qui détient à la fois le lien et le chiffré ; Cloudflare voit les métadonnées (adresses IP, heures, tailles arrondies) ; et qui contrôle le compte Cloudflare d'une instance peut y servir un code piégé, ce que le contrôle quotidien rend visible sans l'empêcher.
+Ces limites sont documentées dans [docs/security.fr.md](docs/security.fr.md) et ne sont pas des failles : un appareil infecté voit ce qu'il affiche ; quelqu'un qui obtient le lien avant le destinataire peut l'ouvrir, sauf phrase de passe transmise à part ; quelqu'un qui peut modifier vos messages peut y remplacer un lien par le sien ; une phrase de passe faible se devine hors ligne par qui détient à la fois le lien et le chiffré ; Cloudflare voit les métadonnées (adresses IP, heures, tailles arrondies) ; et qui contrôle le compte Cloudflare d'une instance peut y servir un code piégé, ce que le contrôle quotidien rend visible sans l'empêcher.
 
 ## Versions prises en charge
 

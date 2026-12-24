@@ -12,12 +12,12 @@ export function createEn(f: Format): CreateMessages {
       region: "New secret",
       lead: "Create a link",
       soft: "that works only once.",
-      modesLegend: "What you are sending",
+      modesLegend: "What you're sending",
       modes: { text: "Text", file: "File" },
       over: (excess: string) => `${excess} over`,
       usage: (used: string, limit: string) => `${used} of ${limit}`,
       textLabel: "Secret to send",
-      textPlaceholder: "Paste a password or a message here.",
+      textPlaceholder: "Password, login, message… Type or paste it here.",
       file: {
         label: "File to send",
         title: "Drop your files here",
@@ -38,9 +38,9 @@ export function createEn(f: Format): CreateMessages {
       },
       asFile: "Send it as a file",
       asFileName: "secret.txt",
-      ttl: "Expires in",
+      ttl: "Link lasts",
       passphrase: "Passphrase",
-      passphraseHint: "It's needed to open the link.",
+      passphraseHint: "Optional. It's needed to open the link.",
       passphraseApart: "Give it over the phone, and don't send it with the link.",
       passphraseShort: `A short passphrase is easy to guess. Use at least ${projectConfig.crypto.passphraseAdvisedLength} characters.`,
       passphrasePlaceholder: "Pick one",
@@ -50,9 +50,9 @@ export function createEn(f: Format): CreateMessages {
       passphraseCopy: "Copy",
       passphraseCopied: "Copied",
       passphraseCopiedAnnouncement: "Passphrase copied.",
-      passphraseCopyRefused: "Your browser refused to copy. The passphrase is selected, so you can copy it yourself.",
+      passphraseCopyRefused: "Couldn't copy the passphrase. It's selected, so you can copy it yourself.",
       reveal: "Show the passphrase",
-      local: "Your device encrypts it before sending.",
+      local: "Encrypted before sending, readable once.",
       cancel: "Cancel",
       sending: "Sending",
       waiting: "The connection dropped. Sending will resume when it's back.",
@@ -99,12 +99,12 @@ export function createEn(f: Format): CreateMessages {
         case "network":
           return "Sending failed. Check your connection, then try again.";
         case "server":
-          return "The server could not save the secret. Try again in a moment.";
+          return "The server couldn't save the secret. Try again in a moment.";
       }
     },
     drop: {
       title: "Drop your files here.",
-      body: "They will be encrypted on this device, their names too.",
+      body: "They'll be encrypted on this device, names included.",
       more: {
         title: "Drop to add.",
         body: (count) => (count > 1 ? `The ${count} files already chosen stay.` : "The file already chosen stays."),
@@ -123,7 +123,7 @@ export function createEn(f: Format): CreateMessages {
         copiedAnnouncement: "Link copied.",
         share: "Share",
       },
-      copyRefused: "Your browser refused to copy. The link is selected, so you can copy it yourself.",
+      copyRefused: "Couldn't copy the link. It's selected, so you can copy it yourself.",
       file: "File",
       expires: "Expires",
       passphrase: "Passphrase",

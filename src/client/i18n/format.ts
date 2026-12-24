@@ -12,9 +12,9 @@ export interface Format {
   /** Longueur d'un texte : « 1 052 caractères », « 1,052 characters ». */
   characters(count: number): string;
   percent(fraction: number): string;
-  /** « jeudi 19 décembre à 11:32 », « Thursday 19 December at 11:32 ». */
+  /** « samedi 19 décembre à 11:32 », « Saturday, December 19 at 11:32 AM ». */
   date(timestamp: number): string;
-  /** Une échéance proche, dite comme on la dirait : « demain à 9:30 », sinon la date. */
+  /** Une échéance proche, dite comme on la dirait : « demain à 09:30 », sinon la date. */
   deadline(timestamp: number, now?: number): string;
   /** La même, avec une date abrégée, là où la place manque : « sam. 26 déc., 20:19 ». */
   shortDeadline(timestamp: number, now?: number): string;
@@ -80,15 +80,21 @@ function dayStart(date: Date): number {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
 }
 
+/** L'heure s'écrit sur deux chiffres (« 09:30 »), sauf là où elle va de 1 à 12 (« 9:30 AM »). */
+export function hourStyle(tag: string): "numeric" | "2-digit" {
+  return new Intl.DateTimeFormat(tag, { hour: "numeric" }).resolvedOptions().hour12 === true ? "numeric" : "2-digit";
+}
+
 /** `tag` : la variante régionale (fr-FR, en-US…), pour l'ordre et la forme des dates. */
 export function createFormat(locale: Locale, tag: string): Format {
   const words = WORDS[locale];
   const decimal = new Intl.NumberFormat(tag, { maximumFractionDigits: 1 });
   const count = new Intl.NumberFormat(tag);
   const percent = new Intl.NumberFormat(tag, { style: "percent", maximumFractionDigits: 0 });
-  const date = new Intl.DateTimeFormat(tag, { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
-  const shortDate = new Intl.DateTimeFormat(tag, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-  const time = new Intl.DateTimeFormat(tag, { hour: "2-digit", minute: "2-digit" });
+  const hour = hourStyle(tag);
+  const date = new Intl.DateTimeFormat(tag, { weekday: "long", day: "numeric", month: "long", hour, minute: "2-digit" });
+  const shortDate = new Intl.DateTimeFormat(tag, { weekday: "short", day: "numeric", month: "short", hour, minute: "2-digit" });
+  const time = new Intl.DateTimeFormat(tag, { hour, minute: "2-digit" });
   const fullDate = new Intl.DateTimeFormat(tag, { dateStyle: "long" });
   const list = new Intl.ListFormat(tag);
   const bytes = (value: number) => `${count.format(value)}\u00a0${words.byte(value)}`;

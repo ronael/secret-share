@@ -342,7 +342,7 @@ describe("répondre", () => {
     };
     const { exit, said, link: follow } = await answer(link, "après");
     expect({ exit, follow }).toEqual({ exit: EXIT.used, follow: "" });
-    expect(said).toContain("Your secret was not sent");
+    expect(said).toContain("Your secret wasn't sent");
     expect([...secrets.secrets.values()].map(({ goneReason }) => goneReason)).toEqual(["withdrawn", null]);
     expect((await type(["open", privateLink])).link).toBe("avant");
   });

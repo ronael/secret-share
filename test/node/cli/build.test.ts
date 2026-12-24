@@ -47,8 +47,8 @@ describe("paquet de l'outil", () => {
 
   it("marche, dans la langue du système, et dit de quel commit il vient", () => {
     const answer = (option: string, language: string) => execFileSync(process.execPath, [tool, option], { encoding: "utf8", env: { LANG: language } });
-    expect(answer("--help", "fr_FR.UTF-8")).toContain(`${projectConfig.name.display} dans le terminal`);
-    expect(answer("--help", "de_DE.UTF-8")).toContain(`${projectConfig.name.display} in the terminal`);
+    expect(answer("--help", "fr_FR.UTF-8")).toContain(`${projectConfig.name.display} envoie ou demande un mot de passe`);
+    expect(answer("--help", "de_DE.UTF-8")).toContain(`${projectConfig.name.display} sends or requests a password`);
     const commit = commitOf(root);
     const from = commit === null ? "" : ` (${commit.slice(0, 7)})`;
     expect(answer("--version", "C")).toBe(`${cliConfig.command} ${cliConfig.version}${from}\n`);

@@ -8,7 +8,7 @@ const { limits, ttl } = projectConfig;
 export function legalEn(): LegalMessages {
   return {
     lead: "Legal notice",
-    soft: "and service rules.",
+    soft: "and rules of the service",
     publisher: {
       label: "Publisher",
       name: "A private individual, on a non-professional basis",
@@ -30,7 +30,7 @@ export function legalEn(): LegalMessages {
     report: {
       title: "Report a link",
       write:
-        "Write to {email}, in French or English. Give the whole link, what seems illegal and why, your name (except for child sexual abuse material), and state that you report it in good faith.",
+        "Write to {email}, in French or English. Give the whole link, what seems illegal and why, your name (except for child sexual abuse material), and state that you are reporting it in good faith.",
       how: "A person reads every report. They destroy the link without opening it, using its identifier and never its key. You get an answer once it is done. The publisher does not know who created the link, so cannot notify them.",
       answered:
         "If you have already answered the request you are reporting, the publisher cannot find your secret. Erase it with your status link, and change what it contained.",
@@ -44,20 +44,20 @@ export function legalEn(): LegalMessages {
           text: `It's encrypted in your browser. The server never receives the key, so it can't read it. It is erased once read, when it expires (${Math.max(...ttl.optionsSeconds) / DAY} days at most), after ${limits.openAttempts} wrong passphrases, or when the person who sent it erases it.`,
         },
         {
-          term: "Your secret request",
+          term: "Your request",
           text: `It waits for an answer for ${limits.requestSeconds / DAY} days at most, or until you cancel it. The answer is a secret like any other, erased once read; the request keeps the link to it, encrypted too, for ${limits.requestSeconds / DAY} days. If you add a passkey or a passphrase, it also keeps an encrypted copy of your private link's key, which is erased with it. The server receives neither the passkey nor the passphrase. It can't read any of this, and doesn't know who is asking or who answers.`,
         },
         {
           term: `A ${limits.tombstoneSeconds / DAY}-day trace`,
-          text: "For that long, the server remembers why a link no longer works (already opened, expired, erased, cancelled, too many attempts), so that it can explain it to anyone who opens the link. After that, it forgets.",
+          text: "For that long, the server remembers why a link no longer works (already opened, expired, erased, canceled, too many attempts), so that it can explain it to anyone who opens the link. After that, it forgets.",
         },
         {
           term: "Daily totals",
-          text: `How many secrets and secret requests are created, how secrets end (opened, expired, erased), the volume of files, and the number of service errors. These numbers are kept for ${limits.totalsDays} days, and none of them points to a secret or a person.`,
+          text: `How many secrets and requests are created, how secrets end (opened, expired, erased), the volume of files, and the number of service errors. These numbers are kept for ${limits.totalsDays} days, and none of them points to a secret or a person.`,
         },
         {
           term: "Your IP address",
-          text: `Only when you create a secret or a request, it keys the counter that limits everyone to ${limits.creationsPerMinute} creations a minute. Cloudflare keeps that counter for a minute; the service never writes this address down. On busy days, it keeps until midnight (UTC) a number worked out from it, so that a single connection cannot take all the room. Thousands of addresses get the same one, and it changes every day.`,
+          text: `It is used only when you create a secret or a request, to limit everyone to ${limits.creationsPerMinute} a minute. Cloudflare keeps that count for a minute, and the service never writes your address down. On busy days, until midnight (UTC), it keeps a number calculated from it, so that a single connection cannot take all the room. Thousands of addresses share the same number, and it changes every day.`,
         },
         {
           term: "Nothing else",
@@ -73,6 +73,6 @@ export function legalEn(): LegalMessages {
       title: "No warranty",
       body: "The service is free, needs no account, and is provided as is. It may refuse a secret once the daily limit is reached, and could stop one day.",
     },
-    updated: "Updated on 24 December 2026.",
+    updated: "Updated December 24, 2026.",
   };
 }

@@ -140,11 +140,11 @@ describe("textes du tableau de bord", () => {
     const explain = (locale: Locale, failures: Partial<Failures>, when: "today" | "yesterday" = "today") =>
       build(activityMessages, locale).check({ name: "failures", state: "problem", failures: { ...NO_FAILURES, ...failures }, when }).explain?.split(". ")[0]?.replaceAll(NBSP, " ");
     // Le compte part de minuit UTC, dit à l'heure d'ici.
-    const midnight = createBoardFormat("fr", "fr-FR").time(Date.UTC(2026, 11, 23));
-    expect(explain("fr", { create: 8, open: 3, download: 1 })).toBe(`8 créations, 3 ouvertures et 1 téléchargement ont échoué depuis ${midnight}`);
-    expect(explain("en", { create: 8, open: 3, download: 1 })).toBe(`8 creations, 3 openings and 1 download have failed since ${midnight}`);
-    expect(explain("fr", { open: 1 })).toBe(`1 ouverture a échoué depuis ${midnight}`);
-    expect(explain("en", { open: 1 })).toBe(`1 opening has failed since ${midnight}`);
+    const midnight = { fr: createBoardFormat("fr", "fr-FR").time(Date.UTC(2026, 11, 23)), en: createBoardFormat("en", "en-US").time(Date.UTC(2026, 11, 23)) };
+    expect(explain("fr", { create: 8, open: 3, download: 1 })).toBe(`8 créations, 3 ouvertures et 1 téléchargement ont échoué depuis ${midnight.fr}`);
+    expect(explain("en", { create: 8, open: 3, download: 1 })).toBe(`8 creations, 3 openings, and 1 download have failed since ${midnight.en}`);
+    expect(explain("fr", { open: 1 })).toBe(`1 ouverture a échoué depuis ${midnight.fr}`);
+    expect(explain("en", { open: 1 })).toBe(`1 opening has failed since ${midnight.en}`);
     expect(explain("fr", { create: 6, other: 1 }, "yesterday")).toBe("6 créations et 1 autre action ont échoué hier");
     expect(explain("en", { create: 6, other: 2 }, "yesterday")).toBe("6 creations and 2 other actions failed yesterday");
     expect(explain("fr", { other: 7 }, "yesterday")).toBe("7 actions (voir où en est un lien, l'effacer ou afficher une page) ont échoué hier");
@@ -178,9 +178,9 @@ describe("textes du tableau de bord", () => {
     expect(said("fr", 27, 21, "2026-12-23")).toBe("27 erreurs en 30 jours, dont 21 aujourd'hui.");
     expect(said("en", 2, 2, "2026-12-23")).toBe("2 errors in 30 days, today.");
     expect(said("fr", 14, 11)).toBe("14 erreurs en 30 jours, dont 11 le samedi 12 décembre.");
-    expect(said("en", 14, 11)).toBe("14 errors in 30 days, 11 of them on Saturday 12 December.");
+    expect(said("en", 14, 11)).toBe("14 errors in 30 days, 11 of them on Saturday, December 12.");
     expect(said("fr", 3, 1)).toBe("3 erreurs en 30 jours.");
-    expect(said("en", 1_004, 1_000)).toBe("At least 1,004 errors in 30 days, 1,000 of them on Saturday 12 December.");
+    expect(said("en", 1_004, 1_000)).toBe("At least 1,004 errors in 30 days, 1,000 of them on Saturday, December 12.");
   });
 
   it("disent que le plafond du jour compte les demandes de secret, et que le graphique ne les compte pas", () => {

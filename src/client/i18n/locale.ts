@@ -7,7 +7,7 @@ export type Locale = (typeof projectConfig.locales)[number];
 export const LOCALE_NAMES: Record<Locale, string> = { fr: "Français", en: "English" };
 
 /** Variante régionale par défaut, pour les dates et les nombres. */
-const DEFAULT_TAGS: Record<Locale, string> = { fr: "fr-FR", en: "en-GB" };
+const DEFAULT_TAGS: Record<Locale, string> = { fr: "fr-FR", en: "en-US" };
 
 export function isLocale(value: unknown): value is Locale {
   return typeof value === "string" && (projectConfig.locales as readonly string[]).includes(value);

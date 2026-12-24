@@ -59,14 +59,14 @@ describe("choix de la langue", () => {
   it("garde la variante régionale du navigateur pour les dates", () => {
     expect(regionalTag("fr", ["en-US", "fr-ca"])).toBe("fr-CA");
     expect(regionalTag("en", ["en-us"])).toBe("en-US");
-    expect(regionalTag("en", ["en", "fr-FR"])).toBe("en-GB");
+    expect(regionalTag("en", ["en", "fr-FR"])).toBe("en-US");
     expect(regionalTag("fr", ["fr-not a tag", "fr"])).toBe("fr-FR");
   });
 });
 
 describe("mises en forme", () => {
   const fr = createFormat("fr", "fr-FR");
-  const en = createFormat("en", "en-GB");
+  const en = createFormat("en", "en-US");
 
   it("écrit les tailles avec les unités et la virgule de chaque langue", () => {
     expect(fr.size(2_600_000)).toBe(`2,6${NBSP}Mo`);
@@ -81,7 +81,7 @@ describe("mises en forme", () => {
 
   it("dit une liste comme dans une phrase", () => {
     expect(fr.list(["Send", "Cryptgeon", "PrivSend"])).toBe("Send, Cryptgeon et PrivSend");
-    expect(en.list(["Send", "Cryptgeon", "PrivSend"])).toBe("Send, Cryptgeon and PrivSend");
+    expect(en.list(["Send", "Cryptgeon", "PrivSend"])).toBe("Send, Cryptgeon, and PrivSend");
   });
 
   it("dit les durées et les échéances proches comme on les dit", () => {
@@ -94,8 +94,8 @@ describe("mises en forme", () => {
     const now = new Date(2026, 11, 19, 22, 0).getTime();
     const tomorrow = new Date(2026, 11, 20, 9, 30).getTime();
     expect(fr.deadline(tomorrow, now)).toBe("demain à 09:30");
-    expect(en.deadline(tomorrow, now)).toBe("tomorrow at 09:30");
-    expect(en.deadline(new Date(2026, 11, 19, 23, 5).getTime(), now)).toBe("today at 23:05");
+    expect(en.deadline(tomorrow, now)).toMatch(/^tomorrow at 9:30\sAM$/);
+    expect(en.deadline(new Date(2026, 11, 19, 23, 5).getTime(), now)).toMatch(/^today at 11:05\sPM$/);
     expect(fr.shortDeadline(tomorrow, now)).toBe("demain à 09:30");
     expect(fr.shortDeadline(new Date(2026, 11, 26, 20, 19).getTime(), now)).toMatch(/^sam\. 26 déc\.,? (à )?20:19$/);
   });

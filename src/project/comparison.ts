@@ -34,20 +34,20 @@ interface Question extends Wording {
 }
 
 /** Le jour où toutes les réponses ont été lues. Écrit, et non calculé : la date est celle d'une lecture. */
-export const CHECKED_ON = { day: "2026-12-23", fr: "23\u00a0décembre 2026", en: "23\u00a0December 2026" };
+export const CHECKED_ON = { day: "2026-12-23", fr: "23\u00a0décembre 2026", en: "December\u00a023, 2026" };
 
 /** Ce qu'on demande à chaque service. */
 export type QuestionId = "key" | "free" | "reads" | "drop" | "preview" | "check" | "lifetime" | "request" | "record";
 
 /** Les mêmes questions pour tous, dans l'ordre où on se les pose. */
 export const QUESTIONS: Readonly<Record<QuestionId, Question>> = {
-  key: { fr: "Qui a la clé de ce que j'envoie\u00a0?", en: "Who holds the key to what I send?", home: true },
-  free: { fr: "Sans compte et sans payer, que peut-on envoyer\u00a0?", en: "Without an account or paying, what can you send?", home: true },
+  key: { fr: "Qui a la clé de ce que j'envoie\u00a0?", en: "Who holds the key to what you send?", home: true },
+  free: { fr: "Sans compte et sans payer, que peut-on envoyer\u00a0?", en: "What can you send for free, without an account?", home: true },
   reads: { fr: "Combien de fois le lien s'ouvre-t-il\u00a0?", en: "How many times does the link open?" },
-  drop: { fr: "Et si la connexion coupe pendant l'ouverture\u00a0?", en: "What if the connection drops while opening?", home: true },
-  preview: { fr: "Un aperçu automatique (Slack, WhatsApp) peut-il ouvrir le secret avant vous\u00a0?", en: "Can an automatic preview (Slack, WhatsApp) open the secret before you?" },
+  drop: { fr: "Et si la connexion coupe pendant l'ouverture\u00a0?", en: "What if the connection drops as the link opens?", home: true },
+  preview: { fr: "Un aperçu automatique (Slack, WhatsApp) peut-il ouvrir le secret avant vous\u00a0?", en: "Can a link preview (Slack, WhatsApp) open the secret before you do?" },
   check: { fr: "Peut-on vérifier que le site envoie bien le code publié\u00a0?", en: "Can you check that the site sends the published code?" },
-  lifetime: { fr: "Combien de temps le lien peut-il attendre\u00a0?", en: "How long can the link wait?", home: true },
+  lifetime: { fr: "Combien de temps le lien peut-il attendre\u00a0?", en: "How long can the link last?", home: true },
   request: { fr: "Peut-on demander un secret à quelqu'un\u00a0?", en: "Can you ask someone for a secret?" },
   record: { fr: "Depuis quand existe-t-il, et qui l'a audité\u00a0?", en: "How long has it been around, and who audited it?", home: true, short: { fr: "Depuis quand existe-t-il\u00a0?", en: "How long has it been around?" } },
 };
@@ -84,7 +84,7 @@ export const SERVICES: readonly Service[] = [
     answers: {
       key: {
         fr: "Seulement ceux qui ont le lien",
-        en: "Only whoever has the link",
+        en: "Only people with the link",
         source: `${OUR_CODE}/docs/security.md?plain=1#L5-L7`,
       },
       free: {
@@ -124,7 +124,7 @@ export const SERVICES: readonly Service[] = [
       },
       record: {
         fr: "En ligne depuis le 23\u00a0décembre 2026, sans audit indépendant",
-        en: "Online since 23\u00a0December 2026, with no independent audit",
+        en: "Online since December\u00a023, 2026, with no independent audit",
         source: "https://github.com/ronael/secret-share/tree/deploy-20261223-1857",
         short: { fr: "Depuis décembre 2026, sans audit indépendant", en: "Since December 2026, with no independent audit" },
       },
@@ -138,7 +138,7 @@ export const SERVICES: readonly Service[] = [
     answers: {
       key: {
         fr: "Seulement ceux qui ont le lien",
-        en: "Only whoever has the link",
+        en: "Only people with the link",
         source: "https://1time.io/",
       },
       free: {
@@ -301,7 +301,7 @@ export const SERVICES: readonly Service[] = [
     answers: {
       key: {
         fr: "Seulement ceux qui ont le lien",
-        en: "Only whoever has the link",
+        en: "Only people with the link",
         source: "https://password.link/en/p/faq",
       },
       free: {
@@ -353,7 +353,7 @@ export const SERVICES: readonly Service[] = [
     answers: {
       key: {
         fr: "Seulement ceux qui ont le lien",
-        en: "Only whoever has the link",
+        en: "Only people with the link",
         source: "https://scrt.link/docs/encryption",
       },
       free: {
@@ -405,7 +405,7 @@ export const SERVICES: readonly Service[] = [
     answers: {
       key: {
         fr: "Seulement ceux qui ont le lien",
-        en: "Only whoever has the link",
+        en: "Only people with the link",
         source: "https://support.1password.com/share-items-security/",
       },
       free: {
@@ -420,7 +420,7 @@ export const SERVICES: readonly Service[] = [
       },
       drop: {
         fr: "Le lien se rouvre jusqu'à son échéance, mais nous ne savons pas pour une lecture unique",
-        en: "The link can be reopened until it expires, but we don't know about a single view",
+        en: "The link can be reopened until it expires, but we can't say for one-time links",
         source: "https://support.1password.com/share-items/",
       },
       preview: {
@@ -458,7 +458,7 @@ export const SERVICES: readonly Service[] = [
     answers: {
       key: {
         fr: "Seulement ceux qui ont le lien",
-        en: "Only whoever has the link",
+        en: "Only people with the link",
         source: "https://bitwarden.com/help/send-encryption/",
       },
       free: {
@@ -511,7 +511,7 @@ export const SERVICES: readonly Service[] = [
     answers: {
       key: {
         fr: "Seulement ceux qui ont le lien",
-        en: "Only whoever has the link",
+        en: "Only people with the link",
         source: `${PRIVATEBIN_CODE}/README.md?plain=1#L46-L51`,
       },
       free: {
@@ -521,12 +521,12 @@ export const SERVICES: readonly Service[] = [
       },
       reads: {
         fr: "Sans limite, ou une seule fois si vous cochez l'option",
-        en: "No limit, or just once if you tick the option",
+        en: "No limit, or just once if you choose to",
         source: `${PRIVATEBIN_CODE}/cfg/conf.sample.php#L37-L38`,
       },
       drop: {
         fr: "Le lien se rouvre, sauf si la lecture unique était cochée",
-        en: "The link can be reopened, unless read-once was ticked",
+        en: "The link can be reopened, unless read-once was turned on",
         source: `${PRIVATEBIN_CODE}/lib/Model/Paste.php#L75-L80`,
       },
       preview: {
@@ -563,7 +563,7 @@ export const SERVICES: readonly Service[] = [
     answers: {
       key: {
         fr: "Seulement ceux qui ont le lien",
-        en: "Only whoever has the link",
+        en: "Only people with the link",
         source: `${YOPASS_CODE}/README.md?plain=1#L36-L39`,
       },
       free: {
@@ -573,7 +573,7 @@ export const SERVICES: readonly Service[] = [
       },
       reads: {
         fr: "Une seule fois, ou sans limite si vous décochez l'option",
-        en: "Just once, or with no limit if you untick the option",
+        en: "Just once, or with no limit if you choose to",
         source: `${YOPASS_CODE}/server/src/config.rs#L120-L122`,
       },
       drop: {
@@ -598,7 +598,7 @@ export const SERVICES: readonly Service[] = [
       },
       request: {
         fr: "Oui, avec une licence payante",
-        en: "Yes, with a paid licence",
+        en: "Yes, with a paid license",
         source: "https://yopass.se/docs/secret-requests",
       },
       record: {

@@ -18,7 +18,7 @@ Anything that would let someone read a secret without the link, read a secret mo
 
 ## What is already known
 
-These limits are documented in [docs/security.md](docs/security.md) and are not vulnerabilities: an infected device sees what it displays; someone who gets the link before the recipient can open it, unless a passphrase was sent separately; a weak passphrase can be guessed offline by whoever holds both the link and the ciphertext; Cloudflare sees metadata (IP addresses, times, rounded sizes); and whoever controls the Cloudflare account of an instance can serve tampered code there, which the daily check makes visible without preventing it.
+These limits are documented in [docs/security.md](docs/security.md) and are not vulnerabilities: an infected device sees what it displays; someone who gets the link before the recipient can open it, unless a passphrase was sent separately; someone who can edit your messages can replace a link in them with their own; a weak passphrase can be guessed offline by whoever holds both the link and the ciphertext; Cloudflare sees metadata (IP addresses, times, rounded sizes); and whoever controls the Cloudflare account of an instance can serve tampered code there, which the daily check makes visible without preventing it.
 
 ## Supported versions
 

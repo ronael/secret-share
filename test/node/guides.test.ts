@@ -11,7 +11,7 @@ describe("tableau de ce que devient un message", () => {
   it.each(projectConfig.locales)("cite pour chaque ligne une source, et le jour où elle a été lue (%s)", (locale) => {
     for (const { channel, sources, read } of rows(locale)) {
       expect(new Set(sources.map(({ href }) => new URL(href).protocol)), channel).toEqual(new Set(["https:"]));
-      expect(read, channel).toMatch(/\d{1,2}\u00a0\S+ 20\d\d$/);
+      expect(read, channel).toMatch(/\d{1,2}(?:\u00a0\S+|,) 20\d\d$/);
     }
   });
 

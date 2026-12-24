@@ -119,7 +119,7 @@ describe("envoyer", () => {
     const together = await type(["send", path, path], { files: weighing(fileMaxBytes / 2) });
     expect(together.exit).toBe(EXIT.refused);
     // Deux moitiés, et ce que pèse l'archive elle-même.
-    expect(together.said).toMatch(/^These files add up to 100\sMB\./);
+    expect(together.said).toMatch(/^These files add up to 100\sMB, /);
     const many = await type(["send", ...Array.from({ length: archiveMaxFiles + 1 }, () => path)]);
     expect(many).toMatchObject({ exit: EXIT.refused, said: problem("too-many-files", about) });
     expect(server.secrets.size).toBe(0);
@@ -288,7 +288,7 @@ describe("ouvrir un texte", () => {
       server.open = () => Promise.reject(new ApiError("quota", 429));
       const { exit, said } = await type(["open", link]);
       expect(exit).toBe(EXIT.refused);
-      expect(said.includes("still waiting"), said).toBe(waits);
+      expect(said.includes("still there"), said).toBe(waits);
     }
   });
 

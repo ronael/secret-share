@@ -35,8 +35,8 @@ export function askFr(f: Format) {
       /** Ce qui va se passer, dans l'ordre. */
       steps: {
         send: { title: "Vous envoyez un lien", text: "À un client ou à un collègue. Ce lien permet de vous répondre, pas de lire la réponse." },
-        answer: { title: "Votre client répond sur la page", text: "Il écrit un mot de passe ou dépose des fichiers, sans créer de compte. Son appareil les chiffre avant l'envoi." },
-        open: { title: "Vous ouvrez la réponse, une seule fois", text: "Elle est ensuite effacée. Personne d'autre que vous ne peut la lire, même pas nous." },
+        answer: { title: "Votre client répond sur la page", text: "Il écrit le mot de passe ou joint des fichiers, sans créer de compte. Son appareil chiffre tout avant l'envoi, et nous ne pouvons rien lire." },
+        open: { title: "Vous revenez lire la réponse", text: "Nous ne vous prévenons pas par mail, pensez à revenir. La réponse se lit une seule fois, puis elle est effacée." },
       },
       note: `La demande reste ouverte ${life}.`,
       create: "Créer la demande",
@@ -100,7 +100,7 @@ export function askFr(f: Format) {
         action: "Choisir",
         change: "Changer",
         /** À la place de `text`, quand quelqu'un qui a le lien envoyé s'est trompé trop de fois. */
-        spent: "Elle est bloquée après trop d'erreurs. Choisissez-\u2060en une autre.",
+        spent: "Votre phrase est bloquée après trop d'erreurs. Choisissez-\u2060en une autre.",
         doneAnnouncement: "Phrase de passe enregistrée.",
         /** Le nom sous lequel le gestionnaire de mots de passe la retient : chaque demande a la sienne. */
         name: (expiry: string) => `Demande qui expire ${expiry}`,

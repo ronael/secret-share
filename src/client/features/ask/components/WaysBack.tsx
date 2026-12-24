@@ -184,7 +184,7 @@ function PassphraseRow({ store, info, done, adding }: SpareRowProps & { info: Op
               hint={hint}
               error={adding === null || adding.problem === null ? null : ways.problem(adding.problem)}
               readOnly={busy}
-              savedAs={t.name(format.deadline(info.expiresAt))}
+              savedAs={t.name(format.date(info.expiresAt))}
               inputRef={input}
             />
             <Button type="submit" busy={busy} busyLabel={t.saving} className="max-sm:w-full sm:justify-self-end">

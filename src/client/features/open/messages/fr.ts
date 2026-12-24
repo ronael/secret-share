@@ -29,11 +29,11 @@ export function openFr(f: Format) {
       answer: { lead: "La réponse est arrivée", soft: "et se lit une seule fois." },
       text: "Voici le secret.",
       downloading: { lead: "Le fichier se déchiffre", soft: "sur votre appareil." },
-      failed: { lead: "Fichier non reçu.", soft: "Vous pouvez réessayer." },
+      failed: { lead: "Le fichier n'est pas arrivé.", soft: "Vous pouvez réessayer." },
       ready: "Le fichier est prêt.",
       /** Dit seulement quand le serveur l'a confirmé. */
-      erased: "Le serveur l'a effacé.",
-      toErase: "Le serveur l'effacera.",
+      erased: "Nous l'avons effacé du serveur.",
+      toErase: "Nous allons l'effacer du serveur.",
     },
     sealed: {
       content: "Contenu chiffré",
@@ -134,7 +134,7 @@ export function openFr(f: Format) {
       copyValue: (label: string) => `Copier la valeur de «\u00a0${label}\u00a0»`,
       copyLine: (rank: number) => `Copier la ligne ${rank}`,
       /** Le secret entier, ou une seule ligne. */
-      copyRefused: "Votre navigateur a refusé la copie. Le texte est sélectionné\u00a0: copiez-\u2060le à la main.",
+      copyRefused: "Votre navigateur a refusé la copie. Le texte est sélectionné, copiez-\u2060le à la main.",
     },
     file: {
       encrypted: "Nom et taille chiffrés",
@@ -210,9 +210,9 @@ export function openFr(f: Format) {
           };
         case "attempts":
           return {
-            lead: "Ce secret a été effacé.",
-            soft: "Trop d'essais.",
-            body: `Après ${limits.openAttempts}\u00a0essais ratés, il s'efface par précaution, sans avoir été lu. Demandez un nouveau lien à la personne qui vous l'a envoyé. Si ces essais ne viennent pas de vous, dites-\u2060le-\u2060lui aussi\u00a0: quelqu'un d'autre a eu le lien.`,
+            lead: "Ce secret a été effacé",
+            soft: "sans avoir été lu.",
+            body: `Nous effaçons un secret après ${limits.openAttempts}\u00a0phrases de passe fausses, ou quand quelqu'un nous le signale. Si vous connaissez la personne qui vous l'a envoyé, demandez-\u2060lui un nouveau lien. Si ces essais ne venaient pas de vous, dites-\u2060le-\u2060lui aussi, car quelqu'un d'autre a eu le lien.`,
           };
         case "withdrawn":
           return {

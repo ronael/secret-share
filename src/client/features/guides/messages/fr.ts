@@ -109,8 +109,8 @@ export function guidesFr() {
         title: "Comment l'envoyer autrement",
         steps: [
           "Dites-\u2060le au téléphone ou de vive voix. Rien ne reste écrit. Pour le mot de passe d'un fichier envoyé par mail, la {authority} conseille elle aussi de passer par un autre moyen, comme le téléphone.",
-          "Si vous êtes plusieurs à vous en servir, ou si c'est pour longtemps, mettez-\u2060le dans le coffre partagé d'un gestionnaire de mots de passe. Quand vous le changez, tout le monde a le nouveau. Changez-\u2060le aussi quand quelqu'un s'en va. Le mieux, quand c'est possible, reste un compte par personne, comme le conseille le {ncsc}.",
-          "Sinon, envoyez un lien qui ne s'ouvre qu'une fois, comme ceux de ce site ou d'{others}. Après la lecture, il ne reste dans la messagerie qu'un lien qui ne marche plus. Choisissez la durée la plus courte, et si vous ajoutez une phrase de passe, donnez-\u2060la par téléphone.",
+          "Si vous êtes plusieurs à vous en servir, ou si c'est pour longtemps, le mieux est un compte par personne, comme le conseille le {ncsc}. Sinon, mettez-\u2060le dans le coffre partagé d'un gestionnaire de mots de passe, une application faite pour ça. Quand vous le changez, tout le monde a le nouveau. Changez-\u2060le aussi quand quelqu'un s'en va.",
+          "Dans les autres cas, envoyez un lien qui ne s'ouvre qu'une fois, comme ceux de ce site ou d'{others}. Après la lecture, il ne reste dans la messagerie qu'un lien qui ne marche plus. Choisissez la durée la plus courte, et si vous ajoutez une phrase de passe, donnez-\u2060la par téléphone.",
         ],
         /** `{others}` : le lien vers la comparaison, ou ces mots seuls si elle n'est pas publiée. */
         others: "un autre service",
@@ -124,7 +124,7 @@ export function guidesFr() {
           "Vous êtes déjà tous les deux sur Signal, avec des {signal}. Un message suffit.",
           "Quelqu'un d'autre lit la messagerie où part le lien. Il peut l'ouvrir le premier, et vous le saurez trop tard. Seule une phrase de passe donnée par téléphone l'en empêche.",
           "L'un des deux appareils est infecté. Un logiciel espion voit ce qui s'affiche.",
-          "On vous réclame un mot de passe que vous n'aviez pas prévu de donner. N'envoyez rien, par aucun moyen. Aucune organisation sérieuse ne vous le demandera, rappelle {scams}.",
+          "On vous réclame un mot de passe sans prévenir. N'envoyez rien, et appelez la personne à son numéro habituel. Aucune organisation sérieuse ne vous le demandera, rappelle {scams}.",
         ],
         signal: { label: "messages qui s'effacent tout seuls", href: "https://support.signal.org/hc/fr/articles/360007320771" },
         scams: { label: "Cybermalveillance.gouv.fr", href: "https://www.cybermalveillance.gouv.fr/tous-nos-contenus/bonnes-pratiques/mots-de-passe" },
@@ -135,7 +135,7 @@ export function guidesFr() {
       title: "Peut-\u2060on faire confiance à un site de liens à usage unique\u00a0?",
       answer: "En partie, et vous pouvez le vérifier.",
       intro:
-        "Vous pouvez voir si un site reçoit votre secret ou sa clé et, parfois, s'il utilise bien le code qu'il publie. En revanche, rien ne garantit que ce code sera le même à votre prochaine visite. Voici comment regarder, sur ce site ou sur un autre.",
+        "Vous pouvez voir si un site reçoit votre secret ou sa clé et, parfois, s'il utilise bien le code qu'il publie. En revanche, rien ne garantit que ce code sera le même à votre prochaine visite. Voici comment regarder, et qui tient ce site.",
       imitators: {
         title: "Vérifiez d'abord l'adresse du site",
         /** `{domain}` : le nôtre. */
@@ -190,7 +190,7 @@ export function guidesFr() {
       promises: {
         title: "Ce que nous ne pouvons pas vous promettre",
         items: [
-          "Que notre code sera toujours le bon. Il vous est envoyé à chaque visite. Nous, notre hébergeur ou un pirate pourrions en envoyer un autre, et lire les secrets qui passent par lui.",
+          "Que ce site vous enverra toujours le bon programme. À chaque visite, nous, notre hébergeur ou un pirate pourrions en envoyer un autre, et lire les secrets qui passent par lui.",
           "Que des experts ont tout contrôlé. Personne d'indépendant n'a encore audité ce site.",
           "Que notre hébergeur ne voit rien. Cloudflare voit les adresses IP et les heures de connexion, et garde les secrets chiffrés dans l'Union européenne. C'est une entreprise américaine, qui {requests}. Elle pourrait leur remettre tout cela, mais pas la clé, puisqu'elle ne l'a pas.",
         ],

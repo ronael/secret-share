@@ -1,4 +1,4 @@
-import { createFormat, type Format } from "../../../client/i18n/format";
+import { createFormat, hourStyle, type Format } from "../../../client/i18n/format";
 import type { Locale } from "../../../client/i18n/locale";
 
 /** Les mises en forme du site, et celles qu'un tableau de chiffres demande en plus. */
@@ -45,7 +45,7 @@ export function createBoardFormat(locale: Locale, tag: string): BoardFormat {
   const count = new Intl.NumberFormat(tag);
   const change = new Intl.NumberFormat(tag, { style: "percent", maximumFractionDigits: 0, signDisplay: "exceptZero" });
   const list = new Intl.ListFormat(tag);
-  const time = new Intl.DateTimeFormat(tag, { hour: "2-digit", minute: "2-digit" });
+  const time = new Intl.DateTimeFormat(tag, { hour: hourStyle(tag), minute: "2-digit" });
   const shortDate = new Intl.DateTimeFormat(tag, { day: "numeric", month: "short" });
   // Un jour UTC reste ce jour-là, où que soit la personne qui lit.
   const utc = (options: Intl.DateTimeFormatOptions) => {

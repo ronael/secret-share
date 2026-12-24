@@ -26,7 +26,7 @@ export function createFr(f: Format) {
       over: (excess: string) => `${excess} de trop`,
       usage: (used: string, limit: string) => `${used} sur ${limit}`,
       textLabel: "Secret à envoyer",
-      textPlaceholder: "Collez un mot de passe ou un message ici.",
+      textPlaceholder: "Mot de passe, identifiants, message… Écrivez ou collez ici.",
       file: {
         label: "Fichier à envoyer",
         title: "Déposez vos fichiers ici",
@@ -51,9 +51,9 @@ export function createFr(f: Format) {
       /** Un texte trop long pour partir tel quel : le bouton qui en fait un fichier, et le nom de ce fichier. */
       asFile: "L'envoyer comme fichier",
       asFileName: "secret.txt",
-      ttl: "Expire dans",
+      ttl: "Lien valable",
       passphrase: "Phrase de passe",
-      passphraseHint: "Elle sera demandée à l'ouverture.",
+      passphraseHint: "Facultative. Elle sera demandée à l'ouverture.",
       passphraseApart: "Donnez-\u2060la par téléphone, et ne l'envoyez pas avec le lien.",
       passphraseShort: `Une phrase courte se devine vite. Mettez au moins ${projectConfig.crypto.passphraseAdvisedLength}\u00a0caractères.`,
       /** Il partage le champ avec « Proposer », jusque sur le plus petit téléphone : très court. */
@@ -67,7 +67,7 @@ export function createFr(f: Format) {
       passphraseCopiedAnnouncement: "Phrase de passe copiée.",
       passphraseCopyRefused: "Votre navigateur a refusé la copie. La phrase est sélectionnée, copiez-\u2060la à la main.",
       reveal: "Afficher la phrase de passe",
-      local: "Votre appareil le chiffre avant l'envoi.",
+      local: "Chiffré avant l'envoi, lisible une seule fois.",
       cancel: "Annuler",
       sending: "Envoi",
       waiting: "La connexion a lâché. L'envoi reprendra dès son retour.",

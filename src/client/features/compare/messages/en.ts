@@ -8,7 +8,7 @@ export function compareEn(): CompareMessages {
       "We compared Onetime Secret and its alternatives. One of them is ours, so every answer links to the page where we read it. Pick another service if your files are very large, if the link has to last for weeks or open several times, or if you need an independent audit. Ours lets you try again if the connection drops while you open the link, and anyone can {check}.",
     check: "compare the site with its code",
     table: {
-      caption: "Answers read on {date}",
+      caption: "Answers checked on {date}",
       corner: "Question",
       kind: "What it is",
     },
@@ -16,8 +16,8 @@ export function compareEn(): CompareMessages {
     method: {
       title: "How we did it",
       body: [
-        "We read these services' websites, documentation and public code. We didn't try anything on them, open an account or create a secret.",
-        "When a cell says “Not found”, we looked that day and didn't find it. “Whoever has the link” includes the messaging app you send it through.",
+        "We read each service's website, documentation and public code. We didn't test any of them, open an account or create a secret.",
+        "When a cell says “Not found,” we looked that day and didn't find it. The messaging app you send a link through has that link too.",
       ],
     },
     correction: {
