@@ -80,6 +80,7 @@ const KEYBOARD = {
   cancel: "Cancel",
   request: "Create the request",
   copy: "Copy the link",
+  copied: "Link to send copied.",
   choose: "Choose",
   passphrase: "Your passphrase",
   waiting: /^No answer yet\./,
@@ -189,7 +190,10 @@ async function keyboardProblem(origin) {
       const asker = await visitor(browser);
       await asker.context().grantPermissions(["clipboard-write"], { origin });
       await asker.goto(new URL(projectConfig.pages.request.en.path, origin).href);
-      for (const name of [KEYBOARD.request, KEYBOARD.copy, KEYBOARD.choose]) await asker.getByRole("button", { name, exact: true }).press("Enter");
+      for (const name of [KEYBOARD.request, KEYBOARD.copy]) await asker.getByRole("button", { name, exact: true }).press("Enter");
+      // La page change de titre au retour seulement si le lien est parti, donc une fois la copie finie : le presse-papiers prend parfois son temps.
+      await asker.getByText(KEYBOARD.copied, { exact: true }).waitFor();
+      await asker.getByRole("button", { name: KEYBOARD.choose, exact: true }).press("Enter");
       const passphrase = asker.getByRole("textbox", { name: KEYBOARD.passphrase, exact: true });
       await passphrase.press("a");
       await asker.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
