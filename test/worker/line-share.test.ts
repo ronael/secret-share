@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import { deriveSecretKeys, encryptText, newMasterSecret, newRequest } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
 import { toBase64Url } from "../../src/shared/base64url";
+import { CHECK_HEADER } from "../../src/shared/daily-totals";
 import { DAY_MS, nextUtcDay, utcDay } from "../../src/shared/day";
 import { ENCRYPTED_RECORD_BYTES, expectedPartBytes, FILE_CIPHERTEXT_MAX_BYTES, partCountFor, TEXT_CIPHERTEXT_BYTES } from "../../src/shared/layout";
 import { countedBytes, type DailyBudget, type DailyRefusal, type DailyUsage, USAGE_KEY } from "../../src/worker/daily-budget";
@@ -105,10 +106,10 @@ describe("part de chaque connexion", () => {
     expect((await record(budget))?.lines?.[7]).toBe(1);
     expect((await footprint(budget)).alarm).toBe(nextUtcDay(Date.now()));
     const totals = await budget.totals();
-    expect(Object.keys(totals ?? {}).toSorted()).toEqual(["bytes", "creations", "endings", "failures", "requests"]);
+    expect(Object.keys(totals ?? {}).toSorted()).toEqual(["bytes", "checks", "creations", "endings", "failures", "requests"]);
 
     expect(await runDurableObjectAlarm(budget)).toBe(true);
-    expect(await record(budget)).toEqual({ creations: 2, requests: 0, bytes: 0 });
+    expect(await record(budget)).toEqual({ creations: 2, requests: 0, bytes: 0, checks: { creations: 0, requests: 0, bytes: 0 } });
     expect(await budget.totals()).toEqual(totals);
     const { alarm } = await footprint(budget);
     expect(alarm).toBeLessThanOrEqual(promised);
@@ -145,6 +146,8 @@ describe("création depuis une connexion qui a déjà sa part", () => {
     const retryAfter = Number(refused.response.headers.get("Retry-After"));
     expect(retryAfter).toBeGreaterThan(0);
     expect(retryAfter).toBeLessThanOrEqual(24 * 3600);
+    // Se dire contrôle automatique n'en donne pas une autre.
+    expect((await createText(address, { headers: { ...from(address), [CHECK_HEADER]: "1" } })).json()).toEqual({ error: "line-limit" });
     expect((await createText("198.51.100.4")).response.status).toBe(201);
     // Création réservée : on sait qui crée, et tout un bureau peut partager une adresse.
     expect((await createText(address, { base: LOCAL, worker: createWorker({ creation: "private", daily }) })).response.status).toBe(201);

@@ -1,8 +1,8 @@
 /**
  * Le tableau rempli de données inventées : `pnpm dev:dashboard`, puis http://localhost:8788/example.
- * La fin de l'adresse choisit le scénario : #calme, #alerte, #accroc, #erreurs, #nouveau, #vide,
- * #partiel, #panne et #attente pour le tableau ; #entree, #creation, #session, #refus et #lien pour sa
- * porte. Cette page n'est jamais construite pour la mise en ligne.
+ * La fin de l'adresse choisit le scénario : #calme, #alerte, #accroc, #erreurs, #nouveau, #essais,
+ * #vide, #partiel, #panne et #attente pour le tableau ; #entree, #creation, #session, #refus et #lien
+ * pour sa porte. Cette page n'est jamais construite pour la mise en ligne.
  */
 import type { BoardStores } from "../app/App";
 import { createBoardStore } from "../app/store";

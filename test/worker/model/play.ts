@@ -33,6 +33,8 @@ const TOMBSTONE = ["state", "reason", "readerHash", "deadline"];
 
 const actionsOf = (step: Step): Action[] => (typeof step === "string" ? [step] : (step.slice(1) as Action[]));
 const verbOf = (action: Action): string => action.split(" ")[0] ?? "";
+/** Ces nombres, sous leur nom et ce qui le précède : « failed open ». */
+const named = (before: string, amounts: object): [string, number][] => Object.entries<number>({ ...amounts }).map(([what, amount]) => [before + what, amount]);
 
 /** L'heure la plus tardive où l'alarme peut sonner sans rien oublier : l'échéance, ou dans l'heure si R2 n'a pas tout effacé. */
 function latestAlarm({ box, now }: World): number {
@@ -72,7 +74,7 @@ class Game {
   constructor(creation: Creation) {
     vi.setSystemTime(START);
     this.service = new Service(creation);
-    this.worlds = [{ now: START, creation, box: { is: "nothing" }, counted: {} }];
+    this.worlds = [{ now: START, creation, check: false, box: { is: "nothing" }, counted: {} }];
   }
 
   async step(step: Step): Promise<void> {
@@ -158,9 +160,10 @@ class Game {
     const counted: Record<string, number> = {};
     for (const day of this.days) {
       const budget = dailyBudget(env, day);
-      const { endings, failures = {}, ...usage } = (await budget.totals()) ?? { endings: {} };
-      const failed = Object.fromEntries(Object.entries(failures).map(([wanted, amount]) => [`failed ${wanted}`, amount]));
-      for (const [what, amount] of Object.entries<number>({ ...usage, ...endings, ...failed })) if (amount !== 0) counted[`${day} ${what}`] = amount;
+      const { endings, failures = {}, checks, ...usage } = (await budget.totals()) ?? { endings: {} };
+      const { endings: checkEndings = {}, ...checkUsage } = checks ?? {};
+      const amounts = [...named("", usage), ...named("", endings), ...named("failed ", failures), ...named("check ", checkUsage), ...named("check ", checkEndings)];
+      for (const [what, amount] of amounts) if (amount !== 0) counted[`${day} ${what}`] = amount;
       // La suite suivante recommence le même jour.
       await runDurableObjectAlarm(budget);
     }
@@ -171,7 +174,8 @@ class Game {
 
 /** Joue une suite entière. Lance `Mismatch` si le modèle promettait autre chose. */
 export async function play(steps: readonly Step[]): Promise<void> {
-  const game = new Game(steps.flatMap(actionsOf).find((action) => verbOf(action) === "create") as Creation);
+  const created = steps.flatMap(actionsOf).find((action) => verbOf(action) === "create");
+  const game = new Game(created?.replace(" check", "") as Creation);
   let index = 0;
   try {
     for (; index < steps.length; index++) await game.step(steps[index] as Step);

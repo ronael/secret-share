@@ -7,7 +7,7 @@ import { activityChecks } from "../../../src/dashboard/client/features/activity/
 import { mergeDays, readDays } from "../../../src/dashboard/client/features/activity/usecases/history";
 import { periodOf } from "../../../src/dashboard/client/features/activity/usecases/period";
 import { dashboardConfig, projectConfig } from "../../../src/project/config";
-import { type CountedDay, type DayTotals, type Failures, NO_ENDINGS, NO_FAILURES } from "../../../src/shared/daily-totals";
+import { type Activity, type CountedDay, type DayTotals, type Failures, NO_ACTIVITY, NO_ENDINGS, NO_FAILURES } from "../../../src/shared/daily-totals";
 import { lastUtcDays } from "../../../src/shared/day";
 
 const { totalsDays: KEPT, daily, fileMaxBytes } = projectConfig.limits;
@@ -15,8 +15,10 @@ const { alerts } = dashboardConfig;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 11, 23, 12);
 
-/** Sans rien de plus, ce que rend une version du service qui ne compte pas encore ses erreurs. */
-const made = (creations: number, rest: Partial<DayTotals> = {}): DayTotals => ({ creations, bytes: 0, endings: NO_ENDINGS, ...rest });
+/** Sans rien de plus, ce que rend une version du service qui ne compte pas encore ses erreurs, ni les secrets de test à part. */
+const mixed = (creations: number, rest: Partial<DayTotals> = {}): DayTotals => ({ creations, bytes: 0, endings: NO_ENDINGS, ...rest });
+/** Une journée où tout vient des visiteurs, sauf ce que dit `rest.checks`. */
+const made = (creations: number, rest: Partial<DayTotals> = {}): DayTotals => mixed(creations, { checks: NO_ACTIVITY, ...rest });
 const failing = (failures: Partial<Failures>) => made(10, { failures: { ...NO_FAILURES, ...failures } });
 const destroyed = (attempts: number) => made(10, { endings: { ...NO_ENDINGS, attempts } });
 
@@ -71,7 +73,7 @@ describe("relecture des journées", () => {
     vi.setSystemTime(NOW + 5 * DAY_MS);
     await store.history.refresh();
     expect(asked).toEqual([KEPT, 2, 6]);
-    expect(store.get().figures?.today).toMatchObject({ day: "2026-12-28", totals: made(1), yesterday: made(1) });
+    expect(store.get().figures?.today).toMatchObject({ day: "2026-12-28", totals: made(1), visitors: { creations: 1 }, yesterday: { visitors: { creations: 1 } } });
   });
 
   it("remonte paquet après paquet, sans trou ni doublon, même si minuit passe entre deux", async () => {
@@ -143,6 +145,27 @@ describe("périodes", () => {
     expect(periodOf(after(30, made(9)), 7).requests).toBe(0);
   });
 
+  it("mettent à part les secrets de test, qu'aucun nombre des visiteurs ne contient", () => {
+    const checks: Activity = { creations: 14, requests: 2, bytes: 700, endings: { opened: 11, expired: 1, withdrawn: 1, attempts: 1 } };
+    const totals = made(17, { requests: 3, bytes: 900, endings: { opened: 13, expired: 2, withdrawn: 1, attempts: 1 }, checks });
+    const period = periodOf(after(30, totals), 7);
+    expect(period.measures).toMatchObject({ creations: { sum: 63 }, opened: { sum: 2 }, bytes: { sum: 200 } });
+    expect(period).toMatchObject({ requests: 1, endings: { opened: 2, expired: 1, withdrawn: 0, attempts: 0 }, ended: 3, tests: { creations: 14, requests: 2 }, mixedUntil: null });
+    expect(period.days.at(-1)).toMatchObject({ values: { creations: 3, opened: 2, bytes: 200 }, requests: 1, tests: { creations: 14, requests: 2 }, mixed: false });
+  });
+
+  it("disent jusqu'à quel jour les secrets de test se mêlaient aux autres, et ne comparent pas ces jours-là", () => {
+    const checks: Activity = { ...NO_ACTIVITY, creations: 2 };
+    const since = (days: number) => periodOf(readDays(kept(...Array<DayTotals>(20).fill(mixed(12)), ...Array<DayTotals>(days).fill(made(12, { checks })))), 7);
+    expect(since(0)).toMatchObject({ mixedUntil: "2026-12-23", tests: { creations: 0 }, measures: { creations: { sum: 84, change: null } } });
+    // Trois jours les distinguent : les quatre premiers contiennent encore des tests.
+    expect(since(3)).toMatchObject({ mixedUntil: "2026-12-20", tests: { creations: 6 }, measures: { creations: { sum: 4 * 12 + 3 * 10, change: null } } });
+    expect(since(3).days.map((day) => day.mixed)).toEqual([true, true, true, true, false, false, false]);
+    // La période les distingue toute, mais pas celle d'avant.
+    expect(since(13)).toMatchObject({ mixedUntil: null, measures: { creations: { change: null } } });
+    expect(since(14).measures.creations.change).toBe(0);
+  });
+
   it("disent « rien de compté » plutôt que zéro avant le premier jour", () => {
     const period = periodOf(readDays(kept()), 7);
     expect(period.measures.creations.sum).toBeNull();
@@ -193,6 +216,14 @@ describe("alertes d'usage", () => {
     expect(problems(after(30, made(900), made(900), made(10), crowd))).toMatchObject([{ kind: "unusual", ordinary: 10, when: "today" }]);
     // Dix fois plus que presque rien reste presque rien.
     expect(problems(after(30, made(alerts.unusualCreations - 1)))).toEqual([]);
+  });
+
+  it("comptent aussi les secrets de test : se faire passer pour un contrôle ne cache pas un abus", () => {
+    const crowd = made(daily.creations, { checks: { ...NO_ACTIVITY, creations: daily.creations } });
+    expect(problems(after(30, crowd))).toMatchObject([
+      { name: "budget", kind: "reached", used: daily.creations },
+      { name: "usage", kind: "unusual", creations: daily.creations },
+    ]);
   });
 
   it("attendent une semaine avant de dire ce qui est ordinaire", () => {

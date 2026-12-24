@@ -5,6 +5,7 @@ import type { CheckLine } from "../../../core/check";
 import type { BoardFormat } from "../../../i18n/format";
 import type { Measure } from "../choices";
 import { type ActivityCheck, DAYS_TO_COMPARE } from "../usecases/activity-checks";
+import type { TestCount } from "../usecases/visitors";
 
 const { daily, countedFailures } = projectConfig.limits;
 
@@ -17,6 +18,11 @@ export function activityFr(format: BoardFormat) {
   const { count, size } = format;
   const many = (value: number, one: string, more: string) => `${count(value)}\u00a0${value > 1 ? more : one}`;
   const requests = (asked: number) => many(asked, "demande", "demandes");
+  /** Ce que créent les contrôles automatiques : « 14 secrets et 2 demandes de test ». */
+  function tests({ creations, requests: asked }: TestCount): string {
+    if (asked === 0) return many(creations, "secret de test", "secrets de test");
+    return creations === 0 ? `${requests(asked)} de test` : `${many(creations, "secret", "secrets")} et ${requests(asked)} de test`;
+  }
   const reset = () => format.time(nextUtcDay(Date.now()));
   // Le pluriel commence à deux : « 1 % utilisé », « 2 % utilisés ».
   const spent = (share: number) => `${format.percent(share)} ${Math.round(share * 100) > 1 ? "utilisés" : "utilisé"}`;
@@ -62,7 +68,7 @@ export function activityFr(format: BoardFormat) {
       }
       return {
         label: "Beaucoup plus de secrets que d'habitude",
-        explain: `${many(found.creations, "créé", "créés")} ${when}, contre ${count(Math.round(found.ordinary))} un jour ordinaire. On parle peut-être du site quelque part, ou un script s'en sert.`,
+        explain: `${many(found.creations, "créé", "créés")} ${when}, tests compris, contre ${count(Math.round(found.ordinary))} un jour ordinaire. On parle peut-être du site quelque part, ou un script s'en sert.`,
       };
     }
     const files = found.budget === "bytes";
@@ -96,15 +102,18 @@ export function activityFr(format: BoardFormat) {
     retry: "Réessayer",
     today: {
       title: "Aujourd'hui",
-      created: (value: number): string => (value > 1 ? "secrets créés" : "secret créé"),
+      /** `mixed` : ce nombre contient des secrets de test, que le service ne distinguait pas encore. */
+      created: (value: number, mixed: boolean) => `${value > 1 ? "secrets créés" : "secret créé"}${mixed ? "" : " par des visiteurs"}`,
       opened: (value: number) => many(value, "ouvert", "ouverts"),
       requests,
-      yesterday: (value: number) => `${many(value, "créé", "créés")} hier`,
+      yesterday: (value: number, mixed: boolean) => `${many(value, "créé", "créés")} hier${mixed ? ", tests compris" : ""}`,
+      tests: (counted: TestCount) => `Sans compter ${tests(counted)}.`,
+      mixed: "Secrets de test compris.",
       budgets: "Limites du jour",
       creations: "Secrets et demandes",
       files: "Fichiers",
       of: (used: string, limit: string) => `${used} sur ${limit}`,
-      reset: () => `Les compteurs repartent de zéro à ${reset()}.`,
+      reset: () => `Secrets de test compris. Remise à zéro à ${reset()}.`,
     },
     usage: {
       title: "L'usage",
@@ -120,6 +129,18 @@ export function activityFr(format: BoardFormat) {
         /** Celles de toute la période, que le graphique ne montre pas. */
         period: (asked: number, length: number) =>
           `${many(asked, "demande de secret", "demandes de secret")} en ${length}\u00a0jours, ${asked > 1 ? "comptées" : "comptée"} à part des secrets créés.`,
+      },
+      tests: {
+        short: "Tests",
+        /** Le nombre des secrets de test, un jour où ils se mêlaient aux autres. */
+        mixed: "compris",
+        said: tests,
+        saidMixed: "secrets de test compris",
+        /** Ceux de toute la période, que le graphique ne montre pas. */
+        period: (counted: TestCount) =>
+          `Ces chiffres laissent de côté ${tests(counted)}. Le contrôle quotidien, par exemple, crée un texte et un fichier chaque jour, puis les ouvre.`,
+        until: (day: string) =>
+          day === utcDay(Date.now()) ? "Aujourd'hui encore, les secrets de test sont comptés avec les autres." : `Jusqu'au ${format.day(day)}, les secrets de test étaient comptés avec les autres.`,
       },
       failures: {
         short: "Erreurs",
@@ -138,7 +159,6 @@ export function activityFr(format: BoardFormat) {
       unknown: "Pas encore compté",
       comparison: (length: number, countsToday: boolean) => `Évolution par rapport aux ${length}\u00a0jours d'avant, aujourd'hui ${countsToday ? "compris" : "non compris"}.`,
       tooSoon: "Pas encore assez de jours pour montrer une évolution.",
-      robot: "Le contrôle quotidien crée et ouvre deux secrets par jour, un texte et un fichier, comptés eux aussi.",
       empty: "Rien à montrer pour l'instant. Les chiffres commenceront au premier secret créé.",
     },
     endings: {

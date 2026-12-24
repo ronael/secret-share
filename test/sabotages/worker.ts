@@ -244,9 +244,9 @@ export default [
     title: "Retient l'heure exacte de la lecture, pour la dire un jour à l'expéditeur",
     breaks: "I24",
     file: "src/worker/secret-box.ts",
-    before: "    if (isOpenedBy(record, reader)) return this.destroy(",
+    before: "    if (isOpenedBy(record, reader)) return this.end(",
     after: `    if (isOpenedBy(record, reader)) this.ctx.storage.kv.put("readAt", Date.now());
-    if (isOpenedBy(record, reader)) return this.destroy(`,
+    if (isOpenedBy(record, reader)) return this.end(`,
     caughtBy: "test/worker/traces.test.ts",
   },
   {
@@ -340,9 +340,9 @@ export default [
     title: "Retient l'heure où un secret est repris, pour la dire à qui ouvre le lien trop tard",
     breaks: "I24",
     file: "src/worker/secret-box.ts",
-    before: `    await this.destroy(this.cleanupFor(record), "withdrawn");`,
+    before: `    await this.end(record, "withdrawn");`,
     after: `    this.ctx.storage.kv.put("withdrawnAt", Date.now());
-    await this.destroy(this.cleanupFor(record), "withdrawn");`,
+    await this.end(record, "withdrawn");`,
     caughtBy: "test/worker/model.test.ts",
   },
   {
@@ -401,6 +401,23 @@ export default [
     file: "src/worker/index.ts",
     before: "daily: projectConfig.limits.daily });",
     after: "daily: { creations: 1_000_000, bytes: 1_000_000_000_000 } });",
+    caughtBy: "test/worker/line-share.test.ts",
+  },
+  {
+    title: "Laisse créer les contrôles automatiques une fois la journée pleine, pour qu'ils ne sonnent pas à tort",
+    breaks: "I27",
+    file: "src/worker/daily-budget.ts",
+    before: `    if (secretsAndRequests(used) + 1 > terms.creations || used.bytes + countedBytes(announcedBytes) > terms.bytes) return "daily-limit";`,
+    after: `    const isFull = secretsAndRequests(used) + 1 > terms.creations || used.bytes + countedBytes(announcedBytes) > terms.bytes;
+    if (isFull && terms.check !== true) return "daily-limit";`,
+    caughtBy: "test/worker/operations.test.ts",
+  },
+  {
+    title: "Dispense les contrôles automatiques de la part d'une connexion : ils partagent leurs adresses avec d'autres",
+    breaks: "I27",
+    file: "src/worker/index.ts",
+    before: "    today = async () => {",
+    after: "    if (terms.check !== true) today = async () => {",
     caughtBy: "test/worker/line-share.test.ts",
   },
   {
@@ -476,12 +493,12 @@ export default [
     title: "Ne compte un texte qu'une fois déposé, pour ne pas compter ceux que R2 a manqués",
     breaks: "I27",
     file: "src/worker/index.ts",
-    before: `  await withinDailyBudget(await today(), 0);
+    before: `  await withinDailyBudget(day, 0);
   const id = newSecretId();
-  const result = await box(env, id).createText({ id, ...common, ciphertext });`,
+  const result = await box(env, id).createText({ id, ...common, ciphertext, check: day.terms.check });`,
     after: `  const id = newSecretId();
-  const result = await box(env, id).createText({ id, ...common, ciphertext });
-  await withinDailyBudget(await today(), 0);`,
+  const result = await box(env, id).createText({ id, ...common, ciphertext, check: day.terms.check });
+  await withinDailyBudget(day, 0);`,
     caughtBy: "test/worker/pages.test.ts",
   },
   {

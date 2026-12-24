@@ -13,7 +13,7 @@ import type { ActivityStore, Today as TodayFigures } from "../store";
 
 const { daily } = projectConfig.limits;
 
-/** Les deux plafonds du jour : ce qui est pris, sur ce qui est permis. */
+/** Les deux plafonds du jour : ce qui est pris, secrets de test compris, sur ce qui est permis. */
 function Budgets({ totals }: { totals: DayTotals | undefined }) {
   const t = useMessages(activityMessages).today;
   const format = useFormat();
@@ -30,27 +30,36 @@ function Budgets({ totals }: { totals: DayTotals | undefined }) {
   );
 }
 
+/** Les secrets de test de la journée, à part, ou qu'ils sont dans le grand chiffre. Rien quand il n'y en a pas. */
+function Tests({ tests }: { tests: TodayFigures["tests"] }) {
+  const t = useMessages(activityMessages).today;
+  if (tests !== null && secretsAndRequests(tests) === 0) return null;
+  return <p className="mt-1 text-ink-muted tabular-nums">{tests === null ? t.mixed : t.tests(tests)}</p>;
+}
+
+/** Le grand chiffre est celui des visiteurs : il dit si quelqu'un se sert du site. */
 function Figures({ today }: { today: TodayFigures | undefined }) {
   const t = useMessages(activityMessages).today;
   const format = useFormat();
-  const creations = today?.totals.creations;
-  const requests = today?.totals.requests ?? 0;
+  const creations = today?.visitors.creations;
+  const requests = today?.visitors.requests ?? 0;
   return (
     <div className="px-6 pt-5 pb-7 sm:px-8 sm:pt-6 sm:pb-8">
       <p className="text-display">{creations === undefined ? <Placeholder tone="ink" className="w-[2ch]" /> : format.count(creations)}</p>
-      <p className="mt-2 text-lead">{t.created(creations ?? 2)}</p>
+      <p className="mt-2 text-lead">{t.created(creations ?? 2, today?.tests === null)}</p>
       <p className="mt-1 flex flex-wrap gap-x-4 text-ink-muted tabular-nums">
-        {today === undefined ? <Placeholder tone="ink" className="w-[14ch]" /> : <span>{t.opened(today.totals.endings.opened)}</span>}
+        {today === undefined ? <Placeholder tone="ink" className="w-[14ch]" /> : <span>{t.opened(today.visitors.endings.opened)}</span>}
         {requests === 0 ? null : <span>{t.requests(requests)}</span>}
-        {today === undefined || today.yesterday === null ? null : <span>{t.yesterday(today.yesterday.creations)}</span>}
+        {today === undefined || today.yesterday === null ? null : <span>{t.yesterday(today.yesterday.visitors.creations, today.yesterday.tests === null)}</span>}
       </p>
+      {today === undefined ? null : <Tests tests={today.tests} />}
     </div>
   );
 }
 
 /**
  * La journée en cours, à poser sur un pli : combien de secrets, et ce qu'il reste avant le plafond, que
- * les demandes de secret entament aussi. Quand les chiffres ne sont jamais arrivés, c'est elle qui le
+ * les demandes et les tests entament aussi. Quand les chiffres ne sont jamais arrivés, c'est elle qui le
  * dit, pour toutes les parties qui les montrent.
  */
 export function Today({ store }: { store: ActivityStore }) {

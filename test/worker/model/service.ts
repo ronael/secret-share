@@ -6,13 +6,14 @@ import { createExecutionContext, evictDurableObject, runDurableObjectAlarm, runI
 import { env } from "cloudflare:workers";
 import { vi } from "vitest";
 import { fromBase64Url, toBase64Url } from "../../../src/shared/base64url";
+import { CHECK_HEADER } from "../../../src/shared/daily-totals";
 import { ANSWER_BYTES, INVITATION_BYTES, KEYRING_BYTES, SPARE_KEY_BYTES, TEXT_CIPHERTEXT_BYTES } from "../../../src/shared/layout";
 import { apiPaths } from "../../../src/shared/protocol";
 import { sameBytes, sha256 } from "../../../src/worker/digest";
 import { Operations } from "../../../src/worker/index";
 import { REQUEST_KEY } from "../../../src/worker/request-desk";
 import { RECORD_KEY } from "../../../src/worker/secret-box";
-import { call, type CallResult, postJson, randomToken, stubFor } from "../support";
+import { call, type CallResult, JSON_HEADERS, postJson, randomToken, stubFor } from "../support";
 import { ObedientBucket } from "./bucket";
 import { type Action, type Creation, fileSize, LIFETIME, partSizes } from "./world";
 
@@ -81,7 +82,7 @@ export class Service {
       case "neutralize":
         return new Operations(createExecutionContext(), env).neutralize(this.id).then(({ erased, reason }) => `${erased} ${reason}`);
       case "create":
-        return this.say(await this.create(first));
+        return this.say(await this.create(first, second === "check"));
       default:
         return this.say(await this.ask(verb, first, second, action.endsWith(" wrong")));
     }
@@ -95,13 +96,15 @@ export class Service {
     });
   }
 
-  private async create(kind: string): Promise<CallResult> {
+  private async create(kind: string, check: boolean): Promise<CallResult> {
     const { content, invitation, keyring } = this.values;
     const [owner, guest] = [await hashOf(this.owner), await hashOf(this.guest)];
-    if (kind === "request") return postJson(apiPaths.newRequest, { ownerHash: owner, answerHash: guest, invitation, keyring });
+    // Seule la création le déclare : la suite, morceaux du fichier compris, ne le redit pas.
+    const post = (path: string, body: object) => postJson(path, body, { headers: check ? { ...JSON_HEADERS, [CHECK_HEADER]: "1" } : JSON_HEADERS });
+    if (kind === "request") return post(apiPaths.newRequest, { ownerHash: owner, answerHash: guest, invitation, keyring });
     const common = { tokenHash: guest, followHash: owner, ttlSeconds: LIFETIME / 1000 };
-    if (kind === "text") return postJson(apiPaths.newText, { ...common, ciphertext: content });
-    return postJson(apiPaths.newFile, { ...common, size: this.file.byteLength, partCount: partSizes(this.creation).length });
+    if (kind === "text") return post(apiPaths.newText, { ...common, ciphertext: content });
+    return post(apiPaths.newFile, { ...common, size: this.file.byteLength, partCount: partSizes(this.creation).length });
   }
 
   /** Ce qu'envoie une page qui a déjà l'adresse du secret ou de la demande. */

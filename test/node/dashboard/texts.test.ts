@@ -16,6 +16,7 @@ import type { BoardDictionary } from "../../../src/dashboard/client/i18n/diction
 import { createBoardFormat } from "../../../src/dashboard/client/i18n/format";
 import { projectConfig } from "../../../src/project/config";
 import { type Failures, NO_FAILURES } from "../../../src/shared/daily-totals";
+import { utcDay } from "../../../src/shared/day";
 import { GONE_REASONS, REQUEST_GONE_REASONS } from "../../../src/shared/protocol";
 import { stillFrench, strings, type Texts, untidy } from "../support/texts";
 
@@ -76,6 +77,9 @@ const VERDICTS: Verdict[] = [
   ...(["fine", "pending", "unknown"] as const).flatMap((rest) => [0, 1, 3].map((others) => ({ name: "problem" as const, worst: WORST, others, rest }))),
 ];
 
+/** Des secrets de test, des demandes de test, ou les deux. */
+const TESTS = [{ creations: 1, requests: 0 }, { creations: 16, requests: 0 }, { creations: 0, requests: 2 }, { creations: 14, requests: 1 }];
+
 const PROBLEMS: Problem[] = [{ name: "network" }, { name: "limited", until: AT }, { name: "refused", status: 0 }, { name: "refused", status: 500 }];
 const ERASURES = [{ erased: true, reason: null }, ...[...GONE_REASONS, ...REQUEST_GONE_REASONS, null].map((reason) => ({ erased: false, reason }))];
 
@@ -97,7 +101,9 @@ function everyText(locale: Locale): Texts {
     problems: PROBLEMS.map(build(problemMessages, locale)),
     activity: ACTIVITY_CHECKS.map(activity.check),
     health: HEALTH_CHECKS.map(health.check),
-    counts: [0, 1, 2, 1_500].flatMap((value) => [today.created(value), today.opened(value), today.requests(value), today.yesterday(value), endings.total(value, 7), health.waiting.count(value)]),
+    counts: [0, 1, 2, 1_500].flatMap((value) => [today.opened(value), today.requests(value), endings.total(value, 7), health.waiting.count(value)]),
+    mixed: [true, false].flatMap((mixed) => [0, 1, 2].flatMap((value) => [today.created(value, mixed), today.yesterday(value, mixed)])),
+    tests: [...TESTS.flatMap((tests) => [today.tests(tests), usage.tests.said(tests), usage.tests.period(tests)]), usage.tests.until("2026-12-23"), usage.tests.until(utcDay(Date.now()))],
     usage: [today.of("1", "2"), usage.days(30), usage.comparison(7, false), usage.comparison(7, true)],
     failures: [1, 3, projectConfig.limits.countedFailures].flatMap((failed) => [
       usage.failures.count(failed),
@@ -204,11 +210,44 @@ describe("textes du tableau de bord", () => {
     ]);
   });
 
+  it("disent si un nombre est celui des visiteurs, ou s'il contient des secrets de test", () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, 25, 12) });
+    const said = (locale: Locale) => {
+      const { today, usage } = build(activityMessages, locale);
+      const texts = [today.created(3, false), today.created(3, true), today.yesterday(41, false), today.yesterday(41, true)];
+      return [...texts, ...TESTS.map(today.tests), usage.tests.until("2026-12-24"), usage.tests.until("2026-12-25")].map((text) => text.replaceAll(NBSP, " "));
+    };
+    expect(said("fr")).toEqual([
+      "secrets créés par des visiteurs",
+      "secrets créés",
+      "41 créés hier",
+      "41 créés hier, tests compris",
+      "Sans compter 1 secret de test.",
+      "Sans compter 16 secrets de test.",
+      "Sans compter 2 demandes de test.",
+      "Sans compter 14 secrets et 1 demande de test.",
+      "Jusqu'au jeudi 24 décembre, les secrets de test étaient comptés avec les autres.",
+      "Aujourd'hui encore, les secrets de test sont comptés avec les autres.",
+    ]);
+    expect(said("en")).toEqual([
+      "secrets created by visitors",
+      "secrets created",
+      "41 created yesterday",
+      "41 created yesterday, tests included",
+      "Not counting 1 test secret.",
+      "Not counting 16 test secrets.",
+      "Not counting 2 test requests.",
+      "Not counting 14 test secrets and 1 test request.",
+      "Until Thursday, December 24, test secrets were counted with the others.",
+      "For today still, test secrets are counted with the others.",
+    ]);
+  });
+
   it("accordent les nombres comme chaque langue le fait", () => {
     const fr = build(activityMessages, "fr");
     const en = build(activityMessages, "en");
-    expect([0, 1, 2].map(fr.today.created)).toEqual(["secret créé", "secret créé", "secrets créés"]);
-    expect([0, 1, 2].map(en.today.created)).toEqual(["secrets created", "secret created", "secrets created"]);
+    expect([0, 1, 2].map((value) => fr.today.created(value, true))).toEqual(["secret créé", "secret créé", "secrets créés"]);
+    expect([0, 1, 2].map((value) => en.today.created(value, true))).toEqual(["secrets created", "secret created", "secrets created"]);
     const used = (share: number) => fr.check({ name: "budget", state: "fine", share }).detail;
     expect([0.014, 0.02].map(used)).toEqual([`1${NBSP}% utilisé`, `2${NBSP}% utilisés`]);
   });

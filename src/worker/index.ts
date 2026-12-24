@@ -6,7 +6,7 @@
  * clés ne quittent pas le navigateur, ou l'outil en ligne de commande.
  */
 import { projectConfig, publicPages } from "../project/config/index";
-import type { FailedAction } from "../shared/daily-totals";
+import { CHECK_HEADER, type FailedAction } from "../shared/daily-totals";
 import { utcDay } from "../shared/day";
 import {
   FILE_CIPHERTEXT_MAX_BYTES,
@@ -139,9 +139,10 @@ async function newText(request: Request, env: Env, today: TodayNow): Promise<Res
   const ciphertext = binaryField(body, "ciphertext");
   if (!isValidTextCiphertextSize(ciphertext.byteLength)) throw new HttpError("invalid-request");
   // Un texte compte pour une création, pas dans le volume : de gros fichiers ne bloquent pas les textes.
-  await withinDailyBudget(await today(), 0);
+  const day = await today();
+  await withinDailyBudget(day, 0);
   const id = newSecretId();
-  const result = await box(env, id).createText({ id, ...common, ciphertext });
+  const result = await box(env, id).createText({ id, ...common, ciphertext, check: day.terms.check });
   if (result.status === "conflict") throw new HttpError("conflict");
   return jsonResponse({ id, expiresAt: result.expiresAt ?? 0 } satisfies CreatedResponse, 201);
 }
@@ -154,9 +155,10 @@ async function newFile(request: Request, env: Env, today: TodayNow): Promise<Res
   if (typeof size === "number" && size > FILE_CIPHERTEXT_MAX_BYTES) throw new HttpError("too-large");
   if (typeof size !== "number" || !isValidFileCiphertextSize(size)) throw new HttpError("invalid-request");
   if (partCount !== partCountFor(size)) throw new HttpError("invalid-request");
-  await withinDailyBudget(await today(), size);
+  const day = await today();
+  await withinDailyBudget(day, size);
   const id = newSecretId();
-  const result = await box(env, id).createFile({ id, ...common, size, partCount });
+  const result = await box(env, id).createFile({ id, ...common, size, partCount, check: day.terms.check });
   if (result.status === "conflict") throw new HttpError("conflict");
   return jsonResponse({ id } satisfies StartedFileResponse, 201);
 }
@@ -258,7 +260,8 @@ const CREATIONS: readonly string[] = [`POST ${apiPaths.newText}`, `POST ${apiPat
 
 async function create(request: Request, url: URL, env: WorkerEnv, options: WorkerOptions): Promise<Response> {
   const asked = `${request.method} ${url.pathname}`;
-  let today: TodayNow = async () => ({ budget: dailyBudget(env), terms: options.daily });
+  const terms: DailyTerms = { ...options.daily, check: request.headers.has(CHECK_HEADER) };
+  let today: TodayNow = async () => ({ budget: dailyBudget(env), terms });
   if (options.creation === "private") {
     if (!(await isCreator(request, url, env))) throw new HttpError("unauthorized");
   } else {
@@ -267,7 +270,7 @@ async function create(request: Request, url: URL, env: WorkerEnv, options: Worke
     if (CREATIONS.includes(asked)) await withinCreationLimit(address, env);
     today = async () => {
       const day = utcDay(Date.now());
-      return { budget: dailyBudget(env, day), terms: { ...options.daily, line: await lineNumber(address, day, request.cf?.country === TOR_COUNTRY) } };
+      return { budget: dailyBudget(env, day), terms: { ...terms, line: await lineNumber(address, day, request.cf?.country === TOR_COUNTRY) } };
     };
   }
   switch (asked) {

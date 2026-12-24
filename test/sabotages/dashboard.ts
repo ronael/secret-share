@@ -428,6 +428,14 @@ export async function isAdmitted(request: Request, url: URL, env: EntranceEnv): 
   },
   // Ce qui vaut pour tout le service, et que le tableau tient de son côté.
   {
+    title: "Ne chercher une journée inhabituelle que parmi les visiteurs, puisque les secrets de test sont les nôtres",
+    breaks: "I27",
+    file: "src/dashboard/client/features/activity/usecases/activity-checks.ts",
+    before: "const isUnusual = ({ creations }: DayTotals, ordinary: number) => creations >= ",
+    after: "const isUnusual = ({ creations, checks }: DayTotals, ordinary: number) => creations - (checks?.creations ?? 0) >= ",
+    caughtBy: "test/node/dashboard/activity.test.ts",
+  },
+  {
     title: "Écrire la demande entière dans les journaux du tableau à chaque erreur",
     breaks: "G2",
     file: "src/dashboard/worker/index.ts",

@@ -4,12 +4,13 @@
 // les pages publiques se lisent sans JavaScript et ne montrent rien avant leur script, puis une
 // visite enregistrée en HAR passe le contrôle hors ligne (`pnpm live-check --har`). Le tableau
 // de bord privé, relié à ce Worker, doit ensuite s'ouvrir avec sa passkey, que Chrome simule, et
-// avoir compté ces trois secrets. Trois fichiers envoyés par un seul lien doivent arriver tels
-// quels, dans une archive. Quelqu'un répond à une demande de secret, et la personne qui l'a
-// faite lit la réponse en revenant par le lien envoyé, avec une passkey. Un texte et un fichier au
-// nom trompeur se lisent sur un téléphone. Au clavier seul, un refus se redit à chaque essai, et le
-// focus ne se perd pas. Tout du long, rien d'un secret ne doit rester dans une page, ni en sortir
-// (traces.mjs). Lancé par la CI (.github/workflows/ci.yml) ; en local, `pnpm e2e` demande Google Chrome.
+// avoir compté ces trois secrets, à part de ceux des visiteurs. Trois fichiers envoyés par un seul
+// lien doivent arriver tels quels, dans une archive. Quelqu'un répond à une demande de secret, et la
+// personne qui l'a faite lit la réponse en revenant par le lien envoyé, avec une passkey. Un texte et
+// un fichier au nom trompeur se lisent sur un téléphone. Au clavier seul, un refus se redit à chaque
+// essai, et le focus ne se perd pas. Tout du long, rien d'un secret ne doit rester dans une page, ni
+// en sortir (traces.mjs). Lancé par la CI (.github/workflows/ci.yml) ; en local, `pnpm e2e` demande
+// Google Chrome.
 import { randomBytes } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -20,7 +21,7 @@ import { GITHUB_API } from "../src/dashboard/protocol.ts";
 import { isPublished, pageTitle, projectConfig, publicPages } from "../src/project/config/index.ts";
 import { readZip } from "../test/node/support/zip-reader.ts";
 import { say } from "./language.mjs";
-import { checkHar, checkLiveSite, creationPage, sendSecret, stage, UNKNOWN_ADDRESS, visitor } from "./live-check.mjs";
+import { checkHar, checkLiveSite, creationPage, declareCheck, sendSecret, stage, UNKNOWN_ADDRESS, visitor } from "./live-check.mjs";
 import { LOCAL, registry, startWorker } from "./local-worker.mjs";
 import { newPasskeyLink, SETTING } from "./passkey.mjs";
 import { expectGone, expectSecretField, expectTraces, keepSecret, leaks, openBrowser, secretWord } from "./traces.mjs";
@@ -46,8 +47,15 @@ const DOOR = { create: "Create my passkey", enter: "Open with my passkey", leave
 /** Le lien vers le tableau, sur la page que Cloudflare y sert aux adresses inconnues. */
 const WAY_BACK = "Open the dashboard";
 
-/** Ce que dit alors le tableau : trois secrets créés, deux ouverts, un effacé, aucune erreur, et un site que GitHub n'a jamais vu en ligne. */
-const BOARD = { today: "Today", created: `3 of ${projectConfig.limits.daily.creations.toLocaleString("en-US")}`, opened: "2 opened", errors: /^No errors today/, verdict: /^Not online yet\./ };
+/** Ce que dit alors le tableau : trois secrets de test, qui entament le plafond, rien d'un visiteur, aucune erreur, et un site que GitHub n'a jamais vu en ligne. */
+const BOARD = {
+  today: "Today",
+  used: `3 of ${projectConfig.limits.daily.creations.toLocaleString("en-US")}`,
+  opened: "0 opened",
+  tests: "Not counting 3 test secrets.",
+  errors: /^No errors today/,
+  verdict: /^Not online yet\./,
+};
 
 /** Ce que voit un visiteur anglophone quand il envoie des fichiers ensemble, puis quand le destinataire les reçoit. */
 const FILES = {
@@ -261,6 +269,7 @@ async function keyboardProblem(origin) {
       const asker = await visitor(browser);
       await asker.context().grantPermissions(["clipboard-write"], { origin });
       await asker.goto(new URL(projectConfig.pages.request.en.path, origin).href);
+      await declareCheck(asker);
       await asker.getByRole("button", { name: KEYBOARD.request, exact: true }).press("Enter");
       // Le nouveau titre n'arrive qu'une fois l'ancien effacé, et prend le focus pour s'annoncer : personne n'écrit si vite, sauf ce parcours.
       await focused(asker.getByRole("heading", { name: KEYBOARD.ready }));
@@ -466,11 +475,10 @@ async function addPasskeyKeeper(page) {
   });
 }
 
-/** Le tableau s'est ouvert, et il a compté les trois secrets du parcours, sans une erreur. */
+/** Le tableau s'est ouvert, et il a compté les trois secrets du parcours, à part des visiteurs, sans une erreur. */
 async function readBoard(page) {
   const today = page.getByRole("region", { name: BOARD.today });
-  await today.getByText(BOARD.created, { exact: true }).waitFor();
-  await today.getByText(BOARD.opened, { exact: true }).waitFor();
+  for (const text of [BOARD.used, BOARD.opened, BOARD.tests]) await today.getByText(text, { exact: true }).waitFor();
   await page.getByText(BOARD.errors).waitFor();
   await page.getByRole("heading", { name: BOARD.verdict }).waitFor();
 }
@@ -564,6 +572,7 @@ async function severalFilesProblem(origin) {
       await sender.setViewportSize(PHONE);
       await sender.emulateMedia({ reducedMotion: "reduce" });
       await sender.goto(creationPage(origin));
+      await declareCheck(sender);
       await sender.getByRole("group", { name: FILES.modes }).getByText(FILES.mode, { exact: true }).click();
       const input = sender.getByLabel(FILES.input);
       await input.setInputFiles([sent[0], file(removed, 10)]);
@@ -605,6 +614,7 @@ async function longTextProblem(origin) {
     return await stage(say("texte trop long", "text too long"), async () => {
       const sender = await visitor(browser);
       await sender.goto(new URL("/", origin).href);
+      await declareCheck(sender);
       await sender.getByLabel(REQUEST.write, { exact: true }).fill("x".repeat(projectConfig.limits.textMaxBytes + 1));
       for (const name of [FILES.create, "Send it as a file", FILES.create]) await sender.getByRole("button", { name, exact: true }).click();
       await sender.getByText(/#v\d+\./).waitFor();
@@ -622,6 +632,7 @@ async function readTextOnPhone(sender, reader, origin) {
   const [login, password, phrase] = ["marie", "sesame", "phrase"].map(secretWord);
   const [text, lock, asked] = [sender.getByLabel(REQUEST.write, { exact: true }), sender.getByPlaceholder(READING.choose), reader.getByLabel(READING.lock, { exact: true })];
   await sender.goto(creationPage(origin));
+  await declareCheck(sender);
   await text.fill(`Login: ${login}\nPassword: <b>${password}</b>`);
   await sender.getByRole("switch", { name: READING.lock }).click();
   await lock.fill(phrase);
@@ -745,6 +756,7 @@ async function requestProblem(origin) {
       };
       await addPasskeyKeeper(asker);
       await asker.goto(new URL(projectConfig.pages.request.en.path, origin).href);
+      await declareCheck(asker);
       await press(asker, REQUEST.create);
       const link = await linkShownBy(asker, "d");
       await asker.evaluate(refuseCopy);
@@ -769,6 +781,7 @@ async function requestProblem(origin) {
       const helper = await visitor(browser);
       await helper.setViewportSize(PHONE);
       await helper.goto(link);
+      await declareCheck(helper);
       await helper.getByText(REQUEST.caution).evaluate(untilInSight, say("l'avertissement reste hors de l'écran", "the warning stays off screen"));
       await helper.getByLabel(REQUEST.write, { exact: true }).fill(secret);
       await press(helper, REQUEST.send);
