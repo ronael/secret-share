@@ -74,7 +74,7 @@ const NEEDS_SCRIPT = ["demo", "scene", "closing", "hero.learnMore", "hero.receiv
 /** Ce qui dépend de qui peut créer un secret, de ce que cette instance publie, ou d'un commit connu. */
 const ELSEWHERE = [
   ...(creation === "private" ? ["ask", "footer.create", "footer.request", "hero.facts.free"] : ["footer.createPrivate", "openSource.private", "hero.facts.source"]),
-  ...(isPublished("compare") ? [] : ["compare"]),
+  ...(isPublished("compare") ? [] : ["compare", "footer.compare"]),
   ...(commitOf(fileURLToPath(new URL("../..", import.meta.url))) === null ? ["footer.checked", "footer.version"] : []),
 ];
 /** Un lien ou une date posés au milieu d'une phrase la coupent en morceaux. */
