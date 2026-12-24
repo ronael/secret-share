@@ -118,6 +118,7 @@ describe("contrôle du site en ligne", () => {
     ["link", "<https://ailleurs.example/x.css>; rel=stylesheet"],
     ["set-cookie", "suivi=1"],
     ["report-to", '{"group":"ailleurs","max_age":604800,"endpoints":[{"url":"https://ailleurs.example"}]}'],
+    ["content-security-policy-report-only", "script-src 'none'; report-uri https://ailleurs.example"],
   ])("signale un en-tête que le code n'envoie pas : %s", async (name, value) => {
     const origin = await serve({ "/": PAGE, "/assets/app.js": SCRIPT }, { ...HEADERS, [name]: value });
     expect(await checkSite(origin)).toEqual([expect.stringContaining(name)]);

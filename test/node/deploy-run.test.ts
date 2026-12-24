@@ -30,10 +30,13 @@ const TOOLS = {
 ${NOTE}
 case "$*" in
   "run list"*"--workflow ci.yml"*) printf '%s' "$CI_RUN" ;;
+  # Quelqu'un d'autre a lancé le même workflow au même moment : le sien est le plus récent.
+  "run list"*passkey.yml*) [ -e "$BENCH/lance" ] && echo '[{"databaseId":8,"url":"https://github.example/autre","displayTitle":"Passkey link autre"},{"databaseId":9,"url":"https://github.example/9","displayTitle":"Passkey link '"$(cat "$BENCH/lance")"'"}]' || echo '[]' ;;
   "run list"*) [ -e "$BENCH/lance" ] && echo '[{"databaseId":9,"url":"https://github.example/9","displayTitle":"Deploy"}]' || echo '[]' ;;
+  "run view 9 "*) echo '{"status":"completed","conclusion":"success"}' ;;
   "run view"*) printf '%s' "$CI_JOBS" ;;
   "run download"*) while [ $# -gt 0 ]; do [ "$1" = --dir ] && cp "$BENCH"/ci/*.json "$2"; shift; done ;;
-  "workflow run"*) touch "$BENCH/lance" ;;
+  "workflow run"*) printf '%s' "$*" | sed 's/.*setting=//' > "$BENCH/lance" ;;
   "api "*"/runs/7/approvals"*) echo "$APPROVED" ;;
   "api "*"/approvals"*) echo 1 ;;
   "api "*"/runs?head_sha="*) echo "$RUNS" ;;
@@ -62,6 +65,7 @@ timers.setTimeout = (ms, value, options) => wait(ms / 1000, value, options);
 dns.resolveNs = () => Promise.reject(new Error("aucun réseau ici"));
 syncBuiltinESMExports();
 globalThis.fetch = async (address) => {
+  if (address.endsWith("/api/entrance/challenge")) return new Response(null, { status: Number(process.env.DASHBOARD) });
   if (!address.startsWith("https://api.cloudflare.com/")) throw new Error("réseau : " + address);
   return Response.json({ result: { subdomain: "deja-la" } });
 };
@@ -104,10 +108,10 @@ function deliver() {
 }
 
 /** Ce que rend un essai : son code, ce qu'il a dit, la page qu'il a écrite, et ce qu'ont reçu les faux outils. */
-function deploy(args: string[] = ["--ci"], changed: Record<string, string> = {}) {
+function deploy(args: string[] = ["--ci"], changed: Record<string, string> = {}, script = "scripts/deploy.mjs") {
   writeFileSync(journal, "");
   writeFileSync(page, "");
-  const { status, stdout, stderr } = spawnSync(process.execPath, ["scripts/deploy.mjs", ...args], {
+  const { status, stdout, stderr } = spawnSync(process.execPath, [script, ...args], {
     cwd: copy,
     encoding: "utf8",
     env: {
@@ -124,6 +128,7 @@ function deploy(args: string[] = ["--ci"], changed: Record<string, string> = {})
       CI_JOBS: jobs(STEPS),
       RUNS: "[7,99]",
       APPROVED: "1",
+      DASHBOARD: "200",
       ...changed,
     },
   });
@@ -297,5 +302,24 @@ describe("depuis un poste", () => {
     expect(calls.filter((call) => call.startsWith("gh workflow run deploy.yml "))).toHaveLength(1);
     // Rien qui écrive ailleurs, et surtout pas sur l'adresse où une approbation se donne.
     expect(calls.filter((call) => /pending_deployments|--method|-X |--input|git\/refs/.test(call))).toEqual([]);
+  });
+
+  it("fait approuver le lien de passkey qu'on a demandé, et non celui qu'un autre vient de lancer", () => {
+    const { status, said, calls } = deploy([], {}, "scripts/passkey.mjs");
+    expect(status, said).toBe(0);
+    const [, setting = ""] = /setting=(\S+)/.exec(calls.join("\n")) ?? [];
+    expect(setting).toMatch(/^[\w-]{43}\.\d{13}$/);
+    // L'adresse à approuver, et ce que son titre doit porter : la personne compare les deux.
+    expect(said).toContain("https://github.example/9\n");
+    expect(said).not.toContain("https://github.example/autre");
+    expect(said).toContain(`\n  ${setting}\n`);
+    expect(said).toMatch(/#passkey\.[\w-]{43}\n/);
+  });
+
+  it("ne donne pas de lien si le tableau ne reconnaît pas le code : un autre réglage a pu passer à sa place", () => {
+    const { status, said } = deploy([], { DASHBOARD: "404" }, "scripts/passkey.mjs");
+    expect(status).toBe(1);
+    expect(said).toContain("ne reconnaît pas ce code");
+    expect(said).not.toContain("#passkey.");
   });
 });

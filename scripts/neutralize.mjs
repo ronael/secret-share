@@ -3,12 +3,13 @@
 // l'identifiant du secret part au serveur, et la clé du lien ne sert à rien ici.
 //
 // Usage : pnpm neutralize [lien ou identifiant] [origine]. Sans argument, le script demande
-// le lien, qui ne reste pas dans l'historique du terminal. L'origine vient du lien ; pour un
-// identifiant seul, c'est https://<domaine>, sauf si on en donne une autre.
+// le lien, qui ne reste pas dans l'historique du terminal. L'origine est https://<domaine>, sauf si
+// on en donne une autre. Celle du lien ne sert qu'à refuser : qui le signale peut y mettre son propre
+// serveur, qui verrait l'adresse de ce poste et répondrait « effacé » à la place du service.
 import { randomBytes } from "node:crypto";
 import { createInterface } from "node:readline/promises";
 import { projectConfig } from "../src/project/config/index.ts";
-import { say } from "./language.mjs";
+import { printable, say } from "./language.mjs";
 
 /** Les chemins et l'en-tête de l'API, comme dans src/shared/protocol.ts (un test le vérifie). */
 export const API = { status: "/api/status", open: "/api/open", requestStatus: "/api/request/status", header: "Secret-Id" };
@@ -21,10 +22,8 @@ const REQUEST_LINK = /(?:#|%23)[dr]1\./i;
 /** Le serveur efface au cinquième jeton faux ; au-delà, c'est qu'il ne répond pas comme prévu. */
 const MAX_SENDS = projectConfig.limits.openAttempts + 1;
 
-/** Le secret visé : son identifiant et l'origine du site, jamais la clé du lien. Null si rien n'y ressemble. */
-export function target(input, fallbackOrigin) {
-  const text = input.trim();
-  if (ID.test(text)) return { id: text, origin: fallbackOrigin };
+/** Le secret d'un lien : son identifiant et l'origine où il mène ; null si rien n'y ressemble. */
+function readLink(text) {
   let url;
   try {
     url = new URL(text);
@@ -35,15 +34,29 @@ export function target(input, fallbackOrigin) {
   return match === null ? null : { id: match[1], origin: url.origin };
 }
 
-/** Pourquoi cette saisie ne désigne aucun secret, et quoi faire. */
-export function refusal(input) {
+/** Le secret visé à cette origine : son identifiant, jamais la clé du lien. Null si rien n'y ressemble, ou s'il est ailleurs. */
+export function target(input, origin) {
+  const text = input.trim();
+  if (ID.test(text)) return { id: text, origin };
+  const found = readLink(text);
+  return found?.origin === origin ? found : null;
+}
+
+/** Pourquoi cette saisie ne désigne aucun secret de cette origine, et quoi faire. */
+export function refusal(input, origin) {
   // Un jeton faux n'efface pas une demande : n'importe qui l'annulerait, puisque son lien circule.
-  return REQUEST_LINK.test(input)
-    ? say(
-        "C'est le lien d'une demande de secret\u00a0: elle s'annule depuis le tableau de bord, qui reconnaît ce lien.",
-        "This is the link of a request for a secret: cancel it from the dashboard, which recognizes this link.",
-      )
-    : say("Ni un lien ni un identifiant de secret.", "Neither a link nor a secret id.");
+  if (REQUEST_LINK.test(input)) {
+    return say(
+      "C'est le lien d'une demande de secret\u00a0: elle s'annule depuis le tableau de bord, qui reconnaît ce lien.",
+      "This is the link of a request for a secret: cancel it from the dashboard, which recognizes this link.",
+    );
+  }
+  const elsewhere = readLink(input.trim())?.origin;
+  if (elsewhere === undefined) return say("Ni un lien ni un identifiant de secret.", "Neither a link nor a secret id.");
+  return say(
+    `Ce lien mène à ${elsewhere}, pas à ${origin}\u00a0: ce service n'y peut rien, et ce script ne le contacte pas. Pour une autre instance à vous\u00a0: pnpm neutralize <lien> <son adresse>.`,
+    `This link leads to ${elsewhere}, not to ${origin}: this service can do nothing about it, and this script does not contact it. For another instance of yours: pnpm neutralize <link> <its address>.`,
+  );
 }
 
 function randomToken() {
@@ -58,7 +71,7 @@ function randomToken() {
 export async function neutralize(origin, id, request = fetch) {
   const headers = { [API.header]: id };
   const status = async (path = API.status) => {
-    const response = await request(origin + path, { headers, cache: "no-store" });
+    const response = await request(origin + path, { headers, cache: "no-store", redirect: "error" });
     if (!response.ok) throw new Error(say(`le serveur répond ${response.status} à la question de l'état`, `the server answers ${response.status} when asked for the state`));
     return response.json();
   };
@@ -69,6 +82,7 @@ export async function neutralize(origin, id, request = fetch) {
   for (let sent = 0; sent < MAX_SENDS; sent++) {
     const response = await request(origin + API.open, {
       method: "POST",
+      redirect: "error",
       // La page fait de même : le serveur refuse une ouverture venue d'un autre site.
       headers: { ...headers, "Content-Type": "application/json", Origin: origin },
       body: JSON.stringify({ token: randomToken(), readerToken: randomToken() }),
@@ -76,7 +90,8 @@ export async function neutralize(origin, id, request = fetch) {
     const body = await response.json().catch(() => ({}));
     if (body.error === "gone") break;
     if (body.error !== "bad-token") {
-      throw new Error(say(`réponse inattendue à un jeton faux\u00a0: ${response.status} ${body.error ?? ""}`, `unexpected answer to a wrong token: ${response.status} ${body.error ?? ""}`));
+      const answer = `${response.status} ${printable(String(body.error ?? ""))}`;
+      throw new Error(say(`réponse inattendue à un jeton faux\u00a0: ${answer}`, `unexpected answer to a wrong token: ${answer}`));
     }
     if (body.attemptsLeft === 0 || body.attemptsLeft === null) break;
   }
@@ -141,11 +156,11 @@ async function ask(question) {
 }
 
 if (import.meta.main) {
-  const fallback = new URL(process.argv[3] ?? `https://${projectConfig.domain}`).origin;
+  const service = new URL(process.argv[3] ?? `https://${projectConfig.domain}`).origin;
   const input = process.argv[2] ?? (await ask(say("Lien ou identifiant du secret\u00a0: ", "Link or secret id: ")));
-  const found = target(input, fallback);
+  const found = target(input, service);
   if (found === null) {
-    console.error(refusal(input));
+    console.error(refusal(input, service));
     process.exit(1);
   }
   const { origin, id } = found;

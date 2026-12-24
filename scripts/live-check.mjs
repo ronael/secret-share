@@ -33,9 +33,10 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 
 /**
  * Le code n'envoie jamais ces en-têtes. Ils mènent ailleurs, chargent autre chose, suivent le
- * visiteur ou font partir de son navigateur des rapports vers un autre site.
+ * visiteur ou font partir de son navigateur des rapports vers un autre site : une règle « pour essayer »
+ * (`…-report-only`) n'interdit rien, mais dit chaque visite à l'adresse qu'elle nomme.
  */
-const UNWANTED_HEADERS = ["refresh", "link", "speculation-rules", "set-cookie", "nel", "report-to", "reporting-endpoints"];
+const UNWANTED_HEADER = /^(?:refresh|link|speculation-rules|set-cookie|nel|report-to|reporting-endpoints|.+-report-only)$/;
 
 /** Ce que voit un visiteur anglophone. Un changement de ces textes casse scripts/e2e.mjs, donc la CI, avant toute mise en ligne. */
 const SCREEN = {
@@ -126,8 +127,8 @@ function comparison(manifest, secure) {
       wrongHeaders.add(name);
       problems.push(say(`${path} : en-tête ${name} absent ou différent de celui du code`, `${path}: ${name} header missing or different from the code's`));
     }
-    for (const name of UNWANTED_HEADERS) {
-      if (!response.headers.has(name) || wrongHeaders.has(name)) continue;
+    for (const name of response.headers.keys()) {
+      if (!UNWANTED_HEADER.test(name) || wrongHeaders.has(name)) continue;
       wrongHeaders.add(name);
       problems.push(say(`${path} : en-tête ${name} ajouté par quelqu'un d'autre que le code`, `${path}: ${name} header added by something other than the code`));
     }

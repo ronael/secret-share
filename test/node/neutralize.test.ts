@@ -46,15 +46,27 @@ describe("lien visé", () => {
 
   it("n'en garde que l'identifiant et l'origine, jamais la clé", () => {
     for (const link of [`${ORIGIN}/#v1.${id}.${KEY}.abcd`, `${ORIGIN}/#v1.${id}.${KEY}.p.abcd`, `${ORIGIN}/%23v1.${id}.${KEY}.abcd`]) {
-      const found = target(link, "https://ailleurs.example");
+      const found = target(link, ORIGIN);
       expect(found).toEqual({ id, origin: ORIGIN });
       expect(JSON.stringify(found)).not.toContain(KEY);
     }
   });
 
+  it("ne contacte jamais le site d'un lien qui n'est pas du service, et dit lequel c'est", () => {
+    // Celui qui signale choisit l'adresse : elle verrait la nôtre, ou répondrait « effacé » à notre place.
+    for (const elsewhere of ["https://ailleurs.example", ORIGIN.replace("https:", "http:"), "https://192.168.1.1", `${ORIGIN}.ailleurs.example`]) {
+      const link = `${elsewhere}/#v1.${id}.${KEY}.abcd`;
+      expect(target(link, ORIGIN), link).toBeNull();
+      expect(refusal(link, ORIGIN), link).toContain(elsewhere);
+      expect(refusal(link, ORIGIN), link).not.toContain(KEY);
+    }
+    const { status, stdout, stderr } = capture(process.execPath, ["scripts/neutralize.mjs", `http://127.0.0.1:9/#v1.${id}.${KEY}.abcd`]);
+    expect([status, stdout, stderr]).toEqual([1, "", expect.stringContaining("http://127.0.0.1:9")]);
+  });
+
   it("se dit à l'écran par son identifiant, sans la clé", () => {
     // Node ne parle jamais à ce port : le script dit ce qu'il va faire, puis échoue.
-    const { status, stdout, stderr } = capture(process.execPath, ["scripts/neutralize.mjs", `http://127.0.0.1:9/#v1.${id}.${KEY}.abcd`]);
+    const { status, stdout, stderr } = capture(process.execPath, ["scripts/neutralize.mjs", `http://127.0.0.1:9/#v1.${id}.${KEY}.abcd`, "http://127.0.0.1:9"]);
     expect([status, stdout]).toEqual([1, expect.stringContaining(id)]);
     expect(stdout + stderr).not.toContain(KEY);
   });
@@ -69,9 +81,9 @@ describe("lien visé", () => {
   it("renvoie au tableau de bord pour une demande de secret, qu'aucun jeton faux n'annule", () => {
     for (const link of [`${ORIGIN}/#d1.${id}.${KEY}.abcd`, `${ORIGIN}/%23r1.${id}.${KEY}.abcd`]) {
       expect(target(link, ORIGIN), link).toBeNull();
-      expect(refusal(link), link).toMatch(/tableau de bord|dashboard/);
+      expect(refusal(link, ORIGIN), link).toMatch(/tableau de bord|dashboard/);
     }
-    expect(refusal("bonjour")).not.toMatch(/tableau de bord|dashboard/);
+    expect(refusal("bonjour", ORIGIN)).not.toMatch(/tableau de bord|dashboard/);
   });
 
   it("parle à l'API comme la page", () => {
@@ -90,7 +102,7 @@ describe("neutralisation", () => {
     expect(opens).toHaveLength(projectConfig.limits.openAttempts);
     const tokens = opens.map(({ init }) => (JSON.parse(String(init.body)) as { token: string }).token);
     expect(new Set(tokens).size).toBe(tokens.length);
-    for (const { init } of calls) expect(new Headers(init.headers).get(SECRET_ID_HEADER)).toBe(id);
+    for (const { init } of calls) expect([new Headers(init.headers).get(SECRET_ID_HEADER), init.redirect]).toEqual([id, "error"]);
     for (const { init } of opens) expect(new Headers(init.headers).get("Origin")).toBe(ORIGIN);
   });
 
@@ -130,7 +142,8 @@ describe("neutralisation", () => {
     const request = async (input: RequestInfo | URL): Promise<Response> =>
       String(input).endsWith(apiPaths.status)
         ? Response.json({ state: "sealed", kind: "text", expiresAt: 1, size: null })
-        : Response.json({ error: "rate-limited" }, { status: 429 });
-    await expect(neutralize(ORIGIN, newSecretId(), request)).rejects.toThrow(/429/);
+        : Response.json({ error: "rate-limited\u001B[2K\r" }, { status: 429 });
+    // Ce que dit le serveur ne peut pas effacer de lignes à l'écran.
+    await expect(neutralize(ORIGIN, newSecretId(), request)).rejects.toThrow(/429 rate-limited\ufffd\[2K\ufffd$/);
   });
 });
