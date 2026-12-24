@@ -26,7 +26,7 @@ describe("un lien suivi", () => {
 
   it("un lien qui ne permet pas de lire y reste : la page se recharge et se garde en favori", () => {
     expect(readArrival(visit({ hash: LINKS.follow }))).toEqual({ arrival: { kind: "follow", fragment: LINKS.follow }, address: null });
-    expect(readArrival(visit({ hash: LINKS.request }))).toEqual({ arrival: { kind: "answer", fragment: LINKS.request }, address: null });
+    expect(readArrival(visit({ hash: LINKS.request }))).toEqual({ arrival: { kind: "answer", fragment: LINKS.request, reader: null }, address: null });
     // Rien de ce que l'onglet gardait avant ne survit à un nouveau lien.
     expect(readArrival(visit({ hash: LINKS.request, state: { link: "x" } })).address).toBe(`/${LINKS.request}`);
   });
@@ -49,7 +49,7 @@ describe("un lien récrit par une application, « # » devenu « %23 »", () => 
 
   it("remet d'aplomb un lien qui ne permet pas de lire", () => {
     expect(readArrival(visit({ pathname: rewritten(LINKS.follow) }))).toEqual({ arrival: { kind: "follow", fragment: LINKS.follow }, address: `/${LINKS.follow}` });
-    expect(readArrival(visit({ pathname: rewritten(LINKS.request) }))).toEqual({ arrival: { kind: "answer", fragment: LINKS.request }, address: `/${LINKS.request}` });
+    expect(readArrival(visit({ pathname: rewritten(LINKS.request) }))).toEqual({ arrival: { kind: "answer", fragment: LINKS.request, reader: null }, address: `/${LINKS.request}` });
   });
 
   it("laisse les autres adresses au Worker", () => {
@@ -59,15 +59,19 @@ describe("un lien récrit par une application, « # » devenu « %23 »", () => 
 });
 
 describe("une page rechargée", () => {
-  const link: KeptLink = { link: LINKS.secret, reader: newReaderToken(), tried: true, asked: true, alone: true, sentLink: LINKS.request };
+  const link: KeptLink = { link: LINKS.secret, reader: newReaderToken(), tried: true, asked: true, alone: true };
   const request: KeptRequest = { request: LINKS.owner, copied: false, byPrivateLink: false };
 
   it("reprend le secret là où il en était, avec le même jeton de lecture", () => {
     expect(readArrival(visit({ state: link, resuming: true }))).toEqual({ arrival: { kind: "secret", fragment: LINKS.secret, kept: link }, address: null });
-    // Un onglet ouvert avant une mise à jour ne dit pas par quel lien on était revenu.
-    const { sentLink, ...older } = link;
-    expect(sentLink).toBe(LINKS.request);
-    expect(readArrival(visit({ state: older, resuming: true })).arrival).toMatchObject({ kind: "secret", kept: { ...older, sentLink: null } });
+  });
+
+  it("à l'adresse d'une demande, ne retrouve qu'un jeton de lecture", () => {
+    const { reader } = link;
+    expect(readArrival(visit({ hash: LINKS.request, state: { reader }, resuming: true }))).toEqual({ arrival: { kind: "answer", fragment: LINKS.request, reader }, address: null });
+    for (const state of [{ reader: "court" }, { request: LINKS.owner }]) {
+      expect(readArrival(visit({ hash: LINKS.request, state, resuming: true }))).toEqual({ arrival: { kind: "answer", fragment: LINKS.request, reader: null }, address: `/${LINKS.request}` });
+    }
   });
 
   it("retrouve la demande, et sait encore si son lien privé avait été copié", () => {

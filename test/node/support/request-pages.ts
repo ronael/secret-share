@@ -42,8 +42,8 @@ export function service() {
     return store;
   };
   const newPage = (arrival: "start" | "damaged" | "exposed" = "start") => createAskStore(actions(null), arrival);
-  const deposit = (text: string) =>
-    createSecret(secrets, { kind: "text", text }, { origin: ORIGIN, archiveName: String, ttlSeconds: requestSeconds, passphrase: null });
+  const deposit = (secret: string | File) =>
+    createSecret(secrets, typeof secret === "string" ? { kind: "text", text: secret } : { kind: "files", files: [secret] }, { origin: ORIGIN, archiveName: String, ttlSeconds: requestSeconds, passphrase: null });
   const read = async (fragment: string) => createUnsealer(secrets, parsed(parseLinkFragment(fragment)))(null);
   return { secrets, requests, passkeys, answerPage, askPage, newPage, deposit, read };
 }

@@ -14,7 +14,7 @@ import {
 import { type PageName, projectConfig, publicPages } from "../project/config/index";
 import { newReaderToken } from "../shared/protocol";
 import type { Route } from "./app/App";
-import { type KeptLink, type KeptRequest, readArrival } from "./app/arrival";
+import { type KeptLink, type KeptReader, type KeptRequest, readArrival } from "./app/arrival";
 import { mount } from "./app/mount";
 import { createStore } from "./core/store";
 import { HttpAnswerDesk } from "./features/answer/adapters/http-answer-desk";
@@ -58,15 +58,15 @@ const { arrival, address } = readArrival({
 if (address !== null) window.history.replaceState(null, "", address);
 
 /** Ce que l'onglet retrouvera s'il est rechargé, à cette adresse ; sans `at`, celle où il est. */
-const keep = (state: KeptLink | KeptRequest, at?: string) => window.history.replaceState(state, "", at);
-const forget = (at?: string) => window.history.replaceState(null, "", at);
+const keep = (state: KeptLink | KeptReader | KeptRequest, at?: string) => window.history.replaceState(state, "", at);
+const forget = () => window.history.replaceState(null, "");
 
 /**
- * Le lien d'une demande, si c'est par lui qu'on est venu. Quand cette demande est la sienne, qu'une passkey
- * ou une phrase de passe a fait retrouver, l'onglet ne retient que lui, sauf le temps que la réponse arrive :
- * on est peut-être chez quelqu'un d'autre, où un onglet fermé se rouvre, et où « Retour » y ramène.
+ * On est venu par le lien d'une demande. Si c'est la sienne, qu'une passkey ou une phrase de passe a fait
+ * retrouver, l'onglet n'ajoute à ce lien que le jeton de lecture, le temps que la réponse arrive : on est
+ * peut-être chez quelqu'un d'autre, où un onglet fermé se rouvre, et où « Retour » y ramène.
  */
-const sentLink = arrival.kind === "answer" ? arrival.fragment : null;
+const bySentLink = arrival.kind === "answer";
 
 // Un autre lien collé dans cet onglet ne change que le fragment : le navigateur
 // ne recharge pas la page. On la recharge pour le lire et le retirer pareil.
@@ -134,23 +134,21 @@ function openSecret(fragment: string, state: Omit<KeptLink, "link">): Route {
     return { name: "open", store: createOpenStore({ name: "invalid-link", reason }, false), asked, alone: false };
   }
   const kept: KeptLink = { ...state, link: fragment };
-  if (state.sentLink === null) keep(kept, projectConfig.paths.open);
+  if (!bySentLink) keep(kept, projectConfig.paths.open);
   const fetcher = new HttpSecretFetcher();
   const unseal = createUnsealer(fetcher, link, { readerToken: reader, onReceived: forget });
   const store = createOpenStore(
     (passphrase) => {
-      keep({ ...kept, tried: true }, projectConfig.paths.open);
+      if (bySentLink) keep({ reader });
+      else keep({ ...kept, tried: true }, projectConfig.paths.open);
       return unseal(passphrase);
     },
     link.hasPassphrase,
     { peek: () => peekSecret(fetcher, link), resumed: tried },
   );
+  // Une fin (déjà ouvert, expiré, refusé) n'a plus rien à reprendre.
   store.subscribe(({ phase }) => {
-    // Une fin (déjà ouvert, expiré, refusé) n'a plus rien à reprendre.
     if (phase.name === "gone" || phase.name === "corrupt" || phase.name === "invalid-link") forget();
-    // Revenu par le lien envoyé, l'onglet n'a de nouveau que lui dès que plus rien n'arrive. Après un essai
-    // manqué, cette page peut recommencer ; rouverte par quelqu'un d'autre, elle ne le pourrait plus.
-    if (state.sentLink !== null && phase.name !== "opening" && phase.name !== "file-downloading") forget(state.sentLink);
   });
   // Un lien déjà ouvert ou expiré le dit dès l'arrivée, sans attendre un clic.
   void store.check();
@@ -195,9 +193,10 @@ function remembered(store: AskRoute["store"]): AskRoute["store"] {
   return store;
 }
 
-/** Une fois arrivée, la réponse s'ouvre à la même place, comme tout autre secret. */
+/** Une fois arrivée, la réponse s'ouvre à la même place, comme tout autre secret ; déjà commencée, l'ouverture reprend avec le même jeton. */
 function waitForAnswer(store: AskRoute["store"]): AskRoute {
-  whenAnswered(store, ({ secret, alone }) => routes.set(openSecret(`#${secret}`, { reader: newReaderToken(), tried: false, asked: true, alone, sentLink })));
+  const reader = bySentLink ? arrival.reader : null;
+  whenAnswered(store, ({ secret, alone }) => routes.set(openSecret(`#${secret}`, { reader: reader ?? newReaderToken(), tried: reader !== null, asked: true, alone })));
   return { name: "ask", store };
 }
 
@@ -264,7 +263,7 @@ function pageRoute(): Route {
 function firstRoute(): Route {
   switch (arrival.kind) {
     case "secret":
-      return openSecret(arrival.fragment, arrival.kept ?? { reader: newReaderToken(), tried: false, asked: false, alone: false, sentLink: null });
+      return openSecret(arrival.fragment, arrival.kept ?? { reader: newReaderToken(), tried: false, asked: false, alone: false });
     case "follow":
       return followSecret(arrival.fragment, false);
     case "answer":
@@ -288,7 +287,7 @@ const routes = createStore<Route>(firstRoute());
 /** La page publique à l'écran ; aucune quand c'est un secret, un suivi, une réponse, ou sa demande retrouvée par le lien envoyé. */
 function pageOf(route: Route): PageName | null {
   if (route.name === "home") return "home";
-  return route.name === "ask" && sentLink === null ? "request" : null;
+  return route.name === "ask" && !bySentLink ? "request" : null;
 }
 
 // Une page publique a une adresse par langue : elle suit le bouton, et rechargée ou envoyée à

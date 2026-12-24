@@ -66,8 +66,11 @@ async function lookForTraces({ hidden, id }) {
   const others = [...Object.keys(sessionStorage), ...(await indexedDB.databases()), ...(await caches.keys())];
   const ownText = (element) => [...element.childNodes].map((node) => (node.nodeType === Node.TEXT_NODE ? node.data : "")).join("");
   const readable = (element) => [ownText(element), ...["title", "placeholder", "alt", "aria-label"].map((name) => element.getAttribute(name))];
+  // Un jeton de lecture, seul, n'ouvre rien ; avec quoi que ce soit d'autre, l'onglet en garde trop.
+  const readerAlone = Object.keys(history.state ?? {}).join() === "reader";
   const traces = {
-    "history.state": history.state !== null,
+    "reader token": readerAlone,
+    "history.state": history.state !== null && !readerAlone,
     storage: stored.length + others.length > 0 || document.cookie !== "",
     title: holds(document.title),
     "link to another site": [...document.links].some((link) => link.origin !== location.origin && holds(link.href)),

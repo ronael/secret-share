@@ -700,8 +700,9 @@ async function openGivenLink(page, privateLink) {
 /**
  * Une demande de secret, de la création à la réponse. La personne qui demande n'a gardé qu'une
  * passkey : elle revient par le lien qu'elle a envoyé, où la page la reconnaît et lui ouvre la
- * réponse. Tant qu'elle ne l'ouvre pas, l'onglet n'en retient rien : rechargé, il ne la reconnaît
- * plus. C'est peut-être l'ordinateur d'un autre, où un onglet fermé se rouvre.
+ * réponse. Rechargé, l'onglet ne la reconnaît plus : c'est peut-être l'ordinateur d'un autre, où un
+ * onglet fermé se rouvre. Si l'ouverture a coupé, il ne garde que de quoi la reprendre, une fois la
+ * personne reconnue de nouveau.
  */
 async function requestProblem(origin) {
   if (!isPublished("request")) return null;
@@ -755,19 +756,11 @@ async function requestProblem(origin) {
       await expectTraces(asker);
       await asker.reload();
       await claim(REQUEST.arrived);
-      // Le temps d'ouvrir, l'onglet garde de quoi reprendre. Rechargé, ou l'ouverture manquée, il n'a plus que le lien envoyé.
-      await asker.route("**/api/open", () => undefined);
-      await press(asker, REQUEST.open);
-      await expectTraces(asker, "history.state");
-      await asker.reload();
-      await asker.getByRole("heading", { name: REQUEST.arrived }).waitFor();
-      await expectTraces(asker);
-      await asker.unroute("**/api/open");
-      await asker.route("**/api/open", (route) => route.abort());
+      // Le serveur ouvre la réponse, qui se perd en route : il ne la redonnera qu'au jeton que garde cet onglet.
+      await asker.route("**/api/open", (route) => route.fetch().then(() => route.abort()), { times: 1 });
       await press(asker, REQUEST.open);
       await asker.getByText(REQUEST.failed).waitFor();
-      await expectTraces(asker);
-      await asker.unroute("**/api/open");
+      await expectTraces(asker, "reader token");
       await asker.reload();
       await claim(REQUEST.arrived);
       // Partie avant que le texte n'arrive, elle ne le trouve pas affiché en revenant ; repartie, il se masque encore.
