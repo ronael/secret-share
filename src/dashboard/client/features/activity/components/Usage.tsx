@@ -1,3 +1,4 @@
+import { secretsAndRequests } from "../../../../../shared/daily-totals";
 import { useStore } from "../../../../../client/core/use-store";
 import { cn } from "../../../../../client/design-system/cn";
 import { Crossfade } from "../../../../../client/design-system/Crossfade";
@@ -25,7 +26,7 @@ function Detail({ name, text, chosen = false }: { name: string; text: string; ch
   );
 }
 
-/** Les trois grandeurs du jour regardé, celle du graphique d'abord à l'œil, puis ses demandes et ses erreurs s'il y en a eu. */
+/** Les trois grandeurs du jour regardé, celle du graphique d'abord à l'œil, puis ses demandes, ses secrets de test et ses erreurs s'il y en a eu. */
 function DayDetails({ day, measure }: { day: PeriodDay | undefined; measure: Measure }) {
   const t = useMessages(activityMessages).usage;
   const format = useFormat();
@@ -42,6 +43,8 @@ function DayDetails({ day, measure }: { day: PeriodDay | undefined; measure: Mea
             <Detail key={each} name={t.short[each]} text={written(format, each, values[each])} chosen={each === measure} />
           ))}
           {day.requests === 0 ? null : <Detail name={t.requests.short} text={format.count(day.requests)} />}
+          {day.mixed ? <Detail name={t.tests.short} text={t.tests.mixed} /> : null}
+          {secretsAndRequests(day.tests) === 0 ? null : <Detail name={t.tests.short} text={format.count(secretsAndRequests(day.tests))} />}
           {day.failed === 0 ? null : <Detail name={t.failures.short} text={t.failures.count(day.failed)} />}
         </dl>
       )}
@@ -61,7 +64,18 @@ function UsageChart({ period, measure }: { period: Period; measure: Measure }) {
     return (last - index) % DAYS_PER_TICK === 0 ? format.shortDay(day) : null;
   }
 
-  const bars = period.days.map(({ day, values, requests, failed }, index): ChartBar => {
+  /** Ce que la bulle montre en plus de la valeur du graphique, dit en mots. */
+  function notes({ requests, tests, mixed, failed }: PeriodDay): string[] {
+    return [
+      requests === 0 ? null : t.requests.said(requests),
+      mixed ? t.tests.saidMixed : null,
+      secretsAndRequests(tests) === 0 ? null : t.tests.said(tests),
+      failed === 0 ? null : t.failures.said(failed),
+    ].filter((note) => note !== null);
+  }
+
+  const bars = period.days.map((shown, index): ChartBar => {
+    const { day, values } = shown;
     const value = values === null ? null : values[measure];
     return {
       id: day,
@@ -69,7 +83,7 @@ function UsageChart({ period, measure }: { period: Period; measure: Measure }) {
       tick: tick(day, index),
       value,
       text: value === null ? t.unknown : written(format, measure, value),
-      notes: [...(requests === 0 ? [] : [t.requests.said(requests)]), ...(failed === 0 ? [] : [t.failures.said(failed)])],
+      notes: notes(shown),
       current: index === last,
     };
   });
@@ -82,6 +96,20 @@ function UsageChart({ period, measure }: { period: Period; measure: Measure }) {
       columns={[t.day, t.measures[measure]]}
       renderDetails={(index) => <DayDetails day={period.days[index]} measure={measure} />}
     />
+  );
+}
+
+/** Ce que le graphique ne montre pas, sur toute la période : les erreurs d'abord, puis ce qui se compte à part. */
+function Notes({ period, length }: { period: Period; length: PeriodLength }) {
+  const t = useMessages(activityMessages).usage;
+  const { failures, requests, tests, mixedUntil } = period;
+  const aboutTests = [secretsAndRequests(tests) === 0 ? null : t.tests.period(tests), mixedUntil === null ? null : t.tests.until(mixedUntil)].filter((text) => text !== null);
+  return (
+    <>
+      {failures === null ? null : <p className="text-foreground">{t.failures.period(failures.total, failures.worst, length)}</p>}
+      {requests === 0 ? null : <p>{t.requests.period(requests, length)}</p>}
+      {aboutTests.length === 0 ? null : <p>{aboutTests.join(" ")}</p>}
+    </>
   );
 }
 
@@ -123,10 +151,9 @@ export function Usage({ store }: { store: ActivityStore }) {
         </Crossfade>
       </div>
       <div className="mt-6 grid gap-2 text-sm text-muted-foreground">
-        {period === undefined || period.failures === null ? null : <p className="text-foreground">{t.failures.period(period.failures.total, period.failures.worst, length)}</p>}
-        {period === undefined || period.requests === 0 ? null : <p>{t.requests.period(period.requests, length)}</p>}
+        {period === undefined ? null : <Notes period={period} length={length} />}
         <p>
-          <Comparison period={period} length={length} /> {t.robot}
+          <Comparison period={period} length={length} />
         </p>
       </div>
     </Card>

@@ -8,13 +8,15 @@ import type { TotalsReader } from "./ports";
 import { type ActivityCheck, activityChecks } from "./usecases/activity-checks";
 import { createHistory, NOTHING, readDays } from "./usecases/history";
 import { type Period, periodOf } from "./usecases/period";
+import { type DayParts, partsOf } from "./usecases/visitors";
 
-export interface Today {
+export interface Today extends DayParts {
   /** Le jour UTC en cours, d'après le service. */
   readonly day: string;
+  /** Tout ce que mesurent les plafonds, secrets de test compris. */
   readonly totals: DayTotals;
   /** Null : le service ne comptait pas encore hier. */
-  readonly yesterday: DayTotals | null;
+  readonly yesterday: DayParts | null;
 }
 
 export interface ActivityState {
@@ -46,8 +48,9 @@ export function createActivityStore(totals: TotalsReader): ActivityStore {
       return { length, measure, answer, figures: null, checks: [{ name: "failures", state }, { name: "budget", state }, { name: "usage", state }] };
     }
     const days = readDays(value);
-    const last = days.at(-1);
-    const today: Today = { day: last?.day ?? "", totals: last?.totals ?? NOTHING, yesterday: days.at(-2)?.totals ?? null };
+    const [last, before] = [days.at(-1), days.at(-2)?.totals ?? null];
+    const counted = last?.totals ?? NOTHING;
+    const today: Today = { day: last?.day ?? "", totals: counted, ...partsOf(counted), yesterday: before === null ? null : partsOf(before) };
     return { length, measure, answer, figures: { today, period: periodOf(days, length) }, checks: activityChecks(days) };
   }
 

@@ -28,7 +28,7 @@ export function Endings({ store }: { store: ActivityStore }) {
   if (period === undefined ? answer.problem !== null : period.ended === 0) return null;
   return (
     <Card title={t.title} lead={period === undefined ? <Placeholder className="w-[18ch]" /> : t.total(period.ended, length)}>
-      <dl className="mt-6 grid flex-1 content-between gap-5">
+      <dl className="mt-6 grid gap-5">
         {ENDINGS.map((ending) => (
           <EndingRow key={ending} ending={ending} period={period} />
         ))}

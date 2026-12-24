@@ -141,14 +141,15 @@ describe("contrôle du site en ligne", () => {
 });
 
 describe("création refusée pour aujourd'hui", () => {
-  /** La page où l'on crée, réduite à ce qu'y fait le contrôle : le lien ne vient jamais, et le site a répondu cela. */
-  function creation(status: number, headers: Record<string, string> = {}, path = "/api/new/text") {
+  /** La page où l'on crée, réduite à ce qu'y fait le contrôle, dans l'ordre noté dans `steps` : le lien ne vient jamais, et le site a répondu cela. */
+  function creation(status: number, headers: Record<string, string> = {}, path = "/api/new/text", steps: unknown[] = []) {
     const listeners: ((response: object) => void)[] = [];
     const answer = { url: () => `https://coffre.example${path}`, status: () => status, headers: () => headers };
     const sender = {
       on: (_event: string, listener: (response: object) => void) => listeners.push(listener),
-      goto: async () => undefined,
-      getByLabel: () => ({ fill: async () => undefined }),
+      goto: async () => steps.push("page reçue"),
+      setExtraHTTPHeaders: async (added: object) => steps.push(added),
+      getByLabel: () => ({ fill: async () => steps.push("secret écrit") }),
       getByRole: () => ({ click: async () => listeners.forEach((listener) => listener(answer)) }),
       getByText: () => ({ textContent: () => Promise.reject(new Error("Timeout 30000ms exceeded.")) }),
     };
@@ -166,6 +167,12 @@ describe("création refusée pour aujourd'hui", () => {
   it("reste un défaut du site quand le service échoue, ou quand autre chose est refusé", async () => {
     expect(await creation(503)).toBe("création d'un texte : Timeout 30000ms exceeded.");
     expect(await creation(429, {}, "/assets/app.js")).toBe("création d'un texte : Timeout 30000ms exceeded.");
+  });
+
+  it("se déclare une fois la page reçue, jamais avant : un site piégé en servirait une autre", async () => {
+    const steps: unknown[] = [];
+    await creation(503, {}, "/api/new/text", steps);
+    expect(steps).toEqual(["page reçue", { "Automated-Check": "1" }, "secret écrit"]);
   });
 });
 

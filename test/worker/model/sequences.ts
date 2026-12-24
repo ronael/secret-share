@@ -43,6 +43,7 @@ export function randomSequence(seed: number): Step[] {
   const dice = new Dice(seed);
   // Un fichier en deux morceaux pèse huit mégaoctets : il est rare, pour que les suites restent rapides.
   const start = dice.oneIn(20) ? "create file2" : dice.pick<Creation>(["create text", "create text", "create file", "create request", "create request"]);
+  const created: Action = dice.oneIn(3) ? `${start} check` : start;
   const isRequest = start === "create request";
   const families = isFile(start) ? [SENDING, ...READING] : READING;
   // Une partie seulement des actions, qui reviennent alors assez pour se combiner.
@@ -53,7 +54,7 @@ export function randomSequence(seed: number): Step[] {
   for (let left = 1 + dice.below(7); left > 0; left--) life.splice(dice.below(life.length + 1), 0, dice.pick(repertoire));
 
   // Seul R2 fait attendre un objet : il répond aux actions d'une demande l'une après l'autre.
-  if (isRequest) return [start, ...life];
+  if (isRequest) return [created, ...life];
   const steps = life.map((action): Step => {
     if (isLonely(action) || dice.oneIn(3)) return action;
     // Une autre action la dispute, et quelques-unes de plus. Une échéance qui passe fait souvent sonner l'alarme au même moment.
@@ -62,7 +63,7 @@ export function randomSequence(seed: number): Step[] {
     const beside = [rival, ...others].filter((other) => !isLonely(other)).flatMap((other): Action[] => (other.startsWith("clock") && dice.oneIn(2) ? [other, "ring"] : [other]));
     return beside.length === 0 ? action : [dice.below(1_000_000), action, ...beside];
   });
-  return dice.oneIn(8) ? [dice.pick(FAULTS), start, ...steps] : [start, ...steps];
+  return dice.oneIn(8) ? [dice.pick(FAULTS), created, ...steps] : [created, ...steps];
 }
 
 /** Cette suite avec une action de moins, puis avec un groupe d'actions simultanées défait. */

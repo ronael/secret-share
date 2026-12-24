@@ -2,7 +2,7 @@
  * Des données inventées, toujours les mêmes, pour voir chaque état du tableau sans attendre
  * qu'il arrive. Elles passent par les mêmes ports que les vraies.
  */
-import { type CountedDay, type DayTotals, type Failures, NO_ENDINGS, NO_FAILURES } from "../../../shared/daily-totals";
+import { type Activity, type CountedDay, type Countries, type DayTotals, type Failures, NO_ACTIVITY, NO_ENDINGS, NO_FAILURES, TOR_COUNTRY, UNKNOWN_COUNTRY } from "../../../shared/daily-totals";
 import { lastUtcDays } from "../../../shared/day";
 import type { TotalsReader } from "../features/activity/ports";
 import type { Refusal } from "../features/entrance/ports";
@@ -51,6 +51,37 @@ function sequence(seed: number): () => number {
   };
 }
 
+/** Le contrôle quotidien crée un texte et un petit fichier, et les ouvre aussitôt. */
+const DAILY_CHECK: Activity = { creations: 2, requests: 0, bytes: projectConfig.limits.countedPartMinBytes, endings: { ...NO_ENDINGS, opened: 2 } };
+
+/** Ce que compte le service : la journée des visiteurs, et ces secrets de test, qui ne viennent d'aucun pays. */
+function counted({ creations, requests = 0, bytes, endings, failures = NO_FAILURES, countries = {} }: DayTotals, checks = DAILY_CHECK): DayTotals {
+  const both = (name: keyof Activity["endings"]) => endings[name] + checks.endings[name];
+  return {
+    creations: creations + checks.creations,
+    requests: requests + checks.requests,
+    bytes: bytes + checks.bytes,
+    endings: { opened: both("opened"), expired: both("expired"), withdrawn: both("withdrawn"), attempts: both("attempts") },
+    failures,
+    checks,
+    countries,
+  };
+}
+
+/** D'où l'on crée d'habitude, sur cent secrets et demandes. */
+const USUAL: Countries = { FR: 60, BE: 13, CH: 9, CA: 7, US: 5, DE: 2, SN: 2, [TOR_COUNTRY]: 1, [UNKNOWN_COUNTRY]: 1 };
+const HUNDRED = Object.entries(USUAL).flatMap(([country, count]) => Array<string>(count).fill(country));
+
+/** Autant de secrets et de demandes, chacun de son pays. */
+function fromAnywhere(created: number, next: () => number): Countries {
+  const countries: Record<string, number> = {};
+  for (let left = created; left > 0; left--) {
+    const country = HUNDRED[Math.floor(next() * HUNDRED.length)] ?? UNKNOWN_COUNTRY;
+    countries[country] = (countries[country] ?? 0) + 1;
+  }
+  return countries;
+}
+
 /** Une journée ordinaire : moins de monde le week-end, un peu plus chaque semaine, et une demande de secret pour huit envois. */
 function ordinary(day: string, progress: number, next: () => number): DayTotals {
   const weekend = [0, 6].includes(new Date(day).getUTCDay());
@@ -58,13 +89,15 @@ function ordinary(day: string, progress: number, next: () => number): DayTotals 
   const expired = Math.round(creations * (0.08 + 0.08 * next()));
   const withdrawn = Math.round(creations * 0.06 * next());
   const attempts = next() > 0.8 ? 1 : 0;
-  return {
+  const requests = Math.round(creations / 8);
+  return counted({
     creations,
-    requests: Math.round(creations / 8),
+    requests,
     bytes: Math.round(creations * (0.6 + 1.2 * next()) * 2_400_000),
     endings: { opened: Math.max(creations - expired - withdrawn - attempts - Math.round(3 * next()), 0), expired, withdrawn, attempts },
-    failures: NO_FAILURES,
-  };
+    // Un tirage à part, qui ne change rien aux autres nombres.
+    countries: fromAnywhere(creations + requests, sequence(creations)),
+  });
 }
 
 const COUNTED = projectConfig.limits.totalsDays;
@@ -84,11 +117,35 @@ function withFailures(all: readonly CountedDay[], daysAgo: Readonly<Record<numbe
   return all.map(({ day, totals }, index) => ({ day, totals: totals === null ? null : { ...totals, failures: { ...NO_FAILURES, ...daysAgo[all.length - 1 - index] } } }));
 }
 
+/** Les mêmes jours, avant que le service ne distingue les secrets de test et les pays, sauf aujourd'hui. */
+function mixed(all: readonly CountedDay[]): readonly CountedDay[] {
+  return all.map(({ day, totals }, index) => {
+    if (totals === null || index === all.length - 1) return { day, totals };
+    const { creations, requests = 0, bytes, endings, failures = NO_FAILURES } = totals;
+    return { day, totals: { creations, requests, bytes, endings, failures } };
+  });
+}
+
 const reading = (all: readonly CountedDay[]): TotalsReader["read"] => (count) => answer(all.slice(-count));
 
-const QUIET_DAY: DayTotals = { creations: 42, requests: 5, bytes: 148_000_000, endings: { opened: 29, expired: 5, withdrawn: 1, attempts: 0 }, failures: NO_FAILURES };
-const BUSY_DAY: DayTotals = { creations: 2_230, requests: 310, bytes: 1_920_000_000, endings: { opened: 310, expired: 6, withdrawn: 2, attempts: 12 }, failures: NO_FAILURES };
-const FIRST_DAYS: DayTotals = { creations: 7, requests: 0, bytes: 12_400_000, endings: { ...NO_ENDINGS, opened: 4, withdrawn: 1 }, failures: NO_FAILURES };
+const QUIET_DAY = counted({
+  creations: 42,
+  requests: 5,
+  bytes: 148_000_000,
+  endings: { opened: 29, expired: 5, withdrawn: 1, attempts: 0 },
+  countries: { FR: 29, BE: 6, CH: 4, CA: 4, US: 2, DE: 1, [TOR_COUNTRY]: 1 },
+});
+const BUSY_DAY = counted({
+  creations: 2_230,
+  requests: 310,
+  bytes: 1_920_000_000,
+  endings: { opened: 310, expired: 6, withdrawn: 2, attempts: 12 },
+  countries: { US: 2_301, FR: 142, BE: 31, GB: 27, CA: 22, CH: 17 },
+});
+/** Des essais avant de mettre en ligne, en plus du contrôle quotidien. */
+const TRIALS: Activity = { creations: 14, requests: 2, bytes: 48_000_000, endings: { ...NO_ENDINGS, opened: 12, withdrawn: 1 } };
+const FIRST_DAYS = counted({ creations: 7, requests: 0, bytes: 12_400_000, endings: { ...NO_ENDINGS, opened: 4, withdrawn: 1 }, countries: { FR: 5, BE: 2 } }, TRIALS);
+const NOBODY_YET = counted(NO_ACTIVITY, TRIALS);
 
 const SOURCE = projectConfig.sourceUrl ?? "";
 const run = (daysAgo: number, passed = true): Run => ({ at: Date.now() - daysAgo * DAY_MS - 4 * HOUR_MS, passed, url: `${SOURCE}/actions` });
@@ -120,7 +177,9 @@ export const SCENARIOS = {
   // Une seule erreur, puis une vraie panne, qui avait eu des signes avant-coureurs.
   accroc: { ...CALM, totals: reading(withFailures(CALM_DAYS, { 0: { open: 1 } })) },
   erreurs: { ...CALM, totals: reading(withFailures(CALM_DAYS, { 0: { create: 14, open: 6, download: 1 }, 1: { create: 2 }, 11: { create: 3, other: 1 } })) },
-  nouveau: { totals: reading(days(3, FIRST_DAYS)), site: answering, repository: () => answer(online(3, 3, 0, runs(3))) },
+  nouveau: { totals: reading(mixed(days(3, FIRST_DAYS))), site: answering, repository: () => answer(online(3, 3, 0, runs(3))) },
+  // Rien que des secrets de test : le site n'a pas encore servi à quelqu'un.
+  essais: { totals: reading(days(1, NOBODY_YET)), site: answering, repository: () => answer(online(1, 1, 0, runs(1))) },
   vide: { totals: reading(days(0, QUIET_DAY)), site: () => answer({ answers: false, status: null }), repository: () => answer(NEVER_ONLINE) },
   partiel: { totals: reading(days(COUNTED, QUIET_DAY)), site: answering, repository: () => failing({ name: "limited", until: Date.now() + 25 * 60 * 1000 })() },
   panne: { totals: NETWORK, site: NETWORK, repository: NETWORK },

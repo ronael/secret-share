@@ -84,7 +84,7 @@ If Cloudflare refuses the European jurisdiction for Durable Objects on your plan
 
 ## The dashboard
 
-Every deployment of the site also carries a private dashboard, at `https://dashboard.<domain>`. It first says, in one sentence, whether anything needs your attention: the site no longer answers, visitors run into errors, the daily check failed or stopped, the daily limit is close, usage is out of the ordinary. It then shows the usage of the last thirty days, in numbers only, and erases a reported link without opening it. Its page queries GitHub without an account, which requires a public repository.
+Every deployment of the site also carries a private dashboard, at `https://dashboard.<domain>`. It first says, in one sentence, whether anything needs your attention: the site no longer answers, visitors run into errors, the daily check failed or stopped, the daily limit is close, usage is out of the ordinary. It then shows the usage of the last thirty days, in numbers only, says which countries secrets come from, and sets apart those the daily check creates. Your own tries, however, count with the visitors: the site does not recognize you. It does not count visits: they are at Cloudflare, and it gives the link. It also erases a reported link, without opening it. Its page queries GitHub without an account, which requires a public repository.
 
 It opens with the passkey. There is no password and no account to create. You create it once, and your password manager or your device keeps it. If you lose it, or want to change it, `pnpm passkey` gives a new link, to approve like the first one. The new passkey replaces the old one and closes the open sessions. Only the dashboard receives the link's code: GitHub, whose log is public, sees only its hash.
 

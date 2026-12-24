@@ -5,10 +5,10 @@
 import { createExecutionContext, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env, WorkerEntrypoint } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
-import { answerToken } from "../../src/crypto";
+import { answerToken, newRequest } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
 import { toBase64Url } from "../../src/shared/base64url";
-import { type DayTotals, type Ending, NO_ENDINGS, NO_FAILURES } from "../../src/shared/daily-totals";
+import { CHECK_HEADER, type DayTotals, type Ending, NO_ACTIVITY, NO_ENDINGS, NO_FAILURES, TOR_COUNTRY, UNKNOWN_COUNTRY } from "../../src/shared/daily-totals";
 import { lastUtcDays, utcDay } from "../../src/shared/day";
 import { ANSWER_BYTES, ENCRYPTED_RECORD_BYTES } from "../../src/shared/layout";
 import { newSecretId, type StartedFileResponse, type StatusResponse } from "../../src/shared/protocol";
@@ -29,6 +29,7 @@ import {
   randomToken,
   readOnce,
   replaceStorage,
+  storedRecord,
   type StoredRequest,
   stubFor,
   withdraw,
@@ -38,10 +39,10 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const operations = () => new Operations(createExecutionContext(), env);
 const status = async (id: string) => (await call("/api/status", { id, origin: null })).json() as StatusResponse;
 
-const NO_USAGE = { creations: 0, requests: 0, bytes: 0 };
+const NOTHING_COUNTED: DayTotals = { ...NO_ACTIVITY, failures: NO_FAILURES, checks: NO_ACTIVITY, countries: {} };
 
 async function today(): Promise<DayTotals> {
-  return (await dailyBudget(env).totals()) ?? { ...NO_USAGE, endings: NO_ENDINGS, failures: NO_FAILURES };
+  return (await dailyBudget(env).totals()) ?? NOTHING_COUNTED;
 }
 
 /** Répond à cette demande : le serveur ne distingue pas le lien chiffré d'un secret de données au hasard. */
@@ -114,6 +115,101 @@ describe("totaux du jour", () => {
     expect(await budget.reserve(0, { creations: 5, bytes: 7 })).toBe("daily-limit");
   });
 
+  it("compte un contrôle automatique dans les totaux, et à part, jusqu'à la fin de son secret", async () => {
+    const budget = env.DAILY_BUDGET.get(env.DAILY_BUDGET.idFromName("jour de contrôle"));
+    const part = projectConfig.limits.countedPartMinBytes;
+    const limits = { creations: 10, bytes: 10 * part };
+    for (const check of [true, true, false, undefined]) expect(await budget.reserve(0, { ...limits, check })).toBe(true);
+    expect([await budget.reserveRequest({ ...limits, check: true }), await budget.reserveRequest(limits)]).toEqual([true, true]);
+    expect([await budget.receive(part, { ...limits, check: true }), await budget.receive(part, limits)]).toEqual([true, true]);
+    for (const check of [true, false, undefined]) await budget.countEnding("opened", check);
+    expect(await budget.totals()).toEqual({
+      creations: 4,
+      requests: 2,
+      bytes: 2 * part,
+      endings: { ...NO_ENDINGS, opened: 3 },
+      failures: NO_FAILURES,
+      checks: { creations: 2, requests: 1, bytes: part, endings: { ...NO_ENDINGS, opened: 1 } },
+      countries: {},
+    });
+    // Se dire contrôle ne donne pas une place de plus une fois la journée pleine.
+    const full = { creations: 6, bytes: 2 * part, check: true };
+    expect([await budget.reserve(0, full), await budget.reserveRequest(full), await budget.receive(1, full)]).toEqual(["daily-limit", "daily-limit", "daily-limit"]);
+  });
+
+  it("reconnaît un contrôle à ce qu'il déclare en créant ; le secret d'un visiteur ne porte aucune marque", async () => {
+    const before = await today();
+    const [visitor, check] = [await createTextSecret("d'un visiteur"), await createTextSecret("d'un contrôle", { [CHECK_HEADER]: "1" })];
+    expect(await storedRecord(visitor.id)).not.toHaveProperty("check");
+    expect(await storedRecord(check.id)).toHaveProperty("check", true);
+    // Qui l'ouvre ne déclare rien : c'est le secret qui sait d'où il vient.
+    await readOnce(visitor);
+    await readOnce(check);
+    await expectEndings(before, { opened: 2 });
+    const { checks } = await today();
+    expect(checks?.creations).toBe((before.checks?.creations ?? 0) + 1);
+    expect(checks?.endings.opened).toBe((before.checks?.endings.opened ?? 0) + 1);
+  });
+
+  it("ne donne aucune part aux contrôles d'une journée commencée par une version qui ne les distinguait pas", async () => {
+    const limits = { creations: 10, bytes: 10, check: true };
+    const begun = async (name: string, key: string, value: object) => {
+      const budget = env.DAILY_BUDGET.get(env.DAILY_BUDGET.idFromName(name));
+      await runInDurableObject(budget, (_instance, { storage }) => storage.kv.put(key, value));
+      expect(await budget.reserve(0, limits)).toBe(true);
+      await budget.countEnding("opened", true);
+      return budget.totals();
+    };
+    // Compté en cours de route, ce qui manque passerait pour des visiteurs.
+    const [created, ended] = [await begun("créé avant", USAGE_KEY, { creations: 4, requests: 1, bytes: 7 }), await begun("fini avant", "endings", { ...NO_ENDINGS, expired: 2 })];
+    expect(created).toEqual({ creations: 5, requests: 1, bytes: 7, endings: { ...NO_ENDINGS, opened: 1 }, failures: NO_FAILURES, countries: {} });
+    expect(ended).toEqual({ ...NO_ACTIVITY, creations: 1, endings: { ...NO_ENDINGS, opened: 1, expired: 2 }, failures: NO_FAILURES, countries: {} });
+  });
+
+  it("compte les secrets et les demandes des visiteurs selon leur pays : ni les contrôles, ni les morceaux de fichiers", async () => {
+    const budget = env.DAILY_BUDGET.get(env.DAILY_BUDGET.idFromName("jour de voyages"));
+    const part = projectConfig.limits.countedPartMinBytes;
+    const from = (country: string) => ({ creations: 6, bytes: 10 * part, country });
+    for (const terms of [from("FR"), from("BE"), from("FR"), { ...from("US"), check: true }]) expect(await budget.reserve(0, terms)).toBe(true);
+    expect([await budget.reserveRequest(from("BE")), await budget.reserveRequest(from(TOR_COUNTRY))]).toEqual([true, true]);
+    expect(await budget.receive(part, from("FR"))).toBe(true);
+    // Refusée, une création ne compte nulle part.
+    expect(await budget.reserve(0, from("FR"))).toBe("daily-limit");
+    expect((await budget.totals())?.countries).toEqual({ FR: 2, BE: 2, [TOR_COUNTRY]: 1 });
+    expect(await runInDurableObject(budget, (_instance, { storage }) => [...storage.kv.list()].map(([key]) => key))).toEqual([USAGE_KEY]);
+  });
+
+  it("compte les pays dès la mise en ligne, sans attendre le lendemain", async () => {
+    const budget = env.DAILY_BUDGET.get(env.DAILY_BUDGET.idFromName("jour des premiers pays"));
+    await runInDurableObject(budget, (_instance, { storage }) => storage.kv.put(USAGE_KEY, { creations: 4, requests: 1, bytes: 7 }));
+    const from = (country: string, check: boolean) => budget.reserve(0, { creations: 10, bytes: 10, country, check });
+    // Rien ne dit d'où venaient ces cinq-là. Le contrôle qui suit la mise en ligne, lui, dit que le compte commence.
+    expect(await budget.totals()).not.toHaveProperty("countries");
+    expect(await from("US", true)).toBe(true);
+    expect(await budget.totals()).toHaveProperty("countries", {});
+    expect(await from("FR", false)).toBe(true);
+    expect(await budget.totals()).toMatchObject({ creations: 6, countries: { FR: 1 } });
+  });
+
+  it.each([
+    ["FR", "FR"],
+    [TOR_COUNTRY, TOR_COUNTRY],
+    [undefined, UNKNOWN_COUNTRY],
+    ["", UNKNOWN_COUNTRY],
+    ["fr", UNKNOWN_COUNTRY],
+    ["France", UNKNOWN_COUNTRY],
+    ["A1", UNKNOWN_COUNTRY],
+  ])("tient le pays de Cloudflare (%j), et n'écrit que deux lettres (%s)", async (given, written) => {
+    const before = (await today()).countries?.[written] ?? 0;
+    const { sealed } = await newRequest();
+    // Cloudflare donne aussi la ville : elle ne va nulle part.
+    const { response } = await postJson("/api/new/request", sealed, { cf: { city: "Lyon", ...(given === undefined ? {} : { country: given }) } });
+    expect(response.status).toBe(201);
+    const { countries = {} } = await today();
+    expect(countries[written]).toBe(before + 1);
+    expect(Object.keys(countries).filter((country) => !/^[A-Z][A-Z1]$/.test(country))).toEqual([]);
+  });
+
   it("compte une seule fois un secret ouvert dont R2 tarde à effacer le contenu", async () => {
     const before = await today();
     const secret = await createTextSecret("effacé en plusieurs fois");
@@ -147,7 +243,7 @@ describe("totaux du jour", () => {
     const { alarm } = await footprint(budget);
     expect(alarm).toBeGreaterThanOrEqual(asked + kept);
     expect(alarm).toBeLessThanOrEqual(Date.now() + kept);
-    expect(await budget.totals()).toEqual({ ...NO_USAGE, endings: { ...NO_ENDINGS, expired: 1 }, failures: NO_FAILURES });
+    expect(await budget.totals()).toEqual({ ...NOTHING_COUNTED, endings: { ...NO_ENDINGS, expired: 1 } });
     expect(await runDurableObjectAlarm(budget)).toBe(true);
     expect(await footprint(budget)).toEqual(NOTHING);
     expect(await budget.totals()).toBeNull();

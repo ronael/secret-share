@@ -59,8 +59,14 @@ interface Tombstone {
   readonly deadline: number;
 }
 
+/** Ce qu'un secret garde de son origine, de sa création à sa fin. */
+interface Marked {
+  /** Un contrôle automatique l'a créé, et l'a déclaré (`CHECK_HEADER`) : sa fin se comptera à part. Le secret d'un visiteur ne porte aucune marque. */
+  check?: true;
+}
+
 /** Un secret complet, scellé ou ouvert. */
-interface WholeSecret {
+interface WholeSecret extends Marked {
   kind: "text" | "file";
   key: string;
   tokenHash: string;
@@ -76,8 +82,8 @@ type ReadyRecord = WholeSecret & { state: "ready" };
 type OpenedRecord = WholeSecret & { state: "opened"; readerHash: string };
 
 type SecretRecord =
-  | { state: "creating"; kind: "text"; key: string; deadline: number }
-  | {
+  | (Marked & { state: "creating"; kind: "text"; key: string; deadline: number })
+  | (Marked & {
       state: "uploading";
       kind: "file";
       key: string;
@@ -93,7 +99,7 @@ type SecretRecord =
       /** Envois encore permis, tous morceaux confondus, assemblage compris. */
       sendsLeft: number;
       deadline: number;
-    }
+    })
   | ReadyRecord
   | OpenedRecord
   | Tombstone;
@@ -132,6 +138,8 @@ interface NewSecretInput {
   readonly tokenHash: string;
   readonly followHash: string | null;
   readonly ttlSeconds: number;
+  /** Créé par un contrôle automatique. */
+  readonly check?: boolean | undefined;
 }
 
 export interface NewTextInput extends NewSecretInput {
@@ -167,6 +175,8 @@ function fromR2<T>(answer: Promise<T>): Promise<T> {
 function isDue(record: SecretRecord): boolean {
   return Date.now() >= record.deadline || (record.state === "gone" && record.cleanup !== null);
 }
+
+const markOf = (check: boolean | undefined): Marked => (check === true ? { check } : {});
 
 /** À l'échéance : expiré s'il attendait encore, ouvert s'il l'était déjà ; rien à dire d'un envoi inachevé. */
 function reasonAtDeadline(record: LiveRecord): Ending | null {
@@ -204,7 +214,8 @@ export class SecretBox extends DurableObject<Env> {
     if (this.load() !== null) return { status: "conflict" };
     const key = projectConfig.storage.textPrefix + input.id;
     const deadline = Date.now() + CREATE_WINDOW_MS;
-    this.save({ state: "creating", kind: "text", key, deadline });
+    const mark = markOf(input.check);
+    this.save({ state: "creating", kind: "text", key, deadline, ...mark });
     await this.ctx.storage.setAlarm(deadline);
     try {
       await fromR2(this.env.BLOBS.put(key, input.ciphertext));
@@ -228,6 +239,7 @@ export class SecretBox extends DurableObject<Env> {
       size: input.ciphertext.byteLength,
       attemptsLeft: projectConfig.limits.openAttempts,
       deadline: expiresAt,
+      ...mark,
     });
     await this.ctx.storage.setAlarm(expiresAt);
     return { status: "created", expiresAt };
@@ -250,6 +262,7 @@ export class SecretBox extends DurableObject<Env> {
       parts: {},
       sendsLeft: (input.partCount + 1) * projectConfig.limits.sendsPerPart,
       deadline,
+      ...markOf(input.check),
     };
     this.save(record);
     await this.ctx.storage.setAlarm(deadline);
@@ -282,8 +295,8 @@ export class SecretBox extends DurableObject<Env> {
       return { status: "gone" };
     }
     if (bytes !== expectedPartBytes(record.size, partNumber)) return { status: "invalid" };
-    // Le volume du jour compte ce qui arrive vraiment, pas ce qui est annoncé.
-    const counted = await dailyBudget(this.env).receive(bytes, daily);
+    // Le volume du jour compte ce qui arrive vraiment, pas ce qui est annoncé, et du même côté que le fichier.
+    const counted = await dailyBudget(this.env).receive(bytes, { ...daily, check: record.check });
     if (counted !== true) return { status: counted };
     // Pendant cette attente, d'autres envois ont pu prendre les derniers permis, le fichier s'assembler, ou l'échéance passer.
     const current = this.load();
@@ -340,6 +353,7 @@ export class SecretBox extends DurableObject<Env> {
       size: record.size,
       attemptsLeft: projectConfig.limits.openAttempts,
       deadline: expiresAt,
+      ...markOf(record.check),
     });
     await this.ctx.storage.setAlarm(expiresAt);
     return { status: "created", expiresAt };
@@ -423,7 +437,7 @@ export class SecretBox extends DurableObject<Env> {
    */
   private async refuse(record: ReadyRecord | OpenedRecord): Promise<OpenResult> {
     const attemptsLeft = record.attemptsLeft - 1;
-    if (attemptsLeft <= 0) await this.destroy(this.cleanupFor(record), record.state === "opened" ? "opened" : "attempts");
+    if (attemptsLeft <= 0) await this.end(record, record.state === "opened" ? "opened" : "attempts");
     else this.save({ ...record, attemptsLeft });
     return { status: "bad-token", attemptsLeft: Math.max(attemptsLeft, 0) };
   }
@@ -444,7 +458,7 @@ export class SecretBox extends DurableObject<Env> {
   async received(readerToken: string): Promise<boolean> {
     const reader = await sha256(fromBase64Url(readerToken));
     const record = this.load();
-    if (isOpenedBy(record, reader)) return this.destroy(this.cleanupFor(record), "opened");
+    if (isOpenedBy(record, reader)) return this.end(record, "opened");
     // Arrivé de justesse : l'alarme a déjà effacé, à l'échéance.
     return record?.state === "gone" && record.cleanup === null && hasReader(record, reader);
   }
@@ -462,7 +476,7 @@ export class SecretBox extends DurableObject<Env> {
     if (record?.state !== "ready" || Date.now() >= record.deadline) return this.gone(record);
     const expected = record.followHash ?? null;
     if (expected === null || !sameBytes(presented, fromBase64Url(expected))) return { status: "bad-token" };
-    await this.destroy(this.cleanupFor(record), "withdrawn");
+    await this.end(record, "withdrawn");
     return { status: "gone", reason: "withdrawn" };
   }
 
@@ -509,7 +523,7 @@ export class SecretBox extends DurableObject<Env> {
     if (request !== null) return request;
     const record = this.load();
     if (record === null || record.state === "gone" || record.state === "opened" || Date.now() >= record.deadline) return { erased: false, reason: this.gone(record).reason };
-    await this.destroy(this.cleanupFor(record), "attempts");
+    await this.end(record, "attempts");
     return { erased: true, reason: "attempts" };
   }
 
@@ -556,7 +570,7 @@ export class SecretBox extends DurableObject<Env> {
     if (cleanup === null) return this.ctx.storage.deleteAll();
     try {
       if (record.state === "gone") await this.clearContent(record, retryMs);
-      else await this.destroy(cleanup, reasonAtDeadline(record), readerHashOf(record));
+      else await this.expire(record);
     } catch (error) {
       // L'objet ne peut plus écrire, quota du jour épuisé par exemple. Le contenu part quand
       // même : l'accès est déjà fermé, et la pierre tombale attendra. Pas un fichier que R2 assemble
@@ -564,6 +578,20 @@ export class SecretBox extends DurableObject<Env> {
       if (!this.assembling) await this.runCleanup(cleanup);
       throw error;
     }
+  }
+
+  /** L'échéance est passée : tout s'efface, et la pierre tombale dit pourquoi. */
+  private expire(record: LiveRecord): Promise<boolean> {
+    const reason = reasonAtDeadline(record);
+    return reason === null ? this.destroy(this.cleanupFor(record)) : this.end(record, reason, readerHashOf(record));
+  }
+
+  /** Le secret se termine : il s'efface, et cette fin s'ajoute aux totaux du jour, du côté où il a été créé. */
+  private end(record: LiveRecord, reason: Ending, readerHash: string | null = null): Promise<boolean> {
+    const erased = this.destroy(this.cleanupFor(record), reason, readerHash);
+    // Une fois la pierre tombale écrite, plus rien ne rappelle cette fonction : chaque fin compte une fois.
+    this.ctx.waitUntil(this.countEnding(reason, record.check));
+    return erased;
   }
 
   /**
@@ -574,8 +602,6 @@ export class SecretBox extends DurableObject<Env> {
   private destroy(cleanup: Cleanup, reason: Ending | null = null, readerHash: string | null = null): Promise<boolean> {
     const tombstone: Tombstone = { state: "gone", cleanup, reason, readerHash, deadline: tombstoneDeadline(Date.now()) };
     this.save(tombstone);
-    // Une fois la pierre tombale écrite, plus rien ne rappelle cette fonction : chaque fin compte une fois.
-    if (reason !== null) this.ctx.waitUntil(this.countEnding(reason));
     return this.clearContent(tombstone, CLEANUP_FIRST_RETRY_MS);
   }
 
@@ -592,9 +618,9 @@ export class SecretBox extends DurableObject<Env> {
   }
 
   /** Ajoute cette fin aux totaux du jour. Personne n'attend ce compteur, et sa panne ne change rien au secret. */
-  private async countEnding(ending: Ending): Promise<void> {
+  private async countEnding(ending: Ending, check: boolean | undefined): Promise<void> {
     try {
-      await dailyBudget(this.env).countEnding(ending);
+      await dailyBudget(this.env).countEnding(ending, check);
     } catch {
       // Le total du jour sera trop bas d'un : le secret, lui, est bien effacé.
     }

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 export interface ShareBarProps {
-  readonly label: string;
+  readonly label: ReactNode;
   readonly value: ReactNode;
   /** La part, écrite : « 82 % ». */
   readonly detail: string;

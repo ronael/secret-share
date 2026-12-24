@@ -191,7 +191,7 @@ export function guidesEn(): GuidesMessages {
       },
       keeper: {
         title: "Who runs this site",
-        body: "Behind this “we” is one person, who pays for the site out of their own pocket. They sell nothing, and the site has no ads and no visitor analytics. The {legal} says how to reach them.",
+        body: "Behind this “we” is one person, who pays for the site out of their own pocket. They sell nothing, and the site has no ads and no trackers. The {legal} says how to reach them.",
         legal: "legal notice",
       },
       otherwise: {
