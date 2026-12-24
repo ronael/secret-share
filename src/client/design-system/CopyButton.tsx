@@ -1,8 +1,9 @@
-import { type Ref, useEffect, useRef, useState } from "react";
+import type { Ref } from "react";
 import { buttonClass, type ButtonSize, type ButtonVariant } from "./Button";
 import { DrawnCheck } from "./DrawnCheck";
 import { Icon } from "./Icon";
 import { Swap } from "./Swap";
+import { useCopy } from "./use-copy";
 
 export interface CopyButtonProps {
   /** Texte à copier, lu au moment du clic. */
@@ -41,9 +42,8 @@ export function CopyButton({
   className,
   ref,
 }: CopyButtonProps) {
-  const [copied, setCopied] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  const { copied: rank, copy } = useCopy();
+  const copied = rank !== null;
 
   const iconSize = size === "lg" ? "size-5" : "size-[1.125rem]";
   const labelClass = shrinks ? "max-[24rem]:sr-only" : undefined;
@@ -53,17 +53,8 @@ export function CopyButton({
         ref={ref}
         type="button"
         onClick={async () => {
-          clearTimeout(timer.current);
-          try {
-            await navigator.clipboard.writeText(value());
-          } catch {
-            setCopied(false);
-            onRefused();
-            return;
-          }
-          setCopied(true);
-          timer.current = setTimeout(() => setCopied(false), 2000);
-          onCopied?.();
+          if (await copy(value())) onCopied?.();
+          else onRefused();
         }}
         className={buttonClass(variant, size, className)}
       >

@@ -82,6 +82,10 @@ export function Envelope({ store, state, asked, firstView }: { store: OpenStore;
   const step = STEPS[phase.name];
   const formId = useId();
   const secretRef = useRef<HTMLParagraphElement>(null);
+  // Copié ou enregistré, la phrase du bas dit ce qu'il reste à faire ; copie refusée, comment s'en passer.
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  // Le secret caché n'est plus sélectionné.
+  if (outcome === "refused" && state.mask !== null) setOutcome(null);
 
   // Un secret ouvert ne reste pas affiché quand on quitte la page : ni dans l'aperçu des
   // onglets, ni pour la personne qui reprend l'appareil.
@@ -106,6 +110,9 @@ export function Envelope({ store, state, asked, firstView }: { store: OpenStore;
                 textRef={secretRef}
                 onHide={() => store.hideText("asked")}
                 onShow={() => store.showText()}
+                // Le reste n'est toujours lisible qu'ici : la phrase du bas ne change pas, sauf après un refus.
+                onLineCopied={() => setOutcome((current) => (current === "refused" ? null : current))}
+                onLineRefused={() => setOutcome("refused")}
               />
             ) : isEnd(phase) ? (
               <EndPanel body={t.end(phase).body} />
@@ -126,7 +133,7 @@ export function Envelope({ store, state, asked, firstView }: { store: OpenStore;
               </ButtonLink>
             </div>
           ) : (
-            <Footer store={store} state={state} phase={phase} formId={formId} secretRef={secretRef} />
+            <Footer store={store} state={state} phase={phase} formId={formId} secretRef={secretRef} outcome={outcome} setOutcome={setOutcome} />
           )}
         </Crossfade>
       </AutoHeight>
@@ -139,22 +146,22 @@ export function Envelope({ store, state, asked, firstView }: { store: OpenStore;
   );
 }
 
+type Outcome = "done" | "shared" | "refused";
+
 interface FooterProps {
   store: OpenStore;
   state: OpenState;
   phase: Exclude<EnvelopePhase, EndPhase>;
   formId: string;
   secretRef: RefObject<HTMLParagraphElement | null>;
+  outcome: Outcome | null;
+  setOutcome: (outcome: Outcome) => void;
 }
 
 /** Le bouton de l'étape, et la phrase à lire avant de le presser. */
-function Footer({ store, state, phase, formId, secretRef }: FooterProps) {
+function Footer({ store, state, phase, formId, secretRef, outcome, setOutcome }: FooterProps) {
   const t = useMessages(openMessages);
   const step = STEPS[phase.name];
-  // Copié ou enregistré, la phrase dit ce qu'il reste à faire ; copie refusée, comment s'en passer.
-  const [outcome, setOutcome] = useState<"done" | "shared" | "refused" | null>(null);
-  // Le secret caché n'est plus sélectionné.
-  if (outcome === "refused" && state.mask !== null) setOutcome(null);
   // Un fichier reçu mais pas encore enregistré serait perdu pour de bon.
   useLeaveWarning(phase.name === "file-downloading" || phase.name === "file-failed" || (phase.name === "file-ready" && !phase.saved));
 

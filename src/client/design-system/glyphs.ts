@@ -17,15 +17,16 @@ export function randomFractions(count: number): Float64Array {
   return out;
 }
 
-const SPACE = /\s/;
+/** Ce que le bruit laisse en place : les blancs, et les signes sans largeur qui isolent un passage écrit dans l'autre sens. */
+export const UNSEEN = /[\s\u2068\u2069]/;
 
-/** Le texte où chaque caractère visible est remplacé par un caractère au hasard (les blancs restent). */
+/** Le texte où chaque caractère visible est remplacé par un caractère au hasard. */
 export function scramble(chars: readonly string[]): string {
   const noise = randomGlyphs(chars.length);
   let out = "";
   for (let i = 0; i < chars.length; i++) {
     const char = chars[i] ?? "";
-    out += SPACE.test(char) ? char : (noise[i] ?? "");
+    out += UNSEEN.test(char) ? char : (noise[i] ?? "");
   }
   return out;
 }

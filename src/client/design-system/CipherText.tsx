@@ -1,11 +1,10 @@
 import { useReducedMotion } from "motion/react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { randomFractions, randomGlyphs, scramble } from "./glyphs";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { randomFractions, randomGlyphs, scramble, UNSEEN } from "./glyphs";
 
 /** Au-delà, la fin du texte apparaît d'un coup : le mouvement reste fluide. */
 const ANIMATED_CHARS = 1200;
 const FRAME_MS = 42;
-const SPACE = /\s/;
 
 export interface CipherTextProps {
   text: string;
@@ -18,6 +17,23 @@ export interface CipherTextProps {
   onDone?: (() => void) | undefined;
   /** Sur une seule ligne, que son conteneur coupe si elle est trop longue. */
   oneLine?: boolean;
+  /** Une boîte vide par ligne, quand chacune a sa place : le texte s'écrit dedans. */
+  children?: ReactNode;
+}
+
+/**
+ * Le bruit n'a ni la largeur du texte, ni ses retours à la ligne : tant qu'il en reste, chaque ligne
+ * tient la place de son texte. Rend de quoi la libérer.
+ */
+function holdPlaces(boxes: readonly HTMLElement[]): () => void {
+  for (const box of boxes) {
+    const { width, height } = getComputedStyle(box);
+    // Un pixel de plus : la ligne la plus longue tient tout juste, un arrondi la couperait.
+    Object.assign(box.style, { minWidth: width, maxWidth: `calc(${width} + 1px)`, height, overflow: "clip" });
+  }
+  return () => {
+    for (const box of boxes) Object.assign(box.style, { minWidth: "", maxWidth: "", height: "", overflow: "" });
+  };
 }
 
 /**
@@ -26,7 +42,7 @@ export interface CipherTextProps {
  * lisent que le résultat. Il n'est pas à traduire : la traduction du navigateur
  * enverrait le secret à un service en ligne.
  */
-export function CipherText({ text, mode, onDone, oneLine = false }: CipherTextProps) {
+export function CipherText({ text, mode, onDone, oneLine = false, children }: CipherTextProps) {
   const ref = useRef<HTMLSpanElement>(null);
   const reduce = useReducedMotion() ?? false;
   const [settled, setSettled] = useState(false);
@@ -38,16 +54,29 @@ export function CipherText({ text, mode, onDone, oneLine = false }: CipherTextPr
   useLayoutEffect(() => {
     const element = ref.current;
     if (element === null) return;
+    const boxes = Array.from(element.querySelectorAll<HTMLElement>(":scope > *"));
+    const write = (shown: string) => {
+      if (boxes.length === 0) {
+        element.textContent = shown;
+        return;
+      }
+      // Chaque ligne garde son retour à la ligne : une ligne vide tient sa place.
+      const lines = shown.split(/(?<=\n)/);
+      for (const [index, box] of boxes.entries()) box.textContent = lines[index] ?? "";
+    };
     const chars = Array.from(text);
     const final = mode === "decipher" ? text : scramble(chars);
     setSettled(false);
     if (reduce || chars.length === 0) {
-      element.textContent = final;
+      write(final);
       setSettled(true);
       done.current?.();
       return;
     }
 
+    // Écrit le temps d'être mesuré, sans jamais être peint.
+    write(final);
+    const freePlaces = holdPlaces(boxes);
     const head = chars.slice(0, ANIMATED_CHARS);
     const total = mode === "decipher" ? Math.min(1100, Math.max(620, 420 + head.length * 9)) : 640;
     // Chaque caractère bascule à son heure : une vague de gauche à droite, un peu irrégulière.
@@ -60,7 +89,8 @@ export function CipherText({ text, mode, onDone, oneLine = false }: CipherTextPr
     const draw = (now: number) => {
       const elapsed = now - start;
       if (elapsed >= total) {
-        element.textContent = final;
+        write(final);
+        freePlaces();
         setSettled(true);
         done.current?.();
         return;
@@ -73,15 +103,18 @@ export function CipherText({ text, mode, onDone, oneLine = false }: CipherTextPr
           const char = head[i] ?? "";
           const turned = elapsed >= (turnAt[i] ?? 0);
           const showPlain = mode === "decipher" ? turned : !turned;
-          out += SPACE.test(char) || showPlain ? char : (noise[i] ?? "");
+          out += UNSEEN.test(char) || showPlain ? char : (noise[i] ?? "");
         }
-        element.textContent = out;
+        write(out);
       }
       frame = requestAnimationFrame(draw);
     };
-    element.textContent = mode === "decipher" ? scramble(head) : head.join("");
+    write(mode === "decipher" ? scramble(head) : head.join(""));
     frame = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      freePlaces();
+    };
   }, [text, mode, reduce]);
 
   return (
@@ -96,7 +129,9 @@ export function CipherText({ text, mode, onDone, oneLine = false }: CipherTextPr
         translate="no"
         aria-hidden={mode === "encipher" || !settled ? true : undefined}
         className={oneLine ? "whitespace-pre" : "break-words whitespace-pre-wrap"}
-      />
+      >
+        {children}
+      </span>
     </>
   );
 }

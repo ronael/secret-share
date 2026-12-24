@@ -1,19 +1,14 @@
 import { AnimatePresence, m } from "motion/react";
-import { type CSSProperties, type RefObject, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useId, useLayoutEffect, useRef } from "react";
 import { Button } from "../../../design-system/Button";
-import { CipherText } from "../../../design-system/CipherText";
-import { cn } from "../../../design-system/cn";
-import { scramble } from "../../../design-system/glyphs";
 import { Icon } from "../../../design-system/Icon";
-import { EXIT, SPRING_SWAP } from "../../../design-system/motion";
+import { FADE } from "../../../design-system/motion";
 import { Panel, PanelBody, PanelHeader } from "../../../design-system/Panel";
 import { ScrollArea } from "../../../design-system/ScrollArea";
 import { useMessages } from "../../../i18n/context";
 import { openMessages } from "../messages";
 import type { Mask } from "../store";
-import { fitText } from "../text-fit";
-
-const FADE = { initial: { opacity: 0 }, animate: { opacity: 1, transition: SPRING_SWAP }, exit: { opacity: 0, transition: EXIT } };
+import { SecretText } from "./SecretText";
 
 export interface TextPanelProps {
   text: string;
@@ -23,24 +18,17 @@ export interface TextPanelProps {
   textRef: RefObject<HTMLParagraphElement | null>;
   onHide: () => void;
   onShow: () => void;
+  onLineCopied: () => void;
+  onLineRefused: () => void;
 }
 
-/**
- * Le secret déchiffré, là où se trouvait le cachet. Caché, il n'est plus dans la page :
- * du bruit de la même longueur tient sa place, pour que rien ne bouge, et ni une
- * capture, ni une recherche, ni un lecteur d'écran ne peuvent l'y trouver.
- */
-export function TextPanel({ text, mask, textRef, onHide, onShow }: TextPanelProps) {
+/** Le secret déchiffré, là où se trouvait le cachet ; on peut le masquer, et le remontrer. */
+export function TextPanel({ text, mask, textRef, onHide, onShow, onLineCopied, onLineRefused }: TextPanelProps) {
   const t = useMessages(openMessages);
   const hidden = mask !== null;
   const labelId = useId();
   const root = useRef<HTMLDivElement>(null);
   const reveal = useRef<HTMLButtonElement>(null);
-  const decoy = useMemo(() => (hidden ? scramble(Array.from(text)) : null), [hidden, text]);
-  const fit = useMemo(() => fitText(text), [text]);
-  // Le texte se déchiffre sous les yeux à l'ouverture seulement : remontré, il est là tout de suite.
-  const [arriving, setArriving] = useState(true);
-  if (hidden && arriving) setArriving(false);
 
   // Le bouton pressé laisse sa place : le focus suit, au bouton qui remontre ou au texte remontré.
   const wasHidden = useRef(hidden);
@@ -72,31 +60,8 @@ export function TextPanel({ text, mask, textRef, onHide, onShow }: TextPanelProp
       </PanelHeader>
       <PanelBody noise={hidden ? "calm" : null} tall>
         <div inert={hidden} className="grid min-w-0 items-center">
-          <ScrollArea label={t.text.region} className="max-h-[min(45svh,28rem)] px-5 pt-2 pb-6 sm:px-7 sm:pb-8">
-            <div className="@container">
-              <p
-                ref={textRef}
-                tabIndex={-1}
-                style={fit === null ? undefined : ({ "--fit": fit.size } as CSSProperties)}
-                className={cn(
-                  "mx-auto w-fit max-w-full font-mono text-[0.9375rem] leading-[calc(1.2em+0.45rem)] text-ink-foreground outline-none [tab-size:4]",
-                  fit?.where === "any" && "text-[length:var(--fit)]",
-                  fit?.where === "wide" && "@min-[30rem]:text-[length:var(--fit)]",
-                  "transition-opacity duration-200 ease-exit",
-                  hidden && "opacity-0",
-                )}
-              >
-                {decoy !== null ? (
-                  <span className="break-words whitespace-pre-wrap">{decoy}</span>
-                ) : arriving ? (
-                  <CipherText text={text} mode="decipher" />
-                ) : (
-                  <span translate="no" className="break-words whitespace-pre-wrap">
-                    {text}
-                  </span>
-                )}
-              </p>
-            </div>
+          <ScrollArea label={t.text.region} className="max-h-[min(45svh,28rem)] scroll-pt-8 scroll-pb-12 px-5 pt-2 pb-6 sm:px-7 sm:pb-8">
+            <SecretText ref={textRef} text={text} hidden={hidden} onLineCopied={onLineCopied} onLineRefused={onLineRefused} />
           </ScrollArea>
         </div>
         <AnimatePresence initial={false}>

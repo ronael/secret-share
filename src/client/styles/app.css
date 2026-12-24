@@ -313,6 +313,10 @@
       outline: 2px solid Highlight;
       outline-offset: -3px;
     }
+    /* La valeur que copie le bouton au bout de sa ligne. */
+    :has(> button:is(:hover, :focus-visible)) bdi {
+      outline: 2px solid Highlight;
+    }
     /* Les surfaces que seule une ombre délimitait gardent un bord. */
     .shadow-card,
     .shadow-window {

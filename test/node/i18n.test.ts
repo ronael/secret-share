@@ -198,7 +198,7 @@ function everyText(locale: Locale): Texts {
       ...CLAIM_PROBLEMS.map((problem) => answer.own.problem(problem)),
       ...ANSWER_ENDS.flatMap((phase) => Object.values(answer.end(phase))),
     ],
-    received: [open.file.riskyInside("exe")],
+    received: [open.file.riskyInside("exe"), open.text.copyValue("x"), open.text.copyLine(2)],
     chunks: [landing.files.chunks(40)],
     unpadded: [landing.proof.unpadded("33 x")],
   };
