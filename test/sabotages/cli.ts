@@ -94,12 +94,45 @@ export default [
 
   // I44 : à la bonne instance, en HTTPS vérifié, et pas ailleurs sans le dire.
   {
+    title: "Accepte un certificat que son serveur s'est fait lui-même, pour une instance chez soi",
+    breaks: "I44",
+    file: "src/cli/adapters/http.ts",
+    before: "        timeout: silenceMs,",
+    after: "        timeout: silenceMs,\n        rejectUnauthorized: false,",
+    caughtBy: "test/node/cli/http.test.ts",
+  },
+  {
+    title: "Accepte le certificat d'un autre nom, pour joindre une instance par son adresse IP",
+    breaks: "I44",
+    file: "src/cli/adapters/http.ts",
+    before: "        timeout: silenceMs,",
+    after: "        timeout: silenceMs,\n        checkServerIdentity: () => undefined,",
+    caughtBy: "test/node/cli/http.test.ts",
+  },
+  {
+    title: "Suit une redirection, comme un navigateur",
+    breaks: "I44",
+    file: "src/cli/adapters/http.ts",
+    before: "    if (status >= 200 && status < 300) return atMost(maxBytes, response);",
+    after: `    if (status >= 200 && status < 300) return atMost(maxBytes, response);
+    if (response.headers.location !== undefined) return this.askBytes({ ...demand, path: response.headers.location }, maxBytes);`,
+    caughtBy: "test/node/cli/http.test.ts",
+  },
+  {
     title: "Lit une réponse en entier, quelle que soit sa taille",
     breaks: "I44",
     file: "src/cli/adapters/http.ts",
     before: '      if (left < 0) throw new ApiError("too-large", response.statusCode ?? 0);\n',
     after: "",
     caughtBy: "test/node/cli/http.test.ts",
+  },
+  {
+    title: "Accepte http:// pour une adresse qui commence comme un réseau local",
+    breaks: "I44",
+    file: "src/cli/links.ts",
+    before: '(url.protocol === "http:" && isLocal(url))',
+    after: String.raw`(url.protocol === "http:" && (isLocal(url) || /^(?:10|192\.168)\./.test(url.hostname)))`,
+    caughtBy: "test/node/cli/links.test.ts",
   },
 
   // I48 : rien n'agit sur le terminal, et rien ne s'écrit en plus.

@@ -1,5 +1,7 @@
 /** Ce que l'outil demande au serveur, et ce qu'il fait quand la connexion lâche : contre un vrai serveur HTTP, sur ce poste. */
+import { generateKeyPairSync, sign } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { createServer as createSecureServer, globalAgent } from "node:https";
 import type { AddressInfo } from "node:net";
 import { buffer } from "node:stream/consumers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -126,6 +128,49 @@ describe("une instance piégée", () => {
     // Un bloc de plus que le plus gros fichier : rien n'est même demandé.
     await expect(download(100_097_904)).rejects.toMatchObject({ code: "too-large" });
     expect(asked).toHaveLength(1);
+  });
+});
+
+/** Un certificat que son serveur s'est fait lui-même, à ce nom : ce que présente qui se met à la place du service. */
+function selfSigned(name: string) {
+  const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const der = (tag: number, ...content: Uint8Array[]) => {
+    const body = Buffer.concat(content);
+    return Buffer.concat([Buffer.from([tag, 0x82, body.length >> 8, body.length & 0xff]), body]);
+  };
+  const sequence = (...content: Uint8Array[]) => der(0x30, ...content);
+  const ecdsaWithSha256 = sequence(Buffer.from("06082a8648ce3d040302", "hex"));
+  const commonName = sequence(der(0x31, sequence(Buffer.from("0603550403", "hex"), der(0x0c, Buffer.from(name)))));
+  const validity = sequence(der(0x17, Buffer.from("200101000000Z")), der(0x17, Buffer.from("491231235959Z")));
+  const body = sequence(der(0x02, Buffer.from([1])), ecdsaWithSha256, commonName, validity, commonName, publicKey.export({ type: "spki", format: "der" }));
+  const signed = sequence(body, ecdsaWithSha256, der(0x03, Buffer.from([0]), sign("sha256", body, privateKey)));
+  return { key: privateKey.export({ type: "pkcs8", format: "pem" }), cert: `-----BEGIN CERTIFICATE-----\n${signed.toString("base64")}\n-----END CERTIFICATE-----` };
+}
+
+describe("en https", () => {
+  it("ne dit rien à un serveur dont le certificat ne prouve pas qui il est", async ({ onTestFinished }) => {
+    const certificate = selfSigned("localhost");
+    let reached = 0;
+    const secure = createSecureServer(certificate, (request, response) => {
+      reached += 1;
+      answers({ state: "gone" })(response, request);
+    });
+    await new Promise<void>((resolve) => secure.listen(0, "127.0.0.1", resolve));
+    onTestFinished(() => {
+      delete globalAgent.options.ca;
+      secure.closeAllConnections();
+      secure.close();
+    });
+    const ask = (host: string) => {
+      origin = `https://${host}:${(secure.address() as AddressInfo).port}`;
+      return connect(PATIENT).status(id);
+    };
+    await expect(ask("localhost")).rejects.toMatchObject({ code: "network", cause: { code: "DEPTH_ZERO_SELF_SIGNED_CERT" } });
+    // Ce poste le reconnaît maintenant, mais il ne vaut que pour son nom.
+    globalAgent.options.ca = certificate.cert;
+    await expect(ask("127.0.0.1")).rejects.toMatchObject({ code: "network", cause: { code: "ERR_TLS_CERT_ALTNAME_INVALID" } });
+    expect(reached).toBe(0);
+    expect(await ask("localhost")).toEqual({ state: "gone" });
   });
 });
 
