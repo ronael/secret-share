@@ -80,7 +80,7 @@ function commands({ caughtBy, file }, text) {
   return [BUILD, test];
 }
 
-const run = (cwd, [command, ...args]) => spawnSync(command, args, { cwd, encoding: "utf8", env: { ...process.env, WRANGLER_SEND_METRICS: "false", CI: "1" }, maxBuffer: 1 << 28 });
+const run = (cwd, [command, ...args]) => spawnSync(command, args, { cwd, encoding: "utf8", env: { ...process.env, WRANGLER_SEND_METRICS: "false", CI: "1", FIRST_PROBLEM_ONLY: "1" }, maxBuffer: 1 << 28 });
 
 /** Une faute mal écrite, que rien n'exécute : elle ferait échouer n'importe quel test. */
 const UNREADABLE = /\b(?:SyntaxError|Transform failed|PARSE_ERROR|Failed to parse)\b/;

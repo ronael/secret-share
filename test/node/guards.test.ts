@@ -194,6 +194,13 @@ describe("garde-fous : la CI", () => {
     expect(settings(".github/workflows/ci.yml")).toContain("    needs: [check, build]");
   });
 
+  it("ne donne à la CI aucun réglage qui raccourcirait un contrôle", () => {
+    // « FIRST_PROBLEM_ONLY » saute le tableau de bord, « DRAWS » compte les suites tirées au hasard.
+    const [, ...blocks] = settings(".github/workflows/ci.yml").join("\n").split(/^ +env:\n/m);
+    const names = blocks.flatMap((block) => block.split(/^(?! {6,10}[A-Z_]+: )/m).slice(0, 1).join("").match(/[A-Z_]+(?=: )/g) ?? []);
+    expect(names).toEqual(["WRANGLER_SEND_METRICS", "BASE", "HEAD_SHA"]);
+  });
+
   it("ne lance à côté du jeton Cloudflare que ce qui s'en sert : ni construction, ni script d'installation", () => {
     const alone = ["checkout", "setup-node", "corepack enable", "pnpm install --frozen-lockfile --ignore-scripts"];
     const page = ["checkout", "setup-node", "node scripts/deploy.mjs --summary"];

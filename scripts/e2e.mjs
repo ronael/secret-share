@@ -798,16 +798,23 @@ async function requestProblem(origin) {
 }
 
 const service = await startWorker("wrangler.jsonc", { ...LOCAL, DEV_SKIP_ACCESS: "1" });
-let problems;
+/** Une faute volontaire est-elle à l'essai ? Le premier problème suffit alors à la refuser. */
+const firstOnly = process.env.FIRST_PROBLEM_ONLY === "1";
+const problems = [];
 try {
   const { origin } = await service.url;
-  const journeys = [await withdrawalProblem(origin), await publicPagesProblem(origin)].filter((problem) => problem !== null);
-  problems = [...(await checkLiveSite(origin)), ...journeys, ...(await recordedVisitProblems(origin))];
-  // Si le parcours a échoué, ses comptes ne veulent plus rien dire.
-  const board = problems.length === 0 ? await dashboardProblem(origin) : null;
-  if (board !== null) problems.push(board);
-  // Après le tableau, qui n'attend pas ces secrets-là dans ses comptes.
-  problems.push(...[await severalFilesProblem(origin), await longTextProblem(origin), await requestProblem(origin), await phoneProblem(origin), await keyboardProblem(origin)].filter((problem) => problem !== null), ...leaks(origin));
+  const counted = [withdrawalProblem, publicPagesProblem, checkLiveSite, recordedVisitProblems];
+  const others = [severalFilesProblem, longTextProblem, requestProblem, phoneProblem, keyboardProblem];
+  // Pendant un sabotage (scripts/sabotage.mjs), les écrans où passe un secret viennent d'abord, et le tableau de bord,
+  // dont les comptes supposent l'autre ordre, attend le parcours ordinaire.
+  const journeys = firstOnly ? [...others.toReversed(), ...counted] : [...counted, dashboardProblem, ...others];
+  for (const journey of journeys) {
+    if (firstOnly && problems.length > 0) break;
+    // Si le parcours a échoué, ses comptes ne veulent plus rien dire.
+    if (journey === dashboardProblem && problems.length > 0) continue;
+    problems.push(...[(await journey(origin)) ?? []].flat());
+  }
+  problems.push(...leaks(origin));
 } finally {
   await service.dispose();
   await rm(registry, { recursive: true, force: true });
