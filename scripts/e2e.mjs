@@ -103,6 +103,7 @@ const KEYBOARD = {
   input: "File to send",
   cancel: "Cancel",
   request: "Create the request",
+  ready: "The request is ready to send.",
   copy: "Copy the link",
   copied: "Link to send copied.",
   choose: "Choose",
@@ -213,7 +214,7 @@ async function keyboardProblem(origin) {
     return await stage(say("au clavier", "with the keyboard"), async () => {
       const page = await visitor(browser);
       const button = (name) => page.getByRole("button", { name, exact: true });
-      const focused = (target) => target.and(page.locator(":focus")).waitFor();
+      const focused = (target) => target.and(target.page().locator(":focus")).waitFor();
       const write = page.getByLabel(KEYBOARD.write, { exact: true });
       const { creation, paths } = projectConfig;
       await page.goto(new URL(creation === "private" ? paths.create : paths.open, origin).href);
@@ -244,7 +245,10 @@ async function keyboardProblem(origin) {
       const asker = await visitor(browser);
       await asker.context().grantPermissions(["clipboard-write"], { origin });
       await asker.goto(new URL(projectConfig.pages.request.en.path, origin).href);
-      for (const name of [KEYBOARD.request, KEYBOARD.copy]) await asker.getByRole("button", { name, exact: true }).press("Enter");
+      await asker.getByRole("button", { name: KEYBOARD.request, exact: true }).press("Enter");
+      // Le nouveau titre n'arrive qu'une fois l'ancien effacé, et prend le focus pour s'annoncer : personne n'écrit si vite, sauf ce parcours.
+      await focused(asker.getByRole("heading", { name: KEYBOARD.ready }));
+      await asker.getByRole("button", { name: KEYBOARD.copy, exact: true }).press("Enter");
       // La page change de titre au retour seulement si le lien est parti, donc une fois la copie finie : le presse-papiers prend parfois son temps.
       await asker.getByText(KEYBOARD.copied, { exact: true }).waitFor();
       await asker.getByRole("button", { name: KEYBOARD.choose, exact: true }).press("Enter");
