@@ -80,7 +80,7 @@ export class RequestDesk {
     return deadline;
   }
 
-  /** Ce que voit qui a reçu le lien. Lire n'écrit rien. */
+  /** Ce que voit qui a reçu le lien. Lire n'écrit rien, tant que la demande court. */
   status(): RequestStatusResult {
     const found = this.current();
     if ("status" in found) return found;
@@ -178,12 +178,18 @@ export class RequestDesk {
     return true;
   }
 
-  /** La demande si elle court encore, sinon pourquoi elle n'est plus là, que l'alarme ait déjà sonné ou non. */
+  /**
+   * La demande si elle court encore, sinon pourquoi elle n'est plus là, que l'alarme ait déjà sonné ou non. Échue,
+   * elle s'efface ici si l'alarme ne l'a pas fait, comme un secret (`SecretBox.gone`) : dans ce même tour, avant que
+   * la réponse parte.
+   */
   private current(): LiveRequest | RequestGone {
     const record = this.load();
     if (record === null) return { status: "gone", reason: null };
+    const isLate = Date.now() >= record.deadline;
+    if (isLate) this.alarm().catch(() => undefined);
     if (record.state === "gone") return { status: "gone", reason: record.reason };
-    return Date.now() < record.deadline ? record : { status: "gone", reason: "expired" };
+    return isLate ? { status: "gone", reason: "expired" } : record;
   }
 
   /**

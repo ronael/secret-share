@@ -343,7 +343,7 @@ export class SecretBox extends DurableObject<Env> {
 
   // --- Ouverture -------------------------------------------------------------
 
-  /** Lecture seule : ne consomme ni le secret ni ses essais, et n'efface rien. */
+  /** Ne consomme ni le secret ni ses essais, et n'écrit rien tant qu'il attend. */
   async status(): Promise<StatusResult> {
     const record = this.load();
     if (record?.state !== "ready" || Date.now() >= record.deadline) return this.gone(record);
@@ -362,10 +362,7 @@ export class SecretBox extends DurableObject<Env> {
 
     const found = this.load();
     if (found?.state !== "ready" && !isOpenedBy(found, reader)) return this.gone(found, reader);
-    if (Date.now() >= found.deadline) {
-      await this.expire(found);
-      return this.gone(this.load(), reader);
-    }
+    if (Date.now() >= found.deadline) return this.gone(found, reader);
     if (!sameBytes(presented, fromBase64Url(found.tokenHash))) return this.refuse(found);
 
     // Un texte part avec la réponse. Il est lu avant l'ouverture : si R2 ne répond pas,
@@ -375,10 +372,7 @@ export class SecretBox extends DurableObject<Env> {
     // Pendant cette attente, une autre page a pu ouvrir le secret, ou l'échéance passer.
     const record = this.load();
     if (record?.state !== "ready" && !isOpenedBy(record, reader)) return this.gone(record, reader);
-    if (Date.now() >= record.deadline) {
-      await this.expire(record);
-      return this.gone(this.load(), reader);
-    }
+    if (Date.now() >= record.deadline) return this.gone(record, reader);
     if (record.kind === "text" && ciphertext === null) {
       await this.destroy(this.cleanupFor(record));
       return { status: "gone", reason: null };
@@ -421,10 +415,7 @@ export class SecretBox extends DurableObject<Env> {
     const reader = await sha256(fromBase64Url(readerToken));
     const record = this.load();
     const mine = isOpenedBy(record, reader);
-    if (mine && Date.now() >= record.deadline) {
-      await this.expire(record);
-      return this.gone(this.load(), reader);
-    }
+    if (mine && Date.now() >= record.deadline) return this.gone(record, reader);
     if (mine && record.kind === "file") return { status: "ok", key: record.key };
     // Il attend encore, ou c'est un texte, parti avec l'ouverture : rien à télécharger, mais rien de perdu.
     if (mine || (record?.state === "ready" && Date.now() < record.deadline)) return { status: "gone", reason: null };
@@ -498,7 +489,7 @@ export class SecretBox extends DurableObject<Env> {
     const request = await this.desk.neutralize();
     if (request !== null) return request;
     const record = this.load();
-    if (record?.state !== "ready" || Date.now() >= record.deadline) return { erased: false, reason: this.gone(record).reason };
+    if (record?.state !== "ready" || Date.now() >= record.deadline) return { erased: false, reason: (await this.gone(record)).reason };
     await this.destroy(this.cleanupFor(record), "attempts");
     return { erased: true, reason: "attempts" };
   }
@@ -533,11 +524,16 @@ export class SecretBox extends DurableObject<Env> {
   // --- Interne -------------------------------------------------------------
 
   /**
-   * Pourquoi le secret n'est plus là, sans rien modifier. La page qui l'avait ouvert sans
-   * tout recevoir l'apprend : elle croirait sinon que quelqu'un d'autre l'a lu.
+   * Pourquoi le secret n'est plus là. La page qui l'avait ouvert sans tout recevoir l'apprend :
+   * elle croirait sinon que quelqu'un d'autre l'a lu.
+   *
+   * Échu, il s'efface d'abord, si l'alarme ne l'a pas fait. Elle tarde, ou elle a renoncé : quand
+   * l'objet ne peut plus écrire, Cloudflare ne la rejoue que quelques minutes, puis plus jamais. Si
+   * c'est encore impossible, la réponse n'en dit rien, et l'appel suivant recommence.
    */
-  private gone(record: SecretRecord | null, reader: Uint8Array<ArrayBuffer> | null = null): Gone {
+  private async gone(record: SecretRecord | null, reader: Uint8Array<ArrayBuffer> | null = null): Promise<Gone> {
     if (record === null) return { status: "gone", reason: null };
+    if (Date.now() >= record.deadline) await this.alarm().catch(() => undefined);
     if (reader !== null && hasReader(record, reader)) return { status: "gone", reason: "unreceived" };
     return { status: "gone", reason: record.state === "gone" ? record.reason : reasonAtDeadline(record) };
   }

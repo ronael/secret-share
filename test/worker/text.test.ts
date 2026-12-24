@@ -299,6 +299,7 @@ describe("état d'un secret avant ouverture", () => {
   it("dit qu'un texte attend, avec son échéance, sans rien consommer", async () => {
     const before = Date.now();
     const secret = await createTextSecret("toujours là", 3600);
+    const stored = await contents(secret.id);
     for (let check = 0; check < 3; check++) {
       const { response, json } = await status(secret.id);
       expect(response.status).toBe(200);
@@ -309,7 +310,8 @@ describe("état d'un secret avant ouverture", () => {
       expect(body.size).toBeNull();
       expect(body.expiresAt).toBeGreaterThanOrEqual(before + 3600 * 1000);
     }
-    // Les vérifications n'ont rien coûté : le secret s'ouvre, puis disparaît.
+    // Les vérifications n'ont rien écrit, ni rien coûté : le secret s'ouvre, puis disparaît.
+    expect(await contents(secret.id)).toEqual(stored);
     expect((await openSecret(secret.id, secret.token)).response.status).toBe(200);
     // Une question, pas une action : toujours 200, l'état est dans la réponse.
     const after = await status(secret.id);
@@ -322,8 +324,8 @@ describe("état d'un secret avant ouverture", () => {
     const secret = await createTextSecret("bientôt périmé");
     await expireNow(secret.id);
     expect((await status(secret.id)).json()).toEqual({ state: "gone", reason: "expired" });
-    // Lire l'état n'a rien effacé : c'est l'ouverture qui constate l'échéance.
-    expect(await storedState(secret.id)).toBe("ready");
+    // Échu, il n'a plus rien à perdre : cette question l'a effacé, sans attendre l'alarme.
+    expect(await storedState(secret.id)).toBe("gone");
   });
 
   it("ne rend pas d'essai à une phrase de passe refusée", async () => {

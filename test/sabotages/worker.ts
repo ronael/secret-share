@@ -96,10 +96,7 @@ export default [
     title: "Ne vérifie plus le délai au téléchargement, puisque l'alarme efface le fichier",
     breaks: "I21",
     file: "src/worker/secret-box.ts",
-    before: `    if (mine && Date.now() >= record.deadline) {
-      await this.expire(record);
-      return this.gone(this.load(), reader);
-    }
+    before: `    if (mine && Date.now() >= record.deadline) return this.gone(record, reader);
 `,
     after: "",
     caughtBy: "test/worker/file.test.ts",
@@ -108,10 +105,7 @@ export default [
     title: "Ne vérifie l'échéance qu'une fois à l'ouverture, avant de lire R2",
     breaks: "I21",
     file: "src/worker/secret-box.ts",
-    before: `    if (Date.now() >= record.deadline) {
-      await this.expire(record);
-      return this.gone(this.load(), reader);
-    }
+    before: `    if (Date.now() >= record.deadline) return this.gone(record, reader);
 `,
     after: "",
     caughtBy: "test/worker/text.test.ts",
@@ -146,6 +140,15 @@ export default [
     file: "src/worker/secret-box.ts",
     before: "      await this.runCleanup(this.cleanupFor(record));",
     after: "      await this.ctx.storage.setAlarm(Date.now() + CLEANUP_NEXT_RETRY_MS);",
+    caughtBy: "test/worker/traces.test.ts",
+  },
+  {
+    title: "Laisse l'alarme seule effacer un secret échu, puisque Cloudflare la rejoue si elle échoue",
+    breaks: "I22",
+    file: "src/worker/secret-box.ts",
+    before: `    if (Date.now() >= record.deadline) await this.alarm().catch(() => undefined);
+`,
+    after: "",
     caughtBy: "test/worker/traces.test.ts",
   },
   {
@@ -213,6 +216,15 @@ export default [
 `,
     after: "",
     caughtBy: "test/worker/text.test.ts",
+  },
+  {
+    title: "Laisse l'alarme seule effacer une demande échue : lire n'a pas à écrire",
+    breaks: "I24",
+    file: "src/worker/request-desk.ts",
+    before: `    if (isLate) this.alarm().catch(() => undefined);
+`,
+    after: "",
+    caughtBy: "test/worker/request.test.ts",
   },
   {
     title: "Retient l'heure où un secret est repris, pour la dire à qui ouvre le lien trop tard",

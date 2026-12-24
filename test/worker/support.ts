@@ -124,6 +124,15 @@ export async function expireNow(id: string, deadline = 0): Promise<void> {
 }
 
 /**
+ * L'échéance est passée, et plus aucune alarme ne viendra : Cloudflare rejoue six fois celle qui échoue, en deux
+ * minutes et demie, puis y renonce.
+ */
+export async function expireUnnoticed(id: string): Promise<void> {
+  await expireNow(id);
+  await runInDurableObject(stubFor(id), (_instance, { storage }) => storage.deleteAlarm());
+}
+
+/**
  * Pour ce secret, ces appels à R2 échouent ; aucun, s'il se remet à répondre.
  * « complete-answer » : le fichier est bien assemblé, mais la réponse se perd.
  */

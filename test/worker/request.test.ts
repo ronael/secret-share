@@ -13,7 +13,7 @@ import { type CollectResponse, type CreatedResponse, newSecretId, type RequestSt
 import { Operations } from "../../src/worker/operations";
 import { REQUEST_KEY } from "../../src/worker/request-desk";
 import type { SecretBox } from "../../src/worker/secret-box";
-import { call, contents, createRequest, createTextSecret, expireNow, footprint, inside, NOTHING, openSecret, postJson, randomToken, refuseWrites, type StoredRequest, stubFor } from "./support";
+import { call, contents, createRequest, createTextSecret, expireNow, expireUnnoticed, footprint, inside, NOTHING, openSecret, postJson, randomToken, refuseWrites, type StoredRequest, stubFor } from "./support";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const LIFE_MS = projectConfig.limits.requestSeconds * 1000;
@@ -168,6 +168,35 @@ describe("demande de secret", () => {
     expect((await cancel(request)).json()).toEqual({ state: "gone", reason: "expired" });
     expect(await runDurableObjectAlarm(stubFor(request.id))).toBe(true);
     expect((await collect(request)).json()).toEqual({ state: "gone", reason: "expired" });
+  });
+
+  it("s'efface au premier appel, quel qu'il soit, si l'alarme y a renoncé, et répond la même chose", async () => {
+    const expired = { state: "gone", reason: "expired" };
+    const spare = { kind: "passkey", spareKey: random(SPARE_KEY_BYTES) };
+    const asks: ((request: StoredRequest) => Promise<unknown>)[] = [
+      ({ id }) => status(id),
+      async (request) => (await answer(request, random(ANSWER_BYTES))).json(),
+      async (request) => (await collect(request)).json(),
+      async (request) => (await cancel(request)).json(),
+      async (request) => (await keepSpare(request, { ...spare, spareKey: random(SPARE_KEY_BYTES) })).json(),
+      async (request) => (await unlock(request, randomToken())).json(),
+    ];
+    for (const [index, ask] of asks.entries()) {
+      const request = await createRequest();
+      await keepSpare(request, spare);
+      await answer(request, random(ANSWER_BYTES));
+      await expireUnnoticed(request.id);
+      const allowWrites = await refuseWrites(request.id);
+      expect(await ask(request), `appel ${index}`).toEqual(expired);
+      allowWrites();
+      for (let time = 0; time < 2; time++) expect(await ask(request), `appel ${index}`).toEqual(expired);
+      const { records, alarm } = await contents(request.id);
+      expect(records, `appel ${index}`).toEqual([["request", { ...expired, deadline: alarm }]]);
+
+      await expireUnnoticed(request.id);
+      expect(await ask(request), `appel ${index}`).toEqual(expired);
+      expect(await footprint(stubFor(request.id)), `appel ${index}`).toEqual(NOTHING);
+    }
   });
 
   it("n'en garde ensuite que la raison, trente jours, puis plus rien", async () => {
