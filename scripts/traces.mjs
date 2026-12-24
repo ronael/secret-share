@@ -13,6 +13,7 @@ const secrets = new Set();
 const requests = [];
 /** Tout ce que leur code a dit à la console, erreurs comprises. */
 const said = [];
+let visitors = 0;
 
 /** Un mot à cacher : sa marque, au hasard, se reconnaît où qu'il finisse. */
 export function secretWord(name) {
@@ -32,6 +33,10 @@ export function keepSecret(link) {
 export async function openBrowser() {
   const browser = await openChrome([]);
   browser.on("context", (context) => {
+    // Chaque visiteur a sa connexion, comme en ligne, où Cloudflare en donne l'adresse au Worker par cet en-tête :
+    // venus tous de la même, ils dépasseraient ensemble la limite de créations par minute.
+    visitors += 1;
+    void context.setExtraHTTPHeaders({ "CF-Connecting-IP": `192.0.2.${visitors}` });
     context.on("request", (request) => requests.push(request));
     // Sans argument, c'est le navigateur qui parle, et souvent d'une demande que le parcours a coupée exprès.
     context.on("console", (message) => (message.args().length > 0 || message.text().includes("Content Security Policy")) && said.push(message.text()));
