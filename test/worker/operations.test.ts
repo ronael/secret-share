@@ -94,12 +94,13 @@ describe("totaux du jour", () => {
 
   it("tient les demandes et les secrets sous le même plafond, dans un seul enregistrement", async () => {
     const budget = env.DAILY_BUDGET.get(env.DAILY_BUDGET.idFromName("jour de demandes"));
-    const limits = { creations: 3, bytes: 100 };
-    expect([await budget.reserveRequest(limits), await budget.reserve(50, limits), await budget.reserveRequest(limits)]).toEqual([true, true, true]);
-    expect([await budget.reserve(0, limits), await budget.reserveRequest(limits)]).toEqual([false, false]);
+    const part = projectConfig.limits.countedPartMinBytes;
+    const limits = { creations: 3, bytes: part };
+    expect([await budget.reserveRequest(limits), await budget.reserve(part, limits), await budget.reserveRequest(limits)]).toEqual([true, true, true]);
+    expect([await budget.reserve(0, limits), await budget.reserveRequest(limits)]).toEqual(["daily-limit", "daily-limit"]);
     // Un morceau de fichier qui arrive n'efface rien de ce qui est déjà compté.
-    expect(await budget.receive(50, limits)).toBe(true);
-    expect(await budget.totals()).toMatchObject({ creations: 1, requests: 2, bytes: 50 });
+    expect(await budget.receive(part, limits)).toBe(true);
+    expect(await budget.totals()).toMatchObject({ creations: 1, requests: 2, bytes: part });
     expect(await runInDurableObject(budget, (_instance, { storage }) => [...storage.kv.list()].map(([key]) => key))).toEqual([USAGE_KEY]);
   });
 
@@ -109,7 +110,7 @@ describe("totaux du jour", () => {
     expect(await budget.totals()).toMatchObject({ creations: 4, requests: 0, bytes: 7 });
     expect(await budget.reserveRequest({ creations: 5, bytes: 7 })).toBe(true);
     expect(await budget.totals()).toMatchObject({ creations: 4, requests: 1, bytes: 7 });
-    expect(await budget.reserve(0, { creations: 5, bytes: 7 })).toBe(false);
+    expect(await budget.reserve(0, { creations: 5, bytes: 7 })).toBe("daily-limit");
   });
 
   it("compte une seule fois un secret ouvert dont R2 tarde à effacer le contenu", async () => {

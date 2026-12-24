@@ -1,16 +1,16 @@
-import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import { deriveSecretKeys, encryptText, newMasterSecret, newRequest } from "../../src/crypto";
 import { pageTitle, projectConfig, publicPages } from "../../src/project/config/index";
 import { toBase64Url } from "../../src/shared/base64url";
-import { ENCRYPTED_RECORD_BYTES } from "../../src/shared/layout";
+import { ENCRYPTED_RECORD_BYTES, PART_BYTES } from "../../src/shared/layout";
 import { SECURITY_HEADERS } from "../../src/shared/security-headers";
 import { secondsToNextUtcDay } from "../../src/worker/http";
-import { type DailyUsage, USAGE_KEY } from "../../src/worker/daily-budget";
-import { createWorker, creationLimitKey } from "../../src/worker/index";
+import { countedBytes, type DailyUsage } from "../../src/worker/daily-budget";
+import { createWorker } from "../../src/worker/index";
+import { creationLimitKey } from "../../src/worker/line";
 import { dailyBudget } from "../../src/worker/objects";
-import { call, JSON_HEADERS, LOCAL, postJson, randomToken, REMOTE } from "./support";
+import { call, JSON_HEADERS, LOCAL, postJson, randomToken, REMOTE, storedRecord } from "./support";
 
 const SOME_ID = "AAAAAAAAAAAAAAAAAAAAAA";
 
@@ -101,12 +101,17 @@ describe("pages et en-têtes", () => {
 
   it("répond 404, protégé, à une adresse inconnue", async () => {
     // Avec la page, qui l'explique : une réponse sans type, un iPhone propose de la télécharger.
-    const page = await call("/introuvable");
-    expect(page.response.status).toBe(404);
-    expect(page.response.headers.get("Content-Type")).toContain("text/html");
-    expect(page.response.headers.get("Cache-Control")).toBe("no-store, no-transform");
-    expect(page.body).toEqual((await call("/")).body);
-    expectSecurityHeaders(page.response);
+    const home = await call("/");
+    // Sous son propre nom, le fichier que Cloudflare sert aux adresses inconnues n'est pas une page de
+    // plus : un moteur de recherche garderait celle qui répond 200.
+    for (const path of ["/introuvable", "/404", "/404.html"]) {
+      const page = await call(path);
+      expect(page.response.status, path).toBe(404);
+      expect(page.response.headers.get("Content-Type"), path).toContain("text/html");
+      expect(page.response.headers.get("Cache-Control"), path).toBe("no-store, no-transform");
+      expect(page.body, path).toEqual(home.body);
+      expectSecurityHeaders(page.response);
+    }
     // Une page publique n'ouvre rien d'autre que son adresse exacte.
     for (const path of ["/FR", "/fr/inconnu", "/de"]) expect((await call(path)).response.status, path).toBe(404);
     const api = await call("/api/inconnu");
@@ -225,8 +230,9 @@ describe("création ouverte", () => {
   });
 
   /** Ce que le compteur du jour a déjà compté, d'autres tests compris. */
-  function usedToday() {
-    return runInDurableObject(dailyBudget(env), (_budget, { storage }) => storage.kv.get<DailyUsage>(USAGE_KEY) ?? { creations: 0, requests: 0, bytes: 0 });
+  async function usedToday(): Promise<DailyUsage> {
+    const totals = await dailyBudget(env).totals();
+    return { creations: totals?.creations ?? 0, requests: totals?.requests ?? 0, bytes: totals?.bytes ?? 0 };
   }
 
   it("refuse toute création au-delà du plafond du jour, d'où qu'elle vienne, demande de secret comprise", async () => {
@@ -250,7 +256,9 @@ describe("création ouverte", () => {
   it("plafonne le volume des fichiers reçus, pas annoncés, sans jamais bloquer les textes", async () => {
     const before = await usedToday();
     const size = 2 * ENCRYPTED_RECORD_BYTES;
-    const capped = createWorker({ creation: "public", daily: { creations: Number.MAX_SAFE_INTEGER, bytes: before.bytes + size } });
+    // Un petit morceau coûte autant d'écritures qu'un gros : il ne compte pas pour ses seuls octets.
+    const counted = projectConfig.limits.countedPartMinBytes;
+    const capped = createWorker({ creation: "public", daily: { creations: Number.MAX_SAFE_INTEGER, bytes: before.bytes + counted } });
     const announce = async () => {
       const { tokenHash } = await deriveSecretKeys(newMasterSecret());
       const { response, json } = await postJson("/api/new/file", { tokenHash, ttlSeconds: 3600, size, partCount: 1 }, { base: REMOTE, worker: capped });
@@ -272,11 +280,19 @@ describe("création ouverte", () => {
     const second = await announce();
     expect([first.status, second.status]).toEqual([201, 201]);
     expect(await send(first.id)).toBe(204);
+    const waiting = await storedRecord(second.id);
     expect(await send(second.id)).toBe(503);
+    // Refusé, il n'écrit rien non plus dans l'objet du secret.
+    expect(await storedRecord(second.id)).toEqual(waiting);
     // Le volume est plein : un fichier qui n'y tient plus est refusé dès l'annonce.
     expect((await announce()).status).toBe(503);
     expect((await postJson("/api/new/text", await textPayload(), { base: REMOTE, worker: capped })).response.status).toBe(201);
-    expect(await usedToday()).toEqual({ ...before, creations: before.creations + 3, bytes: before.bytes + size });
+    expect(await usedToday()).toEqual({ ...before, creations: before.creations + 3, bytes: before.bytes + counted });
+  });
+
+  it("compte au moins 2 Mo par morceau, le dernier d'un gros fichier compris, et rien pour un texte", () => {
+    const least = projectConfig.limits.countedPartMinBytes;
+    expect([0, 1, PART_BYTES, PART_BYTES + 1, 2 * PART_BYTES].map(countedBytes)).toEqual([0, least, PART_BYTES, PART_BYTES + least, 2 * PART_BYTES]);
   });
 
   it("annonce la reprise pour minuit UTC", () => {

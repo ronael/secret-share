@@ -39,6 +39,10 @@ export function followFr(f: Format) {
       switch (problem) {
         case "network":
           return "Le serveur ne répond pas. Vérifiez votre connexion, puis réessayez.";
+        case "server":
+          return "Le service a un problème. Réessayez dans un moment.";
+        case "throttled":
+          return "Trop de demandes d'un coup depuis cette connexion. Réessayez dans une minute.";
         case "blocked":
           return "Le service a refusé cette demande. Réessayez dans un moment, ou depuis une autre connexion.";
         case "quota":

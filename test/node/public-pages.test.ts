@@ -5,7 +5,7 @@
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { commitOf } from "../../scripts/commit.mjs";
-import { pageFile } from "../../scripts/pages.mjs";
+import { pageFile, UNKNOWN_PAGE_FILE } from "../../scripts/pages.mjs";
 import { plainMessages } from "../../src/client/app/plain-messages";
 import { askMessages } from "../../src/client/features/ask/messages";
 import { compareMessages } from "../../src/client/features/compare/messages";
@@ -128,6 +128,15 @@ describe("texte des pages sans script", () => {
     const notice = (path: string) => [...read(path).matchAll(/<noscript>[\s\S]*?<\/noscript>/g)].join("");
     const speaks = (path: string) => locales.filter((locale) => new RegExp(`<div lang="${locale}"[^>]*><h2`).test(notice(path)));
     expect(speaks(here)).toEqual(own === fallbackLocale ? [...locales] : [own]);
+  });
+});
+
+describe("adresse inconnue", () => {
+  it("reçoit une copie de l'accueil, que ni une page, ni le plan du site, ni robots.txt ne citent", () => {
+    expect(built(`client${UNKNOWN_PAGE_FILE}`).equals(built(`client${pageFile("/")}`))).toBe(true);
+    const readable = builtFiles("client").filter((file) => /\.(?:html|xml|txt)$/.test(file));
+    expect(readable.length).toBeGreaterThan(publicPages().length);
+    expect(readable.filter((file) => /\/404\b/.test(built(`client/${file}`).toString("utf8")))).toEqual([]);
   });
 });
 

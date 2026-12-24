@@ -8,7 +8,8 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { afterEach, describe, expect, it } from "vitest";
-import { buildProblem, checkHar, compareToBuild, plainHttpProblem } from "../../scripts/live-check.mjs";
+import { buildProblem, checkHar, compareToBuild, plainHttpProblem, UNKNOWN_ADDRESS } from "../../scripts/live-check.mjs";
+import { UNKNOWN_PAGE_FILE } from "../../scripts/pages.mjs";
 import { buildFollowLink, buildLink, buildOwnerLink, buildRequestLink, newMasterSecret } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
 import { newReaderToken, newSecretId } from "../../src/shared/protocol";
@@ -26,11 +27,11 @@ const TWO_PAGES = { ...MANIFEST, [`${OTHER_PATH}.html`]: sha256(OTHER) };
 
 let server: Server | null = null;
 
-/** Un site local qui sert ces fichiers avec ces en-têtes ; rend son origine. */
-async function serve(files: Record<string, string>, headers: Record<string, string> = HEADERS, status = 200): Promise<string> {
+/** Un site local qui sert ces fichiers avec ces en-têtes, et `unknown` partout ailleurs, avec un 404 ; rend son origine. */
+async function serve(files: Record<string, string>, headers: Record<string, string> = HEADERS, status = 200, unknown = ""): Promise<string> {
   const running = createServer((request, response) => {
     const body = files[request.url ?? ""];
-    response.writeHead(body === undefined ? 404 : status, headers).end(body);
+    response.writeHead(body === undefined ? 404 : status, headers).end(body ?? unknown);
   });
   server = running;
   await new Promise<void>((resolve) => running.listen(0, "127.0.0.1", resolve));
@@ -77,6 +78,17 @@ describe("contrôle du site en ligne", () => {
       bytes: async () => new TextEncoder().encode(site[path]),
     });
     expect(await compareToBuild(kept, TWO_PAGES, false)).toEqual([expect.stringMatching(new RegExp(`^${OTHER_PATH}.*Cache-Control`))]);
+  });
+
+  it("demande aussi la page que reçoit une adresse inconnue, et veut qu'elle réponde 404", async () => {
+    const manifest = { ...MANIFEST, [UNKNOWN_PAGE_FILE]: sha256(PAGE) };
+    const site = { "/": PAGE, "/assets/app.js": SCRIPT };
+    expect(await checkSite(await serve(site, HEADERS, 200, PAGE), manifest)).toEqual([]);
+    server?.close();
+    expect(await checkSite(await serve(site, HEADERS, 200, OTHER), manifest)).toEqual([expect.stringContaining(UNKNOWN_ADDRESS)]);
+    server?.close();
+    const found = await checkSite(await serve({ ...site, [UNKNOWN_ADDRESS]: PAGE }), manifest);
+    expect(found).toEqual([expect.stringMatching(new RegExp(`^${UNKNOWN_ADDRESS}.* 200$`))]);
   });
 
   it("signale un en-tête absent, ou seulement élargi, une seule fois", async () => {

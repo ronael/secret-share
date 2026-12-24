@@ -16,6 +16,10 @@ export function askFr(f: Format) {
     switch (problem) {
       case "network":
         return "Le serveur ne répond pas. Vérifiez votre connexion, puis réessayez.";
+      case "server":
+        return "Le service a un problème. Réessayez dans un moment.";
+      case "throttled":
+        return "Trop de demandes d'un coup depuis cette connexion. Réessayez dans une minute.";
       case "blocked":
         return "Le service a refusé cette demande. Réessayez dans un moment, ou depuis une autre connexion.";
       case "quota":
@@ -46,8 +50,12 @@ export function askFr(f: Format) {
           return "Le service a refusé cette demande. Réessayez dans un moment, ou depuis une autre connexion.";
         case "rate-limited":
           return `Trop de créations d'un coup depuis cette connexion\u00a0: au plus ${limits.creationsPerMinute} par minute. Réessayez dans une minute.`;
+        case "throttled":
+          return "Trop de demandes d'un coup depuis cette connexion. Réessayez dans une minute.";
         case "daily-limit":
           return `Le service a été trop demandé aujourd'hui. Réessayez ${f.deadline(nextUtcDay(Date.now()))}.`;
+        case "line-limit":
+          return `Trop de créations aujourd'hui depuis cette connexion. Réessayez ${f.deadline(nextUtcDay(Date.now()))}, ou depuis une autre.`;
         case "quota":
           return `Le service a atteint sa limite de requêtes du jour. Il rouvre ${f.deadline(nextUtcDay(Date.now()))}.`;
         case "network":

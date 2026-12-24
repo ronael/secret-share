@@ -4,11 +4,12 @@
  * affiché, avec l'heure où c'était vrai ; et seule compte la réponse à la dernière question.
  */
 import { ApiError } from "./http";
+import { type ServiceProblem, serviceProblem } from "./service-problem";
 
 export type WatchQuestion = "check" | "erase";
 
 /** `refused` : le serveur ne reconnaît pas ce lien, et n'a rien effacé. */
-export type WatchProblem = "network" | "blocked" | "quota" | "refused";
+export type WatchProblem = ServiceProblem | "refused";
 
 /** Cela attend toujours. */
 export interface Waiting<Info> {
@@ -77,9 +78,7 @@ export const CONFIRM_AFTER_MS = 500;
 export const CHECKING = { name: "checking", slow: false } as const;
 
 export function watchProblem(error: unknown): WatchProblem {
-  if (!(error instanceof ApiError)) return "network";
-  if (error.code === "bad-token") return "refused";
-  return error.code === "quota" || error.code === "blocked" ? error.code : "network";
+  return error instanceof ApiError && error.code === "bad-token" ? "refused" : serviceProblem(error);
 }
 
 type Named = { name: string };

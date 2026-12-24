@@ -3,7 +3,7 @@
  * qu'il sert lui-même : ce test lit le `_headers` de la dernière construction.
  */
 import { describe, expect, it } from "vitest";
-import { pageFile } from "../../scripts/pages.mjs";
+import { pageFile, UNKNOWN_PAGE_FILE } from "../../scripts/pages.mjs";
 import { projectConfig, publicPages } from "../../src/project/config";
 import { assetCacheControl, HTTPS_ONLY_HEADERS, PAGE_CACHE_CONTROL, SECURITY_HEADERS, securityHeaders } from "../../src/shared/security-headers";
 import { built } from "./support/built";
@@ -23,24 +23,20 @@ describe("en-têtes des fichiers servis sans le Worker", () => {
   it("pose tous les en-têtes de sécurité, HSTS compris, sur toutes les adresses", () => {
     const all = rules().get("/*") ?? [];
     for (const [name, value] of Object.entries({ ...SECURITY_HEADERS, ...HTTPS_ONLY_HEADERS })) expect(all).toContain(`${name}: ${value}`);
-    // Une durée posée ici se joindrait à celle de chaque fichier.
-    expect(all.some((line) => line.startsWith("Cache-Control"))).toBe(false);
   });
 
-  it("ne laisse garder aucune page publique, sous l'adresse où on la demande", () => {
+  it("ne laisse garder aucune page, ni la réponse à une adresse inconnue, qui n'ont que la règle générale", () => {
     const parsed = rules();
-    for (const { path } of publicPages()) {
-      expect(parsed.get(path), path).toEqual(["! Cache-Control", `Cache-Control: ${PAGE_CACHE_CONTROL}`]);
-      // Cloudflare sert /fr.html à l'adresse /fr : une règle au nom du fichier ne servirait à rien.
-      expect(parsed.has(pageFile(path)), path).toBe(false);
-    }
+    expect((parsed.get("/*") ?? []).filter((line) => line.includes("Cache-Control"))).toEqual(["! Cache-Control", `Cache-Control: ${PAGE_CACHE_CONTROL}`]);
+    for (const { path } of publicPages()) expect([parsed.has(path), parsed.has(pageFile(path))], path).toEqual([false, false]);
+    expect(parsed.has(UNKNOWN_PAGE_FILE)).toBe(false);
   });
 
   it("donne à chaque autre fichier construit sa durée de garde, en effaçant d'abord toute autre", () => {
     const parsed = rules();
     const manifest = JSON.parse(built("manifest.json").toString("utf8")) as Record<string, string>;
     expect(Object.keys(manifest)).not.toContain("/_headers");
-    const pages = new Set(publicPages().map(({ path }) => pageFile(path)));
+    const pages = new Set([...publicPages().map(({ path }) => pageFile(path)), UNKNOWN_PAGE_FILE]);
     expect(Object.keys(manifest)).toEqual(expect.arrayContaining([...pages]));
     for (const path of Object.keys(manifest).filter((each) => !pages.has(each))) {
       expect(parsed.get(path), path).toEqual(["! Cache-Control", `Cache-Control: ${assetCacheControl(path)}`]);

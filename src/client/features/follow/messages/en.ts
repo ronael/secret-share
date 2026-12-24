@@ -27,6 +27,10 @@ export function followEn(f: Format): FollowMessages {
       switch (problem) {
         case "network":
           return "The server is not responding. Check your connection, then try again.";
+        case "server":
+          return "The service is having a problem. Try again in a moment.";
+        case "throttled":
+          return "Too many requests at once from this connection. Try again in a minute.";
         case "blocked":
           return "The service refused this request. Try again in a moment, or from another connection.";
         case "quota":

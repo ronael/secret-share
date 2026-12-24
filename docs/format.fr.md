@@ -210,6 +210,7 @@ Une erreur a le corps `{error, attemptsLeft?, reason?}`. Fiez-vous à `error` :
 | `conflict` | 409 | la demande a déjà une autre réponse, ou il manque un morceau du fichier |
 | `too-large` | 413 | le fichier ou le corps est trop gros |
 | `rate-limited` | 429 | trop de créations en une minute depuis cette connexion internet ; attendez `Retry-After`, en secondes |
+| `line-limit` | 429 | trop de créations aujourd'hui depuis cette connexion internet, un jour où le site approche de ce qu'il accepte ; attendez `Retry-After`, en secondes, ou passez par une autre connexion |
 | `daily-limit` | 503 | le site a atteint ce qu'il accepte en un jour ; attendez `Retry-After`, en secondes |
 | `unavailable` | 503 | quelque chose a échoué sur le serveur, et rien n'est perdu : réessayez un peu plus tard |
 

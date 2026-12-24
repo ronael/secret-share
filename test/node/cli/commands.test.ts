@@ -2,13 +2,15 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NodeFiles } from "../../../src/cli/adapters/node-files";
 import type { Tools } from "../../../src/cli/commands/command";
 import { EXIT } from "../../../src/cli/exit";
+import { ApiError } from "../../../src/client/core/http";
 import { createSecret } from "../../../src/client/features/create/usecases/create-secret";
 import { parseLinkFragment } from "../../../src/crypto";
 import { projectConfig } from "../../../src/project/config";
+import { nextUtcDay } from "../../../src/shared/day";
 import { SITE, type Situation, texts, typeOn } from "../support/command-line";
 import { MemoryRequestServer } from "../support/memory-requests";
 import { MemorySecretServer } from "../support/memory-server";
@@ -19,7 +21,10 @@ beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), "outil-"));
   server = new MemorySecretServer();
 });
-afterEach(() => rmSync(folder, { recursive: true, force: true }));
+afterEach(() => {
+  rmSync(folder, { recursive: true, force: true });
+  vi.restoreAllMocks();
+});
 
 const type = (args: string[], situation?: Situation) => typeOn({ secrets: server, requests: new MemoryRequestServer(server) }, args, situation);
 
@@ -168,6 +173,23 @@ describe("envoyer", () => {
     expect(said).toBe(texts.site.follow.problem("network"));
     expect(terminal.output).toBe("");
   });
+
+  it("dit quand revenir à qui a trop créé, un secret comme une demande", async () => {
+    const { ask, create } = texts.site;
+    vi.spyOn(MemoryRequestServer.prototype, "create").mockImplementation(() => Promise.reject(new ApiError("line-limit", 429)));
+    expect(await type(["request"])).toMatchObject({ exit: EXIT.refused, said: ask.creationProblem("line-limit") });
+    for (const limit of ["rate-limited", "daily-limit", "line-limit"] as const) {
+      server.createText = () => Promise.reject(new ApiError(limit, 429));
+      expect(await type(["send"], { piped: "a" }), limit).toMatchObject({ exit: EXIT.refused, said: create.problem(limit, { mode: "text", bytes: 0, fileName: "" }) });
+    }
+  });
+
+  it("n'accuse pas la connexion quand c'est le service qui ne va pas", async () => {
+    for (const [code, problem, exit] of [["unavailable", "server", EXIT.network], ["throttled", "throttled", EXIT.refused], ["quota", "quota", EXIT.refused]] as const) {
+      server.createText = () => Promise.reject(new ApiError(code, 503));
+      expect(await type(["send"], { piped: "a" }), code).toMatchObject({ exit, said: texts.site.follow.problem(problem) });
+    }
+  });
 });
 
 describe("phrase de passe", () => {
@@ -244,6 +266,18 @@ describe("ouvrir un texte", () => {
     expect((await type(["open", link.slice(0, -1)])).exit).toBe(EXIT.damaged);
     server.offline = true;
     expect((await type(["open", link])).exit).toBe(EXIT.network);
+  });
+
+  it("refusé par Cloudflare, dit si le secret attendra encore à la réouverture", async () => {
+    const reopening = nextUtcDay(Date.now());
+    for (const [expiresAt, waits] of [[reopening, false], [reopening + 1, true]] as const) {
+      const { link } = await send("a");
+      for (const secret of server.secrets.values()) secret.expiresAt = expiresAt;
+      server.open = () => Promise.reject(new ApiError("quota", 429));
+      const { exit, said } = await type(["open", link]);
+      expect(exit).toBe(EXIT.refused);
+      expect(said.includes("still waiting"), said).toBe(waits);
+    }
   });
 
   it("à l'écran, écrit en toutes lettres ce qui agirait sur le terminal ; dans un tube, le texte exact", async () => {

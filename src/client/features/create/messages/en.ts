@@ -84,12 +84,16 @@ export function createEn(f: Format): CreateMessages {
           return "The service refused this request. Try again in a moment, or from another connection.";
         case "rate-limited":
           return `Too many secrets created at once from this connection: ${limits.creationsPerMinute} per minute at most. Try again in a minute.`;
+        case "throttled":
+          return "Too many requests at once from this connection. Try again in a minute.";
         case "daily-limit": {
           const reopens = f.deadline(nextUtcDay(Date.now()));
           return mode === "text"
             ? `The service has received too many secrets today. Try again ${reopens}.`
             : `The service can't take any more files today. Try again ${reopens}.`;
         }
+        case "line-limit":
+          return `Too many secrets created from this connection today. Try again ${f.deadline(nextUtcDay(Date.now()))}, or from another one.`;
         case "quota":
           return `The service has reached its daily request limit. It reopens ${f.deadline(nextUtcDay(Date.now()))}.`;
         case "network":

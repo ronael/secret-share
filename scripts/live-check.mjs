@@ -26,7 +26,7 @@ import { projectConfig, publicPages } from "../src/project/config/index.ts";
 import { HTTPS_ONLY_HEADERS, PAGE_CACHE_CONTROL, SECURITY_HEADERS } from "../src/shared/security-headers.ts";
 import { commitOf } from "./commit.mjs";
 import { say } from "./language.mjs";
-import { pageFile } from "./pages.mjs";
+import { pageFile, UNKNOWN_PAGE_FILE } from "./pages.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
@@ -64,11 +64,18 @@ async function readManifest() {
 
 const firstLine = (error) => String(error?.message ?? error).split("\n")[0];
 
+/** Une adresse qui n'existe pas : le site y répond par une page de la construction, qui s'y exécute comme une autre. */
+export const UNKNOWN_ADDRESS = "/no-such-page";
+
 /** Le fichier que sert l'adresse de chaque page. La création réservée reprend celui de l'accueil : son script montre un autre écran. */
-const PAGE_FILES = new Map([...publicPages().map(({ path }) => [path, pageFile(path)]), [projectConfig.paths.create, pageFile(projectConfig.paths.open)]]);
+const PAGE_FILES = new Map([
+  ...publicPages().map(({ path }) => [path, pageFile(path)]),
+  [projectConfig.paths.create, pageFile(projectConfig.paths.open)],
+  [UNKNOWN_ADDRESS, UNKNOWN_PAGE_FILE],
+]);
 
 /** L'adresse où se lit un fichier de la construction : la sienne, sauf pour une page. */
-const addressOf = (file) => publicPages().find(({ path }) => pageFile(path) === file)?.path ?? file;
+const addressOf = (file) => PAGE_FILES.entries().find(([, served]) => served === file)?.[0] ?? file;
 
 /** En clair, une page se modifie en route : le site ne doit que renvoyer vers `secure`. Null si c'est le cas. */
 export async function plainHttpProblem(url, secure) {
@@ -106,7 +113,7 @@ export async function compareToBuild(get, manifest, secure, paths = Object.keys(
       problems.push(say(`${path} : injoignable (${firstLine(error)})`, `${path}: unreachable (${firstLine(error)})`));
       continue;
     }
-    if (response.status !== 200) {
+    if (response.status !== (path === UNKNOWN_ADDRESS ? 404 : 200)) {
       problems.push(say(`${path} : réponse ${response.status}`, `${path}: status ${response.status}`));
       continue;
     }

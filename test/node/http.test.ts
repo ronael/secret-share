@@ -54,6 +54,16 @@ describe("connexion qui lâche", () => {
     expect(requests.map(({ path }) => path)).toEqual([apiPaths.fileComplete, NETWORK_PROBE_PATH, apiPaths.fileComplete, apiPaths.fileComplete]);
   });
 
+  it("laisse passer un frein de quelques secondes avant de renvoyer", async () => {
+    const throttled: Answer = () => Promise.resolve(new Response("error code: 1015", { status: 429 }));
+    const requests = network(throttled, answers(created, 201));
+    const done = new HttpSecretUploader().completeFile(id);
+    await vi.advanceTimersByTimeAsync(9000);
+    expect(requests).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await done).toEqual(created);
+  });
+
   it("attend le retour du réseau sans rien renvoyer, et ne dépense qu'un essai par coupure", async () => {
     // Une coupure d'une demi-minute, puis une autre, brève : chaque fois, l'envoi repart au retour du réseau.
     const outage = Array<Answer>(7).fill(cutBefore);
@@ -173,8 +183,22 @@ describe("réponse refusée", () => {
     expect([error.code, error.attemptsLeft]).toEqual(["bad-token", 2]);
   });
 
-  it("lit un 429 sans JSON comme le quota du jour de Cloudflare", async () => {
-    expect((await errorFrom(() => Promise.resolve(new Response("<html>1015</html>", { status: 429 })))).code).toBe("quota");
+  it("ne prend pas un frein de quelques secondes pour le quota du jour : les deux sont des 429 de Cloudflare", async () => {
+    const page = (text: string): Answer => () => Promise.resolve(new Response(text, { status: 429 }));
+    // Cloudflare écrit le numéro de l'erreur en HTML ou en une ligne, selon ce que la demande accepte.
+    for (const text of ['<h1>Error</h1><span class="cf-error-code">1015</span>', "<title>Error 1015</title>", "error code: 1015"]) {
+      expect((await errorFrom(page(text))).code, text).toBe("throttled");
+    }
+    // Un 1015 qui n'est pas ce numéro, comme dans l'adresse du visiteur, ne compte pas.
+    for (const text of ["<title>Error 1027</title>", "error code: 1027", "Your IP: 2001:db8:1015::1", ""]) {
+      expect((await errorFrom(page(text))).code, text).toBe("quota");
+    }
+  });
+
+  it("reconnaît le refus d'une connexion qui a eu sa part de la journée ; un code plus récent qu'elle se lit comme le quota du jour", async () => {
+    expect((await errorFrom(answers({ error: "line-limit" }, 429))).code).toBe("line-limit");
+    // Une page ouverte avant une mise en ligne dit ainsi de revenir le lendemain, ce qui reste vrai.
+    expect((await errorFrom(answers({ error: "later-limit" }, 429))).code).toBe("quota");
   });
 
   it("lit un 403 sans JSON comme un refus du pare-feu, sans parler de session quand la création est ouverte", async () => {

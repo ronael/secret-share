@@ -1,4 +1,5 @@
 /** Ce que le service promet pour un secret : un texte, ou un fichier envoyé en morceaux. */
+import { countedBytes } from "../../../src/worker/daily-budget";
 import {
   amid,
   type Around,
@@ -53,9 +54,10 @@ export const part: Rule = (world, around, number, short) => {
   const size = partSizes(world.creation)[index];
   if (size === undefined) return [...only("400 invalid-request", world), ...refused];
   const sent = { ...box, sends: box.sends - 1 };
-  if (short !== undefined) return [...only("400 invalid-request", become(world, sent)), ...refused];
+  // Un morceau refusé n'écrit rien : il ne compte pas non plus.
+  if (short !== undefined) return [...only("400 invalid-request", world), ...refused];
 
-  const received = count(world, "bytes", size);
+  const received = count(world, "bytes", countedBytes(size));
   const lost = missed(become(received, sent), "create", around);
   return [
     ...only("204", become(received, { ...sent, parts: box.parts.with(index, true) })),

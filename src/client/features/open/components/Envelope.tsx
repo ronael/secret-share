@@ -21,7 +21,7 @@ import { StepHeading } from "../../../design-system/StepHeading";
 import { Swap } from "../../../design-system/Swap";
 import { useFormat, useMessages } from "../../../i18n/context";
 import { type EndPhase, type OpenMessages, openMessages } from "../messages";
-import type { OpenPhase, OpenState, OpenStore } from "../store";
+import { aboutPassphrase, type OpenPhase, type OpenState, type OpenStore } from "../store";
 import { downloaded, FilePanel, type FilePhase } from "./FilePanel";
 import { LinkHelp } from "./LinkHelp";
 import { SealedPanel } from "./SealedPanel";
@@ -173,7 +173,9 @@ function Footer({ store, state, phase, formId, secretRef }: FooterProps) {
       } else {
         note = state.info?.kind === "file" ? t.sealed.whereFile : t.sealed.whereText;
       }
-      if (phase.name === "sealed" && (phase.problem === "network" || phase.problem === "blocked" || phase.problem === "quota")) error = t.sealed.problem(phase.problem, null);
+      if (phase.name === "sealed" && phase.problem !== null && !aboutPassphrase(phase.problem)) {
+        error = t.sealed.serviceProblem(phase.problem, state.info?.expiresAt ?? null);
+      }
       action = (
         <Button
           {...(state.hasPassphrase ? { type: "submit", form: formId } : { onClick: () => void store.open() })}

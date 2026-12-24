@@ -14,7 +14,7 @@ export function openEn(f: Format): OpenMessages {
       answer: { lead: "The answer is here.", soft: "Readable only once." },
       text: "Here is the secret.",
       downloading: { lead: "Decrypting the file.", soft: "Here, on this device." },
-      failed: { lead: "Connection lost.", soft: "You can try again." },
+      failed: { lead: "The file did not arrive.", soft: "You can try again." },
       ready: "The file is ready.",
       erased: "The server erased it.",
       toErase: "The server will erase it.",
@@ -34,19 +34,28 @@ export function openEn(f: Format): OpenMessages {
       inApp: (platform) => `This in-app browser may lose the file: open the link in ${platform === "ios" ? "Safari" : "Chrome"}.`,
       open: "Open the secret",
       opening: "Opening…",
-      problem(problem, attemptsLeft) {
+      passphraseProblem(problem, attemptsLeft) {
+        if (problem === "passphrase-required") return "Enter the passphrase the sender gave you.";
+        if (attemptsLeft === null) return "This passphrase is not the right one.";
+        return `This passphrase is not the right one. ${attemptsLeft}\u00a0${attemptsLeft > 1 ? "attempts" : "attempt"} left, then the secret will be erased.`;
+      },
+      serviceProblem(problem, expiresAt) {
         switch (problem) {
-          case "passphrase-required":
-            return "Enter the passphrase the sender gave you.";
-          case "bad-passphrase":
-            if (attemptsLeft === null) return "This passphrase is not the right one.";
-            return `This passphrase is not the right one. ${attemptsLeft}\u00a0${attemptsLeft > 1 ? "attempts" : "attempt"} left, then the secret will be erased.`;
           case "network":
             return "The server is not responding. Check your connection, then try again without closing this page.";
+          case "server":
+            return "The service is having a problem. Try again in a moment, without closing this page.";
+          case "throttled":
+            return "Too many requests at once from this connection. Nothing was opened: try again in a minute.";
           case "blocked":
-            return "The service refused this request. The secret is still waiting: try again in a moment, or from another connection.";
-          case "quota":
-            return `The service has reached its daily limit. The secret is still waiting: come back ${f.deadline(nextUtcDay(Date.now()))}.`;
+            return "The service refused this request. Nothing was opened: try again in a moment, or from another connection.";
+          case "quota": {
+            const reopening = nextUtcDay(Date.now());
+            const when = f.deadline(reopening);
+            if (expiresAt === null) return `The service has reached its daily limit. Come back ${when}: the secret is waiting, unless it expires before then.`;
+            if (expiresAt > reopening) return `The service has reached its daily limit. The secret is still waiting: come back ${when}.`;
+            return `The service has reached its daily limit. It reopens ${when}, too late for this secret: tell the person who sent it to you.`;
+          }
         }
       },
     },
@@ -177,7 +186,7 @@ export function openEn(f: Format): OpenMessages {
           return {
             lead: "Time is up.",
             soft: "The secret was erased.",
-            body: `You opened it, but it did not arrive in full in the time allowed to receive it. Nobody else has read it. Ask the person who sent it to you for a new link, and open it on a better connection.`,
+            body: `You opened it, but it did not arrive in full in the time allowed to receive it. Nobody else has read it. Ask the person who sent it to you for a new link. If your connection is slow, open it on a better one.`,
           };
         case "unknown":
           return {

@@ -22,7 +22,7 @@ import { assetCacheControl, HTTPS_ONLY_HEADERS, PAGE_CACHE_CONTROL, SECURITY_HEA
 import { buildCli } from "./build-cli.mjs";
 import { commitOf } from "./commit.mjs";
 import { say } from "./language.mjs";
-import { fill, pageFields, pageFile, sitemap, sitemapLine } from "./pages.mjs";
+import { fill, pageFields, pageFile, sitemap, sitemapLine, UNKNOWN_PAGE_FILE } from "./pages.mjs";
 
 const watch = process.argv.includes("--watch");
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -137,6 +137,7 @@ async function writePages(code, script, style) {
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, fill(template, { ...pageFields(page), ...loaded(script, style), content: renderPage(page.name, page.locale) }));
   }
+  await copyFile(join(site.out, pageFile(projectConfig.paths.open)), join(site.out, UNKNOWN_PAGE_FILE));
 }
 
 /** Écrit la page du tableau de bord, la même pour tous : son script la traduit. */
@@ -211,20 +212,19 @@ async function servedFiles() {
 }
 
 /**
- * Les en-têtes des fichiers que Cloudflare sert sans appeler le Worker, tirés des mêmes
- * constantes que les siens. Chaque règle qui fixe Cache-Control commence par l'effacer :
- * sans cela, Cloudflare joindrait sa valeur à celle d'une autre règle, ou à la sienne.
+ * Les en-têtes de ce que Cloudflare sert sans appeler le Worker, tirés des mêmes constantes que
+ * les siens. La règle générale vaut seule pour les pages, et pour toute adresse inconnue : rien
+ * n'en est gardé. Chaque autre fichier a sa durée, et sa règle commence par effacer Cache-Control :
+ * sans cela, Cloudflare joindrait sa valeur à celle de la règle générale, ou à la sienne.
  * Le Worker du tableau de bord, lui, voit passer tous ses fichiers et pose les siens.
  */
 async function writeHeaders() {
   const security = Object.entries({ ...SECURITY_HEADERS, ...HTTPS_ONLY_HEADERS }).map(([name, value]) => `  ${name}: ${value}`);
-  const rules = [["/*", ...security].join("\n")];
-  const cache = (path, value) => rules.push(`${path}\n  ! Cache-Control\n  Cache-Control: ${value}`);
-  const pages = publicPages().map(({ path }) => path);
-  for (const path of pages) cache(path, PAGE_CACHE_CONTROL);
-  const files = new Set(pages.map(pageFile));
-  for (const { path } of await servedFiles()) if (!files.has(path)) cache(path, assetCacheControl(path));
-  await writeFile(join(site.out, "_headers"), `${rules.join("\n\n")}\n`);
+  const kept = (value) => ["  ! Cache-Control", `  Cache-Control: ${value}`];
+  const pages = new Set([...publicPages().map(({ path }) => pageFile(path)), UNKNOWN_PAGE_FILE]);
+  const files = (await servedFiles()).filter(({ path }) => !pages.has(path));
+  const rules = [["/*", ...security, ...kept(PAGE_CACHE_CONTROL)], ...files.map(({ path }) => [path, ...kept(assetCacheControl(path))])];
+  await writeFile(join(site.out, "_headers"), `${rules.map((lines) => lines.join("\n")).join("\n\n")}\n`);
 }
 
 async function writeManifest() {

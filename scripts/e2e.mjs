@@ -17,7 +17,7 @@ import { GITHUB_API } from "../src/dashboard/protocol.ts";
 import { isPublished, pageTitle, projectConfig, publicPages } from "../src/project/config/index.ts";
 import { readZip } from "../test/node/support/zip-reader.ts";
 import { say } from "./language.mjs";
-import { checkHar, checkLiveSite, sendSecret, stage, visitor } from "./live-check.mjs";
+import { checkHar, checkLiveSite, sendSecret, stage, UNKNOWN_ADDRESS, visitor } from "./live-check.mjs";
 import { LOCAL, registry, startWorker } from "./local-worker.mjs";
 import { newPasskeyLink, SETTING } from "./passkey.mjs";
 
@@ -29,10 +29,11 @@ const SCREEN = {
   withdrawn: /^This secret was withdrawn\./,
 };
 
-/** Ce que dit l'accueil sans JavaScript, le bouton qui change sa langue, et ce que répond le script à un lien abîmé. */
+/** Ce que dit l'accueil sans JavaScript, le bouton qui change sa langue, et ce que répond le script à un lien abîmé ou à une adresse inconnue. */
 const NEEDS_SCRIPT = { fr: "Cette page a besoin de JavaScript.", en: "This page needs JavaScript." };
 const LANGUAGE_BUTTON = { fr: "Français", en: "English" };
 const DAMAGED = { link: "/#v1.abime", title: /^This link is damaged\./ };
+const NOWHERE = /^This link leads nowhere\./;
 
 /** L'entrée du tableau de bord : la passkey se crée avec un lien, qui ne sert qu'une fois, puis elle seule l'ouvre. */
 const DOOR = { create: "Create my passkey", enter: "Open with my passkey", leave: "Sign out", left: /^Session closed\./, linkOver: /^This link has already been used/ };
@@ -241,6 +242,7 @@ async function publicPagesProblem(origin) {
       (await stage(say("script refusé", "refused script"), () => readWithScriptRefused(browser, origin))) ??
       (await stage(say("arrivée sur la page", "arriving on the page"), async () => {
         await hideUntilScript(browser, origin, projectConfig.paths.open, /./);
+        await hideUntilScript(browser, origin, UNKNOWN_ADDRESS, NOWHERE);
         const page = await hideUntilScript(browser, origin, DAMAGED.link, DAMAGED.title);
         // Un téléphone partage l'adresse de référence : celle de l'accueil n'a rien à faire sur un secret.
         if ((await page.locator('link[rel="canonical"]').count()) > 0) throw new Error(say("un lien de secret garde l'adresse de l'accueil", "a secret link keeps the home address"));

@@ -19,7 +19,7 @@ export const EXIT = {
   damaged: 6,
   /** Phrase de passe fausse, ou que personne n'est là pour donner. */
   passphrase: 7,
-  /** Le serveur n'a pas répondu. */
+  /** Le serveur n'a pas répondu, ou il est en panne. */
   network: 8,
   /** Le serveur a répondu, et refusé. */
   refused: 9,

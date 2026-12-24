@@ -110,7 +110,7 @@ describe("demander un secret", () => {
     expect(store.get().phase).toEqual({ name: "start", creating: false, problem: "network" });
     requests.offline = false;
     const create = vi.spyOn(requests, "create");
-    for (const problem of ["daily-limit", "rate-limited", "quota", "blocked", "session-expired"] as const) {
+    for (const problem of ["daily-limit", "line-limit", "rate-limited", "throttled", "quota", "blocked", "session-expired"] as const) {
       create.mockRejectedValueOnce(new ApiError(problem, 503));
       await store.create();
       expect(store.get().phase).toMatchObject({ problem });
@@ -232,6 +232,15 @@ describe("répondre à une demande", () => {
     expect(answer.get().phase).toMatchObject({ name: "undelivered", trying: true });
     await patiently(trying);
     expect(answer.get().phase).toEqual({ name: "delivered" });
+  });
+
+  it("insiste autant quand c'est le service qui est en panne, et le dit", async () => {
+    const { link, answerPage, deposit, requests } = await asked();
+    const answer = await answerPage(link);
+    const send = vi.spyOn(requests, "answer").mockRejectedValue(new ApiError("unavailable", 503));
+    await patiently(answer.deliver(await deposit("à renvoyer")));
+    expect(send).toHaveBeenCalledTimes(DELIVERY_ATTEMPTS);
+    expect(answer.get().phase).toEqual({ name: "undelivered", problem: "server", trying: false });
   });
 
   it("n'insiste pas quand le service refuse", async () => {

@@ -12,6 +12,10 @@ export function askEn(f: Format): AskMessages {
     switch (problem) {
       case "network":
         return "The server is not responding. Check your connection, then try again.";
+      case "server":
+        return "The service is having a problem. Try again in a moment.";
+      case "throttled":
+        return "Too many requests at once from this connection. Try again in a minute.";
       case "blocked":
         return "The service refused this request. Try again in a moment, or from another connection.";
       case "quota":
@@ -41,8 +45,12 @@ export function askEn(f: Format): AskMessages {
           return "The service refused this request. Try again in a moment, or from another connection.";
         case "rate-limited":
           return `Too many creations at once from this connection: ${limits.creationsPerMinute} per minute at most. Try again in a minute.`;
+        case "throttled":
+          return "Too many requests at once from this connection. Try again in a minute.";
         case "daily-limit":
           return `The service has been too busy today. Try again ${f.deadline(nextUtcDay(Date.now()))}.`;
+        case "line-limit":
+          return `Too many creations from this connection today. Try again ${f.deadline(nextUtcDay(Date.now()))}, or from another one.`;
         case "quota":
           return `The service has reached its daily request limit. It reopens ${f.deadline(nextUtcDay(Date.now()))}.`;
         case "network":

@@ -69,7 +69,7 @@ Some agents cannot leave a command running. They can run `readonce request`, giv
 | 5 | the secret was erased before being read, by its sender or after five wrong passphrases, or the request was cancelled |
 | 6 | the link or its content is damaged, or the link leads nowhere |
 | 7 | the passphrase is wrong, or missing |
-| 8 | the server is not responding |
+| 8 | the server is not responding, or is down |
 | 9 | the service refused: too large, or too many secrets at once |
 | 10 | a file could not be read or written |
 | 11 | nobody has answered the request yet |

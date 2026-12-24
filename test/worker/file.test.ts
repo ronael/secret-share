@@ -16,6 +16,7 @@ import {
   postJson,
   randomToken,
   replaceStorage,
+  storedRecord,
   storedState,
   stubFor,
 } from "./support";
@@ -171,8 +172,11 @@ describe("secret fichier", () => {
     const keys = await deriveSecretKeys(newMasterSecret());
     const size = PART_BYTES + ENCRYPTED_RECORD_BYTES;
     const id = await startFile(keys, size);
+    const started = await storedRecord(id);
     expect((await putPart(id, 1, opaque(PART_BYTES - 1))).response.status).toBe(400);
     expect((await putPart(id, 3, opaque(ENCRYPTED_RECORD_BYTES))).response.status).toBe(400);
+    // Un refus n'écrit rien : un octet envoyé sans fin userait sinon les écritures du jour.
+    expect(await storedRecord(id)).toEqual(started);
     expect((await putPart(id, 2, opaque(ENCRYPTED_RECORD_BYTES))).response.status).toBe(204);
     expect((await completeFile(id)).response.status).toBe(409);
     // Le secret n'est pas encore ouvrable.

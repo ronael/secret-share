@@ -1,12 +1,18 @@
 import { CryptoError, type FileHeader, normalizePassphrase } from "../../../crypto";
 import { ApiError } from "../../core/http";
+import { type ServiceProblem, serviceProblem } from "../../core/service-problem";
 import { createStore, type Store } from "../../core/store";
 import type { GoneReason } from "../../../shared/protocol";
 import type { SecretInfo, SecretState } from "../../../shared/secret-state";
 import type { ReceivedFile, UnsealedSecret, UnsealFn } from "./usecases/open-secret";
 
-/** `network`, `blocked` et `quota` tiennent au service, pas à la phrase de passe : ils s'affichent près du bouton. */
-export type SealedProblem = "passphrase-required" | "bad-passphrase" | "network" | "blocked" | "quota";
+/** Ce qui tient à la phrase de passe s'affiche sous son champ ; ce qui tient au service, près du bouton. */
+export type PassphraseProblem = "passphrase-required" | "bad-passphrase";
+export type SealedProblem = PassphraseProblem | ServiceProblem;
+
+export function aboutPassphrase(problem: SealedProblem): problem is PassphraseProblem {
+  return problem === "passphrase-required" || problem === "bad-passphrase";
+}
 
 export type OpenPhase =
   /** On demande au serveur si le secret attend encore ; rien n'est affiché si la réponse est rapide. */
@@ -183,10 +189,8 @@ export function createOpenStore(unseal: UnsealFn | DeadLink, hasPassphrase: bool
           else phase = { name: "sealed", problem: "bad-passphrase", attemptsLeft: error.attemptsLeft };
         } else if (error instanceof CryptoError) {
           phase = { name: "corrupt" };
-        } else if (error instanceof ApiError && (error.code === "quota" || error.code === "blocked")) {
-          phase = { name: "sealed", problem: error.code, attemptsLeft: null };
         } else {
-          phase = { name: "sealed", problem: "network", attemptsLeft: null };
+          phase = { name: "sealed", problem: serviceProblem(error), attemptsLeft: null };
         }
         store.set((current) => ({ ...current, phase }));
         return;

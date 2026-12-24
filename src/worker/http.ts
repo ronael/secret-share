@@ -48,6 +48,7 @@ const STATUS_BY_CODE: Record<ErrorCode, number> = {
   "too-large": 413,
   "rate-limited": 429,
   "daily-limit": 503,
+  "line-limit": 429,
   unavailable: 503,
 };
 
@@ -65,9 +66,9 @@ export function secondsToNextUtcDay(now: number): number {
 
 export function errorResponse(error: ErrorCode, extra: Omit<ErrorResponse, "error"> = {}): Response {
   const response = jsonResponse({ error, ...extra } satisfies ErrorResponse, STATUS_BY_CODE[error]);
-  // Le compteur par adresse se remet à zéro chaque minute, le plafond du service à minuit UTC.
+  // Le compteur par adresse se remet à zéro chaque minute ; le plafond du service, et la part de chaque connexion, à minuit UTC.
   if (error === "rate-limited") response.headers.set("Retry-After", "60");
-  if (error === "daily-limit") response.headers.set("Retry-After", String(secondsToNextUtcDay(Date.now())));
+  if (error === "daily-limit" || error === "line-limit") response.headers.set("Retry-After", String(secondsToNextUtcDay(Date.now())));
   return response;
 }
 
