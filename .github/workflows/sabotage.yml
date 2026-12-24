@@ -23,7 +23,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        faults: [crypto, worker, client, dashboard, cli, chain, client --e2e]
+        # Chaque faute du parcours dans Chrome le rejoue en entier : quatre machines se les partagent.
+        faults: [crypto, worker, client, dashboard, cli, chain, --e2e --part 1/4, --e2e --part 2/4, --e2e --part 3/4, --e2e --part 4/4]
     env:
       WRANGLER_SEND_METRICS: "false"
     steps:

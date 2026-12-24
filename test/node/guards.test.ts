@@ -191,6 +191,7 @@ describe("garde-fous : la CI", () => {
       // Ses étapes, toutes : récupérer les listes d'empreintes, les réunir, les signer. Rien du dépôt ne tourne ici.
       attest: ["download-artifact", String.raw`jq -r 'to_entries[] | "\(.value)  \(.key[1:])"' manifest.json cli-manifest.json > files.sha256`, "attest"],
     });
+    expect(settings(".github/workflows/ci.yml")).toContain("    needs: [check, build]");
   });
 
   it("ne lance à côté du jeton Cloudflare que ce qui s'en sert : ni construction, ni script d'installation", () => {
@@ -224,6 +225,12 @@ describe("garde-fous : la CI", () => {
     // Un nom que plus aucun job ne porte bloquerait toute fusion ; un job renommé ne serait plus exigé.
     const jobs = [...Object.keys(jobsOf("ci.yml")), ...Object.keys(jobsOf("sabotage.yml"))];
     expect(wanted.filter((name) => !jobs.includes(name))).toEqual([]);
+  });
+
+  it("joue chaque liste de fautes à chaque pull request, parcours dans Chrome compris", () => {
+    const [, matrix = ""] = /^ {8}faults: \[(.+)\]$/m.exec(settings(".github/workflows/sabotage.yml").join("\n")) ?? [];
+    const lists = readdirSync(join(root, "test/sabotages")).map((file) => file.replace(/\.ts$/, "")).filter((name) => name !== "sabotage");
+    expect(matrix.split(", ").toSorted()).toEqual([...lists, "--e2e --part 1/4", "--e2e --part 2/4", "--e2e --part 3/4", "--e2e --part 4/4"].toSorted());
   });
 
   it("compare le site et les protections chaque jour, et échoue au premier écart", () => {
