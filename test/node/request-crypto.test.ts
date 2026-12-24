@@ -45,6 +45,11 @@ function tampered(encoded: string): string {
   return toBase64Url(changed);
 }
 
+/** K, l'empreinte d'une clé publique que porte le lien de demande, d'après la documentation. */
+function linkKeyOf(publicKey: Uint8Array): Uint8Array<ArrayBuffer> {
+  return new Uint8Array(createHash("sha256").update("secret-share/request/v1/link-key").update(publicKey).digest());
+}
+
 /** Une invitation que le lien sait déchiffrer, mais pour une clé qui n'est peut-être pas la bonne. */
 async function invitationFor(requestKey: Uint8Array<ArrayBuffer>, publicKey: Uint8Array<ArrayBuffer>): Promise<string> {
   const key = Buffer.from(hkdfSync("sha256", requestKey, new Uint8Array(0), "secret-share/request/v1/invitation-key", 32));
@@ -178,10 +183,21 @@ describe("demande de secret", () => {
     await expect(acceptInvitation(request.requestKey, invitation)).rejects.toThrow("Cette clé n'est pas celle de la demande");
   });
 
+  it("compare cette clé au lien en entier : un octet qui diffère, où qu'il soit, suffit à la refuser", async () => {
+    // Quelqu'un qui tirerait des clés jusqu'à ce que presque tout concorde lirait la réponse.
+    const { publicKey } = await newKeyPair();
+    const right = linkKeyOf(publicKey);
+    expect(await acceptInvitation(right, await invitationFor(right, publicKey))).toEqual(publicKey);
+    for (const index of right.keys()) {
+      const almost = right.with(index, (right[index] ?? 0) ^ 1);
+      await expect(acceptInvitation(almost, await invitationFor(almost, publicKey)), `octet ${index}`).rejects.toThrow("Cette clé n'est pas celle de la demande");
+    }
+  });
+
   it("refuse une demande dont la clé n'en est pas une, avant qu'on y écrive un secret que personne ne lirait", async () => {
     // Fabriquée sans la page : 65 octets quelconques, et un lien qui en porte bien l'empreinte.
     const publicKey = new Uint8Array([4, ...crypto.getRandomValues(new Uint8Array(64))]);
-    const requestKey = new Uint8Array(createHash("sha256").update("secret-share/request/v1/link-key").update(publicKey).digest());
+    const requestKey = linkKeyOf(publicKey);
     await expect(acceptInvitation(requestKey, await invitationFor(requestKey, publicKey))).rejects.toThrow("Cette clé n'en est pas une");
   });
 
