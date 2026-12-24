@@ -41,6 +41,7 @@ describe("secret texte", () => {
     const page = randomToken();
     const first = await openSecret(secret.id, secret.token, page);
     expect(first.response.status).toBe(200);
+    expect(first.response.headers.get("Cache-Control")).toBe("no-store");
     expect(await textIn(first, secret)).toBe("le code du portail : 4721");
     const second = await openSecret(secret.id, secret.token);
     expect(second.response.status).toBe(404);

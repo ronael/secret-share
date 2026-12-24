@@ -112,6 +112,8 @@ describe("secret fichier", () => {
     const transfer = await download(id, page);
     expect(transfer.response.status).toBe(200);
     expect(transfer.response.headers.get("Content-Type")).toBe("application/octet-stream");
+    // Le navigateur n'en garde pas de copie, qui survivrait à celle du serveur.
+    expect(transfer.response.headers.get("Cache-Control")).toBe("no-store");
 
     const decryptor = new FileDecryptor(keys);
     await decryptor.push(transfer.body);
@@ -317,10 +319,15 @@ describe("secret fichier", () => {
   it("abandonne un envoi resté inachevé à l'échéance", async () => {
     const keys = await deriveSecretKeys(newMasterSecret());
     const id = await startFile(keys, 2 * ENCRYPTED_RECORD_BYTES);
+    const { uploadId = "" } = (await storedRecord(id)) as { uploadId?: string };
+    const upload = env.BLOBS.resumeMultipartUpload(key(id), uploadId);
+    await upload.uploadPart(1, opaque(2 * ENCRYPTED_RECORD_BYTES));
     await expireNow(id);
     expect(await runDurableObjectAlarm(stubFor(id))).toBe(true);
     expect(await storedState(id)).toBe("gone");
     expect((await putPart(id, 1, opaque(2 * ENCRYPTED_RECORD_BYTES))).response.status).toBe(404);
+    // R2 aussi l'a oublié, avec ce qui était déjà arrivé.
+    await expect(upload.uploadPart(1, opaque(2 * ENCRYPTED_RECORD_BYTES))).rejects.toThrow("does not exist");
   });
 
   it("efface le fichier ouvert mais jamais téléchargé à la fin du délai", async () => {
