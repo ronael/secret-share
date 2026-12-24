@@ -197,7 +197,7 @@ export function openFr(f: Format) {
           return {
             lead: "Ce secret a été effacé.",
             soft: "Trop d'essais.",
-            body: `Après ${limits.openAttempts}\u00a0essais ratés, il s'efface par précaution, sans avoir été lu. Demandez un nouveau lien à la personne qui vous l'a envoyé. Si ces essais ne viennent pas de vous, dites-\u2060le-\u2060lui\u00a0: quelqu'un d'autre a eu le lien.`,
+            body: `Après ${limits.openAttempts}\u00a0essais ratés, il s'efface par précaution, sans avoir été lu. Demandez un nouveau lien à la personne qui vous l'a envoyé. Si ces essais ne viennent pas de vous, dites-\u2060le-\u2060lui aussi\u00a0: quelqu'un d'autre a eu le lien.`,
           };
         case "withdrawn":
           return {
