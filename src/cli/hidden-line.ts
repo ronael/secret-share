@@ -13,8 +13,11 @@ const UNFINISHED = /^(?:\[[0-?]*[ -/]*|O)?$/;
 const PASTE_START = "[200~";
 const PASTE_END = "[201~";
 
-const INTERRUPT = "\u0003";
-const END = "\u0004";
+/** Ctrl+C et Ctrl+D : la saisie s'arrête là, et la suite ne compte plus. */
+const LAST_KEYS: ReadonlyMap<string, Typed> = new Map([
+  ["\u0003", "interrupted"],
+  ["\u0004", "ended"],
+]);
 const CLEAR = "\u0015";
 const ERASE: ReadonlySet<string> = new Set(["\b", "\u007f"]);
 
@@ -29,6 +32,7 @@ export class HiddenLine {
   #pasting = false;
   /** Un retour à la ligne, dont seule la suite dira s'il valide ou s'il fait partie du texte. */
   #breaking = false;
+  #over: Typed | null = null;
   #previous = "";
   #unfinished = "";
 
@@ -40,19 +44,19 @@ export class HiddenLine {
     // La touche Échap, pressée seule, n'écrit rien : seul un crochet en fait le début d'une suite.
     let rest = this.#unfinished === ESCAPE && !data.startsWith("[") ? data : this.#unfinished + data;
     this.#unfinished = "";
-    while (rest !== "") {
+    while (rest !== "" && this.#over === null) {
       if (rest.startsWith(ESCAPE)) {
         rest = this.#skipKey(rest);
         continue;
       }
       const character = String.fromCodePoint(rest.codePointAt(0) ?? 0);
       rest = rest.slice(character.length);
-      if (character === INTERRUPT) return "interrupted";
-      if (character === END) return "ended";
-      this.#type(character);
+      // Dans un collage, ce ne sont pas des touches : s'y arrêter laisserait la suite au shell, qui l'exécuterait.
+      this.#over = this.#pasting ? null : (LAST_KEYS.get(character) ?? null);
+      if (this.#over === null) this.#type(character);
       this.#previous = character;
     }
-    return this.#breaking ? "entered" : "more";
+    return this.#over ?? (this.#breaking ? "entered" : "more");
   }
 
   /** Passe une touche qui n'écrit rien ; rend ce qui la suit. */

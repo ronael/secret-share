@@ -37,9 +37,12 @@ export type GivenLink =
 /** La lettre par laquelle commence un lien, après le « # », dit ce qu'il permet (docs/format.md). */
 const KINDS: Readonly<Record<string, LinkKind>> = { v: "secret", s: "follow", d: "request", r: "owner" };
 
-/** L'adresse d'une instance ; null si l'échange pourrait y être lu ou modifié en route. */
+/**
+ * L'adresse d'une instance ; null si l'échange pourrait y être lu ou modifié en route. Elle doit
+ * être entière : `URL` lirait aussi « https:pli.exemple », qui peut être un nom de fichier.
+ */
 export function secureOrigin(address: string): string | null {
-  const url = URL.parse(address);
+  const url = /^https?:\/\//i.test(address) ? URL.parse(address) : null;
   if (url === null) return null;
   return url.protocol === "https:" || (url.protocol === "http:" && isLocal(url)) ? url.origin : null;
 }

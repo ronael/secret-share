@@ -5,7 +5,7 @@ import type { Link } from "../links";
 import { awaitAnswer, currentAnswer } from "./await-answer";
 import type { Command, Tools } from "./command";
 import { createOpening, type Opening } from "./opening";
-import { linkFrom, sayWhereItLeads, wantedLink } from "./shared";
+import { keepPassphraseHome, linkFrom, wantedLink } from "./shared";
 
 /** Le secret déposé en réponse à la demande dont voici le lien privé. `patient` : on veut bien l'attendre. */
 function answeredSecret({ origin, link }: Extract<Link, { kind: "owner" }>, patient: boolean, opening: Opening, tools: Tools): Promise<SecretLink> {
@@ -13,7 +13,7 @@ function answeredSecret({ origin, link }: Extract<Link, { kind: "owner" }>, pati
   const notYet = async (expiresAt: number) => {
     if (!patient) throw new Failure(EXIT.unanswered, tools.texts.request.notYet(expiresAt));
     await opening.prepare();
-    return awaitAnswer(asking, tools);
+    return awaitAnswer(asking, expiresAt, tools);
   };
   return currentAnswer(asking, notYet, tools);
 }
@@ -24,7 +24,7 @@ export const open: Command = {
 
   async run({ args, options }, tools) {
     const found = await wantedLink(await linkFrom(args, tools), tools.texts.wrongLink.open, tools);
-    sayWhereItLeads(found, tools);
+    if (found.kind === "secret" && found.link.hasPassphrase) keepPassphraseHome(found, tools);
     const opening = createOpening(options, tools);
     const link = found.kind === "secret" ? found.link : await answeredSecret(found, options.wait === true, opening, tools);
     return opening.handOver(await opening.unseal(tools.connect(found.origin).secrets, link));

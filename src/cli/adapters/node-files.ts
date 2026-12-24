@@ -1,11 +1,24 @@
+import { randomUUID } from "node:crypto";
 import { constants, openAsBlob } from "node:fs";
-import { access, open, rm, stat, statfs, writeFile } from "node:fs/promises";
-import { basename } from "node:path";
+import { open, rm, stat, statfs, writeFile } from "node:fs/promises";
+import { basename, join } from "node:path";
+import { isatty } from "node:tty";
+import { cliConfig } from "../../project/config/index";
 import type { Files, NoRoom } from "../ports";
 import { systemCode } from "../system-code";
+import { visibleText } from "../visible-text";
 
 /** Aucun fichier ne porte ce nom, ou ne pourrait le porter : un secret tapé là par erreur, souvent. */
 const NOTHING_THERE: ReadonlySet<string> = new Set(["ENOENT", "ENOTDIR", "ENAMETOOLONG"]);
+/** Plus de place, sur le disque ou dans la part qu'en a ce compte : même un fichier vide peut être de trop. */
+const FULL: ReadonlySet<string> = new Set(["ENOSPC", "EDQUOT"]);
+
+/** Crée un fichier vide dans ce dossier, puis l'efface. Là où l'on n'a pas le droit d'effacer, il reste : on peut tout de même écrire. */
+async function tryFolder(folder: string): Promise<void> {
+  const trial = join(folder, `.${cliConfig.command}-${randomUUID()}`);
+  await writeFile(trial, "", { flag: "wx" });
+  await rm(trial).catch(() => {});
+}
 
 export class NodeFiles implements Files {
   async kind(path: string): Promise<"file" | "folder" | "other" | "nothing"> {
@@ -25,9 +38,13 @@ export class NodeFiles implements Files {
 
   async noRoom(path: string, bytes: number): Promise<NoRoom | null> {
     try {
-      await access(path, constants.W_OK);
+      // Un essai, et non `access`, qui peut dire oui à ce qui sera refusé : sous Windows, ou dans le bac à sable d'un agent.
+      if ((await this.kind(path)) === "folder") await tryFolder(path);
+      else await (await open(path, constants.O_WRONLY)).close();
     } catch (error) {
-      return NOTHING_THERE.has(systemCode(error) ?? "") ? "missing" : "protected";
+      const code = systemCode(error) ?? "";
+      if (FULL.has(code)) return "full";
+      return NOTHING_THERE.has(code) ? "missing" : "protected";
     }
     const { blocks, bavail, bsize } = await statfs(path);
     // Certains disques en réseau ne savent pas dire leur taille.
@@ -46,11 +63,13 @@ export class NodeFiles implements Files {
     // Un tube ou un périphérique ne se vide pas sur le disque, et ne s'efface surtout pas.
     const regular = (await file.stat()).isFile();
     try {
-      await writeFile(file, content.stream());
+      // « -o /dev/stdout » désigne l'écran : ce qui s'y écrit doit s'y lire, sans agir dessus.
+      await writeFile(file, isatty(file.fd) ? visibleText(await content.text()) : content.stream());
       // Le serveur efface ensuite sa copie : celle-ci doit être sur le disque, et non en mémoire.
       if (regular) await file.sync();
     } catch (error) {
-      if (regular) await rm(path, { force: true });
+      // Un fichier qui existait déjà peut porter d'autres noms, ou être au bout d'un lien : effacer celui-ci y laisserait un début de secret.
+      if (regular) await (replace ? file.truncate() : rm(path, { force: true }));
       throw error;
     } finally {
       await file.close();

@@ -82,6 +82,7 @@ export function terminalEn(f: Format): TerminalMessages {
     passphrase: {
       inArgument: `A passphrase is never given as an argument: it stays in your terminal's history. Remove this line from it, then write --passphrase on its own: you will be asked for it. A script gives it through the ${env.passphrase} variable.`,
       emptyVariable: `The ${env.passphrase} variable is empty. Give it a value, or remove it.`,
+      elsewhere: `The passphrase from the ${env.passphrase} variable is not sent to an unknown site, which could guess it. Nothing was opened. If you trust this site, give its address through the ${env.site} variable.`,
       nobody: `A passphrase is needed, and there is no terminal to ask for it. Give it through the ${env.passphrase} variable.`,
       choose: "Passphrase (empty: a random one):",
       again: "The same one again:",
@@ -161,6 +162,7 @@ export function terminalEn(f: Format): TerminalMessages {
       renamed: (original) => `Its original name: "${original}".`,
       notSaved: (code) => `The secret could not be saved there (${code}).`,
       askFolder: "Which folder should it be saved in?",
+      kept: (path) => `The secret itself is saved: "${path}".`,
       lost: "The secret was already opened: it is lost. Ask the person to send it to you again.",
       maybeLost: "The secret may have been opened: if the link no longer works, ask the person to send it to you again.",
     },

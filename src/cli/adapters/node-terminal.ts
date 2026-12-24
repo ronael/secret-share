@@ -1,9 +1,10 @@
-import { closeSync, openSync, writeSync } from "node:fs";
-import { addAbortSignal, type Writable } from "node:stream";
+import { closeSync, fstatSync, openSync, writeFileSync, writeSync } from "node:fs";
+import { addAbortSignal } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
 import { isatty, ReadStream } from "node:tty";
 import { HiddenLine } from "../hidden-line";
 import type { Terminal } from "../ports";
+import { visibleText } from "../visible-text";
 
 /** Le terminal lui-même, quoi qu'on ait fait de l'entrée et des sorties du programme. */
 const TERMINAL = "/dev/tty";
@@ -15,14 +16,28 @@ const REWRITE = "\r\u001b[K";
 /** Dans les textes du site, il retient deux mots sur la même ligne. Un terminal l'ignore, ou l'affiche. */
 const WORD_JOINER = "\u2060";
 /**
- * Après une fin de ligne, le temps de voir si la suite d'un texte collé arrive. Sans cela, les
- * lignes suivantes partiraient au terminal, qui les prendrait pour des commandes.
+ * Une fois la saisie finie, le temps de voir si la suite d'un texte collé arrive. Sans cela, elle
+ * partirait au terminal, qui la prendrait pour des commandes.
  */
 const PASTE_PAUSE_MS = 50;
 
-function write(stream: Writable, content: string | Uint8Array): Promise<void> {
+/** « > cle.txt ». Un système qui ne saurait pas le dire ne doit pas coûter le secret : dans le doute, non. */
+function resultGoesToFile(): boolean {
+  try {
+    return fstatSync(1).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Écrit sur la sortie standard, en entier ou en échouant. Quand elle va dans un fichier, Node n'y
+ * écrit qu'une fois, sans dire si le disque presque plein n'en a pris qu'une partie.
+ */
+async function write(content: string | Uint8Array): Promise<void> {
+  if (resultGoesToFile()) return writeFileSync(1, content);
   return new Promise((resolve, reject) => {
-    stream.write(content, (error) => (error ? reject(error) : resolve()));
+    process.stdout.write(content, (error) => (error ? reject(error) : resolve()));
   });
 }
 
@@ -76,13 +91,13 @@ export class NodeTerminal implements Terminal {
 
   async result(content: string | Blob): Promise<void> {
     this.progress(null);
-    if (typeof content === "string") return write(process.stdout, content);
-    for await (const chunk of content.stream()) await write(process.stdout, chunk);
+    if (typeof content === "string") return write(this.showsResult ? visibleText(content) : content);
+    for await (const chunk of content.stream()) await write(chunk);
   }
 
   say(text: string): void {
     this.progress(null);
-    process.stderr.write(`${text.replaceAll(WORD_JOINER, "")}\n`);
+    process.stderr.write(`${visibleText(text.replaceAll(WORD_JOINER, ""))}\n`);
   }
 
   note(text: string): void {
@@ -124,9 +139,8 @@ export class NodeTerminal implements Terminal {
       (typed, done) => {
         clearTimeout(pause);
         const state = line.push(typed);
-        if (state === "interrupted") this.#options.interrupt();
-        if (state === "ended") done(line.text);
-        if (state === "entered") pause = setTimeout(() => done(line.text), PASTE_PAUSE_MS);
+        if (state === "more") return;
+        pause = setTimeout(() => (state === "interrupted" ? this.#options.interrupt() : done(line.text)), PASTE_PAUSE_MS);
       },
       true,
     );
@@ -164,7 +178,7 @@ export class NodeTerminal implements Terminal {
       signal.addEventListener("abort", abandon, { once: true });
       keys.on("data", typed).on("end", closed).on("error", abandon);
       if (hidden) keys.setRawMode(true);
-      keyboard.show(`${hidden ? ANNOUNCE_PASTE : ""}${question} `);
+      keyboard.show(`${hidden ? ANNOUNCE_PASTE : ""}${visibleText(question)} `);
     });
   }
 }

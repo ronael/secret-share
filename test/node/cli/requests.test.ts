@@ -150,6 +150,25 @@ describe("attendre la réponse", () => {
     expect(said.split(texts.server.waiting)).toHaveLength(2);
   });
 
+  it("s'arrête une fois la demande expirée, même si le serveur ne répond plus pour le dire", async () => {
+    const down: Situation = {
+      meanwhile: (count) => {
+        requests.offline = true;
+        for (const request of requests.requests.values()) request.expiresAt = 0;
+        if (count > 3) throw new Error("attend toujours");
+      },
+    };
+    const create = requests.create.bind(requests);
+    requests.create = async (request) => ({ ...(await create(request)), expiresAt: Date.now() - 1 });
+    const { exit, said } = await type(["request", "--wait"], down);
+    expect(exit).toBe(EXIT.network);
+    // Quelqu'un a pu répondre pendant la panne : le lien privé le dira.
+    expect(said).toContain(texts.request.resume);
+
+    requests.offline = false;
+    expect((await type(["open", "--wait", privateLinkIn(said)], down)).exit).toBe(EXIT.network);
+  });
+
   it("interrompue, donne le lien privé, qui reprend l'attente", async () => {
     const stopping = new AbortController();
     const stopped = await type(["request", "--wait"], { signal: stopping.signal, meanwhile: (count) => count === 2 && stopping.abort() });

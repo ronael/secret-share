@@ -1,6 +1,6 @@
 import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { numbered, safeFileName } from "../../../src/cli/file-names";
+import { numbered, plainFileName, safeFileName } from "../../../src/cli/file-names";
 
 describe("nom d'un fichier reçu", () => {
   it.each([
@@ -34,11 +34,26 @@ describe("nom d'un fichier reçu", () => {
     expect(safeFileName("console.txt")).toBe("console.txt");
   });
 
+  it("n'en laisse aucun que Windows prendrait pour un appareil : le secret y partirait sans retour", () => {
+    for (const name of ["nul", "NUL .txt", "COM1.txt", "COM¹.txt", "lpt² .log", "CONIN$", "conout$.txt"]) expect(safeFileName(name)).toBe(`_${name}`);
+    for (const name of ["COM10.txt", "NUL A.txt", "contrat.pdf"]) expect(safeFileName(name)).toBe(name);
+  });
+
   it("le raccourcit pour qu'un disque l'accepte, sans perdre l'extension", () => {
     const long = safeFileName(`${"é".repeat(255)}.tar.gz`);
     expect(new TextEncoder().encode(numbered(long, 100)).length).toBeLessThanOrEqual(255);
     expect(long).toMatch(/^é+\.tar\.gz$/);
     expect(new TextEncoder().encode(safeFileName(`a.${"b".repeat(400)}`)).length).toBeLessThanOrEqual(255);
+  });
+
+  it("ne laisse pas la coupe donner au fichier un type que son nom d'origine n'avait pas", () => {
+    // C'est d'après le nom d'origine que l'outil prévient d'un fichier dangereux, ou regarde dans une archive.
+    for (const type of [".command", ".zip"]) expect(safeFileName(`${"a".repeat(240 - type.length)}${type}${"x".repeat(130)}`)).not.toContain(".");
+  });
+
+  it("se remplace par un nom que tout disque accepte, qui garde une extension ordinaire", () => {
+    expect(plainFileName("plage \u0378.jpg")).toBe("secret.jpg");
+    for (const name of ["photo", "a.\u0378", `a.${"b".repeat(400)}`]) expect(plainFileName(name)).toBe("secret");
   });
 
   it("se numérote quand la place est prise", () => {

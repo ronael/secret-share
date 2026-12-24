@@ -10,8 +10,8 @@ const FORBIDDEN = /[/\\:*?"<>|]/g;
  * « .envrc ») ; un tiret le ferait passer pour une option auprès d'une autre commande.
  */
 const MISLEADING_START = /^[\s.-]+/;
-/** Windows y voit un appareil et non un fichier, quelle que soit l'extension. */
-const DEVICE = /^(?:con|prn|aux|nul|com\d|lpt\d)(?=\.|$)/i;
+/** Windows y voit un appareil et non un fichier, quelle que soit l'extension, même séparée d'une espace. */
+const DEVICE = /^(?:con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[\d¹²³])(?= *(?:\.|$))/i;
 /** La plupart des disques s'arrêtent à 255 octets : il reste de quoi numéroter. */
 const MAX_BYTES = 240;
 /** Quand il ne reste rien du nom reçu. */
@@ -31,8 +31,9 @@ function split(name: string): [stem: string, extension: string] {
 
 function shortened(name: string): string {
   const [stem, extension] = split(name);
-  // Une extension démesurée n'en est pas une : on coupe alors le nom entier.
-  const [head, tail] = byteLength(extension) < MAX_BYTES / 2 ? [stem, extension] : [name, ""];
+  // Une extension démesurée n'en est pas une : on coupe alors le nom entier, sans laisser de point
+  // où la coupe en ferait apparaître une autre (« ….commandxxx », coupé à « .command »).
+  const [head, tail] = byteLength(extension) < MAX_BYTES / 2 ? [stem, extension] : [name.replaceAll(".", "_"), ""];
   const characters = Array.from(head);
   while (byteLength(characters.join("")) + byteLength(tail) > MAX_BYTES) characters.pop();
   return characters.join("") + tail;
@@ -42,6 +43,11 @@ function shortened(name: string): string {
 export function safeFileName(received: string): string {
   const name = received.replace(FORBIDDEN, "_").replace(MISLEADING_START, "").replace(DEVICE, "_$&");
   return shortened(name === "" ? FALLBACK : name);
+}
+
+/** Un nom que tout disque accepte, à la place de celui qu'un disque refuse. Une extension ordinaire reste. */
+export function plainFileName(refused: string): string {
+  return FALLBACK + (/\.[a-z\d]{1,10}$/i.exec(refused)?.[0] ?? "");
 }
 
 /** Le même, quand la place est prise : « rapport (1).pdf ». */

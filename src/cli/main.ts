@@ -18,6 +18,8 @@ import { run } from "./run";
 declare const NODE_NEEDED: string;
 
 const { env, versions } = process;
+// Tout programme de l'ordinateur peut lire nos arguments, donc un lien et sa clé, tant que la commande tourne : des jours, avec --wait.
+process.title = cliConfig.command;
 
 /** Comme tout programme : la première de ces variables qui en dit une, sinon la langue du système. */
 function systemLanguage(): string {

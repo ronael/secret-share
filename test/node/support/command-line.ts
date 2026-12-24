@@ -16,14 +16,17 @@ export interface Situation extends Partial<Pick<Tools, "signal" | "files">> {
   answers?: string[];
   piped?: string | Uint8Array;
   showsResult?: boolean;
+  /** Plus personne ne lit la sortie standard : « | head », une fois servi. */
+  closed?: boolean;
   env?: Partial<Tools["env"]>;
   /** Ce qui se passe pendant la première pause de l'outil, la deuxième… au lieu d'attendre vraiment. */
   meanwhile?: (pause: number, terminal: PaperTerminal) => unknown;
 }
 
 /** Tape une commande ; rend son code de sortie, et ce qu'elle a écrit. */
-export async function typeOn(instance: Instance, args: string[], { answers, piped, showsResult, env, meanwhile, ...rest }: Situation = {}) {
+export async function typeOn(instance: Instance, args: string[], { answers, piped, showsResult, closed, env, meanwhile, ...rest }: Situation = {}) {
   const terminal = new PaperTerminal(answers, piped ?? null, showsResult);
+  if (closed) terminal.result = () => Promise.reject(Object.assign(new Error("tube fermé"), { code: "EPIPE" }));
   const connected: string[] = [];
   const pauses: number[] = [];
   const { signal = new AbortController().signal } = rest;

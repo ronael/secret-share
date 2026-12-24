@@ -8,7 +8,7 @@ import { projectConfig } from "../../project/config/index";
 import type { SecretInfo } from "../../shared/secret-state";
 import type { Options } from "../arguments";
 import { EXIT, type ExitCode, Failure } from "../exit";
-import { numbered, safeFileName } from "../file-names";
+import { numbered, plainFileName, safeFileName } from "../file-names";
 import type { SecretServer } from "../ports";
 import { explain, goneFailure, sentence } from "../problems";
 import { systemCode } from "../system-code";
@@ -21,6 +21,9 @@ type Place =
   | { to: "file"; path: string; replace: boolean; room: string | null }
   | { to: "folder"; path: string; room: string };
 type Destination = Place | { to: "output" };
+
+/** Ce que répond un disque à un nom dont il ne veut pas : un caractère qu'il ne connaît pas encore, trop de lettres. */
+const NAME_REFUSED: ReadonlySet<string> = new Set(["EILSEQ", "EINVAL", "ENAMETOOLONG"]);
 
 /** Un secret ouvert, et où le mettre. */
 export interface Opened {
@@ -50,9 +53,12 @@ async function placeAt({ output, force }: Options, tools: Tools): Promise<Place 
       return { to: "file", path: output, replace: true, room: output };
     case "other":
       return { to: "file", path: output, replace: true, room: null };
-    case "nothing":
-      // « nouveau/ » désigne un dossier, qui n'existe pas.
-      return { to: "file", path: output, replace: false, room: /[/\\]$/.test(output) ? output : dirname(output) };
+    case "nothing": {
+      // « nouveau/ » désigne un dossier, qui n'existe pas ; « notes.txt/nouveau » en suppose un, qui est un fichier.
+      const folder = /[/\\]$/.test(output) ? output : dirname(output);
+      if ((await tools.files.kind(folder)) !== "folder") throw new Failure(EXIT.file, tools.texts.open.noRoom.missing(folder));
+      return { to: "file", path: output, replace: false, room: folder };
+    }
   }
 }
 
@@ -129,9 +135,15 @@ async function saveBeside(folder: string, name: string, content: Blob, { files }
 }
 
 async function saveAt(place: Place, name: string, content: Blob, tools: Tools): Promise<string> {
-  if (place.to === "folder") return saveBeside(place.path, name, content, tools);
-  // La place a pu être prise depuis qu'on l'a regardée : on se met à côté.
-  return (await tools.files.save(place.path, content, place.replace)) ? place.path : saveBeside(dirname(place.path), name, content, tools);
+  const folder = place.to === "folder" ? place.path : dirname(place.path);
+  try {
+    // La place a pu être prise depuis qu'on l'a regardée : on se met à côté.
+    if (place.to === "file" && (await tools.files.save(place.path, content, place.replace))) return place.path;
+    return await saveBeside(folder, name, content, tools);
+  } catch (error) {
+    if (place.room === null || !NAME_REFUSED.has(systemCode(error) ?? "")) throw error;
+    return saveBeside(folder, plainFileName(name), content, tools);
+  }
 }
 
 /** Enregistre un secret qui n'existe plus qu'ici : si la place manque, on en demande une autre. */
@@ -162,9 +174,16 @@ async function showText(text: string, { terminal, texts }: Tools): Promise<void>
   if (visible !== text) terminal.say(texts.open.controls);
 }
 
-async function announceFile(path: string, bytes: number, { terminal, texts }: Tools): Promise<void> {
+/** Un échec venu une fois le secret enregistré : rien n'est perdu, et il dit où. */
+class SavedFailure extends Failure {}
+
+async function announceFile(path: string, bytes: number, tools: Tools): Promise<void> {
+  const { terminal, texts } = tools;
   if (terminal.showsResult) terminal.note(texts.open.saved(bytes));
-  await terminal.result(`${path}\n`);
+  await terminal.result(`${path}\n`).catch((error: unknown) => {
+    const { exit, message } = explain(error, tools);
+    throw new SavedFailure(exit, `${message}\n${texts.open.kept(path)}`);
+  });
 }
 
 /** Rend le secret à la personne ; vrai si le serveur a confirmé avoir effacé sa copie. */
@@ -189,7 +208,7 @@ async function deliver({ secret, destination }: Opened, tools: Tools): Promise<b
   // Pas avant : tant que le fichier n'est pas sur le disque, la copie du serveur peut encore servir.
   const erased = await secret.received();
   await announceFile(path, header.size, tools);
-  if (destination.to === "folder" && name !== header.name) terminal.say(texts.open.renamed(header.name));
+  if (destination.to === "folder" && basename(path) !== header.name) terminal.say(texts.open.renamed(header.name));
   if (isRiskyFile(header.name)) terminal.say(texts.site.open.file.risky);
   else if (riskyInside !== null) terminal.say(texts.site.open.file.riskyInside(riskyInside));
   return erased;
@@ -197,6 +216,7 @@ async function deliver({ secret, destination }: Opened, tools: Tools): Promise<b
 
 /** L'échec, et ce qu'est devenu le secret, sauf si l'échec le dit déjà. */
 function withFate(error: unknown, fate: string, tools: Tools): Failure {
+  if (error instanceof SavedFailure) return error;
   const failure = explain(error, tools);
   const told = failure.exit === EXIT.interrupted ? false : error instanceof CryptoError || (error instanceof ApiError && error.code === "gone");
   return told ? failure : new Failure(failure.exit, `${failure.message}\n${fate}`);
@@ -231,7 +251,10 @@ export function createOpening(options: Options, tools: Tools): Opening {
       const state = await peekSecret(server, link);
       if (state.state === "gone") throw goneFailure(state.reason, texts);
       const destination = await destinationFor(state.info, await chosenPlace(), options, tools);
-      return { secret: await unlock(createUnsealer(server, link), link, state.info.expiresAt, tools), destination };
+      const secret = await unlock(createUnsealer(server, link), link, state.info.expiresAt, tools);
+      // La destination vaut pour ce qui était annoncé : un fichier donné pour un texte irait tel quel à l'écran, et agirait sur lui.
+      if (secret.kind !== state.info.kind) throw new CryptoError("corrupt", "Le serveur avait annoncé autre chose");
+      return { secret, destination };
     },
 
     async handOver(opened) {

@@ -44,8 +44,10 @@ The service does not know who answered: anyone who had the link could. For an ac
 With `--wait`, the command stays open until the answer comes, then opens it like `readonce open`. Standard output is then kept for the answer, and the link to send is shown right away on standard error. Ctrl+C stops the wait, not the request: the tool then gives you the private link, and `readonce open --wait` picks up from there. To add the answer to a `.env` file without showing it:
 
 ```sh
-key=$(readonce request --wait) && printf 'API_KEY=%s\n' "$key" >> .env
+key=$(readonce request --wait -o -) && printf 'API_KEY=%s\n' "$key" | head -n 1 >> .env
 ```
+
+`-o -` asks for the content, even if the person answers with a file. `head -n 1` keeps only its first line: the next ones would add other variables.
 
 ## Give a key to an agent
 
@@ -57,7 +59,7 @@ Some agents cannot leave a command running. They can run `readonce request`, giv
 
 ## In a script
 
-`READONCE_PASSPHRASE` gives the passphrase instead of typing it. `READONCE_SITE` gives the address of another instance, if you host your own; `--site` does the same for one command. The exit code tells what happened:
+`READONCE_PASSPHRASE` gives the passphrase instead of typing it. `READONCE_SITE` gives the address of another instance, if you host your own; `--site` does the same for one command. The passphrase in the variable is only sent to that instance: a link with a passphrase that leads elsewhere is refused. The exit code tells what happened:
 
 | Code | Meaning |
 | ---: | --- |
@@ -77,8 +79,10 @@ Some agents cannot leave a command running. They can run `readonce request`, giv
 
 `readonce status` always ends with 0 when the server answered, and prints one word: `waiting`, `opened`, `expired`, `attempts` (erased after too many tries), `withdrawn` or `unknown`. For a request, it is `waiting`, `answered`, `cancelled`, `expired` or `unknown`.
 
+A secret is a text or a file, whichever its sender chose. Without `-o`, standard output receives the text, or else the name of the file saved in the current folder. In a script, give `-o -` to get the content either way, or `-o path` to write it there.
+
 ## Trust
 
-The tool collects nothing, keeps nothing, and only talks to the instance you use, over HTTPS. Its source is in the [same repository](https://github.com/ronael/secret-share/tree/main/src/cli) as the site, and it encrypts with the very same code. `readonce --version` gives the commit it was built from: `pnpm build` on that commit gives back the same file, byte for byte. What the service protects against, and what it does not, is written in [docs/security.md](https://github.com/ronael/secret-share/blob/main/docs/security.md).
+The tool collects nothing, keeps nothing, and only talks to an instance of the service, over HTTPS: yours, or the one a link leads to. If that is not the one it expects, it tells you first. Its source is in the [same repository](https://github.com/ronael/secret-share/tree/main/src/cli) as the site, and it encrypts with the very same code. `readonce --version` gives the commit it was built from: `pnpm build` on that commit gives back the same file, byte for byte. What the service protects against, and what it does not, is written in [docs/security.md](https://github.com/ronael/secret-share/blob/main/docs/security.md).
 
 MIT license.

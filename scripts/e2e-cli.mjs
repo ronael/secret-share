@@ -213,11 +213,12 @@ async function fileFromSite({ browser, origin, relay, folder, file, expected }) 
   const taken = join(here, "gros fichier.bin");
   await writeFile(taken, "avant");
   await toolEnds(EXIT.file, ["open", link, "-o", taken]);
-  await toolEnds(EXIT.passphrase, ["open", link], { cwd: here, env: { READONCE_PASSPHRASE: "raté" } });
+  const env = { READONCE_SITE: relay.origin, READONCE_PASSPHRASE: PASSPHRASE };
+  await toolEnds(EXIT.passphrase, ["open", link], { cwd: here, env: { ...env, READONCE_PASSPHRASE: "raté" } });
   check((await stateOf(link)) === "waiting", "status : « waiting » attendu");
 
   relay.cuts.push({ path: PATHS.open, after: 0 }, { path: PATHS.download, after: FILE_BYTES / 3 }, { path: PATHS.download, after: FILE_BYTES / 2 });
-  const { stdout } = await toolEnds(EXIT.done, ["open", link], { cwd: here, env: { READONCE_PASSPHRASE: PASSPHRASE } });
+  const { stdout } = await toolEnds(EXIT.done, ["open", link], { cwd: here, env });
   check(relay.cuts.length === 0, "le téléchargement n'a pas été coupé");
   check(stdout === "gros fichier (1).bin\n", `chemin rendu : ${stdout}`);
   check((await fingerprint(join(here, "gros fichier (1).bin"))) === expected, "le fichier reçu n'est pas celui envoyé");

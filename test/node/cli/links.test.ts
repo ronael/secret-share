@@ -76,4 +76,6 @@ it("ne se sert d'une instance qu'à une adresse sûre et entière", () => {
   for (const refused of ["pli.example", "http://pli.example", "http://localhost.example", "ftp://pli.example", ""]) {
     expect(secureOrigin(refused), refused).toBeNull();
   }
+  // Sans « // », c'est peut-être un fichier : « send * » en prendrait le nom, « --site=https:pli.example », pour l'option.
+  for (const fileName of ["https:pli.example", "https:pli.example?.pdf", "https:\\\\pli.example"]) expect(secureOrigin(fileName), fileName).toBeNull();
 });

@@ -44,8 +44,10 @@ Le service ne sait pas qui a répondu : toute personne qui avait le lien a pu l
 Avec `--wait`, la commande reste ouverte jusqu'à la réponse, puis l'ouvre comme `readonce open`. La sortie standard est alors pour la réponse, et le lien à envoyer s'affiche tout de suite sur la sortie d'erreur. Ctrl+C arrête l'attente, pas la demande : l'outil donne à ce moment-là le lien privé, et `readonce open --wait` reprend. Pour ajouter la réponse à un fichier `.env` sans l'afficher :
 
 ```sh
-cle=$(readonce request --wait) && printf 'API_KEY=%s\n' "$cle" >> .env
+cle=$(readonce request --wait -o -) && printf 'API_KEY=%s\n' "$cle" | head -n 1 >> .env
 ```
+
+`-o -` demande le contenu, même si la personne répond par un fichier. `head -n 1` n'en garde que la première ligne : les suivantes ajouteraient d'autres variables.
 
 ## Donner une clé à un agent
 
@@ -57,7 +59,7 @@ Certains agents ne peuvent pas laisser une commande ouverte. Ils peuvent lancer 
 
 ## Dans un script
 
-`READONCE_PASSPHRASE` donne la phrase de passe au lieu de la taper. `READONCE_SITE` donne l'adresse d'une autre instance, si vous hébergez la vôtre ; `--site` fait de même pour une seule commande. Le code de sortie dit ce qui s'est passé :
+`READONCE_PASSPHRASE` donne la phrase de passe au lieu de la taper. `READONCE_SITE` donne l'adresse d'une autre instance, si vous hébergez la vôtre ; `--site` fait de même pour une seule commande. La phrase de passe de la variable ne part que vers cette instance : un lien à phrase de passe qui mène ailleurs est refusé. Le code de sortie dit ce qui s'est passé :
 
 | Code | Sens |
 | ---: | --- |
@@ -77,8 +79,10 @@ Certains agents ne peuvent pas laisser une commande ouverte. Ils peuvent lancer 
 
 `readonce status` finit toujours par 0 quand le serveur a répondu, et affiche un mot : `waiting` (il attend), `opened` (ouvert), `expired` (expiré), `attempts` (effacé après trop d'essais), `withdrawn` (repris) ou `unknown` (inconnu). Pour une demande, c'est `waiting`, `answered` (on y a répondu), `cancelled` (annulée), `expired` ou `unknown`.
 
+Un secret est un texte ou un fichier, selon ce qu'a choisi qui l'envoie. Sans `-o`, la sortie standard reçoit le texte, ou bien le nom du fichier enregistré dans le dossier courant. Dans un script, donnez `-o -` pour avoir le contenu dans les deux cas, ou `-o chemin` pour l'écrire à cet endroit.
+
 ## Confiance
 
-L'outil ne collecte rien, ne garde rien, et ne parle qu'à l'instance dont vous vous servez, en HTTPS. Son code est dans le [même dépôt](https://github.com/ronael/secret-share/tree/main/src/cli) que le site, et il chiffre avec exactement le même. `readonce --version` donne le commit d'où il vient : `pnpm build` sur ce commit redonne le même fichier, octet pour octet. Ce dont le service protège, et ce dont il ne protège pas, est écrit dans [docs/security.fr.md](https://github.com/ronael/secret-share/blob/main/docs/security.fr.md).
+L'outil ne collecte rien, ne garde rien, et ne parle qu'à une instance du service, en HTTPS : la vôtre, ou celle où mène un lien. Si ce n'est pas celle qu'il attend, il vous le dit d'abord. Son code est dans le [même dépôt](https://github.com/ronael/secret-share/tree/main/src/cli) que le site, et il chiffre avec exactement le même. `readonce --version` donne le commit d'où il vient : `pnpm build` sur ce commit redonne le même fichier, octet pour octet. Ce dont le service protège, et ce dont il ne protège pas, est écrit dans [docs/security.fr.md](https://github.com/ronael/secret-share/blob/main/docs/security.fr.md).
 
 Licence MIT.

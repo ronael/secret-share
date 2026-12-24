@@ -6,7 +6,7 @@ import { looksLikeLink } from "../links";
 import { closedFailure, explain, sentence } from "../problems";
 import type { Command, Tools } from "./command";
 import { contentToSend, deposit } from "./sending";
-import { sayWhereItLeads, wantedLink } from "./shared";
+import { wantedLink } from "./shared";
 
 /** La demande attend-elle encore, et est-ce bien la personne du lien qui lira la réponse ? */
 async function checkRequest(answering: Answering, { texts }: Tools): Promise<void> {
@@ -34,7 +34,6 @@ export const answer: Command = {
     if (given !== null && !looksLikeLink(given)) throw new Failure(EXIT.usage, `${texts.answer.linkFirst} ${texts.send.ifSecret}`);
     // Un tube donne ici le secret, pas le lien.
     const found = await wantedLink(given, texts.wrongLink.answer, tools);
-    sayWhereItLeads(found, tools);
     const { requests, secrets } = connect(found.origin);
     const answering = createAnswering(requests, found.link);
     await checkRequest(answering, tools);

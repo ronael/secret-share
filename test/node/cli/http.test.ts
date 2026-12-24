@@ -105,6 +105,15 @@ describe("demandes au serveur", () => {
   });
 });
 
+describe("un serveur plus récent que l'outil", () => {
+  it("peut donner une raison que l'outil ne connaît pas : c'est comme s'il n'en disait aucune", async () => {
+    script = ["opened", "archived", "cancelled", "archived"].map((reason) => answers({ state: "gone", reason }));
+    const [secrets, requests] = [connect(), new HttpRequestServer(network())];
+    expect([await secrets.status(id), await secrets.status(id)]).toEqual([{ state: "gone", reason: "opened" }, { state: "gone" }]);
+    expect([await requests.status(id), await requests.status(id)]).toEqual([{ state: "gone", reason: "cancelled" }, { state: "gone" }]);
+  });
+});
+
 describe("connexion qui lâche", () => {
   it("ne crée jamais deux fois un secret", async () => {
     await expect(connect().createText({ tokenHash: "a", followHash: "b", ttlSeconds: 3600, ciphertext: "c" })).rejects.toMatchObject({ code: "network" });
@@ -144,6 +153,11 @@ describe("connexion qui lâche", () => {
     const opens = asked.filter(({ path }) => path === apiPaths.open);
     expect(opens).toHaveLength(6);
     for (const { body } of opens) expect(JSON.parse(body.toString())).toEqual({ token: "jeton", readerToken });
+  });
+
+  it("tient pour coupé un serveur qui veut parler autre chose que HTTP", async () => {
+    script = [(_, request) => void request.socket.end("HTTP/1.1 101 Switching Protocols\r\nUpgrade: x\r\nConnection: Upgrade\r\n\r\n")];
+    await expect(connect().status(id)).rejects.toMatchObject({ code: "network" });
   });
 
   it("tient un serveur qui se tait pour coupé", async () => {

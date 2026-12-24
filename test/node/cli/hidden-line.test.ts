@@ -43,6 +43,14 @@ describe("saisie sans écho", () => {
     }
   });
 
+  it("lit jusqu'au bout un collage piégé, que Ctrl+C ou Ctrl+D couperait : le shell en exécuterait la suite", () => {
+    for (const key of ["\u0003", "\u0004"]) {
+      expect(typed(pasted(`a${key}\rtouch b\r`))).toEqual({ state: "more", text: "a\ntouch b\n" });
+      // Si le terminal n'annonce pas le collage, la touche compte, et la suite se lit pour rien.
+      expect(typed(`a${key}`, "\rtouch b\r")).toEqual({ state: typed(key).state, text: "a" });
+    }
+  });
+
   it("les garde aussi quand le terminal n'annonce pas le collage : la suite arrive aussitôt", () => {
     const line = new HiddenLine();
     expect(line.push("ligne 1\r")).toBe("entered");

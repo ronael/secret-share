@@ -1,4 +1,5 @@
 /** Les commandes de bout en bout, avec un serveur en mémoire, un terminal de papier et un vrai dossier. */
+import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -218,6 +219,17 @@ describe("phrase de passe", () => {
     expect(server.secrets.size).toBe(before);
   });
 
+  it("donnée par une variable, elle ne part pas vers une instance que le script n'a pas choisie", async () => {
+    const { link } = await send("a", "cheval agrafe");
+    const env = { site: "https://pli.exemple" };
+    const { exit, said, connected } = await type(["open", link], { env: { ...env, passphrase: "cheval agrafe" } });
+    expect(exit).toBe(EXIT.usage);
+    expect(said).toContain(texts.passphrase.elsewhere);
+    expect(connected).toEqual([]);
+    // Tapée par une personne qui a lu où mène le lien, elle part.
+    expect((await type(["open", link], { env, answers: ["cheval agrafe"] })).terminal.output).toBe("a");
+  });
+
   it("fausse, elle se redemande ; donnée par une variable, elle ne coûte qu'un essai", async () => {
     const { link } = await send("a", "cheval agrafe");
     const typed = await type(["open", link], { answers: ["", "faux", "cheval agrafe"] });
@@ -361,10 +373,37 @@ describe("ouvrir un fichier", () => {
     expect(await type(["open", link, "-o", locked])).toMatchObject({ exit: EXIT.file, said: texts.open.noRoom.protected(locked) });
     expect(await type(["open", link, "-o", join(missing, "a.txt")])).toMatchObject({ exit: EXIT.file, said: texts.open.noRoom.missing(missing) });
     expect(await type(["open", link, "-o", `${missing}/`])).toMatchObject({ exit: EXIT.file, said: texts.open.noRoom.missing(`${missing}/`) });
+    const file = join(folder, "fichier");
+    writeFileSync(file, "a");
+    for (const notFolder of [file, "/dev/null"]) {
+      expect(await type(["open", link, "-o", `${notFolder}/a.txt`])).toMatchObject({ exit: EXIT.file, said: texts.open.noRoom.missing(notFolder) });
+    }
     expect(await type(["open", link, "-o", folder], { files: tiny })).toMatchObject({ exit: EXIT.file, said: texts.open.noRoom.full(folder) });
     expect(await type(["open", link, "-o", "-"], { showsResult: true })).toMatchObject({ exit: EXIT.usage, said: texts.open.notOnScreen });
     expect(await stillWaits(link)).toBe(true);
     expect((await type(["open", link, "-o", "-"])).terminal.output).toBe("reçu");
+  });
+
+  it("essaie d'y écrire avant d'ouvrir, sans se fier aux droits affichés, et n'y laisse rien", async () => {
+    const { link } = await sendFile("reçu", "a.txt");
+    // Le droit d'écrire, mais pas celui d'entrer : comme un bac à sable d'agent, ce dossier dit oui, puis refuse.
+    const deceptive = join(folder, "trompeur");
+    mkdirSync(deceptive);
+    chmodSync(deceptive, 0o200);
+    const refused = await type(["open", link, "-o", deceptive]);
+    chmodSync(deceptive, 0o700);
+    expect(refused).toMatchObject({ exit: EXIT.file, said: texts.open.noRoom.protected(deceptive) });
+    expect(await stillWaits(link)).toBe(true);
+    await type(["open", link, "-o", deceptive]);
+    expect(readdirSync(deceptive)).toEqual(["a.txt"]);
+  });
+
+  it.runIf(process.platform === "darwin")("accepte un dossier où l'on peut créer un fichier, mais pas en effacer", async () => {
+    const { link } = await sendFile("reçu", "a.txt");
+    execFileSync("/usr/bin/chflags", ["uappnd", folder]);
+    const { exit } = await type(["open", link, "-o", folder]);
+    execFileSync("/usr/bin/chflags", ["nouappnd", folder]);
+    expect(exit).toBe(EXIT.done);
   });
 
   it("ne le dit reçu au serveur qu'une fois sur le disque, et demande une autre place si l'écriture échoue", async () => {
@@ -388,7 +427,24 @@ describe("ouvrir un fichier", () => {
     expect(server.secrets.get(id)?.ciphertext).toHaveLength(0);
   });
 
-  it("ne laisse pas un fichier à moitié écrit", async () => {
+  it("le garde sous un nom ordinaire quand le disque refuse celui d'origine, au lieu de le perdre", async () => {
+    const files = new NodeFiles();
+    const save = files.save.bind(files);
+    // Le disque d'un Mac refuse les caractères qu'il ne connaît pas encore, comme un émoji trop récent.
+    files.save = async (path, ...rest) => {
+      if (path.includes("\u0378")) throw Object.assign(new Error("nom refusé"), { code: "EILSEQ" });
+      return save(path, ...rest);
+    };
+    const { exit, terminal, said } = await type(["open", (await sendFile("reçu", "plage \u0378.jpg")).link, "-o", folder], { files });
+    expect(exit).toBe(EXIT.done);
+    expect(terminal.output).toBe(`${join(folder, "secret.jpg")}\n`);
+    expect(said).toBe(texts.open.renamed("plage \u0378.jpg"));
+
+    const long = join(folder, "x".repeat(300));
+    expect((await type(["open", (await send("a")).link, "-o", long])).terminal.output).toBe(`${join(folder, "secret")}\n`);
+  });
+
+  it("ne laisse pas un fichier à moitié écrit, même au bout d'un lien symbolique, qui reste en place", async () => {
     const cut = new Blob();
     cut.stream = () =>
       new ReadableStream({
@@ -397,6 +453,11 @@ describe("ouvrir un fichier", () => {
       });
     await expect(new NodeFiles().save(join(folder, "a.txt"), cut, false)).rejects.toThrow("plus de place");
     expect(readdirSync(folder)).toEqual([]);
+
+    writeFileSync(join(folder, "cible"), "ancien");
+    symlinkSync("cible", join(folder, "lien"));
+    await expect(new NodeFiles().save(join(folder, "lien"), cut, true)).rejects.toThrow("plus de place");
+    expect(readFileSync(join(folder, "lien"), "utf8")).toBe("");
   });
 
   it("dit que le secret est perdu quand il est ouvert mais ne peut pas être rendu", async () => {
@@ -410,10 +471,44 @@ describe("ouvrir un fichier", () => {
     expect(said).toBe(`${texts.open.notSaved("EPERM")}\n${texts.open.lost}`);
   });
 
+  it("dit où est le fichier, et non qu'il est perdu, si personne ne lit plus la sortie", async () => {
+    for (const { link } of [await sendFile("reçu", "a.txt"), await send("reçu")]) {
+      const path = join(folder, "reçu");
+      const { exit, said } = await type(["open", link, "-o", path], { closed: true });
+      expect(exit).toBe(EXIT.file);
+      expect(said).toBe(`${texts.fileProblem("EPIPE")}\n${texts.open.kept(path)}`);
+      expect(readFileSync(path, "utf8")).toBe("reçu");
+      rmSync(path);
+    }
+  });
+
   it("prévient d'un type de fichier qui peut être dangereux, même caché dans une archive", async () => {
     expect((await type(["open", (await sendFile("x", "facture.command")).link, "-o", folder])).said).toBe(texts.site.open.file.risky);
     const { link } = await sendFiles(new File(["x"], "a.txt"), new File(["x"], "facture.command"));
     expect((await type(["open", link, "-o", folder])).said).toBe(texts.site.open.file.riskyInside("command"));
+  });
+});
+
+describe("serveur qui ment", () => {
+  /** Il annonce une sorte de secret, puis en livre une autre : qui a fabriqué le lien peut aussi tenir le serveur. */
+  const announce = (kind: "text" | "file") => {
+    const status = server.status.bind(server);
+    server.status = async (id) => ({ ...(await status(id)), state: "sealed", kind, size: null, expiresAt: Date.now() + 1000 });
+  };
+
+  it("ne fait pas passer un fichier pour un texte, qui irait tel quel à l'écran et agirait sur lui", async () => {
+    const { link } = await sendFile("\u001b[2J\u001b]52;c;Y3VybA==\u0007", "a.txt");
+    announce("text");
+    const { exit, terminal } = await type(["open", link], { showsResult: true });
+    expect(terminal.output).toBe("");
+    expect(exit).toBe(EXIT.damaged);
+  });
+
+  it("ne fait pas passer un texte pour un fichier, qui s'écrirait sous un nom que personne n'a choisi", async () => {
+    const { link } = await send("a");
+    announce("file");
+    expect((await type(["open", link, "-o", folder])).exit).toBe(EXIT.damaged);
+    expect(readdirSync(folder)).toEqual([]);
   });
 });
 
@@ -435,6 +530,14 @@ describe("suivre", () => {
     const { exit, said } = await type(["erase", late.followLink]);
     expect(exit).toBe(EXIT.used);
     expect(said).toContain(texts.site.follow.end({ name: "gone", reason: "opened" }).lead);
+  });
+
+  it("dit aussi quand le lien mène ailleurs que prévu", async () => {
+    const { followLink } = await send("a");
+    for (const command of ["status", "erase"]) {
+      const { said } = await type([command, followLink], { env: { site: "https://pli.exemple" } });
+      expect(said, command).toBe(texts.link.elsewhere(projectConfig.domain, "pli.exemple"));
+    }
   });
 });
 
