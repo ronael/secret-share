@@ -86,7 +86,7 @@ function ToolHero({ start, onLearnMore }: { start: Extract<HeroStart, { kind: "t
           </m.div>
           <m.p {...rise(0.26)} className="mt-5 text-center text-[0.9375rem] text-muted-foreground">
             {hero.receive.question}{" "}
-            <a href={projectConfig.pages.request[locale].path} {...IN_PLACE} className={cn(TEXT_LINK, "touch-target relative rounded-sm")}>
+            <a href={projectConfig.pages.request[locale].path} {...IN_PLACE} className={cn(TEXT_LINK, "touch-target relative inline-block rounded-sm")}>
               {hero.receive.action}
             </a>
           </m.p>

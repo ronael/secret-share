@@ -74,7 +74,7 @@ export function Segmented<V extends string>({ legend, options, value, onChange, 
               key={option.value}
               data-checked={checked}
               className={cn(
-                "relative inline-flex h-8 select-none items-center justify-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap pointer-coarse:h-9",
+                "touch-target relative inline-flex h-8 select-none items-center justify-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap pointer-coarse:h-9",
                 "transition-colors duration-200 ease-out has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring",
                 checked ? "text-foreground" : "text-muted-foreground hover:text-foreground",
                 !disabled && "cursor-pointer",
