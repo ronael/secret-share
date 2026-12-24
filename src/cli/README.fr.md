@@ -44,8 +44,10 @@ Le service ne sait pas qui a répondu : toute personne qui avait le lien a pu l
 Avec `--wait`, la commande reste ouverte jusqu'à la réponse, puis l'ouvre comme `readonce open`. La sortie standard est alors pour la réponse, et le lien à envoyer s'affiche tout de suite sur la sortie d'erreur. Ctrl+C arrête l'attente, pas la demande : l'outil donne à ce moment-là le lien privé, et `readonce open --wait` reprend. Pour ajouter la réponse à un fichier `.env` sans l'afficher :
 
 ```sh
-cle=$(readonce request --wait) && printf 'API_KEY=%s\n' "$cle" >> .env
+cle=$(readonce request --wait -o -) && printf 'API_KEY=%s\n' "$cle" | head -n 1 >> .env
 ```
+
+`-o -` demande le contenu, même si la personne répond par un fichier. `head -n 1` n'en garde que la première ligne : les suivantes ajouteraient d'autres variables.
 
 ## Donner une clé à un agent
 
@@ -76,6 +78,8 @@ Certains agents ne peuvent pas laisser une commande ouverte. Ils peuvent lancer 
 | 130 | interrompu par Ctrl+C |
 
 `readonce status` finit toujours par 0 quand le serveur a répondu, et affiche un mot : `waiting` (il attend), `opened` (ouvert), `expired` (expiré), `attempts` (effacé après trop d'essais), `withdrawn` (repris) ou `unknown` (inconnu). Pour une demande, c'est `waiting`, `answered` (on y a répondu), `cancelled` (annulée), `expired` ou `unknown`.
+
+Un secret est un texte ou un fichier, selon ce qu'a choisi qui l'envoie. Sans `-o`, la sortie standard reçoit le texte, ou bien le nom du fichier enregistré dans le dossier courant. Dans un script, donnez `-o -` pour avoir le contenu dans les deux cas, ou `-o chemin` pour l'écrire à cet endroit.
 
 ## Confiance
 
