@@ -816,9 +816,10 @@ if (problems.length > 0) {
   console.error(`${say("Parcours en échec :", "Run failed:")}\n  ${problems.join("\n  ")}`);
   process.exit(1);
 }
+const dashboard = firstOnly ? "" : say(", tableau de bord juste, ouvert par sa seule passkey", ", the dashboard, opened by its passkey alone, counted right");
 console.log(
   say(
-    `Parcours réussi : fichiers conformes, un texte et un fichier ouverts une fois, puis refusés, un autre secret effacé avant d'être lu, pages lisibles sans JavaScript et muettes avant leur script, visite enregistrée conforme, tableau de bord juste, ouvert par sa seule passkey, trois fichiers arrivés tels quels dans une archive${isPublished("request") ? ", une réponse lue par la personne qui l'avait demandée" : ""}, et rien d'un secret resté dans une page, ni sorti d'elle.`,
-    `Run passed: files match, a text and a file opened once, then were refused, another secret was erased before being read, pages read without JavaScript and stay blank until their script, the recorded visit matches, the dashboard, opened by its passkey alone, counted right, three files arrived intact in one archive${isPublished("request") ? ", an answer was read by the person who had asked for it" : ""}, and nothing of a secret stayed in a page or left it.`,
+    `Parcours réussi : fichiers conformes, un texte et un fichier ouverts une fois, puis refusés, un autre secret effacé avant d'être lu, pages lisibles sans JavaScript et muettes avant leur script, visite enregistrée conforme${dashboard}, trois fichiers arrivés tels quels dans une archive${isPublished("request") ? ", une réponse lue par la personne qui l'avait demandée" : ""}, et rien d'un secret resté dans une page, ni sorti d'elle.`,
+    `Run passed: files match, a text and a file opened once, then were refused, another secret was erased before being read, pages read without JavaScript and stay blank until their script, the recorded visit matches${dashboard}, three files arrived intact in one archive${isPublished("request") ? ", an answer was read by the person who had asked for it" : ""}, and nothing of a secret stayed in a page or left it.`,
   ),
 );
