@@ -5,7 +5,7 @@ import { DASHBOARD_HEADERS } from "../../src/dashboard/worker/index";
 import { projectConfig } from "../../src/project/config";
 import { SECURITY_HEADERS } from "../../src/shared/security-headers";
 import { ask as askStranger, files, movedIn } from "./dashboard-support";
-import { createTextSecret, JSON_HEADERS, LOCAL, openSecret } from "./support";
+import { call, createTextSecret, JSON_HEADERS, LOCAL, openSecret, postJson } from "./support";
 
 let cookie: string;
 beforeAll(async () => {
@@ -49,9 +49,20 @@ describe("ce que demande la page du tableau de bord", () => {
   it("rend les totaux des jours demandés", async () => {
     await createTextSecret("compté");
     const response = await ask(totalsPath(7));
+    // Ni gardés par le navigateur, ni lisibles d'une autre adresse : ces en-têtes, et aucun de plus.
+    const expected = new Headers({ ...DASHBOARD_HEADERS, "Cache-Control": "no-store", "Content-Type": "application/json; charset=utf-8" });
+    expect(Object.fromEntries(response.headers)).toEqual(Object.fromEntries(expected));
     const { days } = await response.json<TotalsResponse>();
     expect(days).toHaveLength(7);
     expect(days.at(-1)?.totals?.creations).toBeGreaterThan(0);
+  });
+
+  it("n'existe qu'ici : le site public ne connaît aucune de ces adresses", async () => {
+    for (const path of Object.values(dashboardPaths)) {
+      for (const { response, json } of [await call(path), await postJson(path, {})]) {
+        expect([response.status, json()], path).toEqual([404, { error: "not-found" }]);
+      }
+    }
   });
 
   it("dit si le site répond, et comment, sans le laisser attendre", async () => {

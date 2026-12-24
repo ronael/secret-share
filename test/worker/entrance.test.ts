@@ -64,10 +64,21 @@ describe("sans passkey", () => {
     const totals = vi.spyOn(Operations.prototype, "dailyTotals");
     const stranger = { base: REMOTE, setup: (await newLink()).setup };
     const signature = { id: "AAAA", authenticatorData: "AAAA", clientData: "AAAA", signature: "AAAA" };
-    for (const cookie of [undefined, "dashboard=", `dashboard=${randomToken()}`, `__Host-dashboard=${randomToken()}; autre=1`]) {
-      expect(await view({ ...stranger, ...(cookie && { cookie }) }), cookie).toBe(CLOSED);
-      for (const path of [dashboardPaths.site, "/api/inconnu", dashboardPaths.enter]) expect(await statusOf(ask(path, { ...stranger, ...(cookie && { cookie }) })), path).toBe(401);
-      expect(await statusOf(post(dashboardPaths.neutralize, { id: "AAAAAAAAAAAAAAAAAAAAAA" }, { ...stranger, ...(cookie && { cookie }) }))).toBe(401);
+    const paths = Object.values(dashboardPaths);
+    const claims: Asked[] = [
+      {},
+      { cookie: "dashboard=" },
+      { cookie: `dashboard=${randomToken()}` },
+      { cookie: `__Host-dashboard=${randomToken()}; autre=1` },
+      // Rien n'est vérifié devant ce Worker : un en-tête de Cloudflare Access, n'importe qui l'écrit.
+      { headers: { "Cf-Access-Jwt-Assertion": "e30.e30.AAAA", "Cf-Access-Authenticated-User-Email": "moi@exemple.test" } },
+      { headers: { Authorization: `Bearer ${randomToken()}` } },
+    ];
+    for (const claim of claims) {
+      const asked = { ...stranger, ...claim };
+      expect(await view(asked), JSON.stringify(claim)).toBe(CLOSED);
+      for (const path of [...paths, "/api/inconnu"]) expect(await statusOf(ask(path, asked)), path).toBe(401);
+      for (const path of paths.filter((each) => !each.startsWith("/api/entrance/"))) expect(await statusOf(post(path, { id: "AAAAAAAAAAAAAAAAAAAAAA" }, asked)), path).toBe(401);
     }
     expect(await statusOf(post(dashboardPaths.challenge, {}, stranger))).toBe(404);
     expect(await statusOf(post(dashboardPaths.challenge, { code: randomToken() }, stranger))).toBe(404);
@@ -193,7 +204,7 @@ describe("entrée avec la passkey", () => {
     const [{ soft }, link] = [await movedIn(), await newLink()];
     const signature = await signatureOf(soft);
     for (const origin of [null, "https://ailleurs.example", "http://localhost:8788"]) {
-      for (const path of [dashboardPaths.challenge, dashboardPaths.enter, dashboardPaths.leave]) expect(await statusOf(post(path, signature, { origin })), `${origin} ${path}`).toBe(403);
+      for (const path of [dashboardPaths.challenge, dashboardPaths.enter, dashboardPaths.passkey, dashboardPaths.leave]) expect(await statusOf(post(path, signature, { origin })), `${origin} ${path}`).toBe(403);
     }
     for (const changed of [{ id: 1 }, { signature: undefined }, { clientData: "é" }, { authenticatorData: "A" }]) {
       expect(await statusOf(post(dashboardPaths.enter, { ...signature, ...changed })), JSON.stringify(changed)).toBe(400);
