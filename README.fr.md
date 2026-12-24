@@ -7,13 +7,8 @@ Read Once Secret sert à envoyer un mot de passe, un texte ou des fichiers par u
 Le service est en ligne, gratuit et sans compte : <https://readoncesecret.com>. Pour le lancer sur votre ordinateur, voyez [Essayer en local](#essayer-en-local). Pour ouvrir votre propre service, voyez [Héberger votre instance](#héberger-votre-instance).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/accueil-sombre.webp">
-  <img src="docs/images/accueil-clair.webp" alt="La page d'accueil, avec le formulaire qui chiffre le secret dans le navigateur avant d'en créer le lien.">
-</picture>
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/enveloppe-sombre.webp">
-  <img src="docs/images/enveloppe-claire.webp" alt="Ce que voit la personne qui reçoit le lien : une enveloppe scellée, l'heure d'expiration et le bouton « Ouvrir le secret ».">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/demo-fr-fixe.webp">
+  <img src="docs/images/demo-fr.webp" width="838" alt="Une personne écrit un mot de passe et copie le lien. Son destinataire l'ouvre sur son téléphone, sans rien installer, et lit le mot de passe. Quand quelqu'un rouvre le lien plus tard, il n'y a plus rien à lire.">
 </picture>
 
 Le site existe en français et en anglais. Il s'ouvre dans la langue du navigateur, et un bouton en haut de la page permet d'en changer. L'adresse `/fr` s'ouvre toujours en français.

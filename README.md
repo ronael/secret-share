@@ -7,13 +7,8 @@ Read Once Secret lets you send a password, some text or files through a link tha
 The service is live, free and needs no account: <https://readoncesecret.com>. To run it on your own computer, see [Try it locally](#try-it-locally). To run your own service, see [Host your own instance](#host-your-own-instance).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.webp">
-  <img src="docs/images/home-light.webp" alt="The home page, with the form that encrypts the secret in the browser before creating its link.">
-</picture>
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/envelope-dark.webp">
-  <img src="docs/images/envelope-light.webp" alt="What the recipient sees: a sealed envelope, the expiry time and the “Open the secret” button.">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/demo-en-still.webp">
+  <img src="docs/images/demo-en.webp" width="838" alt="Someone types a password and copies its link. The recipient opens it on a phone, with nothing to install, and reads the password. When someone opens the link again later, there is nothing left to read.">
 </picture>
 
 The site is available in English and French. It opens in the browser's language, and a button at the top of the page lets you switch. The address `/fr` always opens in French.
