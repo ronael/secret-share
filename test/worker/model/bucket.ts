@@ -6,15 +6,6 @@ import { env } from "cloudflare:workers";
 
 const real = Object.getPrototypeOf(env.BLOBS) as R2Bucket;
 
-/** Le texte d'une coupure ordinaire : l'outil de test n'affiche pas ces erreurs, qui rempliraient l'écran. */
-export const OUTAGE = "disconnected: operation canceled";
-
-interface Turn {
-  /** L'appel vient de l'objet du secret, et disparaît avec lui s'il plante ; sinon, du Worker. */
-  readonly byObject: boolean;
-  come: boolean;
-}
-
 export class ObedientBucket {
   /** Le sort des prochains appels, un signe chacun : « x » refusé, « ? » fait mais sans réponse, « . » normal. */
   plan = "";
@@ -23,32 +14,39 @@ export class ObedientBucket {
   /** Chaque appel attend-il son tour, avant d'agir puis avant de répondre ? */
   takesTurns = false;
   /** Les appels qui attendent leur tour, dans l'ordre d'arrivée. */
-  waiting: Turn[] = [];
-  /** La clé du premier appel : elle contient l'identifiant du secret, avant même que le Worker le donne. */
+  readonly waiting: { come: boolean }[] = [];
+  /** La clé du premier appel : elle contient l'identifiant du secret, même si la page n'a pas eu de réponse. */
   key: string | null = null;
   /** Les envois en plusieurs morceaux que le service a ouverts, sauf ceux que R2 n'a pas voulu abandonner. */
   private readonly uploads = new Map<string, string>();
+  /** Les morceaux arrivés, sous l'empreinte qu'en a reçue le service. */
+  private readonly parts = new Map<string, R2UploadedPart>();
 
   constructor() {
     const { BLOBS } = env;
     Object.assign(BLOBS, {
-      put: (key: string, value: Uint8Array) => this.pass(key, true, () => real.put.call(BLOBS, key, value)),
-      // Le Worker lit lui-même les fichiers ; un texte part avec la réponse de l'objet.
-      get: (key: string) => this.pass(key, key.startsWith("t/"), () => real.get.call(BLOBS, key)),
-      head: (key: string) => this.pass(key, true, () => real.head.call(BLOBS, key)),
-      delete: (key: string) => this.pass(key, true, () => real.delete.call(BLOBS, key)),
+      put: (key: string, value: Uint8Array) => this.pass(key, () => real.put.call(BLOBS, key, value)),
+      get: (key: string) => this.pass(key, () => real.get.call(BLOBS, key)),
+      head: (key: string) => this.pass(key, () => real.head.call(BLOBS, key)),
+      delete: (key: string) => this.pass(key, () => real.delete.call(BLOBS, key)),
       createMultipartUpload: async (key: string) => {
-        const upload = await this.pass(key, true, () => real.createMultipartUpload.call(BLOBS, key));
+        const upload = await this.pass(key, () => real.createMultipartUpload.call(BLOBS, key));
         this.uploads.set(upload.uploadId, key);
         return upload;
       },
       resumeMultipartUpload: (key: string, uploadId: string) => {
         const upload = real.resumeMultipartUpload.call(BLOBS, key, uploadId);
         return {
-          uploadPart: (number: number, body: ReadableStream) => this.pass(key, false, () => upload.uploadPart(number, body)),
-          complete: (parts: R2UploadedPart[]) => this.pass(key, true, () => upload.complete(parts)),
+          // Chez Cloudflare, un morceau renvoyé garde son empreinte ; le R2 local en change à chaque fois.
+          uploadPart: (partNumber: number, body: ReadableStream) =>
+            this.pass(key, async () => {
+              const etag = `part ${partNumber}`;
+              this.parts.set(etag, await upload.uploadPart(partNumber, body));
+              return { partNumber, etag };
+            }),
+          complete: (parts: R2UploadedPart[]) => this.pass(key, () => upload.complete(parts.map((part) => this.parts.get(part.etag) ?? part))),
           abort: () =>
-            this.pass(key, true, () => upload.abort()).catch((error: unknown) => {
+            this.pass(key, () => upload.abort()).catch((error: unknown) => {
               // Le service n'insiste pas : la règle du bucket (r2-lifecycle.json) l'abandonne au bout d'un jour.
               this.uploads.delete(uploadId);
               throw error;
@@ -64,52 +62,41 @@ export class ObedientBucket {
     if (turn !== undefined) turn.come = true;
   }
 
-  /** Plus personne n'attend, et les suivants n'attendront pas. */
-  releaseAll(): void {
-    this.takesTurns = false;
-    while (this.waiting.length > 0) this.release(0);
-  }
-
-  /** L'objet a planté : ses appels en cours n'aboutiront plus. */
-  forgetObject(): void {
-    this.waiting = this.waiting.filter(({ byObject }) => !byObject);
-  }
-
-  /** Le contenu est-il vraiment dans R2 ? */
+  /** Reste-t-il un contenu dans R2, quelle que soit sa clé ? */
   async storesContent(): Promise<boolean> {
-    return this.key !== null && (await real.head.call(env.BLOBS, this.key)) !== null;
+    return (await real.list.call(env.BLOBS)).objects.length > 0;
   }
 
-  /** Ce qui reste dans R2 : un contenu, quelle que soit sa clé, ou un envoi en plusieurs morceaux, qui en accepte encore un tant qu'il est ouvert. */
-  async leftovers(): Promise<string[]> {
-    const { objects } = await real.list.call(env.BLOBS);
-    const unfinished = [...this.uploads].map(async ([uploadId, key]) => {
+  /** Reste-t-il un envoi en plusieurs morceaux ? Tant qu'il est ouvert, il accepte encore un morceau. */
+  async hasUnfinishedUpload(): Promise<boolean> {
+    const accepted = [...this.uploads].map(([uploadId, key]) => {
       const sent = real.resumeMultipartUpload.call(env.BLOBS, key, uploadId).uploadPart(1, new Uint8Array(1));
-      return sent.then(() => ["un envoi en plusieurs morceaux"], () => []);
+      return sent.then(() => true, () => false);
     });
-    return [...objects.map(() => "un contenu"), ...(await Promise.all(unfinished)).flat()];
+    return (await Promise.all(accepted)).includes(true);
   }
 
-  private async pass<T>(key: string, byObject: boolean, call: () => Promise<T>): Promise<T> {
+  private async pass<T>(key: string, call: () => Promise<T>): Promise<T> {
     this.key ??= key;
     const fate = this.plan[0];
     this.plan = this.plan.slice(1);
-    await this.turn(byObject);
+    await this.turn();
     if (fate === "x") return this.fail();
     const result = await call();
-    await this.turn(byObject);
+    await this.turn();
     return fate === "?" ? this.fail() : result;
   }
 
   private fail(): never {
     this.broken = true;
-    throw new Error(OUTAGE);
+    // Le texte d'une coupure ordinaire : l'outil de test n'affiche pas ces erreurs, qui rempliraient l'écran.
+    throw new Error("disconnected: operation canceled");
   }
 
   /** Attend en regardant : le runtime interdit au test de résoudre lui-même la promesse d'un objet. */
-  private async turn(byObject: boolean): Promise<void> {
+  private async turn(): Promise<void> {
     if (!this.takesTurns) return;
-    const turn = { byObject, come: false };
+    const turn = { come: false };
     this.waiting.push(turn);
     while (!turn.come) await scheduler.wait(0);
   }

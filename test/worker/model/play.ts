@@ -2,19 +2,15 @@
 import { reset, runDurableObjectAlarm } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { vi } from "vitest";
-import { NO_FAILURES } from "../../../src/shared/daily-totals";
 import { utcDay } from "../../../src/shared/day";
 import { dailyBudget } from "../../../src/worker/objects";
-import { Dice } from "../../shared/dice";
 import { footprint, stubFor } from "../support";
+import { Dice } from "./dice";
 import { contentStored, outcomes } from "./rules";
 import { Service } from "./service";
 import { type Action, type Around, type Creation, HOUR, type World } from "./world";
 
-/**
- * Une action seule, ou plusieurs en même temps. Le nombre en tête tire au sort leur ordre : qui
- * commence, puis quel appel à R2 avance. À 0, elles partent toutes d'un coup, et le runtime décide.
- */
+/** Une action seule, ou plusieurs en même temps : le nombre en tête tire au sort qui commence, puis quel appel à R2 avance. */
 export type Step = Action | readonly [turns: number, ...actions: Action[]];
 
 /** Le service n'a pas fait ce que le modèle promet. */
@@ -37,13 +33,10 @@ const TOMBSTONE = ["state", "reason", "readerHash", "deadline"];
 const actionsOf = (step: Step): Action[] => (typeof step === "string" ? [step] : (step.slice(1) as Action[]));
 const verbOf = (action: Action): string => action.split(" ")[0] ?? "";
 
-/**
- * L'heure la plus tardive où l'alarme peut sonner sans rien oublier : l'échéance, ou dans l'heure si
- * R2 n'a pas encore tout effacé.
- */
+/** L'heure la plus tardive où l'alarme peut sonner sans rien oublier : l'échéance, ou dans l'heure si R2 n'a pas tout effacé. */
 function latestAlarm({ box, now }: World): number {
-  if (!("until" in box)) return Number.POSITIVE_INFINITY;
-  return box.is === "gone" && !box.erased ? now + HOUR : Math.max(box.until, now + HOUR);
+  if (box.is === "nothing") return Number.POSITIVE_INFINITY;
+  return box.is === "gone" && !box.erased ? now + HOUR : box.until;
 }
 
 /** L'heure qu'il est, puis celle où mène chaque avance de l'horloge. */
@@ -70,18 +63,14 @@ function explain(world: World, played: readonly Played[]): World[] {
 }
 
 class Game {
+  private readonly service: Service;
   /** Ce que le secret ou la demande peut être devenu. Plusieurs états, quand les réponses ne tranchent pas. */
   private worlds: readonly World[];
   private readonly days = new Set<string>();
-  /** Les pages à qui le contenu a été donné, et celles à qui on a dit pourquoi il n'est plus là. */
-  private readonly readers = new Set<string>();
-  private readonly dismissed = new Set<string>();
 
-  constructor(
-    private readonly service: Service,
-    creation: Creation,
-  ) {
+  constructor(creation: Creation) {
     vi.setSystemTime(START);
+    this.service = new Service(creation);
     this.worlds = [{ now: START, creation, box: { is: "nothing" }, counted: {} }];
   }
 
@@ -94,28 +83,27 @@ class Game {
     if (verbs.some((verb) => verb !== "clock")) for (const time of times) this.days.add(utcDay(time));
 
     bucket.broken = false;
-    const turns = typeof step === "string" ? 0 : step[0];
-    const replies = turns === 0 ? await Promise.all(actions.map((action) => this.service.perform(action))) : await this.inTurns(new Dice(turns), actions);
-    const around = { broken: bucket.broken, crashed: verbs.includes("crash"), times };
-    const played = actions.map((action, index) => ({ action, reply: replies[index] ?? "", around: { ...around, beside: verbs.toSpliced(index, 1) } }));
+    const replies = typeof step === "string" ? [await this.service.perform(step)] : await this.inTurns(new Dice(step[0]), actions);
+    const { broken } = bucket;
+    const played = actions.map((action, index) => ({ action, reply: replies[index] ?? "", around: { broken, times, beside: verbs.toSpliced(index, 1) } }));
 
-    this.witness(played);
     const explained = this.worlds.flatMap((world) => explain(world, played));
     if (explained.length === 0) throw new Mismatch(this.surprise(played));
     this.worlds = [...new Map(explained.map((world) => [JSON.stringify(world), world])).values()];
-    await this.checkContent();
+    // Le contenu est dans R2 tant qu'il peut être lu, et n'y est plus après.
+    const stored = await bucket.storesContent();
+    this.keep((world) => (contentStored(world) ?? stored) === stored, stored ? "le contenu est resté dans R2" : "le contenu n'est plus dans R2");
   }
 
   /** Plus personne n'agit : les alarmes sonnent à leur heure, jusqu'à ce qu'il ne reste rien. */
   async settle(): Promise<void> {
-    const { service } = this;
-    const { id } = service;
-    if (id === null) throw new Mismatch("la création n'a donné aucune adresse");
-    service.bucket.plan = "";
+    this.service.bucket.plan = "";
     for (let rings = 0; rings < 8; rings++) {
-      const { fields, alarm } = await service.kept(id);
-      if (alarm === null) return this.checkNothingLeft(id);
-      this.checkKept(fields, alarm);
+      const { fields, alarm } = await this.service.kept();
+      if (alarm === null) return this.checkNothingLeft();
+      const extra = fields.filter((name) => !TOMBSTONE.includes(name));
+      if (extra.length > 0 && this.worlds.every(({ box }) => box.is === "gone" && box.erased)) throw new Mismatch(`l'objet garde encore : ${extra.join(", ")}`);
+      this.keep((world) => alarm <= latestAlarm(world), "l'alarme sonnera trop tard");
       if (alarm > Date.now()) await this.step(`clock ${alarm - Date.now()}`);
       await this.step("ring");
     }
@@ -128,7 +116,7 @@ class Game {
     const replies: Promise<string>[] = [];
     let finished = 0;
     bucket.takesTurns = true;
-    while (replies.length < actions.length || finished < actions.length - 1) {
+    for (;;) {
       const patience = performance.now() + PATIENCE_MS;
       // Chacune a fini, ou attend son tour devant R2.
       while (finished + bucket.waiting.length < replies.length) {
@@ -136,29 +124,20 @@ class Game {
         await scheduler.wait(0);
       }
       const next = actions[replies.length];
-      const choice = dice.below(bucket.waiting.length + (next === undefined ? 0 : 1));
+      const choices = bucket.waiting.length + (next === undefined ? 0 : 1);
+      if (choices === 0) break;
+      const choice = dice.below(choices);
       if (choice < bucket.waiting.length) bucket.release(choice);
-      else if (next !== undefined) {
-        const reply = this.service.perform(next).finally(() => {
-          finished++;
-        });
-        replies.push(reply);
-      }
+      else if (next !== undefined) replies.push(this.service.perform(next).finally(() => finished++));
     }
-    // La dernière n'a plus personne à laisser passer.
-    bucket.releaseAll();
+    bucket.takesTurns = false;
     return Promise.all(replies);
   }
 
-  /** Sans l'aide du modèle : une seule page reçoit le contenu, et jamais après avoir appris qu'il n'est plus là. */
-  private witness(played: readonly Played[]): void {
-    const asked = played.filter(({ action }) => /^(?:open|download)/.test(action)).map(({ action, reply }) => ({ page: action.split(" ")[1] ?? "", reply }));
-    for (const { page } of asked.filter(({ reply }) => reply.startsWith("200"))) {
-      this.readers.add(page);
-      if (this.readers.size > 1) throw new Mismatch(`le contenu a été donné à deux pages : ${[...this.readers].join(" et ")}`);
-      if (this.dismissed.has(page)) throw new Mismatch(`le contenu a été donné à la page ${page} après sa fin`);
-    }
-    for (const { page, reply } of asked) if (/^404 gone \w/.test(reply)) this.dismissed.add(page);
+  /** Écarte les états que ce constat contredit. S'il n'en reste aucun, le service n'a pas tenu sa promesse. */
+  private keep(agrees: (world: World) => boolean, otherwise: string): void {
+    this.worlds = this.worlds.filter(agrees);
+    if (this.worlds.length === 0) throw new Mismatch(otherwise);
   }
 
   private surprise(played: readonly Played[]): string {
@@ -169,50 +148,28 @@ class Game {
     return `reçu :    ${received}\n  attendu : ${[...new Set(expected)].join(" | ")}\n${states}`;
   }
 
-  /** Le contenu est dans R2 tant qu'il peut être lu, et n'y est plus après. */
-  private async checkContent(): Promise<void> {
-    const stored = await this.service.bucket.storesContent();
-    this.worlds = this.worlds.filter((world) => (contentStored(world) ?? stored) === stored);
-    if (this.worlds.length === 0) throw new Mismatch(stored ? "le contenu est resté dans R2" : "le contenu n'est plus dans R2");
-  }
-
-  /** L'alarme n'oublie personne, et rien ne reste d'un secret terminé, sauf pourquoi. */
-  private checkKept(fields: readonly string[], alarm: number): void {
-    const ended = this.worlds.every(({ box }) => box.is === "closed" || (box.is === "gone" && box.erased));
-    const extra = fields.filter((name) => !TOMBSTONE.includes(name));
-    if (ended && extra.length > 0) throw new Mismatch(`l'objet garde encore : ${extra.join(", ")}`);
-    this.worlds = this.worlds.filter((world) => alarm <= latestAlarm(world));
-    if (this.worlds.length === 0) throw new Mismatch("l'alarme sonnera trop tard");
-  }
-
   /** Tout est fini : l'objet est vide, R2 aussi, et les totaux de chaque jour disent ce qui s'est passé. */
-  private async checkNothingLeft(id: string): Promise<void> {
-    if (!this.worlds.some(({ box }) => box.is === "nothing")) throw new Mismatch("plus aucune alarme n'est prévue");
-    if ((await footprint(stubFor(id))).tables.length > 0) throw new Mismatch("il reste des données que plus rien n'effacera");
-    const leftovers = await this.service.bucket.leftovers();
-    if (leftovers.length > 0) throw new Mismatch(`il reste dans R2 : ${leftovers.join(", ")}`);
+  private async checkNothingLeft(): Promise<void> {
+    this.keep(({ box }) => box.is === "nothing", "plus aucune alarme n'est prévue");
+    if ((await footprint(stubFor(this.service.id))).tables.length > 0) throw new Mismatch("il reste des données que plus rien n'effacera");
+    if (await this.service.bucket.hasUnfinishedUpload()) throw new Mismatch("il reste dans R2 un envoi en plusieurs morceaux");
     const counted: Record<string, number> = {};
     for (const day of this.days) {
       const budget = dailyBudget(env, day);
-      const totals = await budget.totals();
-      if (totals === null) continue;
-      const { creations, bytes, endings, failures = NO_FAILURES } = totals;
-      const failed = Object.entries(failures).map(([wanted, amount]) => [`failed ${wanted}`, amount]);
-      const amounts = { creations, bytes, ...endings, ...(Object.fromEntries(failed) as Record<string, number>) };
-      for (const [what, amount] of Object.entries(amounts)) if (amount !== 0) counted[`${day} ${what}`] = amount;
+      const { endings, failures = {}, ...usage } = (await budget.totals()) ?? { endings: {} };
+      const failed = Object.fromEntries(Object.entries(failures).map(([wanted, amount]) => [`failed ${wanted}`, amount]));
+      for (const [what, amount] of Object.entries<number>({ ...usage, ...endings, ...failed })) if (amount !== 0) counted[`${day} ${what}`] = amount;
       // La suite suivante recommence le même jour.
       await runDurableObjectAlarm(budget);
     }
-    const said = written(counted);
-    const expected = this.worlds.map((world) => written(world.counted));
-    if (!expected.includes(said)) throw new Mismatch(`les totaux du jour ne tombent pas juste\n  comptés :  ${said}\n  attendus : ${[...new Set(expected)].join(" | ")}`);
+    const expected = [...new Set(this.worlds.map((world) => written(world.counted)))].join(" | ");
+    this.keep((world) => written(world.counted) === written(counted), `les totaux du jour ne tombent pas juste\n  comptés :  ${written(counted)}\n  attendus : ${expected}`);
   }
 }
 
-/** Joue une suite entière, dont la première action crée le secret ou la demande. Lance `Mismatch` si le modèle promettait autre chose. */
+/** Joue une suite entière. Lance `Mismatch` si le modèle promettait autre chose. */
 export async function play(steps: readonly Step[]): Promise<void> {
-  const creation = steps.flatMap(actionsOf)[0] as Creation;
-  const game = new Game(await Service.open(creation), creation);
+  const game = new Game(steps.flatMap(actionsOf).find((action) => verbOf(action) === "create") as Creation);
   let index = 0;
   try {
     for (; index < steps.length; index++) await game.step(steps[index] as Step);

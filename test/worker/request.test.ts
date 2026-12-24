@@ -252,6 +252,7 @@ describe("demande de secret", () => {
     for (const body of [{}, { token }, { answer: random(ANSWER_BYTES) }, { token, answer: random(ANSWER_BYTES - 1) }, { token: 1, answer: random(ANSWER_BYTES) }]) {
       expect((await postJson("/api/request/answer", body, { id: request.id })).response.status).toBe(400);
     }
+    for (const path of ["collect", "cancel", "unlock"]) expect((await postJson(`/api/request/${path}`, { token: "court" }, { id: request.id })).response.status, path).toBe(400);
     // Sans dire laquelle, ou depuis un autre site : refusé aussi.
     expect((await call("/api/request/status")).response.status).toBe(400);
     expect((await postJson("/api/request/cancel", { token: randomToken() }, { id: request.id, origin: "https://ailleurs.example" })).response.status).toBe(403);
@@ -301,6 +302,7 @@ describe("demande de secret", () => {
     const { token: answering } = await answerToken(request.requestKey);
     expect((await postJson("/api/request/spare-key", { token: answering, ...spare }, { id: request.id })).json()).toEqual({ error: "bad-token" });
     const wrong = [
+      { ...spare, token: "court" },
       { ...spare, spareKey: random(SPARE_KEY_BYTES + 1) },
       { ...spare, kind: "autre" },
       { kind: "passphrase", spareKey: spare.spareKey },

@@ -155,6 +155,8 @@
   "refusedFiles": [
     { "why": "the header goes past the first record", "headerLength": 65533, "header": "", "records": 2 },
     { "why": "the header has no size", "headerLength": 23, "header": "{\"name\":\"a\",\"type\":\"b\"}", "records": 1 },
+    { "why": "name is not a text", "headerLength": 30, "header": "{\"name\":1,\"type\":\"b\",\"size\":1}", "records": 1 },
+    { "why": "type is not a text", "headerLength": 30, "header": "{\"name\":\"a\",\"type\":1,\"size\":1}", "records": 1 },
     { "why": "size is a text", "headerLength": 34, "header": "{\"name\":\"a\",\"type\":\"b\",\"size\":\"1\"}", "records": 1 },
     { "why": "size is negative", "headerLength": 33, "header": "{\"name\":\"a\",\"type\":\"b\",\"size\":-1}", "records": 1 },
     { "why": "size is not a whole number", "headerLength": 34, "header": "{\"name\":\"a\",\"type\":\"b\",\"size\":1.5}", "records": 1 },

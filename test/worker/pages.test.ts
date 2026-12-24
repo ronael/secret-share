@@ -10,7 +10,7 @@ import { secondsToNextUtcDay } from "../../src/worker/http";
 import { type DailyUsage, USAGE_KEY } from "../../src/worker/daily-budget";
 import { createWorker, creationLimitKey } from "../../src/worker/index";
 import { dailyBudget } from "../../src/worker/objects";
-import { call, JSON_HEADERS, postJson, randomToken, REMOTE } from "./support";
+import { call, JSON_HEADERS, LOCAL, postJson, randomToken, REMOTE } from "./support";
 
 const SOME_ID = "AAAAAAAAAAAAAAAAAAAAAA";
 
@@ -286,7 +286,7 @@ describe("création ouverte", () => {
 describe("requêtes d'un autre site", () => {
   it("refuse une ouverture sans en-tête Origin ou venue d'ailleurs", async () => {
     const payload = { token: randomToken() };
-    for (const origin of [null, "https://ailleurs.example"]) {
+    for (const origin of [null, "https://ailleurs.example", `${LOCAL}.ailleurs.example`]) {
       expect((await postJson("/api/open", payload, { id: SOME_ID, origin })).response.status).toBe(403);
     }
   });
@@ -318,8 +318,11 @@ describe("identifiant du secret visé", () => {
 describe("validation des corps JSON", () => {
   it("refuse un autre type de contenu, un JSON invalide et un corps trop long", async () => {
     const id = SOME_ID;
-    const wrongType = await call("/api/open", { id, method: "POST", body: "{}" });
-    expect(wrongType.response.status).toBe(400);
+    // Un corps juste, sous les types qu'un formulaire d'un autre site peut envoyer, puis sous le bon : le secret, lui, n'existe pas.
+    const right = { token: randomToken(), readerToken: randomToken() };
+    for (const [type, status] of [["text/plain", 400], ["application/x-www-form-urlencoded", 400], ["application/json", 404]] as const) {
+      expect((await postJson("/api/open", right, { id, headers: { "Content-Type": type } })).response.status, type).toBe(status);
+    }
     const broken = await call("/api/open", { id, method: "POST", headers: JSON_HEADERS, body: "{" });
     expect(broken.response.status).toBe(400);
     const huge = await postJson("/api/open", { token: "x".repeat(300 * 1024) }, { id });
