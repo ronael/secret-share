@@ -29,6 +29,8 @@ import { TextPanel } from "./TextPanel";
 
 export type EnvelopePhase = Exclude<OpenPhase, { name: "checking" }>;
 
+const HEADING_ID = "pli-titre";
+
 /** Les états qui se partagent le même contenu : passer de l'un à l'autre ne remplace pas le panneau. */
 type Step = "scelle" | "texte" | "fichier" | "fin";
 
@@ -91,8 +93,8 @@ export function Envelope({ store, state, asked, firstView }: { store: OpenStore;
   );
 
   return (
-    <section aria-labelledby="pli-titre">
-      <StepHeading step={heading.key} id="pli-titre" lead={heading.lead} soft={heading.soft} focusOnMount={!firstView} />
+    <section aria-labelledby={HEADING_ID}>
+      <StepHeading step={heading.key} id={HEADING_ID} lead={heading.lead} soft={heading.soft} focusOnMount={!firstView} />
 
       <Slab className="mt-8 sm:mt-10">
         <AutoHeight>
@@ -177,6 +179,8 @@ function Footer({ store, state, phase, formId, secretRef }: FooterProps) {
       action = (
         <Button
           {...(state.hasPassphrase ? { type: "submit", form: formId } : { onClick: () => void store.open() })}
+          // Le curseur attend déjà dans le champ, plus bas que le titre : le bouton redit que le secret s'effacera une fois lu.
+          aria-describedby={HEADING_ID}
           size="lg"
           icon="unlock"
           busy={phase.name === "opening"}
