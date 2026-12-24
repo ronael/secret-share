@@ -6,12 +6,12 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { capture } from "../../scripts/cloudflare.mjs";
 import type { Sabotage } from "../sabotages/sabotage";
+import { trackedFiles } from "./support/tracked";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const model = readFileSync(join(root, "THREAT-MODEL.md"), "utf8");
-const tracked = capture("git", ["ls-files", "--cached", "--others", "--exclude-standard"]).stdout.split("\n");
+const tracked = trackedFiles();
 
 /** Une promesse : son numéro, sa phrase, et le code qui la tient. Retirée, elle garde son numéro. */
 const promises = [...model.matchAll(/^\s*- ([IG]\d+) (.+)$/gm)].map(([, id = "", text = ""]) => ({ id, text, retired: text.startsWith("(retirée)") }));

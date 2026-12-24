@@ -9,7 +9,7 @@
 //         pnpm sabotage --e2e             ce qui demande Chrome (environ une minute par faute)
 //         pnpm sabotage --only "extrait"  les fautes dont le titre contient cet extrait
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -29,13 +29,23 @@ async function chosen() {
   return loaded.flat().filter(({ caughtBy, title }) => (caughtBy === "e2e") === values.e2e && title.includes(values.only));
 }
 
+/** Les types que wrangler tire des deux configurations : git ne les suit pas, et une CI toute neuve ne les a pas. */
+const GENERATED_TYPES = ["worker-configuration.d.ts", "dashboard-configuration.d.ts"];
+
 /** Ce que git suit ou suivrait, tel qu'il est sur le disque : la copie essaie le travail en cours. */
 function copyTree(target) {
-  const files = capture("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"]).stdout.split("\0").filter(Boolean);
+  const files = capture("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"]).stdout.split("\0").filter((file) => file !== "" && existsSync(join(root, file)));
   for (const file of files) cpSync(join(root, file), join(target, file), { recursive: true });
   symlinkSync(join(root, "node_modules"), join(target, "node_modules"), "dir");
   cpSync(join(target, ".dev.vars.example"), join(target, ".dev.vars"));
-  for (const types of ["worker-configuration.d.ts", "dashboard-configuration.d.ts"]) cpSync(join(root, types), join(target, types));
+  if (GENERATED_TYPES.some((types) => !existsSync(join(root, types)))) capture("corepack", ["pnpm", "types"]);
+  for (const types of GENERATED_TYPES) cpSync(join(root, types), join(target, types));
+  // Un dépôt à elle : la construction porte son commit, et des tests lisent la liste de ses fichiers.
+  const identity = ["-c", "user.name=sabotage", "-c", "user.email=sabotage@coffre.example", "-c", "commit.gpgsign=false"];
+  for (const args of [["init", "--quiet"], ["add", "--all"], [...identity, "commit", "--quiet", "--message", "copie"]]) {
+    const { status, stderr } = capture("git", ["-C", target, ...args]);
+    if (status !== 0) throw new Error(stderr);
+  }
 }
 
 const bin = (name) => join("node_modules", ".bin", name);
@@ -62,13 +72,19 @@ function commands({ caughtBy, file }, text) {
 
 const run = (cwd, [command, ...args]) => spawnSync(command, args, { cwd, encoding: "utf8", env: { ...process.env, WRANGLER_SEND_METRICS: "false", CI: "1" }, maxBuffer: 1 << 28 });
 
-/** Joue un contrôle : refuse-t-il ? `broken` : une étape d'avant a échoué, la faute ne se construit pas. */
+/** Une faute mal écrite, que rien n'exécute : elle ferait échouer n'importe quel test. */
+const UNREADABLE = /\b(?:SyntaxError|Transform failed|PARSE_ERROR|Failed to parse)\b/;
+
+/** Joue un contrôle : refuse-t-il ? `broken` : la faute ne se construit pas, ou ne se lit pas. */
 function verdict(cwd, sabotage) {
   const text = sabotage.caughtBy.startsWith("test/") ? readFileSync(join(cwd, sabotage.caughtBy), "utf8") : "";
   const steps = commands(sabotage, text);
   for (const [index, step] of steps.entries()) {
     const { status, stdout, stderr } = run(cwd, step);
-    if (status !== 0) return { refused: index === steps.length - 1, broken: index < steps.length - 1, said: `${stdout}${stderr}` };
+    if (status === 0) continue;
+    const said = `${stdout}${stderr}`;
+    const broken = index < steps.length - 1 || UNREADABLE.test(said);
+    return { refused: !broken, broken, said };
   }
   return { refused: false, broken: false, said: "" };
 }

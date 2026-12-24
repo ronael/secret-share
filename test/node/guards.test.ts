@@ -13,8 +13,8 @@ import { fileURLToPath } from "node:url";
 import sonarjs from "eslint-plugin-sonarjs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import oxlint from "../../oxlint.config";
-import { capture } from "../../scripts/cloudflare.mjs";
 import { contentSecurityPolicy, HTTPS_ONLY_HEADERS, PAGE_CACHE_CONTROL, securityHeaders } from "../../src/shared/security-headers";
+import { trackedFiles } from "./support/tracked";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const read = (path: string) => readFileSync(join(root, path), "utf8");
@@ -31,8 +31,8 @@ function json(path: string): Record<string, unknown> {
   return JSON.parse(settings(path, "//").join("\n")) as Record<string, unknown>;
 }
 
-/** Tout ce que git suit et qui est du code. */
-const sources = capture("git", ["ls-files", "*.ts", "*.tsx", "*.mjs"]).stdout.split("\n");
+/** Tout le code du dépôt. */
+const sources = trackedFiles("*.ts", "*.tsx", "*.mjs");
 
 describe("garde-fous : ce que le navigateur reçoit", () => {
   it("ne retire ni n'assouplit aucun en-tête de sécurité", () => {
@@ -419,8 +419,7 @@ describe("garde-fous : les agents de code", () => {
     // Un hook, un serveur MCP ou une permission glissés dans une pull request agiraient sur le poste de quiconque
     // ouvre ce dossier avec un agent. Des vers s'en servent depuis l'été 2026.
     const places = [".claude", ".codex", ".gemini", ".agents", ".agent", ".cursor", ".opencode", ".kimi-code", ".vscode", ".github/hooks", ".github/copilot-instructions.md", ".mcp.json", "opencode.json", "opencode.jsonc", "GEMINI.md", "CLAUDE.local.md", "AGENTS.override.md"];
-    const present = capture("git", ["ls-files", "--cached", "--others", "--exclude-standard", "--", ...places]).stdout.split("\n");
-    expect(present).toEqual([".claude/settings.json", ".codex/rules/project.rules"]);
+    expect(trackedFiles(...places)).toEqual([".claude/settings.json", ".codex/rules/project.rules"]);
     const claude = json(".claude/settings.json") as { permissions: Record<string, unknown> };
     expect(Object.keys(claude)).toEqual(["$schema", "permissions"]);
     expect(Object.keys(claude.permissions)).toEqual(["disableBypassPermissionsMode", "deny", "ask"]);

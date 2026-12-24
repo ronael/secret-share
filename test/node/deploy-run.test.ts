@@ -23,7 +23,7 @@ const TOKEN = "jeton-cloudflare-d-essai";
 const GITHUB = "jeton-github-d-essai";
 
 /** Note l'appel, et qui reçoit quel jeton : seulement wrangler celui de Cloudflare, seulement gh celui de GitHub. */
-const NOTE = `echo "$(basename "$0") $* [cloudflare:\${CLOUDFLARE_API_TOKEN:-non}] [github:\${GH_TOKEN:-non}]" >> "$JOURNAL"`;
+const NOTE = `echo "$(basename "$0") $* [cloudflare:\${CLOUDFLARE_API_TOKEN:-non}] [github:\${GH_TOKEN:-non}] [vers:$CLOUDFLARE_API_BASE_URL]" >> "$JOURNAL"`;
 
 const TOOLS = {
   "bin/gh": `#!/bin/sh
@@ -238,7 +238,8 @@ describe("après l'approbation", () => {
     expect(tools.length).toBeGreaterThan(6);
     for (const call of tools) {
       const wrangler = call.startsWith("wrangler ");
-      expect(call).toContain(wrangler ? `[cloudflare:${TOKEN}] [github:non]` : `[cloudflare:non] [github:${GITHUB}]`);
+      // wrangler lit aussi un fichier .env, où une ligne enverrait le jeton ailleurs : l'adresse est donnée avec lui.
+      expect(call).toContain(wrangler ? `[cloudflare:${TOKEN}] [github:non] [vers:https://api.cloudflare.com/client/v4]` : `[cloudflare:non] [github:${GITHUB}] [vers:]`);
     }
     for (const token of [TOKEN, GITHUB]) expect(said).not.toContain(token);
     expect(calls).not.toContain("construction");
