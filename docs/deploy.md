@@ -92,7 +92,7 @@ Once approved, the deployment makes these checks again. It also refuses to go ou
 
 Every day, `.github/workflows/integrity.yml` checks that the latest deployment was approved, rebuilds it, compares it with the live site and tries two test secrets there. `.github/workflows/protections.yml` checks that the rules and the environment of step 6 are still in place. If anything fails, GitHub warns you by email.
 
-GitHub may delete a run after 90 days, and its approval with it. The daily check would then fail, and the next deployment would be refused. So deploy the site again at least every two months, even with nothing changed. Past that, remove the `deploy-…` tags from GitHub, as in step 3: the deployment then starts over like the first one.
+GitHub deletes a run after 90 days, and its approval with it. The daily check would then fail, and the next deployment would be refused. So “Repository protections” fails from day 75 on: deploy the site again then, even with nothing changed. Past 90 days, remove the `deploy-…` tags from GitHub, as in step 3: the deployment then starts over like the first one.
 
 ## If a coding agent works in your copy
 

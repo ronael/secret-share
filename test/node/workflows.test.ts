@@ -192,6 +192,26 @@ describe("protections de GitHub", () => {
   });
 });
 
+describe("trace de l'approbation, que GitHub efface au bout de 90 jours", () => {
+  const script = scriptOf("protections.yml", "Say when GitHub is about to forget the last approval");
+  const github = (...daysAgo: number[]) => ({
+    [`repos/${REPOSITORY}/actions/workflows/deploy.yml/runs?branch=main&event=workflow_dispatch&status=success&per_page=1`]: {
+      workflow_runs: daysAgo.map((days) => ({ created_at: `${new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 19)}Z` })),
+    },
+  });
+
+  beforeEach(() => void commit("La version en ligne"));
+
+  it("prévient à temps pour la renouveler, et se tait avant", () => {
+    expect(play(script, github(74))).toEqual({ status: 0, said: "", summary: "" });
+    expect(play(script, github(75))).toMatchObject({ status: 1, said: expect.stringContaining("::error::La dernière mise en ligne a 75 jours") });
+  });
+
+  it("ne dit rien d'un site qui n'a jamais été mis en ligne", () => {
+    expect(play(script, github())).toEqual({ status: 0, said: "", summary: "" });
+  });
+});
+
 describe("pull request : les commits relus avec les règles de la base", () => {
   const script = scriptOf("ci.yml", "Review the commits with the rules of the base");
   const reviewer = (name: string) => readFileSync(join(root, "scripts", name), "utf8");

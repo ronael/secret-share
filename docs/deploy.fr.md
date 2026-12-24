@@ -92,7 +92,7 @@ Une fois approuvée, la mise en ligne refait ces vérifications. Elle refuse aus
 
 Chaque jour, `.github/workflows/integrity.yml` vérifie que le dernier déploiement a été approuvé, le reconstruit, le compare au site en ligne et y essaie deux secrets de test. `.github/workflows/protections.yml` vérifie que les règles et l'environnement de l'étape 6 sont toujours en place. En cas d'échec, GitHub vous prévient par courriel.
 
-GitHub peut effacer un lancement au bout de 90 jours, et son approbation avec lui. Le contrôle quotidien échouerait alors, et la mise en ligne suivante serait refusée. Remettez donc le site en ligne au moins tous les deux mois, même sans rien y changer. Passé ce délai, retirez les étiquettes `deploy-…` de GitHub, comme à l'étape 3 : la mise en ligne repart alors comme la première fois.
+GitHub efface un lancement au bout de 90 jours, et son approbation avec lui. Le contrôle quotidien échouerait alors, et la mise en ligne suivante serait refusée. « Repository protections » échoue donc dès 75 jours : remettez alors le site en ligne, même sans rien y changer. Passé 90 jours, retirez les étiquettes `deploy-…` de GitHub, comme à l'étape 3 : la mise en ligne repart alors comme la première fois.
 
 ## Si un agent de code travaille dans votre copie
 

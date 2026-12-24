@@ -187,8 +187,8 @@ function lastDeployment(head) {
   if (!isApproved(run("git", ["rev-parse", `refs/tags/${tag}^{commit}`]))) {
     throw new Refusal(
       say(
-        `aucune mise en ligne approuvée n'a posé l'étiquette ${tag}. Cherchez qui l'a posée avant de mettre quoi que ce soit en ligne. Si vous rejouez un lancement arrêté en route, lancez-en plutôt un neuf (pnpm deploy:prod)`,
-        `no approved deployment created tag ${tag}. Find out who created it before deploying anything. If you are re-running a launch that stopped halfway, start a new one instead (pnpm deploy:prod)`,
+        `aucune mise en ligne approuvée n'a posé l'étiquette ${tag}. Cherchez qui l'a posée avant de mettre quoi que ce soit en ligne. Si elle a plus de 90 jours, GitHub a effacé l'approbation : docs/deploy.fr.md dit comment repartir. Si vous rejouez un lancement arrêté en route, lancez-en plutôt un neuf (pnpm deploy:prod)`,
+        `no approved deployment created tag ${tag}. Find out who created it before deploying anything. If it is over 90 days old, GitHub has erased the approval: docs/deploy.md says how to start over. If you are re-running a launch that stopped halfway, start a new one instead (pnpm deploy:prod)`,
       ),
     );
   }

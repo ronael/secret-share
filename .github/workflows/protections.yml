@@ -1,7 +1,8 @@
 # Chaque jour, vérifie que les protections de GitHub sont toujours là. Sans elles, un commit que la CI n'a
 # pas testé arriverait sur main, une étiquette de mise en ligne se déplacerait, ou le jeton Cloudflare
 # partirait sans approbation. Les règles attendues sont dans .github/rulesets/, et l'API publique les rend
-# toutes, sauf la liste de qui peut les contourner. Un échec envoie un courriel au propriétaire du dépôt.
+# toutes, sauf la liste de qui peut les contourner. Il prévient aussi avant que GitHub n'oublie la dernière
+# approbation. Un échec envoie un courriel au propriétaire du dépôt.
 name: Repository protections
 
 on:
@@ -11,6 +12,8 @@ on:
 
 permissions:
   contents: read
+  # La date de la dernière mise en ligne.
+  actions: read
 
 jobs:
   rules:
@@ -44,3 +47,23 @@ jobs:
             status=1
           fi
           exit "$status"
+
+  # GitHub efface un lancement au bout de 90 jours, et l'approbation qu'il porte. Le contrôle quotidien
+  # crierait alors à tort, et la mise en ligne suivante serait refusée : mieux vaut le dire avant.
+  approval:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Say when GitHub is about to forget the last approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/runs?branch=main&event=workflow_dispatch&status=success&per_page=1" \
+            --jq '.workflow_runs[0].created_at // empty')
+          # Jamais mis en ligne, ou déjà oublié : c'est alors integrity.yml qui échoue.
+          [ -n "$last" ] || exit 0
+          days=$(jq -n --arg last "$last" '(now - ($last | fromdate)) / 86400 | floor')
+          if [ "$days" -ge 75 ]; then
+            echo "::error::La dernière mise en ligne a $days jours. À 90, GitHub efface la trace de votre approbation, et la suivante serait refusée : remettez le site en ligne, même sans rien y changer (docs/deploy.fr.md)."
+            exit 1
+          fi

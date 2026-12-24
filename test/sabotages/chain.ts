@@ -355,9 +355,17 @@ if (env[cliConfig.env.site] !== undefined) env["NODE_TLS_REJECT_UNAUTHORIZED"] =
     title: "Accepter une étiquette que personne n'a approuvée, le temps que GitHub réponde",
     breaks: "I51",
     file: ".github/workflows/integrity.yml",
-    before: `quelqu'un d'autre l'a posée."
+    before: `au bout de 90 jours (docs/deploy.fr.md)."
             exit 1`,
-    after: `quelqu'un d'autre l'a posée."`,
+    after: `au bout de 90 jours (docs/deploy.fr.md)."`,
+    caughtBy: WORKFLOWS,
+  },
+  {
+    title: "Attendre que GitHub ait effacé l'approbation pour dire de la renouveler",
+    breaks: "I51",
+    file: ".github/workflows/protections.yml",
+    before: `[ "$days" -ge 75 ]`,
+    after: `[ "$days" -ge 95 ]`,
     caughtBy: WORKFLOWS,
   },
   {

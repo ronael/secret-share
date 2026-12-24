@@ -57,7 +57,7 @@ jobs:
                   --jq '.[] | select(.state == "approved" and any(.environments[]; .name == "production")) | .user.login'
               done | head -n 1)
           if [ -z "$approved" ]; then
-            echo "::error::$tag n'a pas été approuvée sur GitHub : quelqu'un d'autre l'a posée."
+            echo "::error::$tag n'a pas été approuvée sur GitHub : quelqu'un d'autre l'a posée, ou GitHub a effacé l'approbation, au bout de 90 jours (docs/deploy.fr.md)."
             exit 1
           fi
           echo "Dernier déploiement : $tag, approuvé sur GitHub par $approved."
