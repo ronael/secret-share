@@ -28,6 +28,8 @@ readonce open 'https://readoncesecret.com/#v1…' -o .env    # l'écrit dans ce 
 
 Avant d'ouvrir quoi que ce soit, l'outil vérifie que le secret attend toujours et qu'il y a la place de l'écrire. Il ne remplace aucun fichier sans votre accord, ou sans `--force`. Un fichier reçu garde le nom que lui a donné son expéditeur, sans rien de ce qui pourrait le faire sortir du dossier. Le serveur n'efface sa copie d'un fichier qu'une fois qu'il est sur votre disque. Si la connexion lâche en route, l'outil attend et reprend.
 
+Seul votre compte peut lire le fichier que l'outil écrit, même s'il en remplace un que d'autres comptes lisaient. L'outil refuse aussi d'écrire dans un fichier ou un tube qui appartient à un autre compte. Avec `> fichier`, en revanche, c'est le terminal qui crée le fichier, et d'autres comptes peuvent parfois le lire : préférez `-o`. Sous Windows, l'outil ne sait ni à qui est un fichier, ni en changer les droits : un nouveau fichier a ceux de son dossier, et un fichier remplacé garde les siens. Choisissez-y un dossier que vous seul pouvez lire, comme votre dossier personnel.
+
 ## Demander un secret
 
 ```sh
@@ -53,7 +55,7 @@ cle=$(readonce request --wait -o -) &&
 
 ## Donner une clé à un agent
 
-Un agent d'IA qui travaille dans votre terminal a parfois besoin d'une clé d'API ou d'un mot de passe. Si vous collez la clé dans la conversation, elle y reste, et part avec elle chez l'entreprise qui fait tourner l'agent. Demandez-lui plutôt de lancer `readonce request --wait -o cle.txt`, et de vous transmettre le lien qui s'affiche. Vous l'ouvrez dans votre navigateur et y collez la clé : elle arrive chiffrée et s'écrit dans `cle.txt`, que seul votre compte peut lire, sans s'afficher dans le terminal. Dans un dépôt git, choisissez un fichier que git ignore.
+Un agent d'IA qui travaille dans votre terminal a parfois besoin d'une clé d'API ou d'un mot de passe. Si vous collez la clé dans la conversation, elle y reste, et part avec elle chez l'entreprise qui fait tourner l'agent. Demandez-lui plutôt de lancer `readonce request --wait -o cle.txt`, et de vous transmettre le lien qui s'affiche. Vous l'ouvrez dans votre navigateur et y collez la clé : elle arrive chiffrée et s'écrit dans `cle.txt`, que seul votre compte peut lire (sous Windows, cela dépend du dossier), sans s'afficher dans le terminal. Dans un dépôt git, choisissez un fichier que git ignore.
 
 La clé n'est alors pas dans la conversation, mais l'agent peut quand même la lire dans ce fichier, car il a les mêmes droits que vous sur cet ordinateur. Sans `-o`, la clé sort sur la sortie standard, donc dans la conversation. Donnez-lui une clé limitée à ce qu'il doit faire, et retirez-la quand il a fini.
 
@@ -86,5 +88,7 @@ Un secret est un texte ou un fichier, selon ce qu'a choisi qui l'envoie. Sans `-
 ## Confiance
 
 L'outil ne collecte et ne garde rien. Il ne parle qu'à une instance du service, en HTTPS, la vôtre ou celle où mène un lien. Si ce n'est pas celle qu'il attend, il vous le dit d'abord. Son code est dans le [même dépôt](https://github.com/ronael/secret-share/tree/main/src/cli) que le site, et il chiffre avec exactement le même. `readonce --version` donne le commit d'où il vient : `pnpm build` sur ce commit redonne le même fichier, octet pour octet. Ce dont le service protège, et ce dont il ne protège pas, est écrit dans [docs/security.fr.md](https://github.com/ronael/secret-share/blob/main/docs/security.fr.md).
+
+L'outil vérifie toujours le certificat de l'instance, même si la variable `NODE_TLS_REJECT_UNAUTHORIZED` dit à Node de tout accepter. Si vous hébergez la vôtre avec un certificat signé par votre propre autorité, donnez à Node celui de cette autorité : `NODE_EXTRA_CA_CERTS=/chemin/autorite.pem`.
 
 Licence MIT.

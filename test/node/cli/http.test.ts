@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { createServer as createSecureServer, globalAgent } from "node:https";
 import type { AddressInfo } from "node:net";
 import { buffer } from "node:stream/consumers";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Http, type HttpOptions } from "../../../src/cli/adapters/http";
 import { HttpRequestServer } from "../../../src/cli/adapters/http-requests";
 import { HttpSecretServer } from "../../../src/cli/adapters/http-secrets";
@@ -157,6 +157,7 @@ describe("en https", () => {
     });
     await new Promise<void>((resolve) => secure.listen(0, "127.0.0.1", resolve));
     onTestFinished(() => {
+      vi.unstubAllEnvs();
       delete globalAgent.options.ca;
       secure.closeAllConnections();
       secure.close();
@@ -165,6 +166,8 @@ describe("en https", () => {
       origin = `https://${host}:${(secure.address() as AddressInfo).port}`;
       return connect(PATIENT).status(id);
     };
+    // Souvent posée pour un autre outil, cette variable dit à Node d'accepter n'importe quel certificat.
+    vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0");
     await expect(ask("localhost")).rejects.toMatchObject({ code: "network", cause: { code: "DEPTH_ZERO_SELF_SIGNED_CERT" } });
     // Ce poste le reconnaît maintenant, mais il ne vaut que pour son nom.
     globalAgent.options.ca = certificate.cert;

@@ -154,6 +154,7 @@ export function terminalEn(f: Format): TerminalMessages {
       noRoom: {
         missing: (path) => `There is no "${path}" folder. Nothing was opened.`,
         protected: (path) => `Access to "${path}" is denied. Nothing was opened.`,
+        foreign: (path) => `"${path}" belongs to another account, which could read the secret in it. Nothing was opened. Give another name.`,
         full: (path) => `There is not enough space left in "${path}". Nothing was opened.`,
       },
       controls: "It contains invisible characters, written here like \\x1b so that they do not act on this terminal.",
