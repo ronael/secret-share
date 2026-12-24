@@ -98,3 +98,29 @@ describe("l'onglet rechargé avant d'avoir tout reçu", () => {
     expect(tab.left()).toStrictEqual(nothing);
   });
 });
+
+it("n'ouvre la réponse qu'une fois, même si une vérification plus lente que la passkey finit après elle", async () => {
+  const request = await asked();
+  await request.store.addPasskey();
+  const tab = await openTab(request, request.link);
+  const page = await tab.screen("answer");
+  await until(page, ({ phase }) => phase.name === "waiting");
+  await (await request.answerPage(request.link)).deliver(await request.deposit(TEXT));
+
+  // On revient sur l'onglet : la page redemande où en est la demande, et le serveur tarde.
+  const status = request.requests.status.bind(request.requests);
+  let answerNow = () => {};
+  const slow = new Promise<void>((resolve) => (answerNow = resolve));
+  vi.spyOn(request.requests, "status").mockImplementationOnce((id) => slow.then(() => status(id)));
+  const checking = page.comeBack();
+  const answer = await recognized(tab);
+  await answer.open();
+  answerNow();
+  await checking;
+  // Le temps qu'il faudrait à la page pour retrouver la réponse une seconde fois.
+  await request.askPage(request.privateLink);
+  await request.askPage(request.privateLink);
+
+  // Ouverte de nouveau, elle laisserait place à « déjà ouvert », et le serveur n'a déjà plus rien.
+  expect((await tab.screen("open")).get().phase).toMatchObject({ name: "text", text: TEXT });
+});

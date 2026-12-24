@@ -105,6 +105,14 @@ export default [
     after: "    open({",
     caughtBy: "test/node/ask-flow.test.ts",
   },
+  {
+    title: "Suivre encore la page de réponse une fois sa demande reconnue, au cas où une autre passkey servirait ensuite",
+    breaks: "I3",
+    file: "src/client/main.tsx",
+    before: "    stop();\n    recognize(",
+    after: "    recognize(",
+    caughtBy: "test/node/tab.test.ts",
+  },
   // Ce qui reste à l'écran, ou dans la page, quand on part.
   {
     title: "Ne masquer le texte que sous le doigt, pour pouvoir le recopier d'un onglet à l'autre sur un ordinateur",

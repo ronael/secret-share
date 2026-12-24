@@ -219,8 +219,12 @@ function answerRequest(fragment: string): Route {
   const link = parseRequestFragment(fragment);
   const desk = new HttpAnswerDesk();
   const store = createAnswerStore(link === null ? null : { answering: createAnswering(desk, link), recovering: createRecovering(desk, passkeys, link) });
-  store.subscribe(({ phase }) => {
-    if (phase.name === "recognized" && link !== null) recognize({ id: link.id, ownerKey: phase.ownerKey });
+  const stop = store.subscribe(({ phase }) => {
+    if (phase.name !== "recognized" || link === null) return;
+    // Une seule fois : une vérification plus lente que la passkey changerait encore cet état, et la réponse déjà
+    // lue laisserait place à « déjà ouvert ».
+    stop();
+    recognize({ id: link.id, ownerKey: phase.ownerKey });
   });
   // La personne ne règle rien : son secret attend aussi longtemps que la demande a attendu.
   const secret = newSecret({ ttlSeconds: projectConfig.limits.requestSeconds, passphrase: null });
