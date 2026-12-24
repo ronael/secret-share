@@ -25,7 +25,7 @@ async function writesOf(stub: DurableObjectStub<Rpc.DurableObjectBranded>): Prom
   return () => spies.reduce((total, { mock }) => total + mock.calls.length, 0);
 }
 
-/** La pire vie d'un secret déposé : quatre erreurs, la bonne phrase, quatre erreurs encore, puis tout s'efface, et la trace aussi. */
+/** La plus longue vie d'un secret déposé : quatre erreurs, la bonne phrase, quatre erreurs encore, puis tout s'efface, et la trace aussi. */
 async function live(id: string, token: string) {
   const box = stubFor(id);
   const reader = randomToken();
@@ -70,7 +70,7 @@ async function writesInALife(deposit: (common: NewSecret) => Promise<{ status: s
 
 describe("écritures dans les Durable Objects", () => {
   it("n'en fait pas plus que prévu pour un texte, ni pour un fichier, même avec toutes les erreurs permises", async () => {
-    // La première création du jour pose aussi l'alarme de minuit : on compte à partir de la suivante.
+    // La première création du jour pose aussi l'alarme du compteur : on compte à partir de la suivante.
     const budget = dailyBudget(env, "2036-01-01");
     await budget.reserve(0, daily);
     const counted = await writesOf(budget);

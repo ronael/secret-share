@@ -183,8 +183,8 @@ describe("configuration", () => {
   it("tient dans l'offre gratuite des Durable Objects, même au plafond du jour", () => {
     const { countedFailures, countedPartMinBytes, daily, lineShares, spareKeyUses } = projectConfig.limits;
     const { creations, bytes } = daily;
-    // Ce qu'écrivent un secret et un morceau de fichier, au pire (test/worker/writes.test.ts les compte), et une
-    // écriture par erreur que le service compte encore : l'offre en permet 100 000 par jour. Au pire, un script
+    // Ce qu'écrivent un secret, avec toutes les erreurs permises, et un morceau de fichier (test/shared/writes.ts), puis
+    // une écriture par erreur que le service compte encore : l'offre en permet 100 000 par jour. Au pire, un script
     // renvoie le même petit morceau tant que le volume du jour l'accepte ; ensuite, un morceau refusé n'écrit rien.
     // Compter la part de chaque connexion n'en ajoute que 3 par jour, pour l'effacer à minuit.
     const parts = Math.ceil(bytes / countedPartMinBytes);

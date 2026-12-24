@@ -161,7 +161,7 @@ export function terminalEn(f: Format): TerminalMessages {
       controls: "It contains invisible characters, written here like \\x1b so that they do not act on this terminal.",
       progress: (fraction) => `Receiving: ${f.percent(fraction)}`,
       saved: (bytes) => `File saved (${f.size(bytes)}):`,
-      exposed: "Other accounts on this computer can read this file, because its disk does not keep permissions. Move it to your home folder.",
+      exposed: "Other accounts on this computer can read this file, because its disk does not keep permissions. Move it to your home folder, then run chmod 600 on it.",
       renamed: (original) => `Its original name: "${original}".`,
       notSaved: (code) => `The secret could not be saved there (${code}).`,
       askFolder: "Which folder should it be saved in?",

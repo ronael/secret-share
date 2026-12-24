@@ -171,7 +171,7 @@ export function terminalFr(f: Format) {
       controls: "Il contient des caractères invisibles, écrits ici comme \\x1b pour qu'ils n'agissent pas sur ce terminal.",
       progress: (fraction: number) => `Réception\u00a0: ${f.percent(fraction)}`,
       saved: (bytes: number) => `Fichier enregistré (${f.size(bytes)})\u00a0:`,
-      exposed: "D'autres comptes de cet ordinateur peuvent lire ce fichier, car son disque ne garde pas les droits. Déplacez-le dans votre dossier personnel.",
+      exposed: "D'autres comptes de cet ordinateur peuvent lire ce fichier, car son disque ne garde pas les droits. Déplacez-le dans votre dossier personnel, puis lancez chmod 600 sur ce fichier.",
       renamed: (original: string) => `Son nom d'origine\u00a0: «\u00a0${original}\u00a0».`,
       notSaved: (code: string) => `Impossible d'enregistrer le secret à cet endroit (${code}).`,
       askFolder: "Dans quel dossier l'enregistrer\u00a0?",
