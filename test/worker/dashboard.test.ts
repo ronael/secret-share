@@ -46,7 +46,7 @@ describe("page du tableau de bord", () => {
 });
 
 describe("ce que demande la page du tableau de bord", () => {
-  it("rend les totaux des jours demandés", async () => {
+  it("rend les totaux des jours demandés : une date et des nombres, rien qui dise quel secret", async () => {
     await createTextSecret("compté");
     const response = await ask(totalsPath(7));
     // Ni gardés par le navigateur, ni lisibles d'une autre adresse : ces en-têtes, et aucun de plus.
@@ -55,6 +55,10 @@ describe("ce que demande la page du tableau de bord", () => {
     const { days } = await response.json<TotalsResponse>();
     expect(days).toHaveLength(7);
     expect(days.at(-1)?.totals?.creations).toBeGreaterThan(0);
+    const count = expect.any(Number);
+    const endings = { opened: count, expired: count, withdrawn: count, attempts: count };
+    const failures = { create: count, open: count, download: count, other: count };
+    expect(days.at(-1)).toEqual({ day: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), totals: { creations: count, requests: count, bytes: count, endings, failures } });
   });
 
   it("n'existe qu'ici : le site public ne connaît aucune de ces adresses", async () => {

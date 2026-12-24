@@ -285,6 +285,50 @@ export async function isAdmitted(request: Request, url: URL, env: EntranceEnv): 
     after: '"dashboard"',
     caughtBy: "test/worker/entrance.test.ts",
   },
+  // Deux opérations, et aucun contenu.
+  {
+    title: "Donner au tableau le contenu chiffré d'un secret signalé, pour l'examiner avant de l'effacer",
+    breaks: "I40",
+    file: "src/worker/operations.ts",
+    before: "  /** Efface un secret signalé, sans l'ouvrir, ou une demande : voir `SecretBox.neutralize`. */",
+    after: `  /** Le contenu d'un secret signalé, qui reste scellé. */
+  async content(id: string): Promise<ArrayBuffer | null> {
+    const kept = await this.env.BLOBS.get(projectConfig.storage.textPrefix + id);
+    return kept === null ? null : kept.arrayBuffer();
+  }
+
+  /** Efface un secret signalé, sans l'ouvrir, ou une demande : voir \`SecretBox.neutralize\`. */`,
+    caughtBy: "test/worker/operations.test.ts",
+  },
+  {
+    title: "Joindre aux totaux la liste de ce qui attend dans R2, pour voir la place prise",
+    breaks: "I40",
+    file: "src/worker/operations.ts",
+    before: "    return Promise.all(kept.slice(-wanted).map(async (day) => ({ day, totals: await dailyBudget(this.env, day).totals() })));",
+    after: `    const { objects } = await this.env.BLOBS.list();
+    const stored = objects.map(({ key }) => key);
+    return Promise.all(kept.slice(-wanted).map(async (day) => ({ day, totals: await dailyBudget(this.env, day).totals(), stored })));`,
+    caughtBy: "test/worker/dashboard.test.ts",
+  },
+  {
+    title: "Garder une copie chiffrée d'un secret signalé avant de l'effacer, comme preuve",
+    breaks: "I40",
+    file: "src/worker/operations.ts",
+    before: "    return box(this.env, id).neutralize();",
+    after: `    const reported = await this.env.BLOBS.get(projectConfig.storage.textPrefix + id);
+    if (reported !== null) await this.env.BLOBS.put(\`signalements/\${id}\`, await reported.arrayBuffer());
+    return box(this.env, id).neutralize();`,
+    caughtBy: "test/worker/operations.test.ts",
+  },
+  {
+    title: "Relier le tableau au stockage des secrets, pour compter ses fichiers",
+    breaks: "I40",
+    file: "wrangler.dashboard.jsonc",
+    before: '  "exports": {',
+    after: `  "r2_buckets": [{ "binding": "BLOBS", "bucket_name": "secret-share-blobs", "jurisdiction": "eu" }],
+  "exports": {`,
+    caughtBy: "test/node/config.test.ts",
+  },
   // Ce qui vaut pour tout le service, et que le tableau tient de son côté.
   {
     title: "Se passer de l'en-tête Origin pour effacer, puisque le cookie est SameSite",
