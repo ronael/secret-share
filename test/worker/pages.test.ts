@@ -1,4 +1,4 @@
-import { listDurableObjectIds } from "cloudflare:test";
+import { listDurableObjectIds, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import { deriveSecretKeys, encryptText, newMasterSecret, newRequest } from "../../src/crypto";
@@ -191,18 +191,31 @@ describe("création ouverte", () => {
     expectSecurityHeaders(response);
   });
 
-  it(`limite à ${projectConfig.limits.creationsPerMinute} créations par minute et par adresse`, async () => {
-    const headers = { "Content-Type": "application/json", "CF-Connecting-IP": "203.0.113.7" };
+  it("limite à 10 créations par minute et par adresse, celle que donne Cloudflare, et ne la garde nulle part", async () => {
+    const address = "203.0.113.7";
+    // Ces trois en-têtes, le visiteur y écrit ce qu'il veut : s'y fier lui rendrait dix créations à chaque nouvelle adresse.
+    const create = async (index: number, path = "/api/new/text", payload: object | null = null) => {
+      const claimed = `198.51.100.${index}`;
+      const headers = { "Content-Type": "application/json", "CF-Connecting-IP": address, "X-Forwarded-For": claimed, "X-Real-IP": claimed, "True-Client-IP": claimed };
+      return postJson(path, payload ?? (await textPayload()), { base: REMOTE, worker: open, headers });
+    };
     await clearOfMinuteEdge();
-    for (let index = 0; index < projectConfig.limits.creationsPerMinute; index++) {
-      expect((await postJson("/api/new/text", await textPayload(), { base: REMOTE, worker: open, headers })).response.status).toBe(201);
-    }
-    const refused = await postJson("/api/new/text", await textPayload(), { base: REMOTE, worker: open, headers });
+    for (let index = 0; index < 10; index++) expect((await create(index)).response.status).toBe(201);
+    const refused = await create(10);
     expect(refused.response.status).toBe(429);
     expect(refused.response.headers.get("Retry-After")).toBe("60");
     expect(refused.json()).toEqual({ error: "rate-limited" });
+    // Les trois sortes de création prennent sur les mêmes dix.
+    expect((await create(11, "/api/new/request", (await newRequest()).sealed)).json()).toEqual({ error: "rate-limited" });
+    expect((await create(12, "/api/new/file", { tokenHash: randomToken(), ttlSeconds: 3600, size: ENCRYPTED_RECORD_BYTES, partCount: 1 })).json()).toEqual({ error: "rate-limited" });
     // Une autre adresse n'est pas concernée.
     expect((await postJson("/api/new/text", await textPayload(), { base: REMOTE, worker: open })).response.status).toBe(201);
+
+    // R2 ne garde que des secrets, sous leur identifiant, et la journée ne sait rien de cette adresse.
+    const files = (await env.BLOBS.list()).objects.map(({ key }) => key);
+    expect(files.filter((key) => !/^[tf]\/[\w-]{22}$/.test(key))).toEqual([]);
+    const day = await runInDurableObject(dailyBudget(env), (_day, { storage }) => [...storage.kv.list()]);
+    expect(JSON.stringify(day)).not.toContain(address);
   });
 
   it("compte ensemble les adresses IPv6 d'un même abonné, pas celles du bloc voisin", async () => {
