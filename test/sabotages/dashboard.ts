@@ -329,7 +329,40 @@ export async function isAdmitted(request: Request, url: URL, env: EntranceEnv): 
   "exports": {`,
     caughtBy: "test/node/config.test.ts",
   },
+  // D'un lien signalé, l'identifiant seul.
+  {
+    title: "Mettre l'identifiant du secret signalé dans l'adresse, pour savoir lequel a été effacé",
+    breaks: "I41",
+    file: "src/dashboard/client/features/report/adapters/http-eraser.ts",
+    before: "(dashboardPaths.neutralize, ",
+    after: "(`${dashboardPaths.neutralize}?id=${id}`, ",
+    caughtBy: "test/node/dashboard/report.test.ts",
+  },
+  {
+    title: "Garder le texte collé, pour le remontrer si l'effacement échoue",
+    breaks: "I41",
+    file: "src/dashboard/client/features/report/store.ts",
+    before: '{ name: "found", reported, erasing: false',
+    after: '{ name: "found", reported: Object.assign(reported, { text }), erasing: false',
+    caughtBy: "test/node/dashboard/report.test.ts",
+  },
+  {
+    title: "Garder le lien signalé entier, pour le nommer dans les messages du script",
+    breaks: "I41",
+    file: "scripts/neutralize.mjs",
+    before: "{ id: match[1], origin: url.origin }",
+    after: "{ id: match[1], origin: url.origin, link: text }",
+    caughtBy: "test/node/neutralize.test.ts",
+  },
   // Ce qui vaut pour tout le service, et que le tableau tient de son côté.
+  {
+    title: "Redire le lien reçu, pour vérifier qu'on efface le bon",
+    breaks: "G2",
+    file: "scripts/neutralize.mjs",
+    before: "say(`Identifiant ${id}, sur ${origin}.`, `Id ${id}, on ${origin}.`)",
+    after: "say(`Identifiant ${id}, du lien ${input}.`, `Id ${id}, from the link ${input}.`)",
+    caughtBy: "test/node/neutralize.test.ts",
+  },
   {
     title: "Se passer de l'en-tête Origin pour effacer, puisque le cookie est SameSite",
     breaks: "I28",
