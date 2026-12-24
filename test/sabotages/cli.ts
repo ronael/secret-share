@@ -197,6 +197,14 @@ export default [
     caughtBy: "test/node/cli/file-names.test.ts",
   },
   {
+    title: "Garde le « + » au début d'un nom reçu, qui est souvent un numéro de téléphone",
+    breaks: "I46",
+    file: "src/cli/file-names.ts",
+    before: String.raw`/^[\s.+`,
+    after: String.raw`/^[\s.`,
+    caughtBy: "test/node/cli/file-names.test.ts",
+  },
+  {
     title: "Crée le fichier reçu avec les droits ordinaires",
     breaks: "I46",
     file: "src/cli/adapters/node-files.ts",

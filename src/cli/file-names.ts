@@ -7,10 +7,11 @@
 const FORBIDDEN = /[/\\:*?"<>|]/g;
 /**
  * Un point au début cache le fichier, et certains de ces noms agissent d'eux-mêmes (« .zshrc »,
- * « .envrc ») ; un tiret le ferait passer pour une option auprès d'une autre commande. Un caractère
- * invisible ne les en empêche pas : un disque « Mac OS étendu » n'en tient aucun compte.
+ * « .envrc ») ; un tiret le ferait passer pour une option auprès d'une autre commande, et un « + »
+ * pour un ordre auprès de vim, de less ou de more. Un caractère invisible ne les en empêche pas : un
+ * disque « Mac OS étendu » n'en tient aucun compte.
  */
-const MISLEADING_START = /^[\s.\p{Default_Ignorable_Code_Point}-]+/u;
+const MISLEADING_START = /^[\s.+\p{Default_Ignorable_Code_Point}-]+/u;
 /** Windows y voit un appareil et non un fichier, quelle que soit l'extension, même séparée d'une espace. */
 const DEVICE = /^(?:con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[\d¹²³])(?= *(?:\.|$))/i;
 /** La plupart des disques s'arrêtent à 255 octets : il reste de quoi numéroter. */
