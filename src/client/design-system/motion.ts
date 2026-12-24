@@ -21,3 +21,6 @@ export const ENTER = { duration: 0.32, ease: EASE_OUT } as const;
  */
 export const UNFILTERED = { filter: "none" } as const;
 export const EXIT = { duration: 0.2, ease: EASE_EXIT } as const;
+
+/** Ce qui paraît ou s'en va sur place, sans rien déplacer. */
+export const FADE = { initial: { opacity: 0 }, animate: { opacity: 1, transition: SPRING_SWAP }, exit: { opacity: 0, transition: EXIT } };

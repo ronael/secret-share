@@ -102,7 +102,9 @@ export function openEn(f: Format): OpenMessages {
       copy: "Copy the secret",
       copied: "Copied",
       copiedAnnouncement: "Secret copied.",
-      copyRefused: "Your browser refused to copy. The secret is selected: copy it by hand.",
+      copyValue: (label: string) => `Copy the value of “${label}”`,
+      copyLine: (rank: number) => `Copy line ${rank}`,
+      copyRefused: "Your browser refused to copy. The text is selected: copy it by hand.",
     },
     file: {
       encrypted: "Name and size encrypted",

@@ -130,7 +130,11 @@ export function openFr(f: Format) {
       copy: "Copier le secret",
       copied: "Copié",
       copiedAnnouncement: "Secret copié.",
-      copyRefused: "Votre navigateur a refusé la copie. Le secret est sélectionné\u00a0: copiez-\u2060le à la main.",
+      /** Au bout de chaque ligne : ce que copie le bouton, sans jamais dire la valeur. */
+      copyValue: (label: string) => `Copier la valeur de «\u00a0${label}\u00a0»`,
+      copyLine: (rank: number) => `Copier la ligne ${rank}`,
+      /** Le secret entier, ou une seule ligne. */
+      copyRefused: "Votre navigateur a refusé la copie. Le texte est sélectionné\u00a0: copiez-\u2060le à la main.",
     },
     file: {
       encrypted: "Nom et taille chiffrés",
