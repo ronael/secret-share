@@ -14,7 +14,7 @@ import { legalMessages } from "../../src/client/features/legal/messages";
 import { guidesMessages } from "../../src/client/features/guides/messages";
 import { createFormat } from "../../src/client/i18n/format";
 import { type Locale, regionalTag } from "../../src/client/i18n/locale";
-import { ELSEWHERE as OTHER_SERVICES, QUESTIONS, type QuestionId, SERVICES } from "../../src/project/comparison";
+import { ELSEWHERE as OTHER_SERVICES, QUESTIONS, type QuestionId, SERVICES, UNREAD } from "../../src/project/comparison";
 import { isPublished, pageTitle, projectConfig, publicPages } from "../../src/project/config";
 import { built, builtFiles } from "./support/built";
 import { strings, type Texts } from "./support/texts";
@@ -163,6 +163,8 @@ describe.runIf(isPublished("compare"))("comparaison avec les autres services, sa
   it.each(locales)("cite sous le tableau les services qu'il ne détaille pas, avec leurs sources (%s)", (locale) => {
     const sources = [...read(pages.compare[locale].path).matchAll(/<a href="([^"]+)" target="_blank"[^>]*>([^<]+)<\/a>/g)].map(([, url, text]) => [text, url]);
     expect(sources).toEqual(expect.arrayContaining(OTHER_SERVICES.flatMap(({ name, url, facts }) => [[name, url], ...facts.map((fact) => [fact[locale], fact.source])])));
+    const unread = OTHER_SERVICES.filter(({ facts }) => facts.length === 0);
+    expect(read(pages.compare[locale].path).split(UNREAD[locale])).toHaveLength(unread.length + 1);
   });
 
   it.each(locales)("montre sur l'accueil les mêmes réponses, en moins, et le chemin vers toutes les autres (%s)", (locale) => {

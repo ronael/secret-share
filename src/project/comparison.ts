@@ -609,8 +609,13 @@ export const SERVICES: readonly Service[] = [
   },
 ];
 
-/** Des services proches du nôtre, que le tableau ne détaille pas. */
+/** Ce que dit la page d'un service dont elle ne sait rien : le taire ferait croire qu'il n'existe pas. */
+export const UNREAD: Wording = { fr: "Nous n'avons pas pu lire ses pages, donc nous n'en disons rien.", en: "We couldn't read its pages, so we say nothing about it." };
+
+/** Des services proches du nôtre, que le tableau ne détaille pas. Sans aucun fait, la page dit `UNREAD`. */
 export const ELSEWHERE: readonly { name: string; url: string; facts: readonly Fact[] }[] = [
+  // Très connu, mais son site refuse les lectures automatiques : à lire à la main avant de lui donner sa colonne.
+  { name: "Privnote", url: "https://privnote.com/", facts: [] },
   {
     name: "Send",
     url: "https://send.vis.ee/",

@@ -9,7 +9,7 @@ import { compareMessages } from "../../src/client/features/compare/messages";
 import { landingMessages } from "../../src/client/features/landing/messages";
 import { createFormat } from "../../src/client/i18n/format";
 import { type Locale, regionalTag } from "../../src/client/i18n/locale";
-import { CHECKED_ON, ELSEWHERE, type Fact, QUESTIONS, type QuestionId, SERVICES } from "../../src/project/comparison";
+import { CHECKED_ON, ELSEWHERE, type Fact, QUESTIONS, type QuestionId, SERVICES, UNREAD } from "../../src/project/comparison";
 import { projectConfig } from "../../src/project/config";
 import { stillFrench, strings, type Texts, untidy } from "./support/texts";
 
@@ -33,6 +33,7 @@ function everyText(locale: Locale): Texts {
   return [
     ...SERVICES.flatMap(({ name, kind, answers }) => [[`${name}.kind`, kind[locale]] as const, ...Object.entries(answers).flatMap(([id, { short, ...answer }]) => strings([answer[locale], short?.[locale]], `${name}.${id}`))]),
     ...ELSEWHERE.flatMap(({ name, facts: known }) => strings(known.map((fact) => fact[locale]), name)),
+    ["UNREAD", UNREAD[locale]],
     ...Object.entries(QUESTIONS).flatMap(([id, { short, ...question }]) => strings([question[locale], short?.[locale]], id)),
     ...strings(compareMessages[locale](format), "compare"),
     ...strings(landingMessages[locale](format).compare, "landing"),
