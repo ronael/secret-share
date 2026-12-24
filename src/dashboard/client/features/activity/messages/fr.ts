@@ -1,5 +1,5 @@
 import { projectConfig } from "../../../../../project/config/index";
-import { type Ending, failedActions, type Failures } from "../../../../../shared/daily-totals";
+import { type Ending, failedActions, type Failures, TOR_COUNTRY, UNKNOWN_COUNTRY } from "../../../../../shared/daily-totals";
 import { nextUtcDay, utcDay } from "../../../../../shared/day";
 import type { CheckLine } from "../../../core/check";
 import type { BoardFormat } from "../../../i18n/format";
@@ -8,6 +8,9 @@ import { type ActivityCheck, DAYS_TO_COMPARE } from "../usecases/activity-checks
 import type { TestCount } from "../usecases/visitors";
 
 const { daily, countedFailures } = projectConfig.limits;
+
+/** Ce qui n'est pas un pays. */
+const ELSEWHERE: Readonly<Record<string, string>> = { [TOR_COUNTRY]: "Réseau Tor", [UNKNOWN_COUNTRY]: "Pays inconnu" };
 
 type FailureCheck = Extract<ActivityCheck, { name: "failures" }>;
 type Problem = Extract<ActivityCheck, { state: "problem" }>;
@@ -160,6 +163,21 @@ export function activityFr(format: BoardFormat) {
       comparison: (length: number, countsToday: boolean) => `Évolution par rapport aux ${length}\u00a0jours d'avant, aujourd'hui ${countsToday ? "compris" : "non compris"}.`,
       tooSoon: "Pas encore assez de jours pour montrer une évolution.",
       empty: "Rien à montrer pour l'instant. Les chiffres commenceront au premier secret créé.",
+    },
+    origins: {
+      title: "D'où viennent les secrets",
+      country: (code: string) => ELSEWHERE[code] ?? format.country(code),
+      others: (countries: number) => many(countries, "autre pays", "autres pays"),
+      /** Ce qui n'est pas un secret de test, sur toute la période ou depuis le jour où le site compte les pays. */
+      total(created: number, length: number, since: string | null): string {
+        const some = many(created, "secret ou demande", "secrets et demandes");
+        if (since === null) return created === 0 ? `Aucun visiteur n'a créé de secret ni de demande en ${length}\u00a0jours.` : `${some} en ${length}\u00a0jours`;
+        const start = since === utcDay(Date.now()) ? "aujourd'hui" : `le ${format.day(since)}`;
+        const counting = `Le site compte les pays depuis ${start}`;
+        return created === 0 ? `${counting}\u00a0: aucun secret ni demande de visiteur pour l'instant.` : `${some}. ${counting}.`;
+      },
+      note: "Le site ne reconnaît personne\u00a0: vos propres secrets comptent aussi, et un VPN change le pays.",
+      visits: "Voir les visites chez Cloudflare, onglet Visitors",
     },
     endings: {
       title: "Ce que deviennent les secrets",

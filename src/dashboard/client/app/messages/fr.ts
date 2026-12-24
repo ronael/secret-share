@@ -41,7 +41,7 @@ export function appFr(format: BoardFormat) {
     updated: (at: number) => `Mis à jour à ${format.time(at)}`,
     stale: (at: number) => `Sans réponse depuis ${format.time(at)}`,
     refresh: { idle: "Actualiser", busy: "Actualisation en cours", done: "À jour" },
-    links: { label: "Raccourcis", site: "Voir le site", code: "Code source", visits: "Visites et pays", cloudflare: "Cloudflare", signOut: "Se déconnecter" },
+    links: { label: "Raccourcis", site: "Voir le site", code: "Code source", cloudflare: "Cloudflare", signOut: "Se déconnecter" },
     example: "Données d'exemple",
   };
 }

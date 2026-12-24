@@ -6,6 +6,7 @@ import { Crossfade } from "../../../client/design-system/Crossfade";
 import { ENTER, EXIT } from "../../../client/design-system/motion";
 import { Slab } from "../../../client/design-system/Slab";
 import { Endings } from "../features/activity/components/Endings";
+import { Origins } from "../features/activity/components/Origins";
 import { Today } from "../features/activity/components/Today";
 import { Usage } from "../features/activity/components/Usage";
 import type { ActivityStore } from "../features/activity/store";
@@ -19,6 +20,7 @@ import type { ReportStore } from "../features/report/store";
 import { Footer } from "./components/Footer";
 import { Header } from "./components/Header";
 import { VerdictPanel } from "./components/VerdictPanel";
+import { VISITS } from "./places";
 import type { BoardStore } from "./store";
 import { useDoorway } from "./use-doorway";
 
@@ -40,8 +42,8 @@ export interface AppProps {
 /**
  * Une seule page, avec une porte. Fermée, elle montre la journée scellée, là où ses chiffres
  * apparaîtront. Ouverte, elle répond dans l'ordre des questions qu'on se pose : tout va-t-il bien, où
- * en est la journée, comment l'usage évolue, comment les secrets finissent, et enfin ce qu'on peut
- * avoir à faire.
+ * en est la journée, comment l'usage évolue, d'où viennent les secrets et comment ils finissent, et
+ * enfin ce qu'on peut avoir à faire.
  */
 export function App({ entrance, openBoard, example = false }: AppProps) {
   const { step, busy, problem } = useStore(entrance);
@@ -72,10 +74,11 @@ export function App({ entrance, openBoard, example = false }: AppProps) {
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0, transition: { ...ENTER, delay: 0.12 } }}
               exit={{ opacity: 0, transition: EXIT }}
-              // Tant qu'aucun secret ne s'est terminé, la deuxième carte manque : la dernière prend alors sa place, à côté du site.
+              // Quand il ne manque que la carte des pays, ou celle des fins, la dernière serait seule sur sa ligne : elle la prend toute.
               className="grid gap-4 sm:gap-5 lg:grid-cols-2"
             >
               <Usage store={view.stores.activity} />
+              <Origins store={view.stores.activity} visits={VISITS} />
               <Endings store={view.stores.activity} />
               <SitePanel store={view.stores.health} />
               <ReportPanel store={view.stores.report} className="lg:nth-4:col-span-2" />

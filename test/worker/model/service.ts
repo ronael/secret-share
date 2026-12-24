@@ -15,7 +15,7 @@ import { REQUEST_KEY } from "../../../src/worker/request-desk";
 import { RECORD_KEY } from "../../../src/worker/secret-box";
 import { call, type CallResult, JSON_HEADERS, postJson, randomToken, stubFor } from "../support";
 import { ObedientBucket } from "./bucket";
-import { type Action, type Creation, fileSize, LIFETIME, partSizes } from "./world";
+import { type Action, COUNTRY, type Creation, fileSize, LIFETIME, partSizes } from "./world";
 
 const random = (length: number) => toBase64Url(crypto.getRandomValues(new Uint8Array(length)));
 const hashOf = async (token: string) => toBase64Url(await sha256(fromBase64Url(token)));
@@ -100,7 +100,8 @@ export class Service {
     const { content, invitation, keyring } = this.values;
     const [owner, guest] = [await hashOf(this.owner), await hashOf(this.guest)];
     // Seule la création le déclare : la suite, morceaux du fichier compris, ne le redit pas.
-    const post = (path: string, body: object) => postJson(path, body, { headers: check ? { ...JSON_HEADERS, [CHECK_HEADER]: "1" } : JSON_HEADERS });
+    const headers = check ? { ...JSON_HEADERS, [CHECK_HEADER]: "1" } : JSON_HEADERS;
+    const post = (path: string, body: object) => postJson(path, body, { headers, cf: { country: COUNTRY } });
     if (kind === "request") return post(apiPaths.newRequest, { ownerHash: owner, answerHash: guest, invitation, keyring });
     const common = { tokenHash: guest, followHash: owner, ttlSeconds: LIFETIME / 1000 };
     if (kind === "text") return post(apiPaths.newText, { ...common, ciphertext: content });

@@ -15,7 +15,7 @@ import { reportMessages } from "../../../src/dashboard/client/features/report/me
 import type { BoardDictionary } from "../../../src/dashboard/client/i18n/dictionary";
 import { createBoardFormat } from "../../../src/dashboard/client/i18n/format";
 import { projectConfig } from "../../../src/project/config";
-import { type Failures, NO_FAILURES } from "../../../src/shared/daily-totals";
+import { type Failures, NO_FAILURES, TOR_COUNTRY, UNKNOWN_COUNTRY } from "../../../src/shared/daily-totals";
 import { utcDay } from "../../../src/shared/day";
 import { GONE_REASONS, REQUEST_GONE_REASONS } from "../../../src/shared/protocol";
 import { stillFrench, strings, type Texts, untidy } from "../support/texts";
@@ -94,7 +94,7 @@ function everyText(locale: Locale): Texts {
   const activity = build(activityMessages, locale);
   const health = build(healthMessages, locale);
   const report = build(reportMessages, locale);
-  const { today, usage, endings } = activity;
+  const { today, usage, origins, endings } = activity;
   const calls = {
     verdicts: VERDICTS.map((verdict) => app.verdict(verdict, "x")),
     dates: [app.updated(AT), app.stale(AT), today.reset(), health.version.since(AT)],
@@ -104,6 +104,11 @@ function everyText(locale: Locale): Texts {
     counts: [0, 1, 2, 1_500].flatMap((value) => [today.opened(value), today.requests(value), endings.total(value, 7), health.waiting.count(value)]),
     mixed: [true, false].flatMap((mixed) => [0, 1, 2].flatMap((value) => [today.created(value, mixed), today.yesterday(value, mixed)])),
     tests: [...TESTS.flatMap((tests) => [today.tests(tests), usage.tests.said(tests), usage.tests.period(tests)]), usage.tests.until("2026-12-23"), usage.tests.until(utcDay(Date.now()))],
+    origins: [
+      ...[0, 1, 2, 1_500].flatMap((created) => [null, "2026-12-23", utcDay(Date.now())].map((since) => origins.total(created, 7, since))),
+      ...["FR", "US", TOR_COUNTRY, UNKNOWN_COUNTRY].map(origins.country),
+      origins.others(2),
+    ],
     usage: [today.of("1", "2"), usage.days(30), usage.comparison(7, false), usage.comparison(7, true)],
     failures: [1, 3, projectConfig.limits.countedFailures].flatMap((failed) => [
       usage.failures.count(failed),
@@ -175,6 +180,23 @@ describe("textes du tableau de bord", () => {
         expect(body).toMatch(advice);
       }
     }
+  });
+
+  it("nomment les pays, et ce qui n'en est pas un", () => {
+    const named = (locale: Locale) => ["FR", "US", "CI", TOR_COUNTRY, UNKNOWN_COUNTRY].map(build(activityMessages, locale).origins.country);
+    expect(named("fr")).toEqual(["France", "États-Unis", "Côte d’Ivoire", "Réseau Tor", "Pays inconnu"]);
+    expect(named("en")).toEqual(["France", "United States", "Côte d’Ivoire", "Tor network", "Unknown country"]);
+  });
+
+  it("disent qu'aucun visiteur n'est venu, sans confondre avec un compte qui commence", () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, 26, 12) });
+    const total = (locale: Locale, created: number, since: string | null) => build(activityMessages, locale).origins.total(created, 7, since).replaceAll(NBSP, " ");
+    expect(total("fr", 0, null)).toBe("Aucun visiteur n'a créé de secret ni de demande en 7 jours.");
+    expect(total("fr", 0, "2026-12-26")).toBe("Le site compte les pays depuis aujourd'hui : aucun secret ni demande de visiteur pour l'instant.");
+    expect(total("fr", 1, null)).toBe("1 secret ou demande en 7 jours");
+    expect(total("fr", 48, "2026-12-25")).toBe("48 secrets et demandes. Le site compte les pays depuis le vendredi 25 décembre.");
+    expect(total("en", 0, "2026-12-26")).toBe("The site has been counting countries since today: no secret or request from a visitor yet.");
+    expect(total("en", 48, "2026-12-25")).toBe("48 secrets and requests. The site has been counting countries since Friday, December 25.");
   });
 
   it("résument les erreurs d'une période en une phrase, sans nommer un jour qui ne se distingue pas", () => {

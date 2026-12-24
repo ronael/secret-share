@@ -5,8 +5,8 @@
  *
  * Il tient le plafond du jour, et garde ses totaux pour le tableau de bord pendant
  * `limits.totalsDays`, puis s'efface. Il ne reçoit que des tailles, des fins, ce que voulait faire un
- * visiteur quand le service a échoué, et si un secret vient d'un contrôle automatique : ni identifiant
- * de secret, ni adresse IP, ni message d'erreur.
+ * visiteur quand le service a échoué, le pays d'où l'on crée, et si c'est un contrôle automatique : ni
+ * identifiant de secret, ni adresse IP, ni message d'erreur.
  *
  * Quand le plafond approche, il compte aussi ce que prend chaque connexion, connue de lui par un
  * numéro que des milliers d'autres partagent (line.ts), et refuse celle qui a déjà sa part : les
@@ -17,7 +17,7 @@
  */
 import { DurableObject } from "cloudflare:workers";
 import { projectConfig } from "../project/config/index";
-import { type DayTotals, type Ending, type FailedAction, failedActions, type Failures, NO_ENDINGS, NO_FAILURES, secretsAndRequests } from "../shared/daily-totals";
+import { type Countries, type DayTotals, type Ending, type FailedAction, failedActions, type Failures, NO_ENDINGS, NO_FAILURES, secretsAndRequests } from "../shared/daily-totals";
 import { DAY_MS, nextUtcDay } from "../shared/day";
 import { PART_BYTES } from "../shared/layout";
 import type { ErrorCode } from "../shared/protocol";
@@ -36,6 +36,8 @@ export interface DailyTerms extends DailyLimits {
   readonly line?: number;
   /** Un contrôle automatique, qui l'a déclaré (`CHECK_HEADER`). */
   readonly check?: boolean | undefined;
+  /** Le pays de la connexion, compté quand un visiteur crée : ni pour un contrôle, ni pour chaque morceau d'un fichier. */
+  readonly country?: string;
 }
 
 /** Pourquoi la journée refuse : elle est pleine, ou cette connexion y a déjà pris sa part. */
@@ -46,12 +48,14 @@ export type DailyUsage = Required<Pick<DayTotals, "creations" | "requests" | "by
 
 /**
  * De quoi tenir le plafond, et dans le même enregistrement, pour ne pas écrire une fois de plus :
- * `checks`, la part des contrôles automatiques, et `lines`, les places prises par chaque connexion,
- * quand on les compte. Une journée commencée par une version qui ne connaissait pas `checks` finit
- * sans : une part comptée en cours de route serait fausse.
+ * `checks`, la part des contrôles automatiques, `countries`, celle de chaque pays, et `lines`, les
+ * places prises par chaque connexion, quand on les compte. Une journée commencée par une version qui
+ * ne connaissait pas `checks` finit sans : ce qui manquerait à cette part passerait pour des visiteurs.
+ * Les pays, eux, se comptent dès la première écriture de la suivante : ce qui leur manque ne fausse rien.
  */
 interface DayRecord extends DailyUsage {
   readonly checks?: DailyUsage;
+  readonly countries?: Countries;
   readonly lines?: Uint16Array;
 }
 
@@ -80,14 +84,19 @@ export function countedBytes(bytes: number): number {
   return bytes + Math.max(0, projectConfig.limits.countedPartMinBytes - lastPart);
 }
 
-/** La journée, avec ceci en plus : dans son total, et dans la part des contrôles automatiques si c'en est un. */
-function withMore(used: DayRecord, more: Partial<DailyUsage>, check = false): DayRecord {
+/** La journée, avec ceci en plus : dans son total, puis dans la part des contrôles automatiques, ou dans celle du pays d'où un visiteur l'a créé. */
+function withMore(used: DayRecord, more: Partial<DailyUsage>, { check = false, country }: DailyTerms): DayRecord {
   const plus = (to: DailyUsage): DailyUsage => ({
     creations: to.creations + (more.creations ?? 0),
     requests: to.requests + (more.requests ?? 0),
     bytes: to.bytes + (more.bytes ?? 0),
   });
-  return { ...used, ...plus(used), ...(check && used.checks !== undefined ? { checks: plus(used.checks) } : {}) };
+  const { checks, countries = {} } = used;
+  const next = { ...used, ...plus(used), countries };
+  if (check) return checks === undefined ? next : { ...next, checks: plus(checks) };
+  const created = (more.creations ?? 0) + (more.requests ?? 0);
+  if (country === undefined || created === 0) return next;
+  return { ...next, countries: { ...countries, [country]: (countries[country] ?? 0) + created } };
 }
 
 /**
@@ -116,14 +125,14 @@ export class DailyBudget extends DurableObject<Env> {
   async reserve(announcedBytes: number, terms: DailyTerms): Promise<true | DailyRefusal> {
     const used = this.usage();
     if (secretsAndRequests(used) + 1 > terms.creations || used.bytes + countedBytes(announcedBytes) > terms.bytes) return "daily-limit";
-    return this.take(withMore(used, { creations: 1 }, terms.check), terms.line, lineShare(used, terms, announcedBytes > 0));
+    return this.take(withMore(used, { creations: 1 }, terms), terms.line, lineShare(used, terms, announcedBytes > 0));
   }
 
   /** De même pour une demande de secret, sous le même plafond, mais comptée à part. */
   async reserveRequest(terms: DailyTerms): Promise<true | DailyRefusal> {
     const used = this.usage();
     if (secretsAndRequests(used) + 1 > terms.creations) return "daily-limit";
-    return this.take(withMore(used, { requests: 1 }, terms.check), terms.line, lineShare(used, terms, false));
+    return this.take(withMore(used, { requests: 1 }, terms), terms.line, lineShare(used, terms, false));
   }
 
   /** Compte un morceau de fichier qui arrive, ou le refuse. Un fichier commencé finit, même si la part de sa connexion est prise. */
@@ -132,7 +141,7 @@ export class DailyBudget extends DurableObject<Env> {
     const bytes = countedBytes(partBytes);
     if (used.bytes + bytes > terms.bytes) return "daily-limit";
     const share = lineShare(used, terms, true);
-    return this.take(withMore(used, { bytes }, terms.check), terms.line, share === null ? null : share + projectConfig.limits.linePartsBeyondShare);
+    return this.take(withMore(used, { bytes }, terms), terms.line, share === null ? null : share + projectConfig.limits.linePartsBeyondShare);
   }
 
   /** Enregistre `next`, où cette connexion a pris une place de plus, sauf si elle avait déjà pris les `share` siennes. */
@@ -169,16 +178,23 @@ export class DailyBudget extends DurableObject<Env> {
   /** Les totaux du jour ; null si rien n'y a été compté. Lire n'écrit rien. */
   async totals(): Promise<DayTotals | null> {
     if (this.unsaved === null && this.isEmpty()) return null;
-    const { creations, requests, bytes, checks: checkUsage } = this.usage();
+    const { creations, requests, bytes, checks: checkUsage, countries } = this.usage();
     const { checks: checkEndings, ...endings } = this.endings();
-    const totals = { creations, requests, bytes, endings, failures: this.failures() };
-    return checkUsage === undefined || checkEndings === undefined ? totals : { ...totals, checks: { ...checkUsage, endings: checkEndings } };
+    return {
+      creations,
+      requests,
+      bytes,
+      endings,
+      failures: this.failures(),
+      ...(checkUsage === undefined || checkEndings === undefined ? {} : { checks: { ...checkUsage, endings: checkEndings } }),
+      ...(countries === undefined ? {} : { countries }),
+    };
   }
 
-  /** Une journée commencée avant une mise en ligne peut ne pas connaître tous les nombres : ils y valent zéro, sauf `checks`, qui y manque. */
+  /** Une journée commencée avant une mise en ligne peut ne pas connaître tous les nombres : ils y valent zéro, sauf `checks` et `countries`, qui y manquent. */
   private usage(): DayRecord {
     const stored = this.ctx.storage.kv.get<Partial<DayRecord>>(USAGE_KEY);
-    return stored === undefined ? { ...NO_USAGE, checks: NO_USAGE } : { ...NO_USAGE, ...stored };
+    return stored === undefined ? { ...NO_USAGE, checks: NO_USAGE, countries: {} } : { ...NO_USAGE, ...stored };
   }
 
   private endings(): EndingsRecord {

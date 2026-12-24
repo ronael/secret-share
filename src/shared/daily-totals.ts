@@ -1,7 +1,7 @@
 /**
- * Les totaux d'une journée du service : combien de secrets et de demandes de secret, quel volume,
- * comment les secrets se sont terminés, et ce que des visiteurs n'ont pas pu faire par la faute du
- * service. Des nombres seulement : rien n'y dit quel secret, ni qui l'a envoyé ou lu.
+ * Les totaux d'une journée du service : combien de secrets et de demandes de secret, et depuis quels
+ * pays, quel volume, comment les secrets se sont terminés, et ce que des visiteurs n'ont pas pu faire
+ * par la faute du service. Des nombres seulement : rien n'y dit quel secret, ni qui l'a envoyé ou lu.
  *
  * Le tableau de bord et le service se mettent en ligne l'un après l'autre : ce qui a été ajouté
  * depuis la première version est facultatif, absent d'une version qui ne le compte pas encore.
@@ -30,6 +30,10 @@ export type Failures = Readonly<Record<FailedAction, number>>;
  */
 export const CHECK_HEADER = "Automated-Check";
 
+/** Ce que Cloudflare donne pour pays à une visite qui passe par Tor, et ce qu'on écrit quand il n'en donne aucun. */
+export const TOR_COUNTRY = "T1";
+export const UNKNOWN_COUNTRY = "XX";
+
 export interface DayTotals {
   /** Secrets dont la création a été acceptée, y compris ceux dont l'envoi n'a pas abouti. */
   readonly creations: number;
@@ -43,7 +47,15 @@ export interface DayTotals {
   readonly failures?: Failures;
   /** Ce qui vient des contrôles automatiques dans les nombres ci-dessus. Absent d'une journée commencée avant qu'ils se déclarent. */
   readonly checks?: Activity;
+  /**
+   * Secrets et demandes des visiteurs, sans les contrôles automatiques, selon le pays de la connexion
+   * qui les a créés : deux lettres, `TOR_COUNTRY` ou `UNKNOWN_COUNTRY`. Absent d'un jour où le service
+   * ne comptait pas les pays ; le jour où il commence, ce qui précède y manque.
+   */
+  readonly countries?: Countries;
 }
+
+export type Countries = Readonly<Record<string, number>>;
 
 /** Ce qu'on a créé, déposé et terminé, sans les erreurs. */
 export type Activity = Readonly<Required<Pick<DayTotals, "creations" | "requests" | "bytes" | "endings">>>;

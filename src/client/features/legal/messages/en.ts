@@ -53,11 +53,11 @@ export function legalEn(): LegalMessages {
         },
         {
           term: "Daily totals",
-          text: `How many secrets and requests are created, how secrets end (opened, expired, erased), the volume of files, and the number of service errors. These numbers are kept for ${limits.totalsDays} days, and none of them points to a secret or a person.`,
+          text: `How many secrets and requests are created, and from which countries, how secrets end (opened, expired, erased), the volume of files, and the number of service errors. These numbers are kept for ${limits.totalsDays} days, and none of them points to a secret or a person.`,
         },
         {
           term: "Your IP address",
-          text: `It is used only when you create a secret or a request, to limit everyone to ${limits.creationsPerMinute} a minute. Cloudflare keeps that count for a minute, and the service never writes your address down. On busy days, until midnight (UTC), it keeps a number calculated from your address, so that a single connection cannot use up the daily limit. Thousands of addresses share the same number, and it changes every day.`,
+          text: `It is used only when you create a secret or a request, to limit everyone to ${limits.creationsPerMinute} a minute. Cloudflare keeps that count for a minute, and the service never writes your address down. Cloudflare also works out your country from it, and the service counts that country in the day's totals. On busy days, until midnight (UTC), it keeps a number calculated from your address, so that a single connection cannot use up the daily limit. Thousands of addresses share the same number, and it changes every day.`,
         },
         {
           term: "Nothing else",

@@ -55,11 +55,11 @@ export function legalFr() {
         },
         {
           term: "Des totaux par jour",
-          text: `Combien de secrets et de demandes de secret sont créés, comment les secrets se terminent (ouverts, expirés, effacés), le volume des fichiers, et le nombre d'erreurs du service. Ces nombres sont gardés ${limits.totalsDays}\u00a0jours, et aucun ne désigne un secret ni une personne.`,
+          text: `Combien de secrets et de demandes de secret sont créés, et depuis quels pays, comment les secrets se terminent (ouverts, expirés, effacés), le volume des fichiers, et le nombre d'erreurs du service. Ces nombres sont gardés ${limits.totalsDays}\u00a0jours, et aucun ne désigne un secret ni une personne.`,
         },
         {
           term: "Votre adresse IP",
-          text: `Elle ne sert que quand vous créez un secret ou une demande, pour limiter chacun à ${limits.creationsPerMinute}\u00a0créations par minute. Cloudflare garde ce décompte une minute, et le service n'écrit votre adresse nulle part. Les jours où il est très utilisé, il garde jusqu'à minuit (UTC) un numéro calculé à partir d'elle, pour qu'une seule connexion n'épuise pas la limite du jour. Des milliers d'adresses ont le même numéro, et il change chaque jour.`,
+          text: `Elle ne sert que quand vous créez un secret ou une demande, pour limiter chacun à ${limits.creationsPerMinute}\u00a0créations par minute. Cloudflare garde ce décompte une minute, et le service n'écrit votre adresse nulle part. Cloudflare déduit aussi le pays de votre adresse, et le service le compte dans les totaux du jour. Les jours où il est très utilisé, le service garde jusqu'à minuit (UTC) un numéro calculé à partir de votre adresse, pour qu'une seule connexion n'épuise pas la limite du jour. Des milliers d'adresses ont le même numéro, et il change chaque jour.`,
         },
         {
           term: "Rien d'autre",

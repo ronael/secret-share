@@ -17,6 +17,8 @@ export const LIFETIME = DAY;
 
 /** « file2 » : un fichier en deux morceaux. */
 export type Creation = "create text" | "create file" | "create file2" | "create request";
+/** Le pays de la page qui crée, tel que le dit Cloudflare. */
+export const COUNTRY = "BE";
 /** Trois pages différentes, chacune avec son jeton de lecture. */
 export type Page = "A" | "B" | "C";
 /** « wrong » : le jeton d'un autre lien, celui de l'expéditeur au lieu de celui du destinataire, ou l'inverse. */
@@ -82,7 +84,10 @@ export interface World {
   /** C'est un contrôle automatique qui l'a créé. */
   readonly check: boolean;
   readonly box: Box;
-  /** Ce que doit dire le compteur de chaque jour, par exemple « 2035-06-10 opened » : 1, et « 2035-06-10 check opened » si c'est un contrôle. */
+  /**
+   * Ce que doit dire le compteur de chaque jour, par exemple « 2035-06-10 opened » : 1. En plus,
+   * « 2035-06-10 check opened » pour un contrôle, et « 2035-06-10 from BE » pour ce que crée un visiteur.
+   */
   readonly counted: Readonly<Record<string, number>>;
 }
 
@@ -136,6 +141,12 @@ function add(world: World, what: string, amount: number, time: number): World {
 export function count(world: World, what: string, amount = 1): World {
   const counted = add(world, what, amount, world.now);
   return world.check ? add(counted, `check ${what}`, amount, world.now) : counted;
+}
+
+/** Un secret ou une demande de plus ; ceux d'un visiteur comptent aussi dans son pays, et pas ceux d'un contrôle. */
+export function countCreated(world: World, what: "creations" | "requests"): World {
+  const counted = count(world, what);
+  return world.check ? counted : add(counted, `from ${COUNTRY}`, 1, world.now);
 }
 
 /** R2 n'a pas répondu, donc le service non plus : le tableau de bord le compte, selon ce que voulait la page, et sans dire qui elle est. */

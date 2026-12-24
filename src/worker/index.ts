@@ -6,7 +6,7 @@
  * clés ne quittent pas le navigateur, ou l'outil en ligne de commande.
  */
 import { projectConfig, publicPages } from "../project/config/index";
-import { CHECK_HEADER, type FailedAction } from "../shared/daily-totals";
+import { CHECK_HEADER, type FailedAction, TOR_COUNTRY, UNKNOWN_COUNTRY } from "../shared/daily-totals";
 import { utcDay } from "../shared/day";
 import {
   FILE_CIPHERTEXT_MAX_BYTES,
@@ -252,15 +252,19 @@ async function newRequest(request: Request, env: Env, today: TodayNow): Promise<
   return createRequest(env, input);
 }
 
-/** Le « pays » que donne Cloudflare à une visite qui passe par Tor. */
-const TOR_COUNTRY = "T1";
+/** Le pays que Cloudflare déduit de l'adresse : deux lettres. Tout ce qui n'y ressemble pas est inconnu, et ne s'écrit nulle part. */
+function countryOf({ cf }: Request): string {
+  const country = cf?.country;
+  return typeof country === "string" && (country === TOR_COUNTRY || /^[A-Z]{2}$/.test(country)) ? country : UNKNOWN_COUNTRY;
+}
 
 /** Ce qui commence une création, et compte dans la limite par adresse. */
 const CREATIONS: readonly string[] = [`POST ${apiPaths.newText}`, `POST ${apiPaths.newFile}`, `POST ${apiPaths.newRequest}`];
 
 async function create(request: Request, url: URL, env: WorkerEnv, options: WorkerOptions): Promise<Response> {
   const asked = `${request.method} ${url.pathname}`;
-  const terms: DailyTerms = { ...options.daily, check: request.headers.has(CHECK_HEADER) };
+  const country = countryOf(request);
+  const terms: DailyTerms = { ...options.daily, check: request.headers.has(CHECK_HEADER), country };
   let today: TodayNow = async () => ({ budget: dailyBudget(env), terms });
   if (options.creation === "private") {
     if (!(await isCreator(request, url, env))) throw new HttpError("unauthorized");
@@ -270,7 +274,7 @@ async function create(request: Request, url: URL, env: WorkerEnv, options: Worke
     if (CREATIONS.includes(asked)) await withinCreationLimit(address, env);
     today = async () => {
       const day = utcDay(Date.now());
-      return { budget: dailyBudget(env, day), terms: { ...terms, line: await lineNumber(address, day, request.cf?.country === TOR_COUNTRY) } };
+      return { budget: dailyBudget(env, day), terms: { ...terms, line: await lineNumber(address, day, country === TOR_COUNTRY) } };
     };
   }
   switch (asked) {

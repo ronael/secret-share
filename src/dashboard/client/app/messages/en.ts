@@ -37,7 +37,7 @@ export function appEn(format: BoardFormat): AppMessages {
     updated: (at) => `Updated at ${format.time(at)}`,
     stale: (at) => `No answer since ${format.time(at)}`,
     refresh: { idle: "Refresh", busy: "Refreshing", done: "Up to date" },
-    links: { label: "Shortcuts", site: "See the site", code: "Source code", visits: "Visits and countries", cloudflare: "Cloudflare", signOut: "Sign out" },
+    links: { label: "Shortcuts", site: "See the site", code: "Source code", cloudflare: "Cloudflare", signOut: "Sign out" },
     example: "Sample data",
   };
 }

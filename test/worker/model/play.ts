@@ -160,9 +160,16 @@ class Game {
     const counted: Record<string, number> = {};
     for (const day of this.days) {
       const budget = dailyBudget(env, day);
-      const { endings, failures = {}, checks, ...usage } = (await budget.totals()) ?? { endings: {} };
+      const { endings, failures = {}, checks, countries = {}, ...usage } = (await budget.totals()) ?? { endings: {} };
       const { endings: checkEndings = {}, ...checkUsage } = checks ?? {};
-      const amounts = [...named("", usage), ...named("", endings), ...named("failed ", failures), ...named("check ", checkUsage), ...named("check ", checkEndings)];
+      const amounts = [
+        ...named("", usage),
+        ...named("", endings),
+        ...named("failed ", failures),
+        ...named("check ", checkUsage),
+        ...named("check ", checkEndings),
+        ...named("from ", countries),
+      ];
       for (const [what, amount] of amounts) if (amount !== 0) counted[`${day} ${what}`] = amount;
       // La suite suivante recommence le même jour.
       await runDurableObjectAlarm(budget);

@@ -113,7 +113,7 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
   - I23 Le contenu, même chiffré, n'entre jamais dans un Durable Object, dont Cloudflare garde l'historique. Enforced: `src/worker/secret-box.ts` `BLOBS`.
   - I24 D'un secret détruit ou d'une demande finie, il ne reste que la raison et un jour, pendant 30 jours ; ce que l'alarme n'a pas pu effacer s'efface au premier appel suivant. Enforced: `src/worker/tombstone.ts` `tombstone`.
   - I25 Un identifiant inconnu n'écrit rien. Enforced: `src/worker/secret-box.ts` `status`.
-  - I26 Le service ne garde aucune adresse IP : seulement un numéro de 14 bits, qui change chaque jour, tiré de l'adresse que donne Cloudflare. Enforced: `src/worker/line.ts` `lineNumber`.
+  - I26 Le service ne garde aucune adresse IP : seulement un numéro de 14 bits, qui change chaque jour, tiré de l'adresse que donne Cloudflare ; le pays qu'il en déduit, deux lettres, ne s'ajoute qu'aux totaux du jour, jamais à un secret ni à une demande. Enforced: `src/worker/line.ts` `lineNumber`.
   - I27 Les plafonds de `projectConfig.limits` tiennent, même quand les requêtes arrivent ensemble ; se dire contrôle automatique n'en dispense pas, et ne cache rien aux alertes du tableau de bord ; compteur en panne, rien ne se crée. Enforced: `src/worker/daily-budget.ts` `reserve`.
   - I28 Une écriture venue de la page d'un autre site est refusée, création comprise, et rien n'est accepté en clair. Enforced: `src/worker/http.ts` `isSameOrigin`.
   - I29 L'API n'a que les adresses de `apiPaths` ; aucune n'efface sans jeton, ni ne montre les totaux. Enforced: `src/shared/protocol.ts` `apiPaths`.

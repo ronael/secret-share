@@ -53,6 +53,7 @@ const BOARD = {
   used: `3 of ${projectConfig.limits.daily.creations.toLocaleString("en-US")}`,
   opened: "0 opened",
   tests: "Not counting 3 test secrets.",
+  nobody: "No visitor has created a secret or a request in 7 days.",
   errors: /^No errors today/,
   verdict: /^Not online yet\./,
 };
@@ -479,6 +480,7 @@ async function addPasskeyKeeper(page) {
 async function readBoard(page) {
   const today = page.getByRole("region", { name: BOARD.today });
   for (const text of [BOARD.used, BOARD.opened, BOARD.tests]) await today.getByText(text, { exact: true }).waitFor();
+  await page.getByText(BOARD.nobody, { exact: true }).waitFor();
   await page.getByText(BOARD.errors).waitFor();
   await page.getByRole("heading", { name: BOARD.verdict }).waitFor();
 }

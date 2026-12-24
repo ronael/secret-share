@@ -8,7 +8,7 @@ import { problemMessages } from "../../core/problem-messages";
 import type { EntranceState } from "../../features/entrance/store";
 import { useMessages } from "../../i18n/context";
 import { appMessages } from "../messages";
-import { CLOUDFLARE, SITE, VISITS } from "../places";
+import { CLOUDFLARE, SITE } from "../places";
 
 const LINK = "transition-colors duration-150 hover:text-foreground";
 
@@ -32,9 +32,6 @@ export function Footer({ session }: FooterProps) {
             {links.code}
           </a>
         )}
-        <a href={VISITS} {...NEW_TAB} className={LINK}>
-          {links.visits}
-        </a>
         <a href={CLOUDFLARE} {...NEW_TAB} className={LINK}>
           {links.cloudflare}
         </a>

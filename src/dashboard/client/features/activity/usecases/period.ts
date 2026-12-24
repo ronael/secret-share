@@ -3,6 +3,7 @@ import { type Activity, type Ending, ENDINGS, failedActions, NO_ACTIVITY, NO_FAI
 import type { Measure, PeriodLength } from "../choices";
 import { isTodayUnusual } from "./activity-checks";
 import type { Day } from "./history";
+import { type Origins, originsOf } from "./origins";
 import { type DayParts, partsOf, type TestCount } from "./visitors";
 
 type Read = (activity: Activity) => number;
@@ -45,6 +46,8 @@ export interface Period {
   readonly ended: number;
   /** Toutes les demandes de secret de la période. */
   readonly requests: number;
+  /** Les pays d'où viennent ces secrets et ces demandes ; null tant que le service ne les compte pas. */
+  readonly origins: Origins | null;
   /** En plus, tous les secrets de test, depuis qu'ils se distinguent. */
   readonly tests: TestCount;
   /** Le dernier jour où ils se mêlaient aux autres ; null s'il n'y en a aucun dans la période. */
@@ -110,6 +113,7 @@ export function periodOf(history: readonly Day[], length: PeriodLength): Period 
     endings: { opened: ended("opened"), expired: ended("expired"), withdrawn: ended("withdrawn"), attempts: ended("attempts") },
     ended: ENDINGS.reduce((total, name) => total + ended(name), 0),
     requests: sum(days, ({ requests }) => requests),
+    origins: originsOf(days),
     tests: { creations: sum(days, READ.creations, "tests"), requests: sum(days, ({ requests }) => requests, "tests") },
     mixedUntil: days.findLast(isMixed)?.day ?? null,
     failures: failuresOf(shown),

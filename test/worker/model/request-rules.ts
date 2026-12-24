@@ -1,12 +1,12 @@
 /** Ce que le service promet pour une demande de secret : une seule réponse, la première, et des doubles de la clé pour y revenir. */
-import { become, type Box, buried, count, isLate, limits, only, type Rule, why, type World } from "./world";
+import { become, type Box, buried, countCreated, isLate, limits, only, type Rule, why, type World } from "./world";
 
 const LIFE = limits.requestSeconds * 1000;
 type Request = Extract<Box, { is: "request" }>;
 
 export const createRequest: Rule = (world) => {
   const until = world.now + LIFE;
-  return only(`201 ${until}`, become(count(world, "requests"), { is: "request", until, answer: null, passkey: null, passphrase: null, tries: {} }));
+  return only(`201 ${until}`, become(countCreated(world, "requests"), { is: "request", until, answer: null, passkey: null, passphrase: null, tries: {} }));
 };
 
 /** Une règle qui ne vaut que pour une demande encore là, et avec le bon jeton. Sinon, rien ne change. */

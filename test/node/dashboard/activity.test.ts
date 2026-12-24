@@ -5,9 +5,10 @@ import { HttpTotals } from "../../../src/dashboard/client/features/activity/adap
 import { createActivityStore } from "../../../src/dashboard/client/features/activity/store";
 import { activityChecks } from "../../../src/dashboard/client/features/activity/usecases/activity-checks";
 import { mergeDays, readDays } from "../../../src/dashboard/client/features/activity/usecases/history";
+import { MOST_ROWS } from "../../../src/dashboard/client/features/activity/usecases/origins";
 import { periodOf } from "../../../src/dashboard/client/features/activity/usecases/period";
 import { dashboardConfig, projectConfig } from "../../../src/project/config";
-import { type Activity, type CountedDay, type DayTotals, type Failures, NO_ACTIVITY, NO_ENDINGS, NO_FAILURES } from "../../../src/shared/daily-totals";
+import { type Activity, type CountedDay, type Countries, type DayTotals, type Failures, NO_ACTIVITY, NO_ENDINGS, NO_FAILURES } from "../../../src/shared/daily-totals";
 import { lastUtcDays } from "../../../src/shared/day";
 
 const { totalsDays: KEPT, daily, fileMaxBytes } = projectConfig.limits;
@@ -15,7 +16,7 @@ const { alerts } = dashboardConfig;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 11, 23, 12);
 
-/** Sans rien de plus, ce que rend une version du service qui ne compte pas encore ses erreurs, ni les secrets de test à part. */
+/** Sans rien de plus, ce que rend une version du service qui ne compte pas encore ses erreurs, ni les pays, ni les secrets de test à part. */
 const mixed = (creations: number, rest: Partial<DayTotals> = {}): DayTotals => ({ creations, bytes: 0, endings: NO_ENDINGS, ...rest });
 /** Une journée où tout vient des visiteurs, sauf ce que dit `rest.checks`. */
 const made = (creations: number, rest: Partial<DayTotals> = {}): DayTotals => mixed(creations, { checks: NO_ACTIVITY, ...rest });
@@ -37,7 +38,7 @@ describe("journées", () => {
     expect(before).toMatchObject({ totals: null, complete: false });
     // Le premier jour compté a commencé en cours de route, et aujourd'hui n'est pas fini.
     expect(first).toMatchObject({ totals: made(5), complete: false });
-    expect(empty).toMatchObject({ totals: made(0), complete: true });
+    expect(empty).toMatchObject({ totals: made(0, { countries: {} }), complete: true });
     expect(today).toMatchObject({ totals: made(7), complete: false });
   });
 
@@ -170,6 +171,44 @@ describe("périodes", () => {
     const period = periodOf(readDays(kept()), 7);
     expect(period.measures.creations.sum).toBeNull();
     expect(period.days.every(({ values }) => values === null)).toBe(true);
+  });
+});
+
+describe("provenances", () => {
+  const from = (countries: Countries) => made(Object.values(countries).reduce((all, count) => all + count, 0), { countries });
+  const origins = (...last: (DayTotals | null)[]) => periodOf(readDays(kept(...last)), 7).origins;
+
+  it("additionnent les jours, pays par pays, du plus grand nombre au plus petit", () => {
+    expect(origins(from({ FR: 3, BE: 2 }), null, from({ BE: 2, CH: 3 }))).toEqual({
+      total: 10,
+      first: [{ country: "BE", count: 4 }, { country: "CH", count: 3 }, { country: "FR", count: 3 }],
+      others: null,
+      since: null,
+    });
+  });
+
+  it("rassemblent les pays les moins nombreux quand ils n'ont plus tous leur ligne", () => {
+    const shown = Object.fromEntries(["FR", "BE", "CH", "CA", "US"].map((country, index) => [country, 9 - index]));
+    expect(Object.keys(shown)).toHaveLength(MOST_ROWS);
+    expect(origins(from(shown))).toMatchObject({ total: 35, others: null });
+    const { total, first = [], others } = origins(from({ ...shown, DE: 1 })) ?? {};
+    expect(first.map(({ country }) => country)).toEqual(["FR", "BE", "CH", "CA"]);
+    expect({ total, others }).toEqual({ total: 36, others: { countries: 2, count: 6 } });
+  });
+
+  it("disent depuis quel jour le service compte les pays, si c'est pendant la période", () => {
+    // Le 20, sans rien, ne prouve pas qu'il les comptait : le 21, il ne le faisait pas encore.
+    const started = [made(4), null, made(5), from({ FR: 1 }), from({ FR: 2 })];
+    expect(origins(...started)).toMatchObject({ total: 3, since: "2026-12-22" });
+    // Cinq jours plus tard, la période est comptée tout entière.
+    expect(origins(...started, ...Array<null>(5).fill(null))).toMatchObject({ total: 3, since: null });
+  });
+
+  it("distinguent un site sans visiteur d'un service qui ne compte pas encore les pays", () => {
+    const checks: Activity = { ...NO_ACTIVITY, creations: 14 };
+    expect(origins(made(14, { checks, countries: {} }))).toEqual({ total: 0, first: [], others: null, since: null });
+    expect(origins(made(3), made(4))).toBeNull();
+    expect(origins()).toBeNull();
   });
 });
 

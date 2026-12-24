@@ -13,6 +13,8 @@ export interface BoardFormat extends Format {
   change(ratio: number): string;
   /** « 8 créations, 3 ouvertures et 1 téléchargement ». */
   list(parts: readonly string[]): string;
+  /** Le nom d'un pays, d'après ses deux lettres : « FR » donne « France ». */
+  country(code: string): string;
   /** « 11:42 ». */
   time(timestamp: number): string;
   /** Un instant passé, dit comme on le dirait : « aujourd'hui à 08:20 », « hier à 08:20 », sinon la date. */
@@ -45,6 +47,7 @@ export function createBoardFormat(locale: Locale, tag: string): BoardFormat {
   const count = new Intl.NumberFormat(tag);
   const change = new Intl.NumberFormat(tag, { style: "percent", maximumFractionDigits: 0, signDisplay: "exceptZero" });
   const list = new Intl.ListFormat(tag);
+  const countries = new Intl.DisplayNames(tag, { type: "region" });
   const time = new Intl.DateTimeFormat(tag, { hour: hourStyle(tag), minute: "2-digit" });
   const shortDate = new Intl.DateTimeFormat(tag, { day: "numeric", month: "short" });
   // Un jour UTC reste ce jour-là, où que soit la personne qui lit.
@@ -59,6 +62,7 @@ export function createBoardFormat(locale: Locale, tag: string): BoardFormat {
     percent: (share) => (share > 0 && share < HALF_PERCENT ? `<\u00a0${format.percent(0.01)}` : format.percent(share)),
     change: (ratio) => (Math.abs(ratio) < HALF_PERCENT ? WORDS[locale].steady : change.format(ratio)),
     list: (parts) => list.format(parts),
+    country: (code) => countries.of(code) ?? code,
     time: (timestamp) => time.format(timestamp),
     moment(timestamp, now = Date.now()) {
       const days = Math.round((dayStart(now) - dayStart(timestamp)) / 86_400_000);

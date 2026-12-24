@@ -1,5 +1,5 @@
 import { projectConfig } from "../../../../../project/config/index";
-import { failedActions, type Failures } from "../../../../../shared/daily-totals";
+import { failedActions, type Failures, TOR_COUNTRY, UNKNOWN_COUNTRY } from "../../../../../shared/daily-totals";
 import { nextUtcDay, utcDay } from "../../../../../shared/day";
 import type { CheckLine } from "../../../core/check";
 import type { BoardFormat } from "../../../i18n/format";
@@ -8,6 +8,8 @@ import type { TestCount } from "../usecases/visitors";
 import type { ActivityMessages } from "./fr";
 
 const { daily, countedFailures } = projectConfig.limits;
+
+const ELSEWHERE: Readonly<Record<string, string>> = { [TOR_COUNTRY]: "Tor network", [UNKNOWN_COUNTRY]: "Unknown country" };
 
 type FailureCheck = Extract<ActivityCheck, { name: "failures" }>;
 type Problem = Extract<ActivityCheck, { state: "problem" }>;
@@ -148,6 +150,19 @@ export function activityEn(format: BoardFormat): ActivityMessages {
       comparison: (length, countsToday) => `Change from the ${length}\u00a0days before, today ${countsToday ? "included" : "left out"}.`,
       tooSoon: "Not enough days yet to show a change.",
       empty: "Nothing to show yet. The figures will start with the first secret created.",
+    },
+    origins: {
+      title: "Where secrets come from",
+      country: (code) => ELSEWHERE[code] ?? format.country(code),
+      others: (countries) => many(countries, "other country", "other countries"),
+      total(created, length, since) {
+        const some = many(created, "secret or request", "secrets and requests");
+        if (since === null) return created === 0 ? `No visitor has created a secret or a request in ${length}\u00a0days.` : `${some} in ${length}\u00a0days`;
+        const counting = `The site has been counting countries since ${since === utcDay(Date.now()) ? "today" : format.day(since)}`;
+        return created === 0 ? `${counting}: no secret or request from a visitor yet.` : `${some}. ${counting}.`;
+      },
+      note: "The site recognizes no one: your own secrets count too, and a VPN changes the country.",
+      visits: "See the visits at Cloudflare, under Visitors",
     },
     endings: {
       title: "What becomes of secrets",

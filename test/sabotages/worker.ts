@@ -372,6 +372,23 @@ export default [
     caughtBy: "test/worker/pages.test.ts",
   },
   {
+    title: "Compte aussi la ville, que Cloudflare donne avec le pays",
+    breaks: "I26",
+    file: "src/worker/index.ts",
+    before: "/^[A-Z]{2}$/.test(country)) ? country : UNKNOWN_COUNTRY;",
+    after: `/^[A-Z]{2}$/.test(country)) ? [country, cf?.city].join(" ") : UNKNOWN_COUNTRY;`,
+    caughtBy: "test/worker/operations.test.ts",
+  },
+  {
+    title: "Note l'heure de chaque création à côté de son pays, pour voir quand viennent les visiteurs",
+    breaks: "I26",
+    file: "src/worker/daily-budget.ts",
+    before: "    return this.take(withMore(used, { creations: 1 }, terms), terms.line, lineShare(used, terms, announcedBytes > 0));",
+    after: `    this.ctx.storage.kv.put(\`\${Date.now()} \${terms.country}\`, 1);
+    return this.take(withMore(used, { creations: 1 }, terms), terms.line, lineShare(used, terms, announcedBytes > 0));`,
+    caughtBy: "test/worker/operations.test.ts",
+  },
+  {
     title: "Donne à chaque connexion le même numéro d'un jour à l'autre, pour suivre un abus",
     breaks: "I26",
     file: "src/worker/line.ts",

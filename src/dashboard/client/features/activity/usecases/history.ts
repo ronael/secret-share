@@ -6,7 +6,7 @@ import type { TotalsReader } from "../ports";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const KEPT = projectConfig.limits.totalsDays;
 /** Une journée où rien ne s'est passé, ni pour des visiteurs, ni pour un test. */
-export const NOTHING: DayTotals = { ...NO_ACTIVITY, checks: NO_ACTIVITY };
+export const NOTHING: DayTotals = { ...NO_ACTIVITY, checks: NO_ACTIVITY, countries: {} };
 
 /** Combien de jours relire : la veille et le jour en cours, davantage si la page a dormi plusieurs jours. */
 function daysToReread(known: readonly CountedDay[], now: number): number {
