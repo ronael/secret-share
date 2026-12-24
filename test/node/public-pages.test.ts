@@ -14,7 +14,7 @@ import { legalMessages } from "../../src/client/features/legal/messages";
 import { guidesMessages } from "../../src/client/features/guides/messages";
 import { createFormat } from "../../src/client/i18n/format";
 import { type Locale, regionalTag } from "../../src/client/i18n/locale";
-import { ELSEWHERE as OTHER_SERVICES, QUESTIONS, type QuestionId, SERVICES, UNREAD } from "../../src/project/comparison";
+import { CHECKED_ON, ELSEWHERE as OTHER_SERVICES, QUESTIONS, type QuestionId, SERVICES, UNREAD } from "../../src/project/comparison";
 import { isPublished, pageTitle, projectConfig, publicPages } from "../../src/project/config";
 import { built, builtFiles } from "./support/built";
 import { strings, type Texts } from "./support/texts";
@@ -160,6 +160,10 @@ describe.runIf(isPublished("compare"))("comparaison avec les autres services, sa
     ]);
   });
 
+  it.each(locales.flatMap((locale) => (["compare", "home"] as const).map((name) => ({ locale, path: pages[name][locale].path }))))("date la lecture dans la légende du tableau ($path)", ({ locale, path }) => {
+    expect(/<caption\b[\s\S]*?<\/caption>/.exec(read(path))?.[0]).toContain(`<time dateTime="${CHECKED_ON.day}">${CHECKED_ON[locale]}</time>`);
+  });
+
   it.each(locales)("cite sous le tableau les services qu'il ne détaille pas, avec leurs sources (%s)", (locale) => {
     const sources = [...read(pages.compare[locale].path).matchAll(/<a href="([^"]+)" target="_blank"[^>]*>([^<]+)<\/a>/g)].map(([, url, text]) => [text, url]);
     expect(sources).toEqual(expect.arrayContaining(OTHER_SERVICES.flatMap(({ name, url, facts }) => [[name, url], ...facts.map((fact) => [fact[locale], fact.source])])));
@@ -176,8 +180,10 @@ describe.runIf(isPublished("compare"))("comparaison avec les autres services, sa
         .filter((id) => QUESTIONS[id].home)
         .map((id) => [unbroken((QUESTIONS[id].short ?? QUESTIONS[id])[locale]), ...shown.map(({ name, answers }) => `${name} ${(answers[id].short ?? answers[id])[locale]}`)]),
     ]);
-    expect(read(path)).toMatch(new RegExp(`<a [^>]*href="${pages.compare[locale].path}"`));
-    for (const { name } of OTHER_SERVICES) expect(read(path)).toContain(name);
+    // Le pied de page mène aussi à la comparaison : c'est le bouton de cette section qu'on cherche.
+    const [section = ""] = /<section aria-labelledby="comparer-titre"[\s\S]*?<\/section>/.exec(read(path)) ?? [];
+    expect(section).toMatch(new RegExp(`<a [^>]*href="${pages.compare[locale].path}"`));
+    expect(section).toContain(formatFor(locale).list(OTHER_SERVICES.map(({ name }) => name)));
   });
 });
 
