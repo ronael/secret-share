@@ -403,6 +403,22 @@ describe("ouvrir un fichier", () => {
     expect(readFileSync(path, "utf8")).toBe("CLE=hunter2");
   });
 
+  it("n'ouvre rien si le système refuse de retirer aux autres le fichier à remplacer, et s'en passe s'il est déjà à elle seule", async () => {
+    const path = join(folder, ".env");
+    writeFileSync(path, "avant");
+    chmodSync(path, 0o644);
+    // Un partage en réseau, ou le bac à sable d'un agent : on y écrit, mais sans pouvoir changer les droits.
+    const handle = await open(path);
+    onTestFinished(() => handle.close());
+    vi.spyOn(Object.getPrototypeOf(handle) as typeof handle, "chmod").mockRejectedValue(Object.assign(new Error("refusé"), { code: "EPERM" }));
+    const { link } = await sendFile("reçu", "a.txt");
+    expect(await type(["open", link, "-o", path, "--force"])).toMatchObject({ exit: EXIT.file, said: texts.open.noRoom.protected(path) });
+    expect([readFileSync(path, "utf8"), await stillWaits(link)]).toEqual(["avant", true]);
+    chmodSync(path, 0o600);
+    expect((await type(["open", link, "-o", path, "--force"])).exit).toBe(EXIT.done);
+    expect(readFileSync(path, "utf8")).toBe("reçu");
+  });
+
   it("écrit dans un tube sans l'essayer d'abord : qui le lit prendrait l'essai pour la fin", async () => {
     const pipe = join(folder, "tube");
     execFileSync("/usr/bin/mkfifo", [pipe]);

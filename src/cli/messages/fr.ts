@@ -164,7 +164,7 @@ export function terminalFr(f: Format) {
       noRoom: {
         missing: (path: string) => `Il n'y a pas de dossier «\u00a0${path}\u00a0». Rien n'a été ouvert.`,
         protected: (path: string) => `L'accès à «\u00a0${path}\u00a0» est refusé. Rien n'a été ouvert.`,
-        foreign: (path: string) => `«\u00a0${path}\u00a0» appartient à un autre compte, qui pourrait y lire le secret. Rien n'a été ouvert. Donnez un autre nom.`,
+        foreign: (path: string) => `«\u00a0${path}\u00a0» appartient à un autre compte, qui pourrait y lire le secret. Rien n'a été ouvert. Donnez un autre nom ou, si ce compte doit le lire, écrivez-y vous-même\u00a0: -o - > fichier`,
         full: (path: string) => `Il n'y a plus assez de place dans «\u00a0${path}\u00a0». Rien n'a été ouvert.`,
       },
       controls: "Il contient des caractères invisibles, écrits ici comme \\x1b pour qu'ils n'agissent pas sur ce terminal.",

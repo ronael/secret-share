@@ -31,12 +31,30 @@ function isForeign(found: Stats): boolean {
   return found.uid !== me && (found.uid !== 0 || found.isFile());
 }
 
+/** D'autres comptes que le sien peuvent-ils lire ce fichier, ou y écrire ? */
+const isShared = (found: Stats): boolean => found.isFile() && (found.mode & 0o077) !== 0;
+
+/**
+ * Ouvre ce fichier pour y écrire, sans rien y changer. Le système peut l'accepter, et refuser pourtant d'en changer les
+ * droits, sur un partage en réseau par exemple : `makePrivate` ne le découvrirait qu'une fois le secret ouvert, donc
+ * perdu. Remettre les mêmes droits le dit d'avance.
+ */
+async function tryFile(path: string): Promise<void> {
+  const file = await open(path, constants.O_WRONLY);
+  try {
+    const found = await file.stat();
+    if (isShared(found)) await file.chmod(found.mode & 0o7777);
+  } finally {
+    await file.close();
+  }
+}
+
 /** Réserve à la personne ce qui était déjà là ; faux si la place a changé de main depuis qu'on l'a regardée. */
 async function makePrivate(file: FileHandle): Promise<boolean> {
   const found = await file.stat();
   if (isForeign(found)) return false;
   // Un fichier garde sinon ses anciens droits, et d'autres comptes le lisaient peut-être.
-  if (found.isFile()) await file.chmod(0o600);
+  if (isShared(found)) await file.chmod(0o600);
   return true;
 }
 
@@ -64,7 +82,7 @@ export class NodeFiles implements Files {
       else if (isForeign(found)) return "foreign";
       // Un tube ne s'essaie pas : qui le lit prendrait l'essai pour la fin.
       else if (!found.isFile()) return null;
-      else await (await open(path, constants.O_WRONLY)).close();
+      else await tryFile(path);
     } catch (error) {
       const code = systemCode(error) ?? "";
       if (FULL.has(code)) return "full";
