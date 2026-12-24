@@ -156,6 +156,31 @@ export default [
     caughtBy: "test/worker/entrance.test.ts",
   },
   {
+    title: "Ne garder du dernier lien que son empreinte, qui suffit à le reconnaître",
+    breaks: "I38",
+    file: "src/dashboard/worker/doorkeeper.ts",
+    before: "    kv.put(USED_EXPIRES_AT, setup.expiresAt);\n",
+    after: "",
+    caughtBy: "test/worker/entrance.test.ts",
+  },
+  {
+    title: "Croire qu'aucun lien n'a servi quand le tableau n'a pas gardé d'échéance",
+    breaks: "I38",
+    file: "src/dashboard/worker/doorkeeper.ts",
+    before: "    return kv.get(USED_CODE) === codeHash || expiresAt < (kv.get<number>(USED_EXPIRES_AT) ?? 0);",
+    after: `    const usedExpiresAt = kv.get<number>(USED_EXPIRES_AT);
+    return usedExpiresAt !== undefined && (kv.get(USED_CODE) === codeHash || expiresAt < usedExpiresAt);`,
+    caughtBy: "test/worker/entrance.test.ts",
+  },
+  {
+    title: "Ne revérifier avant d'écrire que l'empreinte du lien, puisque son échéance vient d'être comparée",
+    breaks: "I38",
+    file: "src/dashboard/worker/doorkeeper.ts",
+    before: "if (this.isUsed(setup)) return",
+    after: "if (this.ctx.storage.kv.get(USED_CODE) === setup.codeHash) return",
+    caughtBy: "test/worker/entrance.test.ts",
+  },
+  {
     title: "Laisser au workflow le soin de juger si le lien a expiré",
     breaks: "I38",
     file: "src/dashboard/worker/doorkeeper.ts",

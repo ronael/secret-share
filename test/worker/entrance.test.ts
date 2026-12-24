@@ -125,6 +125,28 @@ describe("création de la passkey", () => {
     expect(await askToCreate(link)).toBe(404);
   });
 
+  it("refuse un lien d'avant le dernier utilisé, qu'il ait servi ou non, même encore dans l'heure", async () => {
+    const prepared = async (link: Link) => ({ link, creation: await creationOf(await SoftPasskey.make(), link) });
+    const [used, unopened] = [await prepared(await newLink()), await prepared(await newLink())];
+    expect(await statusOf(post(dashboardPaths.passkey, used.creation, used.link))).toBe(204);
+    wait(1);
+    const { cookie } = await movedIn();
+    // Une demande reçue avant que le réglage change porte encore l'ancien.
+    for (const { link, creation } of [used, unopened]) {
+      expect(await askToCreate(link)).toBe(404);
+      expect(await statusOf(post(dashboardPaths.passkey, creation, link))).toBe(404);
+    }
+    expect(await view({ cookie })).toBe(OPEN);
+  });
+
+  it("refuse aussi le dernier lien utilisé d'un tableau qui n'en a gardé que l'empreinte, et en accepte un neuf", async () => {
+    const link = await newLink();
+    // Ce que range la version en ligne le 24 décembre 2026 (étiquette deploy-20261224-1412).
+    await runInDurableObject(door(), (_instance, { storage }) => storage.kv.put("used-code", link.setup.split(".")[0]));
+    expect(await askToCreate(link)).toBe(404);
+    expect(await askToCreate(await newLink())).toBe(200);
+  });
+
   it("ne crée qu'une passkey avec un lien ouvert deux fois au même moment", async () => {
     const answers = await answersTo(async () => {
       const link = await newLink();
@@ -133,6 +155,17 @@ describe("création de la passkey", () => {
         slow: () => statusOf(post(dashboardPaths.passkey, slow, link)),
         fast: async () => expect(await statusOf(post(dashboardPaths.passkey, fast, link))).toBe(204),
       };
+    });
+    expect(answers).toEqual({ alone: 204, overtaken: new Set([404]) });
+  });
+
+  it("ne crée rien avec un lien pendant qu'un plus récent sert", async () => {
+    const answers = await answersTo(async () => {
+      wait(1);
+      const older = await newLink();
+      const creation = await creationOf(await SoftPasskey.make(), older);
+      wait(1);
+      return { slow: () => statusOf(post(dashboardPaths.passkey, creation, older)), fast: movedIn };
     });
     expect(answers).toEqual({ alone: 204, overtaken: new Set([404]) });
   });
@@ -280,7 +313,7 @@ describe("session du tableau de bord", () => {
     const entered = await post(dashboardPaths.enter, await signatureOf(soft));
     const tokens = [created, entered].map((response) => cookieOf(response).split("=")[1] ?? "");
     const kept = await runInDurableObject(door(), (_instance, { storage }) => Object.fromEntries(storage.kv.list()));
-    expect(Object.keys(kept).toSorted()).toEqual(["challenge-key", "last-challenge", "passkey", "sessions", "used-code"]);
+    expect(Object.keys(kept).toSorted()).toEqual(["challenge-key", "last-challenge", "passkey", "sessions", "used-code", "used-expires-at"]);
     for (const secret of [...tokens, link.code]) expect(JSON.stringify(kept)).not.toContain(secret);
   });
 });
