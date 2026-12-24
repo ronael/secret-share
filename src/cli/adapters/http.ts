@@ -158,6 +158,8 @@ export class Http {
       });
       request.on("response", resolve);
       request.on("error", (error) => reject(networkError(error)));
+      // Fermée sans réponse ni erreur : le serveur a voulu parler autre chose que HTTP.
+      request.on("close", () => reject(networkError()));
       request.on("timeout", () => request.destroy(Object.assign(new Error("Le serveur se tait"), { code: "ETIMEDOUT" })));
       let sent = 0;
       const send = () => {

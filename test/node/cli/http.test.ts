@@ -148,6 +148,11 @@ describe("connexion qui lâche", () => {
     for (const { body } of opens) expect(JSON.parse(body.toString())).toEqual({ token: "jeton", readerToken });
   });
 
+  it("tient pour coupé un serveur qui veut parler autre chose que HTTP", async () => {
+    script = [(_, request) => void request.socket.end("HTTP/1.1 101 Switching Protocols\r\nUpgrade: x\r\nConnection: Upgrade\r\n\r\n")];
+    await expect(connect().status(id)).rejects.toMatchObject({ code: "network" });
+  });
+
   it("tient un serveur qui se tait pour coupé", async () => {
     script = [silent, answers({ kind: "text", ciphertext: "c" })];
     expect(await connect().open(id, "jeton", newReaderToken())).toEqual({ kind: "text", ciphertext: "c" });
