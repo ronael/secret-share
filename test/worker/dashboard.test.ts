@@ -4,15 +4,16 @@ import { dashboardPaths, totalsPath, type TotalsResponse } from "../../src/dashb
 import { DASHBOARD_HEADERS } from "../../src/dashboard/worker/index";
 import { projectConfig } from "../../src/project/config";
 import { SECURITY_HEADERS } from "../../src/shared/security-headers";
-import { ask as askStranger, files, movedIn } from "./dashboard-support";
-import { call, createTextSecret, JSON_HEADERS, LOCAL, openSecret, postJson } from "./support";
+import { Operations } from "../../src/worker/operations";
+import { ask as askStranger, type Asked, files, movedIn } from "./dashboard-support";
+import { call, createTextSecret, JSON_HEADERS, LOCAL, openSecret, postJson, REMOTE } from "./support";
 
 let cookie: string;
 beforeAll(async () => {
   ({ cookie } = await movedIn());
 });
 
-const ask = (path: string, init: RequestInit = {}) => askStranger(path, { cookie, ...init });
+const ask = (path: string, asked: Asked = {}) => askStranger(path, { cookie, ...asked });
 
 const neutralize = (id: unknown, origin: string | null = LOCAL) =>
   askStranger(dashboardPaths.neutralize, { cookie, method: "POST", origin, headers: JSON_HEADERS, body: JSON.stringify({ id }) });
@@ -78,6 +79,14 @@ describe("ce que demande la page du tableau de bord", () => {
     expect(await (await ask(dashboardPaths.site)).json()).toEqual({ answers: false, status: 522 });
     fetched.mockRejectedValueOnce(new DOMException("trop long", "TimeoutError"));
     expect(await (await ask(dashboardPaths.site)).json()).toEqual({ answers: false, status: null });
+  });
+
+  it("ne laisse d'une erreur, dans les journaux, que son type : ni message, ni adresse, ni cookie", async () => {
+    const logged = vi.spyOn(console, "error").mockReturnValue();
+    vi.spyOn(Operations.prototype, "dailyTotals").mockRejectedValueOnce(new TypeError("un message, et ce qu'il contient"));
+    const response = await ask(totalsPath(1), { base: REMOTE, cookie: `__Host-${cookie}` });
+    expect([response.status, await response.json()]).toEqual([503, { error: "unavailable" }]);
+    expect(logged.mock.calls).toEqual([["Erreur inattendue", "TypeError"]]);
   });
 
   it("efface un lien signalé, d'après son seul identifiant", async () => {

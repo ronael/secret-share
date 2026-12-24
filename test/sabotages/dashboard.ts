@@ -356,6 +356,14 @@ export async function isAdmitted(request: Request, url: URL, env: EntranceEnv): 
   },
   // Ce qui vaut pour tout le service, et que le tableau tient de son côté.
   {
+    title: "Écrire la demande entière dans les journaux du tableau à chaque erreur",
+    breaks: "G2",
+    file: "src/dashboard/worker/index.ts",
+    before: "isLocal(url) ? error : kind",
+    after: "kind, request.method, url.href, Object.fromEntries(request.headers), error",
+    caughtBy: "test/worker/dashboard.test.ts",
+  },
+  {
     title: "Redire le lien reçu, pour vérifier qu'on efface le bon",
     breaks: "G2",
     file: "scripts/neutralize.mjs",
