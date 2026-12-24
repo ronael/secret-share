@@ -15,7 +15,9 @@ import type { DemoStore } from "../store";
 import { CipherField } from "./CipherField";
 import { DemoWindow } from "./DemoWindow";
 
-const FACT_ICONS = { source: "github", europe: "server", trackers: "eye-off" } as const satisfies Record<string, IconName>;
+const FACT_ICONS = { free: "check", source: "github", encrypted: "lock", europe: "server" } as const satisfies Record<string, IconName>;
+/** Ce qui compte d'abord : ne rien payer, là où chacun crée ses liens ; sinon, le code pour installer le sien. */
+const FACTS = [projectConfig.creation === "public" ? "free" : "source", "encrypted", "europe"] as const;
 
 const rise = (delay: number) => ({
   initial: { opacity: 0, y: 16, filter: "blur(8px)" },
@@ -38,10 +40,10 @@ export function Facts({ className }: { className?: string }) {
   const { facts } = useMessages(landingMessages).hero;
   return (
     <ul className={className}>
-      {(Object.keys(FACT_ICONS) as (keyof typeof FACT_ICONS)[]).map((key) => (
-        <li key={key} className="flex items-center gap-2">
-          <Icon name={FACT_ICONS[key]} className="size-4" />
-          {facts[key]}
+      {FACTS.map((fact) => (
+        <li key={fact} className="flex items-center gap-2">
+          <Icon name={FACT_ICONS[fact]} className="size-4" />
+          {facts[fact]}
         </li>
       ))}
     </ul>

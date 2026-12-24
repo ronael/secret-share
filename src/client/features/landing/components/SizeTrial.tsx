@@ -24,17 +24,17 @@ const TOUR: readonly Example[] = ["message", "page", "code"];
 const STEP_MS = 1400;
 
 /** « Une page » : celle qu'on est en train de lire. */
-function thisPage({ hero, steps, server, files, openSource }: LandingMessages): string {
+function thisPage({ hero, steps, received, files, server, openSource }: LandingMessages): string {
   const paragraphs = [
-    { ...hero, body: hero.intro },
-    steps,
-    ...steps.items.map(({ title, body }) => ({ lead: title, body })),
-    { ...server, body: server.fullAccess },
-    ...Object.values(server.limits).map(({ title, body }) => ({ lead: `${title}.`, body })),
+    { title: `${hero.lead} ${hero.soft}`, body: hero.intro },
+    ...steps.items,
+    received,
     files,
+    { title: server.title, body: server.fullAccess },
+    ...Object.values(server.limits),
     openSource,
   ];
-  return paragraphs.map((each) => [each.lead, "soft" in each ? each.soft : "", "body" in each ? each.body : ""].filter(Boolean).join(" ")).join("\n\n");
+  return paragraphs.map(({ title, body }) => `${title}\n${body}`).join("\n\n");
 }
 
 /**

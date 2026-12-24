@@ -36,13 +36,13 @@ export const projectConfig = {
     home: {
       fr: {
         path: "/fr",
-        title: "Envoyer un mot de passe par un lien à usage unique",
-        description: "Partagez un mot de passe ou un fichier par un lien qui ne s'ouvre qu'une fois, chiffré dans votre navigateur.",
+        title: "Envoyer un mot de passe de façon sécurisée",
+        description: "Collez un mot de passe ou un fichier et envoyez le lien. Il ne s'ouvre qu'une fois, puis tout est effacé. Gratuit, sans compte, chiffré de bout en bout.",
       },
       en: {
         path: "/",
-        title: "Share a password with a one-time link",
-        description: "Share a password or a file through a link that opens only once, encrypted in your browser.",
+        title: "Send a password securely with a one-time link",
+        description: "Paste a password or a file and send the link. It opens once, then everything is erased. Free, no account, end-to-end encrypted.",
       },
     },
     /** Demander un secret : obtenir un lien par lequel quelqu'un d'autre en envoie un. Seulement si la création est ouverte à tous (`isPublished`). */
@@ -50,25 +50,25 @@ export const projectConfig = {
       fr: {
         path: "/fr/demande",
         title: "Demander un mot de passe à un client",
-        description: "Envoyez un lien à votre client : il y dépose son mot de passe ou son fichier, que vous seul pouvez ouvrir. Gratuit, sans compte.",
+        description: "Envoyez un lien à votre client. Il y écrit son mot de passe ou y dépose un fichier, et vous seul pouvez l'ouvrir. Gratuit, sans compte.",
       },
       en: {
         path: "/request",
-        title: "Ask a client for a password",
-        description: "Send your client a link: they leave a password or a file there, which only you can open. Free, with no account.",
+        title: "Ask a client for a password securely",
+        description: "Send your client a link. They type the password or drop a file there, and only you can open it. Free, with no account.",
       },
     },
     /** Les mêmes questions posées à d'autres services. Publiée ou non : voir `comparison`. */
     compare: {
       fr: {
         path: "/fr/comparaison",
-        title: "Liens à usage unique\u00a0: les services comparés",
-        description: "Les mêmes questions à 1time.io, Onetime Secret, Password Pusher, Bitwarden Send et d'autres. Une source par réponse, même là où nous perdons.",
+        title: "Comparatif\u00a0: Onetime Secret, Password Pusher, Bitwarden Send…",
+        description: "Quel service choisir pour envoyer un mot de passe par un lien à usage unique\u00a0? Les mêmes questions pour tous, avec la source de chaque réponse.",
       },
       en: {
         path: "/compare",
-        title: "One-time secret links: the services compared",
-        description: "The same questions to 1time.io, Onetime Secret, Password Pusher, Bitwarden Send and others. A source for every answer, even where we lose.",
+        title: "Onetime Secret, Password Pusher, Bitwarden Send: alternatives compared",
+        description: "Which service should you use to send a password with a one-time link? The same questions for each of them, with the source of every answer.",
       },
     },
     /** L'éditeur, un particulier, n'y est pas nommé : voir `legal`. */
@@ -88,13 +88,13 @@ export const projectConfig = {
     sentPassword: {
       fr: {
         path: "/fr/mot-de-passe-envoye",
-        title: "Où reste un mot de passe envoyé par mail, SMS ou WhatsApp\u00a0?",
-        description: "Gmail, Outlook, SMS, WhatsApp, Slack, Teams\u00a0: où reste le message, combien de temps, comment l'effacer, et que faire à la place.",
+        title: "Envoyer un mot de passe par mail, SMS ou WhatsApp\u00a0: où reste-t-il\u00a0?",
+        description: "Combien de temps Gmail, Outlook, WhatsApp, Slack ou Teams gardent un mot de passe envoyé, comment l'effacer, et comment l'envoyer autrement.",
       },
       en: {
         path: "/sent-password",
-        title: "Where does a password sent by email, SMS or WhatsApp stay?",
-        description: "Gmail, Outlook, SMS, WhatsApp, Slack, Teams: where the message stays, for how long, how to delete it, and what to do instead.",
+        title: "Is it safe to send a password by email, text or WhatsApp?",
+        description: "How long Gmail, Outlook, WhatsApp, Slack and Teams keep a password you sent, how to delete it, and how to send it another way.",
       },
     },
     /** Comment vérifier soi-même un site de liens à usage unique, celui-ci compris, et ce qu'on ne peut pas vérifier. */
@@ -102,12 +102,12 @@ export const projectConfig = {
       fr: {
         path: "/fr/confiance",
         title: "Peut-on faire confiance à un site de liens à usage unique\u00a0?",
-        description: "Ce qu'on peut vérifier soi-même, sur ce site ou un autre\u00a0: ce qui part avec le lien, le code publié, et ce que personne ne peut promettre.",
+        description: "Comment vérifier vous-même ce que reçoit un tel site, s'il utilise bien le code qu'il publie, et ce que personne ne peut vous promettre.",
       },
       en: {
         path: "/trust",
-        title: "Can you trust a one-time link site?",
-        description: "What you can check yourself, on this site or any other: what leaves with the link, the published code, and what nobody can promise.",
+        title: "Can you trust a one-time secret link site?",
+        description: "How to check for yourself what such a site receives, whether it runs the code it publishes, and what nobody can promise you.",
       },
     },
   },
@@ -122,8 +122,8 @@ export const projectConfig = {
     image: { fr: "/og-fr.png", en: "/og.png" },
     /** Son titre : celui de l'accueil. */
     headline: {
-      fr: ["Un lien, une\u00a0lecture.", "Le serveur, lui, ne lit rien."],
-      en: ["One link, one read.", "The server reads nothing."],
+      fr: ["Envoyez un mot de passe", "sans le laisser traîner."],
+      en: ["Send a password", "without leaving it lying around."],
     } as Record<"fr" | "en", readonly [string, string]>,
     /**
      * Les moteurs de recherche peuvent-ils garder la page ? Oui : le service est lancé. À
