@@ -46,7 +46,7 @@ export function AskPage({ store, follows }: AskPageProps) {
   const state = useStore(store);
   const phase = useLast(state.phase, isShown, { name: "checking", slow: false });
   const t = useMessages(askMessages);
-  const announce = useAnnounce(phase.name !== "checking", follows);
+  const announce = useAnnounce(phase.name !== "checking" || phase.slow, follows);
   const startTitle = pageTitle("request", useLocale());
   useDocumentTitle(tabTitle(state.phase, state.fresh, t, startTitle)?.replace(/\.$/, "") ?? null);
 
