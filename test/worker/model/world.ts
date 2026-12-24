@@ -67,7 +67,9 @@ export type Box =
       readonly answer: string | null;
       /** Le dernier double déposé, de chaque sorte. */
       readonly passkey: string | null;
-      readonly passphrase: { readonly number: string; readonly tries: number } | null;
+      readonly passphrase: string | null;
+      /** Les essais qui restent à chaque phrase déjà déposée. */
+      readonly tries: Readonly<Record<string, number>>;
     }
   /** `missedBy` : la page qui l'avait ouvert, si elle n'a pas confirmé à temps. `erased` faux : R2 n'a pas répondu, le contenu reste à effacer. */
   | { readonly is: "gone"; readonly until: number; readonly why: string; readonly missedBy: string | null; readonly erased: boolean };

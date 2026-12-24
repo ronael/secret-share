@@ -28,7 +28,7 @@ function usualLife(dice: Dice, created: Creation): Action[] {
   const guesses = Array.from({ length: limits.openAttempts });
   if (created === "create request") {
     const guessed = guesses.map((): Action => "unlock 2");
-    const newPhrase: Action[] = ["unlock 2", "keep passphrase 2", "unlock 1", "unlock 2"];
+    const newPhrase: Action[] = ["unlock 2", "keep passphrase 2", "unlock 1", "unlock 2", "keep passphrase 1", "unlock 2"];
     return ["keep passkey 1", "keep passphrase 1", ...dice.pick<Action[]>([["answer 1", "collect", "unlock 1"], newPhrase, [...guessed, "look"], ["cancel"]])];
   }
   const page = dice.pick(["A", "B", "C"] as const);

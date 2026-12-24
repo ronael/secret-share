@@ -22,11 +22,14 @@ import { tombstoneDeadline } from "./tombstone";
 /** Les doubles de la clé du lien privé, déposés après coup par qui a fait la demande. */
 interface SpareKeyRecords {
   readonly passkey?: string;
+  /** « spent » : les essais sont épuisés, et ce double est effacé. Il reste à le dire à qui comptait dessus. */
+  readonly passphrase?: { readonly spareKey: string; readonly tokenHash: string; readonly attemptsLeft: number } | "spent";
   /**
-   * Sans `spareKey`, les essais sont épuisés et ce double est effacé. Il reste à le dire à qui comptait dessus, et
-   * à reconnaître cette phrase si elle revient : elle regagnerait sinon cinq essais.
+   * Les essais qui restaient à chaque phrase remplacée ou épuisée, sous l'empreinte de son jeton : elle en regagnerait
+   * sinon cinq en revenant. `usesLeft` borne cette liste. Elle est à part pour que la version d'avant, si elle revient
+   * en ligne, lise encore `passphrase`.
    */
-  readonly passphrase?: { readonly spareKey?: string; readonly tokenHash: string; readonly attemptsLeft: number };
+  readonly formerPhrases?: Readonly<Record<string, number>>;
   /** Dépôts et essais encore permis ; absent tant qu'il n'y en a eu aucun. */
   readonly usesLeft?: number;
 }
@@ -58,6 +61,11 @@ const ATTEMPTS = projectConfig.limits.openAttempts;
 /** Ce qu'il restera à cette demande de dépôts et d'essais, après celui-ci. */
 const usesLeftAfter = ({ usesLeft = projectConfig.limits.spareKeyUses }: SpareKeyRecords): number => usesLeft - 1;
 
+/** Les essais qui restent à chaque phrase déjà déposée, celle du moment comprise. */
+function attemptsByPhrase({ passphrase, formerPhrases = {} }: SpareKeyRecords): Readonly<Record<string, number>> {
+  return passphrase === undefined || passphrase === "spent" ? formerPhrases : { ...formerPhrases, [passphrase.tokenHash]: passphrase.attemptsLeft };
+}
+
 /** Clé du seul enregistrement d'une demande. */
 export const REQUEST_KEY = "request";
 
@@ -66,7 +74,7 @@ const LIFE_MS = projectConfig.limits.requestSeconds * 1000;
 
 /** Par quoi on peut revenir. Le double de la phrase ne sort que contre son jeton : ici, on dit seulement s'il est là, ou s'il n'y est plus. */
 function spareKeysOf({ passkey, passphrase }: SpareKeyRecords): SpareKeys {
-  return { ...(passkey === undefined ? {} : { passkey }), ...(passphrase === undefined ? {} : { passphrase: passphrase.spareKey !== undefined }) };
+  return { ...(passkey === undefined ? {} : { passkey }), ...(passphrase === undefined ? {} : { passphrase: passphrase !== "spent" }) };
 }
 
 export class RequestDesk {
@@ -118,22 +126,25 @@ export class RequestDesk {
 
   /**
    * Garde un double de la clé du lien privé, à la place de celui de la même sorte. Déjà là, ou refait pour la même
-   * phrase, il n'écrit rien et ne rend aucun essai. « conflict » : cette phrase a usé les siens, ou la demande, ses dépôts.
+   * phrase, il n'écrit rien. Une phrase qui revient n'y regagne aucun essai. « conflict » : elle a usé les siens, ou
+   * la demande, ses dépôts.
    */
   async keepSpareKey(token: string, spare: SpareKey): Promise<SpareKeyResult> {
     const found = this.allowed(await printOf(token), "ownerHash");
     if ("status" in found) return found;
     const { spareKey } = spare;
     const { passkey, passphrase } = found;
-    if (spare.kind === "passkey" && passkey === spareKey) return { status: "kept" };
-    if (spare.kind === "passphrase" && passphrase?.tokenHash === spare.tokenHash) return { status: passphrase.spareKey === undefined ? "conflict" : "kept" };
+    const isKept = spare.kind === "passkey" ? passkey === spareKey : passphrase !== "spent" && passphrase?.tokenHash === spare.tokenHash;
+    if (isKept) return { status: "kept" };
+    const formerPhrases = attemptsByPhrase(found);
+    const attemptsLeft = spare.kind === "passkey" ? ATTEMPTS : (formerPhrases[spare.tokenHash] ?? ATTEMPTS);
     const usesLeft = usesLeftAfter(found);
     // Un dépôt accepté laisse toujours de quoi faire les essais d'une phrase.
-    if (usesLeft < ATTEMPTS) return { status: "conflict" };
+    if (attemptsLeft === 0 || usesLeft < ATTEMPTS) return { status: "conflict" };
     await this.save({
       ...found,
       usesLeft,
-      ...(spare.kind === "passkey" ? { passkey: spareKey } : { passphrase: { spareKey, tokenHash: spare.tokenHash, attemptsLeft: ATTEMPTS } }),
+      ...(spare.kind === "passkey" ? { passkey: spareKey } : { passphrase: { spareKey, tokenHash: spare.tokenHash, attemptsLeft }, formerPhrases }),
     });
     return { status: "kept" };
   }
@@ -148,14 +159,15 @@ export class RequestDesk {
     const found = this.current();
     if ("status" in found) return found;
     const { passphrase } = found;
-    if (passphrase?.spareKey === undefined) return { status: "bad-token", attemptsLeft: 0 };
+    if (passphrase === undefined || passphrase === "spent") return { status: "bad-token", attemptsLeft: 0 };
     const { spareKey, tokenHash } = passphrase;
     const isRight = sameBytes(presented, fromBase64Url(tokenHash));
     const usesLeft = usesLeftAfter(found);
     const attemptsLeft = Math.min(passphrase.attemptsLeft - (isRight ? 0 : 1), usesLeft);
     // Tout essai s'écrit avant d'avoir sa réponse, le bon comme un faux : un objet qui ne peut plus écrire les refuse
     // donc tous pareil. Seul le bon répondrait sinon encore, et les faux, que rien ne compterait, n'auraient plus de fin.
-    await this.save({ ...found, usesLeft, passphrase: { tokenHash, attemptsLeft, ...(attemptsLeft > 0 ? { spareKey } : {}) } });
+    const next: SpareKeyRecords = attemptsLeft > 0 ? { passphrase: { ...passphrase, attemptsLeft } } : { passphrase: "spent", formerPhrases: { ...found.formerPhrases, [tokenHash]: 0 } };
+    await this.save({ ...found, usesLeft, ...next });
     return isRight ? { status: "unlocked", spareKey } : { status: "bad-token", attemptsLeft };
   }
 
@@ -209,15 +221,8 @@ export class RequestDesk {
     return { status: "gone", reason };
   }
 
-  /**
-   * L'enregistrement, ou null. La version du 24 décembre 2026 n'écrivait qu'un mot, « spent », d'une phrase
-   * épuisée : elle se lit comme une phrase que rien ne reconnaît. Une demande vit deux semaines au plus, ce cas
-   * peut donc partir deux semaines après la mise en ligne suivante.
-   */
   private load(): RequestRecord | null {
-    const record = this.storage.kv.get<RequestRecord>(REQUEST_KEY) ?? null;
-    if (record === null || record.state === "gone" || (record.passphrase as unknown) !== "spent") return record;
-    return { ...record, passphrase: { tokenHash: "", attemptsLeft: 0 } };
+    return this.storage.kv.get<RequestRecord>(REQUEST_KEY) ?? null;
   }
 
   /**

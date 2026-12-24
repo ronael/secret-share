@@ -9,10 +9,10 @@
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { decryptText, deriveSecretKeys, encryptText, newFollowToken, newMasterSecret } from "../../src/crypto";
+import { decryptText, deriveSecretKeys, encryptText, newFollowToken, newMasterSecret, ownerToken } from "../../src/crypto";
 import { fromBase64Url, toBase64Url } from "../../src/shared/base64url";
 import { newSecretId, type OpenResponse } from "../../src/shared/protocol";
-import { call, confirmReceived, openSecret, postJson, randomToken, withdraw } from "./support";
+import { call, confirmReceived, contents, createRequest, openSecret, postJson, randomToken, withdraw } from "./support";
 
 const HOUR = 60 * 60 * 1000;
 /** Un fichier d'un seul bloc, tout texte et toute réponse à une demande ont ces tailles une fois chiffrés. */
@@ -130,17 +130,35 @@ describe("demande faite avant une mise en ligne", () => {
     expect((await postJson("/api/request/unlock", { token: phrase }, { id })).json()).toEqual({ state: "unlocked", spareKey: spare.spareKey });
   });
 
-  it("se souvient des essais déjà comptés, et d'une phrase qui n'en a plus", async () => {
-    const [id, phrase] = [newSecretId(), randomToken()];
-    const tokenHash = await hashOf(phrase);
-    const sealed = { ownerHash: await hashOf(randomToken()), answerHash: await hashOf(randomToken()), invitation: "invitation", keyring: "trousseau" };
+  it("se souvient des essais déjà comptés, même quand une autre phrase passe entre-temps, et d'une phrase qui n'en a plus", async () => {
+    const [id, owner] = [newSecretId(), randomToken()];
+    const [counted, other] = [await hashOf(randomToken()), await hashOf(randomToken())];
+    const sealed = { ownerHash: await hashOf(owner), answerHash: await hashOf(randomToken()), invitation: "invitation", keyring: "trousseau" };
     const waiting = { ...sealed, state: "waiting", deadline: Date.now() + HOUR };
-    const refused = { error: "bad-token", attemptsLeft: 0 };
-    await store(id, { ...waiting, usesLeft: 41, passphrase: { spareKey: "double de la clé, chiffré", tokenHash, attemptsLeft: 1 } }, "request");
-    expect((await postJson("/api/request/unlock", { token: randomToken() }, { id })).json()).toEqual(refused);
-    await store(id, { ...waiting, usesLeft: 40, passphrase: { tokenHash, attemptsLeft: 0 } }, "request");
+    const spareKey = toBase64Url(new Uint8Array(SPARE_KEY_BYTES));
+    const keep = async (tokenHash: string) => (await postJson("/api/request/spare-key", { token: owner, kind: "passphrase", spareKey, tokenHash }, { id })).json();
+    await store(id, { ...waiting, passphrase: { spareKey, tokenHash: counted, attemptsLeft: 2 } }, "request");
+    for (const phrase of [other, counted]) expect(await keep(phrase)).toEqual({ state: "kept" });
+    expect((await postJson("/api/request/unlock", { token: randomToken() }, { id })).json()).toEqual({ error: "bad-token", attemptsLeft: 1 });
+
+    // La forme de la version qui a suivi.
+    await store(id, { ...waiting, usesLeft: 40, passphrase: "spent", formerPhrases: { [counted]: 0 } }, "request");
     expect((await call("/api/request/status", { id, origin: null })).json()).toMatchObject({ state: "waiting", passphrase: false });
-    expect((await postJson("/api/request/unlock", { token: phrase }, { id })).json()).toEqual(refused);
+    expect(await keep(counted)).toEqual({ error: "conflict" });
+    expect(await keep(other)).toEqual({ state: "kept" });
+  });
+
+  it("reste lisible si la version d'avant revient : elle ne connaît que ces deux formes, et recopie le reste", async () => {
+    // scripts/deploy.mjs remet deploy-20261224-1707 en ligne si le site ne passe pas son contrôle.
+    const { id, ownerKey } = await createRequest();
+    const { token } = await ownerToken(ownerKey);
+    const phrase = { spareKey: toBase64Url(new Uint8Array(SPARE_KEY_BYTES)), tokenHash: await hashOf(randomToken()) };
+    const stored = async () => (await contents(id)).records;
+    await postJson("/api/request/spare-key", { token, kind: "passphrase", ...phrase }, { id });
+    expect(await stored()).toMatchObject([["request", { passphrase: { ...phrase, attemptsLeft: 5 } }]]);
+    for (let attempt = 0; attempt < 5; attempt++) await postJson("/api/request/unlock", { token: randomToken() }, { id });
+    // Tout autre chose que ce mot, elle le prendrait pour une phrase qui ouvre encore.
+    expect(await stored()).toMatchObject([["request", { passphrase: "spent" }]]);
   });
 });
 

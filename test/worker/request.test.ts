@@ -25,6 +25,9 @@ const cancel = async (request: StoredRequest) => postJson("/api/request/cancel",
 const keepSpare = async (request: StoredRequest, spare: object) =>
   postJson("/api/request/spare-key", { token: (await ownerToken(request.ownerKey)).token, ...spare }, { id: request.id });
 const unlock = (request: StoredRequest, token: string) => postJson("/api/request/unlock", { token }, { id: request.id });
+/** Choisit cette phrase pour revenir. */
+const depositPhrase = async (request: StoredRequest, phrase: string) =>
+  keepSpare(request, { kind: "passphrase", spareKey: random(SPARE_KEY_BYTES), tokenHash: await hashOf(phrase) });
 const answer = async (request: StoredRequest, sealed: string) =>
   postJson("/api/request/answer", { token: (await answerToken(request.requestKey)).token, answer: sealed }, { id: request.id });
 
@@ -379,15 +382,30 @@ describe("demande de secret", () => {
   it("ne reprend pas une phrase dont les essais sont épuisés, seulement une autre", async () => {
     const request = await createRequest();
     const [spent, other] = [randomToken(), randomToken()];
-    const deposit = async (phrase: string) => keepSpare(request, { kind: "passphrase", spareKey: random(SPARE_KEY_BYTES), tokenHash: await hashOf(phrase) });
-    await deposit(spent);
+    await depositPhrase(request, spent);
     for (let attempt = 0; attempt < 5; attempt++) await unlock(request, randomToken());
-    const again = await deposit(spent);
+    const again = await depositPhrase(request, spent);
     // Dire « gardé » serait faux : la personne fermerait sa page en comptant dessus.
     expect([again.response.status, again.json()]).toEqual([409, { error: "conflict" }]);
     expect(await status(request.id)).toMatchObject({ passphrase: false });
-    expect((await deposit(other)).json()).toEqual({ state: "kept" });
+    expect((await depositPhrase(request, other)).json()).toEqual({ state: "kept" });
     expect((await unlock(request, other)).json()).toMatchObject({ state: "unlocked" });
+    // Même après une autre, qui reste en place.
+    expect((await depositPhrase(request, spent)).json()).toEqual({ error: "conflict" });
+    expect((await unlock(request, other)).json()).toMatchObject({ state: "unlocked" });
+  });
+
+  it("rend à une phrase qui revient les essais qui lui restaient, même si d'autres l'ont remplacée entre-temps", async () => {
+    const request = await createRequest();
+    const phrases = [randomToken(), randomToken(), randomToken()];
+    // Un essai faux sur chacune, à chaque tour : au cinquième, elles n'en ont plus.
+    for (const attemptsLeft of [4, 3, 2, 1, 0]) {
+      for (const phrase of phrases) {
+        expect((await depositPhrase(request, phrase)).json()).toEqual({ state: "kept" });
+        expect((await unlock(request, randomToken())).json()).toEqual({ error: "bad-token", attemptsLeft });
+      }
+    }
+    for (const phrase of phrases) expect((await depositPhrase(request, phrase)).json()).toEqual({ error: "conflict" });
   });
 
   it("n'écrit pas plus de soixante fois pour les doubles d'une même demande, dépôts et essais compris", async () => {
