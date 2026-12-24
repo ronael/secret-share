@@ -10,7 +10,7 @@ For a simple fix (a typo, a bug with the test that shows it), propose your chang
 
 Issues and pull requests are welcome in English or French.
 
-A security vulnerability is never reported in a public issue: see [SECURITY.md](SECURITY.md).
+Never report a security vulnerability in a public issue. The steps are in [SECURITY.md](SECURITY.md).
 
 ## Set up your machine
 
@@ -54,7 +54,7 @@ Code comments and test names are in French for now. The scripts speak the system
 
 The interface exists in English and French. Each feature keeps its texts in `messages/fr.ts` and `messages/en.ts`: a text added or changed in one language is added or changed in the other, in the same change. The design system holds no text; each screen passes it its own. The home page can also be read without JavaScript (`src/client/features/landing/components/PlainHome.tsx`): a text added to one is added to the other, and a test checks it.
 
-Texts speak to someone who has never seen the code: short sentences, everyday words, no technical terms such as “fragment” or “token”. Put a non-breaking space (` `) between a number and its unit, and in French also before « : ; ! ? ». A title that changes in place (the steps of the opening screen) stays within two lines on a computer, in both languages.
+Texts speak to someone who has never seen the code: short sentences, everyday words, no technical terms such as “fragment” or “token”. Put a non-breaking space (`\u00a0`) between a number and its unit, and in French also before « : ; ! ? ». A title that changes in place (the steps of the opening screen) stays within two lines on a computer, in both languages.
 
 To correct the comparison with other services, change the answer in `src/project/comparison.ts`, in both languages, with the address where you read it. “Not found” means looked for without result, and the questions this service loses stay in.
 

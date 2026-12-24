@@ -9,15 +9,15 @@ export function landingEn(f: Format): LandingMessages {
   return {
     hero: {
       lead: "Send a password",
-      soft: "without leaving it lying around.",
-      intro: "You send a link instead of the password. It opens once, then the password is erased. All that's left in your inbox is a link that no longer works.",
+      soft: "as a link that opens once.",
+      intro: "Paste it here and send the link. As soon as it's opened, the password is erased. All that's left in the email or chat is a dead link.",
       facts: { free: "Free, no account", encrypted: "End-\u2060to-\u2060end encrypted", europe: "Stored in Europe", source: "Open source" },
       learnMore: "How it works",
-      receive: { question: "Waiting for a password?", action: "Ask for it with a link" },
+      receive: { question: "Waiting for a password?", action: "Send a request link" },
       viewSource: "View the source code",
     },
     demo: {
-      title: "Try it here",
+      title: "Example",
       nothingSent: "Nothing is sent",
       label: "Your secret",
       placeholder: "Type something",
@@ -32,11 +32,11 @@ export function landingEn(f: Format): LandingMessages {
       items: [
         {
           title: "You paste the password",
-          body: "Before sending it, your browser encrypts it with a random key (AES-\u2060256). All we receive is a string of characters that nobody can read without that key.",
+          body: "Your browser (Chrome, Safari…) encrypts it before it's sent, with a random key (AES-\u2060256). All we receive is unreadable text, without the key.",
         },
         {
           title: "You send a one-\u2060time link",
-          body: "The key is in the link, after the #. Browsers never send that part of an address, so we never see it. You also keep a status link, to find out whether the other one has been opened, or to erase the password if you change your mind.",
+          body: "Your recipient gets the key with the link, after the #. Browsers never send that part to a site, so we never see it. You also get a status link, where you can see if the first one has been opened, or erase everything before that if you picked the wrong person.",
         },
         {
           title: "It opens only once",
@@ -58,12 +58,12 @@ export function landingEn(f: Format): LandingMessages {
     },
     received: {
       title: "Your recipient has nothing to install",
-      body: "They click a button and the password appears, with no account to create. If someone opened the link before them, the page says so. They let you know, and you change the password.",
+      body: "Tell them the link is from you. They click a button, no account needed, and copy the password before closing the page. If it says the link has already been used, change the password.",
       trial: {
         visitors: { recipient: "Your recipient", stranger: "Someone else who has the link" },
         sealed: "Encrypted text",
         decrypted: "Decrypted on this device",
-        late: "Already opened. This secret is gone.",
+        late: "This link has been used and no longer works.",
         open: "Open the secret",
         outcomes: { read: "Read", late: "Too late" },
         start: "Open the link on one side, then on the other.",
@@ -82,16 +82,16 @@ export function landingEn(f: Format): LandingMessages {
     },
     files: {
       title: "It works with files too",
-      body: `Drop one or several, up to ${f.size(projectConfig.limits.fileMaxBytes)} in total. Your browser encrypts them before sending, and we can't even see their names.`,
+      body: `Drop one or more, up to ${f.size(projectConfig.limits.fileMaxBytes)} in total. Your browser encrypts them first, and we can't even see their names.`,
       sampleName: "signed-contract.pdf",
       sampleSize: f.size(2_600_000),
-      rounded: "size rounded to the nearest 64\u00a0KB",
+      rounded: "size rounded up to the next 64\u00a0KB",
       chunks: (count: number) =>
-        `The file leaves in ${count} pieces of 64\u00a0KB, encrypted one by one. If one is missing, or if someone has changed one, the person opening the link is told.`,
+        `The file leaves in ${count} pieces of 64\u00a0KB, encrypted one by one, and arrives whole. If one is missing, or if someone has changed one, the person opening it is told.`,
     },
     ask: {
       title: "Waiting for someone to send you a password?",
-      body: "Send them a link. They type the password on the page that opens, with no account and no app, and nobody but you can read it.",
+      body: "Send them a link. They type the password on the page that opens, no account or app needed, and we can't read it.",
       action: "Ask for a password",
       sample: "Office Wi-Fi: tulip-4821",
       links: {
@@ -101,7 +101,7 @@ export function landingEn(f: Format): LandingMessages {
     },
     server: {
       title: "What a hacker would find on our server",
-      record: "This is all we keep of a text waiting to be read",
+      record: "They couldn't read any secrets. This is all we store for an unread text",
       rows: {
         id: { label: "identifier", note: "Picked at random, it says nothing about the content." },
         hash: { label: "fingerprint", note: "Used to check that the person really has the link." },
@@ -111,8 +111,8 @@ export function landingEn(f: Format): LandingMessages {
         expiry: { label: "expiry", note: "After this time, the content is erased." },
       },
       neverTitle: "What they wouldn't get",
-      never: ["Your text in the clear", "The name, type and exact size of a file", "The key, since it's in the link", "The passphrase, if you set one"],
-      fullAccess: `Even with a copy of the whole database, they couldn't read a single secret. And once a link has been opened, all we keep for ${f.duration(projectConfig.limits.tombstoneSeconds)} is a line with no content, so the page can say why the link no longer works.`,
+      never: ["Your text in readable form", "The name, type and exact size of a file", "The key, since it's in the link", "The passphrase, if you set one"],
+      fullAccess: `Once a link has been opened, all we keep for ${f.duration(projectConfig.limits.tombstoneSeconds)} is a line with no content, so the page can say why the link no longer works.`,
       limitsTitle: "What we can't prevent",
       limits: {
         device: {
@@ -120,19 +120,19 @@ export function landingEn(f: Format): LandingMessages {
           body: "If it's on either device, it sees the password when it's displayed. Encryption doesn't change that.",
         },
         link: {
-          title: "Someone opens the link before the right person",
+          title: "The wrong person opens the link first",
           body: "Whoever clicks first reads the password. Your recipient will notice, but too late. To prevent it, add a passphrase and give it to them over the phone.",
         },
         code: {
           title: "A hacker changes this site",
-          body: "On every visit, this site sends your browser the program that encrypts. A hacker who changed it could read what you send. An automatic check compares that program with the public code every day, but it wouldn't see a trap set for just a few visitors.",
+          body: "On every visit, this site sends your browser the code that does the encrypting. A hacker who changed it could read what you send. An automated check compares it with the public code every day, but wouldn't catch a version sent to just a few visitors.",
         },
         traces: {
           title: "Our host sees your IP address",
-          body: "Cloudflare, an American company, sees the IP address and time of every visit, as any host does. We keep no log of them, and neither of us can read what you send.",
+          body: "Cloudflare, an American company, sees the IP address and time of every visit, as any host does. We don't record them, and neither of us can read what you send.",
         },
       },
-      trust: "How to check a site like ours",
+      trust: "Who runs this site, and how to check it",
     },
     proof: {
       title: "Look at what we receive",
@@ -147,7 +147,7 @@ export function landingEn(f: Format): LandingMessages {
         text: "The door code is 4821B. The garage keys are with the neighbor, ring before eight.",
       },
       page: { label: "A page", short: "Page" },
-      unpadded: (size: string) => `Without this precaution, it would receive ${size} and know the exact length of your text.`,
+      unpadded: (size: string) => `If we didn't pad your text, it would receive ${size} and know exactly how long it is.`,
       once: {
         title: "What if twenty people click at the same time?",
         body: "Only one of them sees the password. A test checks this every time the code changes.",
@@ -160,28 +160,28 @@ export function landingEn(f: Format): LandingMessages {
       },
     },
     openSource: {
-      title: "The code is public, so you can check it",
+      title: "The site's source code is public",
       body: "All the code is on GitHub, under the MIT license. These commands rebuild the latest version and compare it, file by file, with what the site sends you.",
       private: "On this site, creating secrets is restricted. You can install your own, on your own Cloudflare account.",
       viewSource: "View the source code",
       terminal: "Check the live version",
-      expected: `If all is well, the answer says that the site matches: its files are the ones you have just built, and ${projectConfig.creation === "public" ? "two test secrets open there only once" : "the page for creating secrets is closed to anyone not admitted"}.`,
+      expected: `If all goes well, the output says the site matches. Its files are the ones you just built, and ${projectConfig.creation === "public" ? "two test secrets opened there only once" : "the page for creating secrets is closed to anyone not admitted"}.`,
     },
     compare: {
       title: "How is it different from Onetime Secret?",
       body: "We compared these services on the same points. Depending on what you need, ours may not be the one for you.",
-      caption: "Compared by us on {date}, from what each service publishes.",
+      caption: "As of {date}, based on what each service publishes.",
       corner: "Question",
       action: "See the full comparison",
       more: "It covers more services and more questions, with the source of every answer.",
       elsewhere: "It also mentions {names}.",
     },
     closing: {
-      title: "Try it for free, with no account",
+      title: "It's free, no account needed",
       create: "Create a link",
     },
     footer: {
-      license: "free software, MIT license",
+      license: "open source, MIT license",
       version: "Version {commit}, {checked}",
       checked: "checked every day",
       nav: "Site links",

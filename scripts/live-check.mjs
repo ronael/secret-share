@@ -48,7 +48,7 @@ const SCREEN = {
   waiting: /^Not opened yet\./,
   open: "Open the secret",
   save: "Save the file",
-  opened: /^Already opened\./,
+  opened: /^This link has been used/,
   checkAgain: "Check again",
   wasOpened: /^Your secret was opened\./,
 };

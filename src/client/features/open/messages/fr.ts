@@ -18,17 +18,17 @@ export interface EndCopy {
 export function openFr(f: Format) {
   const { limits, name } = projectConfig;
   return {
-    titles: { sealed: "Un secret vous attend", opened: "Secret ouvert" },
+    titles: { sealed: "Vous avez reçu un secret", opened: "Secret ouvert" },
     /**
      * Chaque titre tient en deux lignes sur un ordinateur, dans chaque langue : les
      * étapes se remplacent sur place sans que l'écran saute. Sur un téléphone, le pli glisse.
      */
     headings: {
-      sealed: { lead: "Un secret vous attend.", soft: "Il s'effacera une fois lu." },
+      sealed: { lead: "Vous avez reçu", soft: "un secret à lire une fois." },
       /** Le même pli, quand c'est la réponse à sa propre demande : « Pas encore de réponse. Elle arrivera ici. » vient de s'effacer. */
-      answer: { lead: "La réponse est arrivée.", soft: "Lisible une seule fois." },
+      answer: { lead: "La réponse est arrivée", soft: "et se lit une seule fois." },
       text: "Voici le secret.",
-      downloading: { lead: "Le fichier se déchiffre.", soft: "Ici, sur cet appareil." },
+      downloading: { lead: "Le fichier se déchiffre", soft: "sur votre appareil." },
       failed: { lead: "Fichier non reçu.", soft: "Vous pouvez réessayer." },
       ready: "Le fichier est prêt.",
       /** Dit seulement quand le serveur l'a confirmé. */
@@ -45,19 +45,19 @@ export function openFr(f: Format) {
       },
       expires: (deadline: string) => `Expire ${deadline}`,
       passphrase: "Phrase de passe",
-      passphraseHint: "L'expéditeur vous l'a donnée à part.",
+      passphraseHint: "La personne qui a envoyé le lien a dû vous la donner.",
       reveal: "Afficher la phrase de passe",
       whereFile: "Ouvrez-le sur l'appareil où vous voulez l'enregistrer.",
       whereText: "Ouvrez-le sur l'appareil où vous en avez besoin.",
       /** Dans le navigateur intégré d'une application, qui peut perdre un fichier téléchargé. */
       inApp: (platform: "ios" | "android") =>
-        `Ce navigateur intégré peut perdre le fichier\u00a0: ouvrez le lien dans ${platform === "ios" ? "Safari" : "Chrome"}.`,
+        `Cette appli risque de perdre le fichier. Ouvrez plutôt le lien dans ${platform === "ios" ? "Safari" : "Chrome"}.`,
       open: "Ouvrir le secret",
       opening: "Ouverture…",
       passphraseProblem(problem: PassphraseProblem, attemptsLeft: number | null): string {
-        if (problem === "passphrase-required") return "Saisissez la phrase de passe que l'expéditeur vous a donnée.";
-        if (attemptsLeft === null) return "Cette phrase de passe ne convient pas.";
-        return `Cette phrase de passe ne convient pas. Encore ${attemptsLeft}\u00a0${attemptsLeft > 1 ? "essais" : "essai"}, puis le secret sera effacé.`;
+        if (problem === "passphrase-required") return "Tapez la phrase de passe qu'on vous a donnée.";
+        if (attemptsLeft === null) return "Ce n'est pas la bonne phrase de passe.";
+        return `Ce n'est pas la bonne phrase de passe. Il vous reste ${attemptsLeft}\u00a0${attemptsLeft > 1 ? "essais" : "essai"}, puis le secret sera effacé.`;
       },
       /** `expiresAt` : l'échéance du secret, si le serveur l'a déjà donnée. Sans elle, rien ne dit qu'il attendra la réouverture. */
       serviceProblem(problem: ServiceProblem, expiresAt: number | null): string {
@@ -68,15 +68,15 @@ export function openFr(f: Format) {
           case "server":
             return "Le service a un problème. Réessayez dans un moment, sans fermer cette page.";
           case "throttled":
-            return "Trop de demandes d'un coup depuis cette connexion. Rien n'a été ouvert\u00a0: réessayez dans une minute.";
+            return "Il y a trop de trafic depuis votre connexion. Rien n'a été ouvert. Réessayez dans une minute.";
           case "blocked":
-            return "Le service a refusé cette demande. Rien n'a été ouvert\u00a0: réessayez dans un moment, ou depuis une autre connexion.";
+            return "Le service a bloqué votre connexion. Rien n'a été ouvert. Réessayez dans un moment, ou depuis une autre connexion.";
           case "quota": {
             const reopening = nextUtcDay(Date.now());
             const when = f.deadline(reopening);
-            if (expiresAt === null) return `Le service a atteint sa limite du jour. Revenez ${when}\u00a0: le secret attend, sauf s'il expire avant.`;
-            if (expiresAt > reopening) return `Le service a atteint sa limite du jour. Le secret attend toujours\u00a0: revenez ${when}.`;
-            return `Le service a atteint sa limite du jour. Il rouvre ${when}, trop tard pour ce secret\u00a0: prévenez la personne qui vous l'a envoyé.`;
+            if (expiresAt === null) return `Le service a atteint sa limite du jour. Revenez ${when}. Le secret sera encore là, sauf s'il expire avant.`;
+            if (expiresAt > reopening) return `Le service a atteint sa limite du jour. Le secret est toujours là, revenez ${when}.`;
+            return `Le service a atteint sa limite du jour. Il rouvre ${when}, et ce secret aura expiré avant. Prévenez la personne qui vous l'a envoyé.`;
           }
         }
       },
@@ -84,15 +84,15 @@ export function openFr(f: Format) {
     /** Sous le pli fermé, replié : pour qui ne connaît pas le service. « {address} » marque l'adresse du site. */
     help: {
       question: "C'est quoi ce lien\u00a0?",
-      intro: `Quelqu'un vous a envoyé un secret par ${name.display}. Tant que vous ne l'ouvrez pas, personne ne peut le lire, pas même le service.`,
+      intro: `Quelqu'un vous a envoyé un secret par ${name.display}. Il est chiffré, et nous ne pouvons pas le lire, parce que la clé est dans votre lien.`,
       points: [
         {
-          term: "L'expéditeur n'est pas vérifié",
-          text: "Le service ne sait pas qui a créé ce lien. Si vous n'attendiez rien, demandez à la personne, par un autre moyen, avant de l'ouvrir.",
+          term: "Nous ne savons pas qui l'a envoyé",
+          text: "N'importe qui peut créer un lien comme celui-ci. Si vous n'attendiez rien, appelez d'abord la personne pour savoir si c'est bien elle.",
         },
         {
           term: "Il ne s'ouvre qu'une fois",
-          text: "Si quelqu'un l'a ouvert avant vous, cette page vous le dira\u00a0: prévenez alors l'expéditeur. Lui peut voir que le secret a été ouvert, pas par qui.",
+          text: "Si quelqu'un l'a ouvert avant vous, cette page vous le dira. Prévenez alors la personne qui vous l'a envoyé, car elle voit que le secret a été ouvert, mais elle ne sait pas par qui.",
         },
         {
           term: "Vérifiez l'adresse",
@@ -103,15 +103,15 @@ export function openFr(f: Format) {
     /** La même place, sous la réponse à sa propre demande. */
     answerHelp: {
       question: "Qui a répondu\u00a0?",
-      intro: "Le service ne le sait pas. Toute personne qui avait le lien que vous avez envoyé pouvait répondre, une seule fois.",
+      intro: "Nous ne le savons pas. Toute personne qui avait le lien a pu répondre, et seule la première réponse est gardée.",
       points: [
         {
-          term: "Au moindre doute, appelez",
-          text: "Demandez à la personne si c'est bien elle qui a répondu. Pour un numéro de compte bancaire, faites-\u2060le toujours, à un numéro de téléphone que vous aviez déjà.",
+          term: "Si vous avez un doute, appelez",
+          text: "Demandez à la personne si c'est bien elle qui a répondu. Si elle vous donne un numéro de compte bancaire, appelez-\u2060la toujours, au numéro que vous aviez déjà.",
         },
         {
           term: "Si ce n'était pas elle",
-          text: "Quelqu'un d'autre a vu passer votre lien. Il n'a rien pu lire, mais ne vous fiez pas à ce qu'il a écrit\u00a0: créez une nouvelle demande, et envoyez-\u2060la autrement.",
+          text: "Quelqu'un d'autre a eu votre lien et a répondu à sa place. Ne vous servez pas de cette réponse. Créez une nouvelle demande, et envoyez-\u2060la autrement.",
         },
       ],
     },
@@ -126,7 +126,7 @@ export function openFr(f: Format) {
       show: "Afficher le secret",
       onlyHere: "Il n'est plus lisible que sur cette page. Copiez-\u2060le avant de la fermer.",
       // Copié, le secret reste dans le presse-papiers (et dans son historique, s'il y en a un).
-      clipboard: "Une fois collé, copiez autre chose pour l'effacer du presse-papiers.",
+      clipboard: "Il reste dans le presse-papiers. Quand vous l'aurez collé, copiez autre chose pour le remplacer.",
       copy: "Copier le secret",
       copied: "Copié",
       copiedAnnouncement: "Secret copié.",
@@ -140,7 +140,7 @@ export function openFr(f: Format) {
       encrypted: "Nom et taille chiffrés",
       /** `size` : la taille chiffrée du fichier, qui allonge le délai. */
       failed: (size: number) =>
-        `Le téléchargement s'est arrêté en route. Vous avez ${f.duration(receiveWindowSeconds(size))} après l'ouverture pour réessayer, sans fermer cette page.`,
+        `Le téléchargement s'est arrêté en route. Gardez cette page ouverte et réessayez. Vous avez ${f.duration(receiveWindowSeconds(size))} à partir de l'ouverture du secret.`,
       risky: "Ce type de fichier peut être dangereux. Ne l'ouvrez que si vous l'attendiez.",
       riskyInside: (extension: string) => `Cette archive contient un type de fichier qui peut être dangereux (.${extension}). Ne l'ouvrez que si vous l'attendiez.`,
       onlyHere: "Il n'est plus lisible que sur cet appareil. Enregistrez-\u2060le avant de fermer la page.",
@@ -153,7 +153,7 @@ export function openFr(f: Format) {
       check: "Vérifiez qu'il est bien dans vos téléchargements avant de fermer la page.",
       checkShared: "Vérifiez qu'il est bien là où vous l'avez mis avant de fermer la page.",
     },
-    discover: `Découvrir ${name.display}`,
+    discover: `À propos de ${name.display}`,
     /**
      * Ce qu'on dit quand il n'y a plus rien à ouvrir, et ce que la personne peut faire.
      * Chaque titre tient en deux lignes sur un ordinateur : l'écran ne saute pas.
@@ -163,50 +163,50 @@ export function openFr(f: Format) {
         return {
           lead: "Ce secret est illisible.",
           soft: "Il a pu être modifié.",
-          body: "Son contenu ne correspond plus au lien\u00a0: le déchiffrement a échoué. Demandez un nouveau lien à la personne qui vous l'a envoyé.",
+          body: "Votre appareil n'a pas réussi à le déchiffrer avec ce lien. Demandez-\u2060en un nouveau à la personne qui vous l'a envoyé.",
         };
       }
       if (phase.name === "invalid-link") {
         switch (phase.reason) {
           case "newer":
             return {
-              lead: "Ce lien est trop récent.",
-              soft: "Impossible à lire ici.",
+              lead: "Ce lien est trop récent",
+              soft: "pour cette page.",
               // La page et ses scripts sont toujours relus à l'ouverture : recharger n'y changerait rien.
-              body: "Rien n'a été ouvert. Il vient d'une version du service plus récente que celle-ci\u00a0: demandez un nouveau lien à la personne qui vous l'a envoyé.",
+              body: "Il vient d'une version plus récente du service. Rien n'a été ouvert. Demandez un nouveau lien à la personne qui vous l'a envoyé.",
             };
           case "damaged":
             return {
               lead: "Ce lien est abîmé.",
-              soft: "Il a mal été copié.",
+              soft: "Il a dû être mal copié.",
               body: "Rien n'a été ouvert. Copiez à nouveau le lien en entier, jusqu'au dernier caractère, depuis le message d'origine, puis ouvrez-\u2060le.",
             };
           case "exposed":
             return {
               lead: "Ce lien n'est plus sûr.",
-              soft: "Une application l'a modifié.",
-              body: "En le récrivant, elle a envoyé sa clé au serveur avec l'adresse. Rien n'a été ouvert. Par prudence, demandez un nouveau lien à la personne qui vous l'a envoyé, et un nouveau secret si c'est un mot de passe.",
+              soft: "Une appli l'a modifié.",
+              body: "En le modifiant, elle nous a envoyé la clé qu'il contient. Le secret n'a pas été ouvert. Par prudence, demandez un nouveau lien à la personne qui vous l'a envoyé. Si c'est un mot de passe, elle devrait aussi le changer.",
             };
           case "refused":
             return {
-              lead: "Ce lien ne correspond pas.",
-              soft: "Rien n'a été lu.",
-              body: "Le serveur ne le reconnaît pas\u00a0: il a sans doute été modifié en route. Le secret attend toujours. Demandez à la personne qui vous l'a envoyé de vous le renvoyer tel quel.",
+              lead: "Ce lien ne marche pas",
+              soft: "et rien n'a été ouvert.",
+              body: "Nous ne le reconnaissons pas, sans doute parce qu'il a été modifié en route. Le secret est toujours là. Demandez à la personne qui vous l'a envoyé de vous le renvoyer tel quel.",
             };
         }
       }
       switch (phase.reason) {
         case "opened":
           return {
-            lead: "Ce secret a déjà été lu.",
-            soft: "Il n'existe plus.",
-            body: "Si ce n'est pas vous qui l'avez ouvert, prévenez la personne qui vous l'a envoyé\u00a0: quelqu'un d'autre a pu le lire avant vous.",
+            lead: "Ce lien a déjà servi",
+            soft: "et ne marche plus.",
+            body: "Si ce n'est pas vous qui l'avez ouvert, prévenez la personne qui vous l'a envoyé, car quelqu'un d'autre a peut-être lu le secret.",
           };
         case "expired":
           return {
-            lead: "Ce secret a expiré.",
-            soft: "Personne ne l'a ouvert.",
-            body: "Il a été effacé à son échéance, sans avoir été lu. Demandez à la personne qui vous l'a envoyé de créer un nouveau lien.",
+            lead: "Ce secret a expiré",
+            soft: "sans avoir été ouvert.",
+            body: "Il a été effacé à la date prévue. Demandez un nouveau lien à la personne qui vous l'a envoyé.",
           };
         case "attempts":
           return {
@@ -216,21 +216,21 @@ export function openFr(f: Format) {
           };
         case "withdrawn":
           return {
-            lead: "Ce secret a été repris.",
-            soft: "Personne ne l'a ouvert.",
+            lead: "Ce secret a été retiré",
+            soft: "avant d'être ouvert.",
             body: "La personne qui vous l'a envoyé l'a effacé avant qu'il soit lu. Si vous l'attendiez, demandez-\u2060lui un nouveau lien.",
           };
         case "unreceived":
           return {
-            lead: "Le délai est passé.",
-            soft: "Le secret a été effacé.",
-            body: `Vous l'avez ouvert, mais il n'est pas arrivé en entier dans le temps prévu pour le recevoir. Personne d'autre ne l'a lu. Demandez un nouveau lien à la personne qui vous l'a envoyé. Si votre connexion est lente, ouvrez-\u2060le depuis une meilleure.`,
+            lead: "Le secret a été effacé",
+            soft: "avant d'arriver.",
+            body: `Vous l'avez ouvert, mais votre appareil n'a pas pu le recevoir en entier à temps. Personne d'autre ne l'a lu. Demandez un nouveau lien à la personne qui vous l'a envoyé. Si votre connexion est lente, ouvrez-\u2060le depuis une meilleure.`,
           };
         case "unknown":
           return {
             lead: "Ce lien ne mène à rien.",
             soft: "Il a pu être mal copié.",
-            body: "Aucun secret ne correspond à cette adresse. Le lien est peut-être incomplet, ou trop ancien\u00a0: vérifiez-le, ou demandez-en un nouveau.",
+            body: "Nous ne trouvons aucun secret à cette adresse. Le lien est peut-être incomplet ou trop ancien. Vérifiez-\u2060le, ou demandez-\u2060en un nouveau.",
           };
       }
     },

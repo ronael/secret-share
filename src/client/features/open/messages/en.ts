@@ -8,12 +8,12 @@ import { receiveWindowSeconds } from "../../../../shared/receive-window";
 export function openEn(f: Format): OpenMessages {
   const { limits, name } = projectConfig;
   return {
-    titles: { sealed: "A secret awaits you", opened: "Secret opened" },
+    titles: { sealed: "Someone sent you a secret", opened: "Secret opened" },
     headings: {
-      sealed: { lead: "A secret awaits you.", soft: "It's erased once read." },
-      answer: { lead: "The answer is here.", soft: "Readable only once." },
+      sealed: { lead: "Someone sent you", soft: "a secret to read once." },
+      answer: { lead: "The answer is here.", soft: "You can open it once." },
       text: "Here is the secret.",
-      downloading: { lead: "Decrypting the file.", soft: "Here, on this device." },
+      downloading: { lead: "Decrypting the file", soft: "on your device." },
       failed: { lead: "The file did not arrive.", soft: "You can try again." },
       ready: "The file is ready.",
       erased: "The server erased it.",
@@ -27,17 +27,17 @@ export function openEn(f: Format): OpenMessages {
       },
       expires: (deadline: string) => `Expires ${deadline}`,
       passphrase: "Passphrase",
-      passphraseHint: "The sender gave it to you separately.",
+      passphraseHint: "The person who sent the link should have given it to you.",
       reveal: "Show the passphrase",
       whereFile: "Open it on the device where you want to save it.",
       whereText: "Open it on the device where you need it.",
-      inApp: (platform) => `This in-app browser may lose the file: open the link in ${platform === "ios" ? "Safari" : "Chrome"}.`,
+      inApp: (platform) => `This app might lose the file. Open the link in ${platform === "ios" ? "Safari" : "Chrome"} instead.`,
       open: "Open the secret",
       opening: "Opening…",
       passphraseProblem(problem, attemptsLeft) {
-        if (problem === "passphrase-required") return "Enter the passphrase the sender gave you.";
-        if (attemptsLeft === null) return "This passphrase is not the right one.";
-        return `This passphrase is not the right one. ${attemptsLeft}\u00a0${attemptsLeft > 1 ? "attempts" : "attempt"} left, then the secret will be erased.`;
+        if (problem === "passphrase-required") return "Type the passphrase you were given.";
+        if (attemptsLeft === null) return "That's not the right passphrase.";
+        return `That's not the right passphrase. You have ${attemptsLeft}\u00a0${attemptsLeft > 1 ? "attempts" : "attempt"} left before the secret is erased.`;
       },
       serviceProblem(problem, expiresAt) {
         switch (problem) {
@@ -46,30 +46,30 @@ export function openEn(f: Format): OpenMessages {
           case "server":
             return "The service is having a problem. Try again in a moment, without closing this page.";
           case "throttled":
-            return "Too many requests at once from this connection. Nothing was opened: try again in a minute.";
+            return "There's too much traffic from your connection. Nothing was opened. Try again in a minute.";
           case "blocked":
-            return "The service refused this request. Nothing was opened: try again in a moment, or from another connection.";
+            return "The service blocked your connection. Nothing was opened. Try again in a moment, or from another connection.";
           case "quota": {
             const reopening = nextUtcDay(Date.now());
             const when = f.deadline(reopening);
-            if (expiresAt === null) return `The service has reached its daily limit. Come back ${when}: the secret is waiting, unless it expires before then.`;
-            if (expiresAt > reopening) return `The service has reached its daily limit. The secret is still waiting: come back ${when}.`;
-            return `The service has reached its daily limit. It reopens ${when}, too late for this secret: tell the person who sent it to you.`;
+            if (expiresAt === null) return `The service has reached its daily limit. Come back ${when}. The secret will still be there, unless it expires before then.`;
+            if (expiresAt > reopening) return `The service has reached its daily limit. The secret is still there, so come back ${when}.`;
+            return `The service has reached its daily limit. It reopens ${when}, and this secret will have expired by then. Tell the person who sent it to you.`;
           }
         }
       },
     },
     help: {
       question: "What is this link?",
-      intro: `Someone sent you a secret through ${name.display}. Until you open it, no one can read it, not even the service.`,
+      intro: `Someone sent you a secret through ${name.display}. It's encrypted, and we can't read it, because the key is in your link.`,
       points: [
         {
-          term: "The sender is not verified",
-          text: "The service does not know who created this link. If you were not expecting anything, check with the person another way before opening it.",
+          term: "We don't know who sent it",
+          text: "Anyone can create a link like this one. If you weren't expecting anything, call the person first to check that it came from them.",
         },
         {
           term: "It opens only once",
-          text: "If someone opened it before you, this page will tell you: let the sender know. The sender can see that it was opened, not by whom.",
+          text: "If someone opened it before you, this page will say so. Let the sender know, because they can see that it was opened, but not by whom.",
         },
         {
           term: "Check the address",
@@ -79,15 +79,15 @@ export function openEn(f: Format): OpenMessages {
     },
     answerHelp: {
       question: "Who answered?",
-      intro: "The service does not know. Anyone who had the link you sent could answer, only once.",
+      intro: "We don't know. Anyone who had the link could have answered, and only the first answer is kept.",
       points: [
         {
           term: "If in doubt, call",
-          text: "Ask the person whether the answer came from them. For bank details, always do, on a phone number you already had.",
+          text: "Ask the person if the answer really came from them. If it contains bank details, always call them, on a number you already had.",
         },
         {
           term: "If it was not them",
-          text: "Someone else saw your link. They could not read anything, but do not trust what they wrote: create a new request, and send it another way.",
+          text: "Someone else got hold of your link and answered instead. Don't use that answer. Create a new request, and send it another way.",
         },
       ],
     },
@@ -97,8 +97,8 @@ export function openEn(f: Format): OpenMessages {
       hide: "Hide",
       hidden: { asked: "Secret hidden", away: "Hidden while you were away", copied: "Copied, then hidden" },
       show: "Show the secret",
-      onlyHere: "It can now be read only on this page. Copy it before closing the page.",
-      clipboard: "Once pasted, copy something else to clear it from the clipboard.",
+      onlyHere: "You can only read it on this page now. Copy it before you close it.",
+      clipboard: "It stays on your clipboard. Once you've pasted it, copy something else to replace it.",
       copy: "Copy the secret",
       copied: "Copied",
       copiedAnnouncement: "Secret copied.",
@@ -109,10 +109,10 @@ export function openEn(f: Format): OpenMessages {
     file: {
       encrypted: "Name and size encrypted",
       failed: (size: number) =>
-        `The download stopped partway. You have ${f.duration(receiveWindowSeconds(size))} from opening to try again, without closing this page.`,
+        `The download stopped partway through. Keep this page open and try again. You have ${f.duration(receiveWindowSeconds(size))} from the moment you opened the secret.`,
       risky: "This type of file can be dangerous. Only open it if you were expecting it.",
       riskyInside: (extension) => `This archive contains a type of file that can be dangerous (.${extension}). Only open it if you were expecting it.`,
-      onlyHere: "It can now be read only on this device. Save it before closing the page.",
+      onlyHere: "You can only read it on this device now. Save it before you close the page.",
       notSaved: "Nothing is saved until you ask.",
       retry: "Try again",
       decrypting: "Decrypting",
@@ -122,79 +122,79 @@ export function openEn(f: Format): OpenMessages {
       check: "Check that it is in your downloads before closing the page.",
       checkShared: "Check that it is where you put it before closing the page.",
     },
-    discover: `Discover ${name.display}`,
+    discover: `About ${name.display}`,
     end(phase) {
       if (phase.name === "corrupt") {
         return {
           lead: "This secret can't be read.",
           soft: "It may have been altered.",
-          body: "Its content no longer matches the link: decryption failed. Ask the person who sent it to you for a new link.",
+          body: "Your device couldn't decrypt it with this link. Ask the person who sent it to you for a new one.",
         };
       }
       if (phase.name === "invalid-link") {
         switch (phase.reason) {
           case "newer":
             return {
-              lead: "This link is too recent.",
-              soft: "This page cannot read it.",
-              body: "Nothing was opened. It comes from a newer version of the service than this one: ask the person who sent it to you for a new link.",
+              lead: "This link is too new",
+              soft: "for this page.",
+              body: "It comes from a newer version of the service. Nothing was opened. Ask the person who sent it to you for a new link.",
             };
           case "damaged":
             return {
               lead: "This link is damaged.",
-              soft: "It was copied wrong.",
+              soft: "It may be incomplete.",
               body: "Nothing was opened. Copy the whole link again, down to the last character, from the original message, then open it.",
             };
           case "exposed":
             return {
               lead: "This link is no longer safe.",
               soft: "An app changed it.",
-              body: "While rewriting it, the app sent its key to the server along with the address. Nothing was opened. To be safe, ask the person who sent it for a new link, and for a new secret if it is a password.",
+              body: "By changing it, the app sent us the key it contains. The secret wasn't opened. To be safe, ask the person who sent it to you for a new link. If it's a password, they should change it too.",
             };
           case "refused":
             return {
-              lead: "This link does not match.",
-              soft: "Nothing was read.",
-              body: "The server does not recognize it: it was probably changed on the way. The secret is still waiting. Ask the person who sent it to send it to you again, unchanged.",
+              lead: "This link doesn't work.",
+              soft: "Nothing was opened.",
+              body: "We don't recognize it, probably because it was changed on the way. The secret is still there. Ask the person who sent it to you to send it again exactly as it was.",
             };
         }
       }
       switch (phase.reason) {
         case "opened":
           return {
-            lead: "Already opened.",
-            soft: "This secret is gone.",
-            body: "If you are not the one who opened it, warn the person who sent it to you: someone else may have read it first.",
+            lead: "This link has been used",
+            soft: "and no longer works.",
+            body: "If it wasn't you who opened it, tell the person who sent it to you, because someone else may have read the secret.",
           };
         case "expired":
           return {
-            lead: "This secret has expired.",
-            soft: "Nobody opened it.",
-            body: "It was erased when its time ran out, without being read. Ask the person who sent it to you to create a new link.",
+            lead: "This secret expired",
+            soft: "before it was opened.",
+            body: "It was erased when its time ran out. Ask the person who sent it to you for a new link.",
           };
         case "attempts":
           return {
-            lead: "This secret was erased.",
-            soft: "Too many attempts.",
-            body: `After ${limits.openAttempts}\u00a0failed attempts, it is erased as a precaution, without being read. Ask the person who sent it to you for a new link. If those attempts were not yours, tell them: someone else has had the link.`,
+            lead: "This secret was erased",
+            soft: "before anyone read it.",
+            body: `We erase a secret after ${limits.openAttempts}\u00a0wrong passphrases, or when someone reports it to us. If you know the person who sent it to you, ask them for a new link. If those attempts weren't yours, tell them, because someone else has had the link.`,
           };
         case "withdrawn":
           return {
-            lead: "This secret was withdrawn.",
-            soft: "Nobody opened it.",
+            lead: "This secret was withdrawn",
+            soft: "before it was opened.",
             body: "The person who sent it to you erased it before it was read. If you were expecting it, ask them for a new link.",
           };
         case "unreceived":
           return {
-            lead: "Time is up.",
-            soft: "The secret was erased.",
-            body: `You opened it, but it did not arrive in full in the time allowed to receive it. Nobody else has read it. Ask the person who sent it to you for a new link. If your connection is slow, open it on a better one.`,
+            lead: "The secret was erased",
+            soft: "before it reached you.",
+            body: `You opened it, but your device couldn't receive all of it in time. Nobody else has read it. Ask the person who sent it to you for a new link. If your connection is slow, open it on a better one.`,
           };
         case "unknown":
           return {
             lead: "This link leads nowhere.",
-            soft: "Perhaps a copying error.",
-            body: "No secret matches this address. The link may be incomplete, or too old: check it, or ask for a new one.",
+            soft: "It may be incomplete.",
+            body: "We can't find a secret at this address. The link may be incomplete or too old. Check it, or ask for a new one.",
           };
       }
     },

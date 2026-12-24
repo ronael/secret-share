@@ -271,11 +271,11 @@ describe("dictionnaires", () => {
   it("ne promettent un secret pour demain que s'il est encore là à la réouverture du service", () => {
     const quota = (locale: Locale, expiresAt: number | null) => build(openMessages, locale).sealed.serviceProblem("quota", expiresAt);
     const reopening = nextUtcDay(Date.now());
-    expect(quota("fr", reopening + 1)).toContain("Le secret attend toujours");
-    expect(quota("fr", reopening)).toContain("trop tard pour ce secret");
+    expect(quota("fr", reopening + 1)).toContain("Le secret est toujours là");
+    expect(quota("fr", reopening)).toContain("ce secret aura expiré avant");
     expect(quota("fr", null)).toContain("sauf s'il expire avant");
-    expect(quota("en", reopening + 1)).toContain("still waiting");
-    expect(quota("en", reopening)).toContain("too late for this secret");
+    expect(quota("en", reopening + 1)).toContain("still there");
+    expect(quota("en", reopening)).toContain("this secret will have expired by then");
     expect(quota("en", null)).toContain("unless it expires before then");
   });
 

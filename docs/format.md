@@ -144,7 +144,7 @@ Each is 60 bytes long. `V` is 32 bytes, drawn at random when the passkey is crea
 
 ## The API
 
-JSON over HTTPS, on the site's own address. A JSON body needs `Content-Type: application/json` and is at most 262,144 bytes long. In JSON and in headers, bytes are in base64url; encrypted files travel as raw bytes. As soon as it has an `id`, the secret, or the request, is named by a `Secret-Id: <id>` header, never in the address. Any method other than GET needs an `Origin` header equal to the site's address, without a `/` at the end: browsers set it by themselves, a program must add it. Never follow a redirection: the API makes none, and it would take a token elsewhere.
+JSON over HTTPS, on the site's own address. A JSON body needs `Content-Type: application/json` and is at most 262,144 bytes long. In JSON and in headers, bytes are in base64url; encrypted files are sent as raw bytes. As soon as it has an `id`, the secret, or the request, is named by a `Secret-Id: <id>` header, never in the address. Any method other than GET needs an `Origin` header equal to the site's address, without a `/` at the end: browsers set it by themselves, a program must add it. Never follow a redirection: the API makes none, and it would take a token elsewhere.
 
 | Request | Body | Answer |
 | --- | --- | --- |
@@ -169,7 +169,7 @@ JSON over HTTPS, on the site's own address. A JSON body needs `Content-Type: app
 
 ### Creating
 
-`ttlSeconds` is 3600, 86400 or 604800. Use 604800 for the secret that answers a request: it must still be there when the answer is read. Without `followHash`, the secret cannot be taken back.
+`ttlSeconds` is 3600, 86400 or 604800. Use 604800 for the secret that answers a request: it must still be there when the answer is read. Without `followHash`, the secret cannot be withdrawn.
 
 A file is at most 100,032,352 encrypted bytes. It is sent in `partCount` parts of 8,390,656 bytes (128 records), numbered from 1; the last one holds what is left, from 1 to 128 records. Each `PUT` gives the size of its part in `Content-Length`, and needs no token, no more than `complete` does. Parts go in any order, and may be sent again when the connection drops: the same bytes, never encrypted again from a file that may have changed. `complete` then brings the secret into being, and its life starts there; called again after a lost answer, it gives the same one. All of this has 60 minutes from `POST /api/new/file`, and `(partCount + 1) × 5` calls, those that fail and `complete` included. Beyond that, the answer is `gone`.
 
@@ -179,19 +179,19 @@ A file is at most 100,032,352 encrypted bytes. It is sent in `partCount` parts o
 
 If an answer is lost or the connection drops, call `open` again with the same two tokens, then `download` again. This is not another attempt, and it works for 15 minutes after the first opening, or longer for a large file: the time to download it at 500,000 bits per second, rounded up to the minute, so 27 minutes at most. `download` gives the whole file each time. Compare the number of bytes with `size`: a connection can be cut without an error.
 
-Call `received` only when nothing can be lost any more: everything is decrypted, and a file is written to the disk without an error. The server then erases the content. `erased` is `true` when it is done, and `false` when the server has yet to do it, which it will by itself. If nobody calls `received`, the content is erased at the end of that time.
+Call `received` only when nothing can be lost anymore: everything is decrypted, and a file is written to the disk without an error. The server then erases the content. `erased` is `true` when it is done, and `false` when the server has yet to do it, which it will by itself. If nobody calls `received`, the content is erased at the end of that time.
 
 A wrong `openToken` gets `bad-token` with `attemptsLeft`: 4, 3, 2, 1, then 0, when the secret is erased. Each one counts, even the same one sent again after a lost answer. Without `.p`, a token refused once always will be: do not send it again.
 
 ### Following
 
-`withdraw` takes back a secret that nobody has opened yet, and erases it. Its answer says what became of the secret, as that of `status` does: `withdrawn`, or for instance `opened` when it is too late.
+`withdraw` erases a secret that nobody has opened yet. Its answer says what became of the secret, as that of `status` does: `withdrawn`, or for instance `opened` when it is too late.
 
 ### Asking
 
 A request waits for an answer for 7 days, then the answer waits for 7 days to be read. A wrong token costs nothing here, nor does a wrong follow token: `bad-token` then comes without `attemptsLeft`. `unlock` is the only exception.
 
-Only the first answer is kept. The same one, sent again byte for byte, is accepted; another gets `conflict`, and it is best to take back the secret it announced with `withdraw`, since nobody will read it. `collect` can be called as often as needed, and erases nothing. `cancel` ends a request that is still waiting; an answer that is already there stays.
+Only the first answer is kept. The same one, sent again byte for byte, is accepted; another gets `conflict`, and it is best to erase the secret it announced, with `withdraw`, since nobody will read it. `collect` can be called as often as needed, and erases nothing. `cancel` ends a request that is still waiting; an answer that is already there stays.
 
 `spare-key` leaves a spare copy, at any time; a new one replaces the one of the same kind. While the request is there, `status` and `collect` have two more members if there is any: `passkey`, which is that copy, and `passphrase`, which is `true`. `unlock` gives back the other one. Each wrong token counts there, as for `open`: `bad-token` comes with `attemptsLeft`, and at 0 that copy is erased, but not the request. `passphrase` is then `false`, until a new one is left: tell the person that their passphrase no longer opens anything.
 

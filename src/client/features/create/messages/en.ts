@@ -10,14 +10,14 @@ export function createEn(f: Format): CreateMessages {
     titles: { create: "Create a secret", ready: "The link is ready" },
     composer: {
       region: "New secret",
-      lead: "New secret.",
-      soft: "It will open only once.",
+      lead: "Create a link",
+      soft: "that works only once.",
       modesLegend: "What you are sending",
       modes: { text: "Text", file: "File" },
       over: (excess: string) => `${excess} over`,
       usage: (used: string, limit: string) => `${used} of ${limit}`,
       textLabel: "Secret to send",
-      textPlaceholder: "Password, access key, message… Paste it here.",
+      textPlaceholder: "Paste a password or a message here.",
       file: {
         label: "File to send",
         title: "Drop your files here",
@@ -40,22 +40,22 @@ export function createEn(f: Format): CreateMessages {
       asFileName: "secret.txt",
       ttl: "Expires in",
       passphrase: "Passphrase",
-      passphraseHint: "Extra protection for the link.",
-      passphraseApart: "Don't send it with the link: say it out loud, for example.",
-      passphraseShort: `Short phrases are easy to guess: aim for at least ${projectConfig.crypto.passphraseAdvisedLength} characters.`,
+      passphraseHint: "It's needed to open the link.",
+      passphraseApart: "Give it over the phone, and don't send it with the link.",
+      passphraseShort: `A short passphrase is easy to guess. Use at least ${projectConfig.crypto.passphraseAdvisedLength} characters.`,
       passphrasePlaceholder: "Pick one",
       passphraseSuggest: "Suggest",
-      passphraseSuggested: "Note it down or copy it before creating the link: it won't be shown again.",
+      passphraseSuggested: "Copy it or write it down before you create the link. You won't see it again after that.",
       passphraseSuggestedAnnouncement: "Passphrase suggested, shown in the field.",
       passphraseCopy: "Copy",
       passphraseCopied: "Copied",
       passphraseCopiedAnnouncement: "Passphrase copied.",
-      passphraseCopyRefused: "Your browser refused to copy. The phrase is selected: copy it by hand.",
+      passphraseCopyRefused: "Your browser refused to copy. The passphrase is selected, so you can copy it yourself.",
       reveal: "Show the passphrase",
-      local: "Encrypted on this device before sending.",
+      local: "Your device encrypts it before sending.",
       cancel: "Cancel",
       sending: "Sending",
-      waiting: "Connection lost. Sending resumes once it is back.",
+      waiting: "The connection dropped. Sending will resume when it's back.",
       encrypting: "Encrypting…",
       submit: "Create the link",
       submitAnswer: "Send the secret",
@@ -63,17 +63,17 @@ export function createEn(f: Format): CreateMessages {
     problem(problem, { mode, bytes, fileName }) {
       switch (problem) {
         case "empty":
-          return mode === "text" ? "Write the secret to send first." : "Choose a file first.";
+          return mode === "text" ? "First write what you want to send." : "Choose a file first.";
         case "text-too-long":
           return `This text is over ${f.size(limits.textMaxBytes)}, the maximum size.`;
         case "file-too-large":
           return `This file is over ${f.size(limits.fileMaxBytes)}, the maximum size.`;
         case "files-too-large":
-          return `These files add up to ${f.size(bytes)}. The maximum is ${f.size(limits.fileMaxBytes)}: remove ${f.size(bytes - limits.fileMaxBytes)}.`;
+          return `These files add up to ${f.size(bytes)}, and the maximum is ${f.size(limits.fileMaxBytes)}. Remove ${f.size(bytes - limits.fileMaxBytes)}.`;
         case "too-many-files":
-          return `A link holds ${limits.archiveMaxFiles} files at most. Beyond that, put them in a .zip archive yourself.`;
+          return `A link can hold up to ${limits.archiveMaxFiles} files. If you have more, put them in a .zip file first.`;
         case "folder":
-          return "A folder can't be sent as is. Drop the files it contains, or a .zip archive of the folder.";
+          return "You can't send a whole folder. Drop the files inside it, or zip the folder first.";
         case "file-changed":
           return `“${fileName}” has changed, or is no longer where it was. Remove it, then choose it again.`;
         case "passphrase-empty":
@@ -81,11 +81,11 @@ export function createEn(f: Format): CreateMessages {
         case "session-expired":
           return "Your session has expired. Reload the page to sign in again, then start over.";
         case "blocked":
-          return "The service refused this request. Try again in a moment, or from another connection.";
+          return "The service blocked your connection. Try again in a moment, or from another one.";
         case "rate-limited":
-          return `Too many secrets created at once from this connection: ${limits.creationsPerMinute} per minute at most. Try again in a minute.`;
+          return `You can't create more than ${limits.creationsPerMinute} secrets a minute from the same connection. Try again in a minute.`;
         case "throttled":
-          return "Too many requests at once from this connection. Try again in a minute.";
+          return "There's too much traffic from your connection. Try again in a minute.";
         case "daily-limit": {
           const reopens = f.deadline(nextUtcDay(Date.now()));
           return mode === "text"
@@ -95,7 +95,7 @@ export function createEn(f: Format): CreateMessages {
         case "line-limit":
           return `Too many secrets created from this connection today. Try again ${f.deadline(nextUtcDay(Date.now()))}, or from another one.`;
         case "quota":
-          return `The service has reached its daily request limit. It reopens ${f.deadline(nextUtcDay(Date.now()))}.`;
+          return `The service has reached its daily limit. It reopens ${f.deadline(nextUtcDay(Date.now()))}.`;
         case "network":
           return "Sending failed. Check your connection, then try again.";
         case "server":
@@ -111,27 +111,27 @@ export function createEn(f: Format): CreateMessages {
       },
     },
     result: {
-      lead: "The link is ready.",
-      soft: "Now send it.",
+      lead: "The link is ready",
+      soft: "to send.",
       link: {
         label: "One-time link",
         qr: "QR code",
         qrLabel: "QR code of the link",
-        qrHint: "Scan it with a phone's camera. Like the link, it opens the secret: show it only to the right person.",
+        qrHint: "Scan it with a phone's camera. It opens the secret just like the link, so only show it to the right person.",
         copy: "Copy the link",
         copied: "Copied",
         copiedAnnouncement: "Link copied.",
         share: "Share",
       },
-      copyRefused: "Your browser refused to copy. The link is selected: copy it by hand.",
+      copyRefused: "Your browser refused to copy. The link is selected, so you can copy it yourself.",
       file: "File",
       expires: "Expires",
       passphrase: "Passphrase",
-      passphraseApart: "Give it separately, never with the link",
+      passphraseApart: "Give it over the phone",
       follow: "Status",
       followAction: "See if it was opened, or erase it",
       shownOnce: "The link is shown only here. Copy it before leaving the page.",
-      dontTry: "Don't open the link to test it: it works only once.",
+      dontTry: "Don't open the link to test it. It only works once.",
       again: "Create another secret",
     },
   };

@@ -2,9 +2,9 @@
 
 *[English version](https://github.com/ronael/secret-share/blob/main/src/cli/README.md)*
 
-Envoyer ou demander un mot de passe, un texte ou un fichier depuis un terminal, par un lien qui ne sert qu'une fois. Votre ordinateur chiffre tout avant l'envoi. La clé reste dans le lien, et le serveur ne la reçoit jamais. C'est l'outil en ligne de commande de [readoncesecret.com](https://readoncesecret.com) : un lien créé ici s'ouvre dans n'importe quel navigateur, et inversement.
+`readonce` envoie ou demande un mot de passe, un texte ou un fichier depuis un terminal, par un lien qui ne sert qu'une fois. Votre ordinateur chiffre tout avant l'envoi. La clé reste dans le lien, et le serveur ne la reçoit jamais. C'est l'outil en ligne de commande de [readoncesecret.com](https://readoncesecret.com) : un lien créé ici s'ouvre dans n'importe quel navigateur, et inversement.
 
-Il lui faut Node 22.18 ou plus récent, et rien d'autre : un seul fichier JavaScript, sans dépendance.
+Il lui faut Node 22.18 ou plus récent. C'est un seul fichier JavaScript, sans dépendance.
 
 ## Envoyer
 
@@ -15,9 +15,9 @@ readonce send photos/*.jpg                 # en envoie plusieurs, réunis dans u
 vault read -field=key db | readonce send   # envoie ce qu'une commande affiche
 ```
 
-La sortie standard reçoit le lien et rien d'autre : `readonce send contrat.pdf | pbcopy` le copie. La sortie d'erreur reçoit un second lien, celui de suivi. Gardez-le : avec lui, `readonce status` dit si le secret a été ouvert, et `readonce erase` l'efface avant qu'il le soit.
+La sortie standard reçoit le lien et rien d'autre : `readonce send contrat.pdf | pbcopy` le copie. La sortie d'erreur reçoit un second lien, celui de suivi. Gardez-le, car `readonce status` s'en sert pour dire si le secret a été ouvert, et `readonce erase` pour l'effacer avant.
 
-Un secret n'est jamais un argument. Il resterait dans l'historique du terminal, et tout programme de l'ordinateur pourrait le lire pendant que la commande tourne. L'outil le refuse, comme il refuse `--passphrase=…`.
+Ne tapez jamais un secret en argument. Il resterait dans l'historique du terminal, et tout programme de l'ordinateur pourrait le lire pendant que la commande tourne. L'outil le refuse, comme il refuse `--passphrase=…`.
 
 ## Ouvrir
 
@@ -37,11 +37,11 @@ readonce request --wait -o cle.txt    # attend la réponse, et l'écrit dans ce 
 readonce answer '<lien reçu>'         # répond à une demande, comme « send »
 ```
 
-Quelqu'un a le mot de passe qu'il vous faut ? Envoyez-lui le lien que donne `readonce request`. Cette personne l'ouvre dans son navigateur, ou avec `readonce answer`, et y met un texte ou des fichiers, que vous seul pourrez lire. Le lien ne sert qu'une fois, et expire au bout de 7 jours. Le lien privé, sur la sortie d'erreur, ouvre la réponse. Avec lui, `readonce status` dit si elle est là, et `readonce erase` annule la demande tant que personne n'a répondu.
+Si quelqu'un a le mot de passe qu'il vous faut, envoyez-lui le lien que donne `readonce request`. Cette personne l'ouvre dans son navigateur, ou avec `readonce answer`, et y met un texte ou des fichiers, chiffrés pour vous. Le lien ne sert qu'une fois, et expire au bout de 7 jours. Le lien privé, sur la sortie d'erreur, ouvre la réponse. Avec lui, `readonce status` dit si elle est là, et `readonce erase` annule la demande tant que personne n'a répondu.
 
-Le service ne sait pas qui a répondu : toute personne qui avait le lien a pu le faire. Pour un numéro de compte, par exemple, vérifiez auprès de la personne.
+Le service ne sait pas qui a répondu : toute personne qui avait le lien a pu le faire. Si c'est un numéro de compte, par exemple, appelez la personne pour vérifier.
 
-Avec `--wait`, la commande reste ouverte jusqu'à la réponse, puis l'ouvre comme `readonce open`. La sortie standard est alors pour la réponse, et le lien à envoyer s'affiche tout de suite sur la sortie d'erreur. Ctrl+C arrête l'attente, pas la demande : l'outil donne à ce moment-là le lien privé, et `readonce open --wait` reprend. Pour ajouter la réponse à un fichier `.env` sans l'afficher :
+Avec `--wait`, la commande reste ouverte jusqu'à la réponse, puis l'ouvre comme `readonce open`. La sortie standard est alors pour la réponse, et le lien à envoyer s'affiche tout de suite sur la sortie d'erreur. Ctrl+C arrête l'attente sans annuler la demande. L'outil donne alors le lien privé, et `readonce open --wait` reprend l'attente. Pour ajouter la réponse à un fichier `.env` sans l'afficher :
 
 ```sh
 cle=$(readonce request --wait -o -) && printf 'API_KEY=%s\n' "$cle" | head -n 1 >> .env
@@ -51,9 +51,9 @@ cle=$(readonce request --wait -o -) && printf 'API_KEY=%s\n' "$cle" | head -n 1 
 
 ## Donner une clé à un agent
 
-Un agent d'IA qui travaille dans votre terminal a parfois besoin d'une clé d'API ou d'un mot de passe. Collée dans la conversation, la clé y reste, et part avec elle chez l'entreprise qui fait tourner l'agent. Demandez-lui plutôt de lancer `readonce request --wait -o cle.txt`, et de vous transmettre le lien qui s'affiche. Vous l'ouvrez dans votre navigateur et y collez la clé : elle arrive chiffrée et s'écrit dans `cle.txt`, que seul votre compte peut lire, sans s'afficher dans le terminal. Dans un dépôt git, choisissez un fichier que git ignore.
+Un agent d'IA qui travaille dans votre terminal a parfois besoin d'une clé d'API ou d'un mot de passe. Si vous collez la clé dans la conversation, elle y reste, et part avec elle chez l'entreprise qui fait tourner l'agent. Demandez-lui plutôt de lancer `readonce request --wait -o cle.txt`, et de vous transmettre le lien qui s'affiche. Vous l'ouvrez dans votre navigateur et y collez la clé : elle arrive chiffrée et s'écrit dans `cle.txt`, que seul votre compte peut lire, sans s'afficher dans le terminal. Dans un dépôt git, choisissez un fichier que git ignore.
 
-Cela garde la clé hors de la conversation, pas hors de portée de l'agent. Il a les mêmes droits que vous sur cet ordinateur, et peut lire ce fichier. Sans `-o`, la clé sort sur la sortie standard, donc dans la conversation. Donnez-lui une clé limitée à ce qu'il doit faire, et retirez-la quand il a fini.
+La clé n'est alors pas dans la conversation, mais l'agent peut quand même la lire dans ce fichier, car il a les mêmes droits que vous sur cet ordinateur. Sans `-o`, la clé sort sur la sortie standard, donc dans la conversation. Donnez-lui une clé limitée à ce qu'il doit faire, et retirez-la quand il a fini.
 
 Certains agents ne peuvent pas laisser une commande ouverte. Ils peuvent lancer `readonce request`, vous donner le premier lien, puis essayer de temps en temps `readonce open -o cle.txt '<lien privé>'`, qui finit par le code 11 tant que vous n'avez pas répondu. Le lien privé est alors dans la conversation, mais il ne sert plus une fois la réponse ouverte.
 
@@ -77,12 +77,12 @@ Certains agents ne peuvent pas laisser une commande ouverte. Ils peuvent lancer 
 | 11 | personne n'a encore répondu à la demande |
 | 130 | interrompu par Ctrl+C |
 
-`readonce status` finit toujours par 0 quand le serveur a répondu, et affiche un mot : `waiting` (il attend), `opened` (ouvert), `expired` (expiré), `attempts` (effacé après trop d'essais), `withdrawn` (repris) ou `unknown` (inconnu). Pour une demande, c'est `waiting`, `answered` (on y a répondu), `cancelled` (annulée), `expired` ou `unknown`.
+`readonce status` finit toujours par 0 quand le serveur a répondu, et affiche un mot : `waiting` (il attend), `opened` (ouvert), `expired` (expiré), `attempts` (effacé après trop d'essais), `withdrawn` (retiré) ou `unknown` (inconnu). Pour une demande, c'est `waiting`, `answered` (on y a répondu), `cancelled` (annulée), `expired` ou `unknown`.
 
 Un secret est un texte ou un fichier, selon ce qu'a choisi qui l'envoie. Sans `-o`, la sortie standard reçoit le texte, ou bien le nom du fichier enregistré dans le dossier courant. Dans un script, donnez `-o -` pour avoir le contenu dans les deux cas, ou `-o chemin` pour l'écrire à cet endroit.
 
 ## Confiance
 
-L'outil ne collecte rien, ne garde rien, et ne parle qu'à une instance du service, en HTTPS : la vôtre, ou celle où mène un lien. Si ce n'est pas celle qu'il attend, il vous le dit d'abord. Son code est dans le [même dépôt](https://github.com/ronael/secret-share/tree/main/src/cli) que le site, et il chiffre avec exactement le même. `readonce --version` donne le commit d'où il vient : `pnpm build` sur ce commit redonne le même fichier, octet pour octet. Ce dont le service protège, et ce dont il ne protège pas, est écrit dans [docs/security.fr.md](https://github.com/ronael/secret-share/blob/main/docs/security.fr.md).
+L'outil ne collecte et ne garde rien. Il ne parle qu'à une instance du service, en HTTPS, la vôtre ou celle où mène un lien. Si ce n'est pas celle qu'il attend, il vous le dit d'abord. Son code est dans le [même dépôt](https://github.com/ronael/secret-share/tree/main/src/cli) que le site, et il chiffre avec exactement le même. `readonce --version` donne le commit d'où il vient : `pnpm build` sur ce commit redonne le même fichier, octet pour octet. Ce dont le service protège, et ce dont il ne protège pas, est écrit dans [docs/security.fr.md](https://github.com/ronael/secret-share/blob/main/docs/security.fr.md).
 
 Licence MIT.

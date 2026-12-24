@@ -16,10 +16,10 @@ export function followFr(f: Format) {
     /** La réponse du serveur tarde. */
     checking: "Vérification…",
     /** Le premier titre de qui vient de répondre à une demande : son geste est fini. */
-    sent: { lead: "C'est envoyé.", soft: "Rien d'autre à faire." },
+    sent: { lead: "C'est envoyé.", soft: "Vous avez terminé." },
     waiting: {
       lead: "Pas encore ouvert.",
-      soft: "Il attend toujours.",
+      soft: "Le lien marche encore.",
       label(info: SecretInfo): string {
         if (info.kind === "text") return "Texte chiffré";
         // Comme sur la page qui l'ouvre : sous 1 Mo, la taille n'apprend rien.
@@ -34,7 +34,7 @@ export function followFr(f: Format) {
       still: "Toujours pas ouvert",
     },
     /** Le serveur n'a jamais répondu : on ne sait rien du secret. */
-    unreachable: { lead: "Impossible de vérifier.", soft: "Pour le moment.", retry: "Réessayer" },
+    unreachable: { lead: "Impossible de vérifier", soft: "pour le moment.", retry: "Réessayer" },
     problem(problem: WatchProblem): string {
       switch (problem) {
         case "network":
@@ -42,29 +42,29 @@ export function followFr(f: Format) {
         case "server":
           return "Le service a un problème. Réessayez dans un moment.";
         case "throttled":
-          return "Trop de demandes d'un coup depuis cette connexion. Réessayez dans une minute.";
+          return "Il y a trop de trafic depuis votre connexion. Réessayez dans une minute.";
         case "blocked":
-          return "Le service a refusé cette demande. Réessayez dans un moment, ou depuis une autre connexion.";
+          return "Le service a bloqué votre connexion. Réessayez dans un moment, ou depuis une autre.";
         case "quota":
           return `Le service a atteint sa limite du jour. Revenez ${f.deadline(nextUtcDay(Date.now()))}.`;
         case "refused":
-          return "Le serveur ne reconnaît pas ce lien de suivi\u00a0: rien n'a été effacé.";
+          return "Le serveur ne reconnaît pas ce lien de suivi. Rien n'a été effacé.";
       }
     },
     keepLink: {
       title: "Pour revenir ici",
-      body: "Gardez ce lien de suivi pour vous\u00a0: il permet d'effacer le secret, pas de le lire.",
+      body: "Gardez ce lien de suivi pour vous. Il permet d'effacer le secret, mais pas de le lire.",
       copy: "Copier le lien de suivi",
       copied: "Copié",
       copiedAnnouncement: "Lien de suivi copié.",
-      copyRefused: "Votre navigateur a refusé la copie. Le lien est sélectionné ci-dessous\u00a0: copiez-\u2060le à la main.",
+      copyRefused: "Votre navigateur a refusé la copie. Le lien est sélectionné ci-dessous, copiez-\u2060le à la main.",
     },
     withdraw: {
       title: "Envoyé à la mauvaise personne\u00a0?",
       body: "Tant que personne n'a ouvert le secret, vous pouvez l'effacer.",
       action: "Effacer le secret",
       confirmTitle: "L'effacer pour de bon\u00a0?",
-      confirmBody: "Le lien que vous avez envoyé ne s'ouvrira plus, pour personne.",
+      confirmBody: "Plus personne ne pourra ouvrir le lien que vous avez envoyé.",
       confirm: "Oui, l'effacer",
       keep: "Le garder",
       busy: "Effacement…",
@@ -75,7 +75,7 @@ export function followFr(f: Format) {
       if (phase.name === "damaged") {
         return {
           lead: "Ce lien est abîmé.",
-          soft: "Il a mal été copié.",
+          soft: "Il a dû être mal copié.",
           body: "Copiez à nouveau votre lien de suivi en entier, jusqu'au dernier caractère, puis ouvrez-\u2060le.",
         };
       }
@@ -86,32 +86,32 @@ export function followFr(f: Format) {
           return {
             lead: "Le secret a été ouvert.",
             soft: "Son lien ne marche plus.",
-            body: "Le service ne sait pas par qui. Demandez à la personne à qui vous l'avez envoyé si c'était bien elle. Sinon, quelqu'un d'autre l'a lu\u00a0: changez tout de suite ce qu'il contenait, un mot de passe par exemple.",
+            body: "Nous ne savons pas par qui. Demandez à la personne à qui vous l'avez envoyé si c'était bien elle. Si ce n'est pas elle, changez tout de suite le mot de passe, ou ce que vous aviez envoyé.",
           };
         case "expired":
           return {
-            lead: "Le secret a expiré.",
-            soft: "Personne ne l'a ouvert.",
-            body: "Il a été effacé à son échéance. Si la personne à qui vous l'avez envoyé en a encore besoin, créez un nouveau lien.",
+            lead: "Le secret a expiré",
+            soft: "sans avoir été ouvert.",
+            body: "Il a été effacé à la date prévue. Si la personne à qui vous l'avez envoyé en a encore besoin, créez un nouveau lien.",
           };
         case "attempts":
           return {
-            lead: "Le secret a été effacé.",
-            soft: "Trop d'essais ratés.",
-            body: `Après ${limits.openAttempts}\u00a0essais ratés, il s'efface par précaution, sans avoir été lu. Demandez à la personne à qui vous l'avez envoyé si ces essais venaient d'elle. Sinon, quelqu'un d'autre a eu le lien.`,
+            lead: "Le secret a été effacé",
+            soft: "sans avoir été lu.",
+            body: `Nous effaçons un secret après ${limits.openAttempts}\u00a0phrases de passe fausses, ou quand quelqu'un nous le signale. Demandez à la personne à qui vous l'avez envoyé si ces essais venaient d'elle. Sinon, quelqu'un d'autre a eu le lien.`,
           };
         case "withdrawn":
           return {
             // Pas « effacé » : si le stockage ne répond pas, le contenu part un peu plus tard. L'accès, lui, est fermé.
             lead: "Le lien ne marche plus.",
             soft: "Personne ne l'a ouvert.",
-            body: "Le serveur efface le secret. Si quelqu'un essaie le lien, la page lui dit que vous l'avez repris.",
+            body: "Nous effaçons le secret. Si quelqu'un essaie le lien, la page lui dira que vous l'avez retiré.",
           };
         case "unknown":
           return {
-            lead: "Plus aucune trace.",
-            soft: "Trop de temps a passé.",
-            body: `Le service oublie un secret ${f.duration(limits.tombstoneSeconds)} après sa fin. Celui-ci a été ouvert, a expiré ou a été effacé il y a plus longtemps.`,
+            lead: "Il ne reste aucune trace",
+            soft: "de ce secret.",
+            body: `Nous gardons la trace d'un secret pendant ${f.duration(limits.tombstoneSeconds)} après sa fin. Celui-ci a été ouvert, a expiré ou a été effacé il y a plus longtemps.`,
           };
       }
     },

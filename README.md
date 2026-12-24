@@ -2,43 +2,45 @@
 
 English · [Français](README.fr.md)
 
-Send a password, a piece of text or files through a link that opens only once. The content is encrypted in the sender's browser, and the key travels in the link, after the `#`: browsers never send that part to the server. The server keeps only ciphertext, erases it as soon as it has been read, or when it expires, and cannot decrypt anything: stolen, its storage yields only noise.
+Read Once Secret lets you send a password, some text or files through a link that opens only once. The content is encrypted in the sender's browser. The key is in the link, after the `#`, and browsers never send that part to the server. So the server only stores encrypted data that it can't read. It erases that data as soon as it has been read, or when it expires.
+
+The service is live, free and needs no account: <https://readoncesecret.com>. To run it on your own computer, see [Try it locally](#try-it-locally). To run your own service, see [Host your own instance](#host-your-own-instance).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.webp">
-  <img src="docs/images/home-light.webp" alt="The home page: “One link, one read. The server reads nothing.” Next to it, the form that encrypts the secret in the browser before creating its link.">
+  <img src="docs/images/home-light.webp" alt="The home page, with the form that encrypts the secret in the browser before creating its link.">
 </picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/envelope-dark.webp">
-  <img src="docs/images/envelope-light.webp" alt="What the recipient sees: “A secret awaits you. It's erased once read.” A sealed envelope, the expiry time and the “Open the secret” button.">
+  <img src="docs/images/envelope-light.webp" alt="What the recipient sees: a sealed envelope, the expiry time and the “Open the secret” button.">
 </picture>
 
-The site speaks English and French: it opens in the browser's language, and a button at the top of the page switches to the other one. The address `/fr` always opens in French.
+The site is available in English and French. It opens in the browser's language, and a button at the top of the page lets you switch. The address `/fr` always opens in French.
 
 ## How the secret is protected
 
-The browser draws a random 32-byte key and encrypts the content with AES-256-GCM. Every text is padded to 64 KiB, so a four-digit code and a full page have the same encrypted size; a file, or the ZIP archive that gathers several, is encrypted in 64 KiB records, name and size included. The server therefore learns nothing about the length of a text, and the size of a file only to within 64 KiB. From the same key, the browser derives an opening token (HKDF-SHA-256). The server keeps only its hash and receives the token itself only at opening: enough to refuse it, never enough to decrypt.
+The browser generates a random 32-byte key and encrypts the content with AES-256-GCM. Every text is padded to 64 KiB, so a four-digit code and a full page have the same encrypted size; a file, or the ZIP archive that gathers several, is encrypted in 64 KiB records, name and size included. So the server doesn't know how long a text is, and only knows the size of a file to within 64 KiB. From the same key, the browser derives an opening token (HKDF-SHA-256). The server only keeps its hash, and only receives the token itself when the secret is opened. That lets it refuse to open the secret, but not decrypt it.
 
-A secret's address is drawn at random by the server. Nobody chooses it, not even the person who creates the secret: a link that has been used can never be used again to deliver something else.
+The server picks a secret's address at random, and the person who creates the secret can't choose it. So a used link can't be reused to deliver something else.
 
-An optional passphrase is mixed into the key (PBKDF2-SHA-256, 600,000 iterations). After 5 wrong attempts the secret is destroyed: an intercepted link is no longer enough.
+You can add a passphrase, which is mixed into the key (PBKDF2-SHA-256, 600,000 iterations). Someone who only has the link then can't read the secret, and after 5 wrong attempts it is destroyed.
 
-Before opening, the page only asks whether the secret is still waiting. A link already read or expired says so right away, with the reason, before anyone has to click. If the connection drops during the opening, the same page can try again for 15 minutes, longer for a large file (27 minutes for 100 MB); for any other, the secret has already been opened. The server erases the content as soon as the page confirms it has received it, or when that time runs out. An opened text hides as soon as you switch to another tab or app, and takes a click to show again.
+When someone follows a link, the page first asks the server whether the secret is still there. If it has been read or has expired, the page says so right away, without a click. If the connection drops during the opening, the same page can try again for 15 minutes, longer for a large file (27 minutes for 100 MB). On any other page, the secret has already been opened. The server erases the content as soon as the page confirms it has received it, or when that time runs out. An opened text hides as soon as you switch to another tab or app, and takes a click to show again.
 
-The link can be copied, shared, or shown as a QR code, to go from a computer to a phone without a chat app. The code is computed in the page: no library and no service sees the link.
+You can copy the link, share it, or show it as a QR code to move from a computer to a phone. The QR code is computed in the page, with no outside library or service.
 
-The sender keeps a second link, for status. It says whether the secret is still waiting or has been opened, and can erase it as long as nobody has read it, after sending it to the wrong person for example. It does not contain the key: it can neither open nor read the secret.
+Whoever sends the secret also gets a status link. It says whether the secret has been opened, and can erase it before that, for example if it went to the wrong person. Since it doesn't contain the key, it can't be used to read the secret.
 
-On the server side, everything runs on Cloudflare: a Worker, one Durable Object per secret, which counts attempts and erases the content at the right time, and R2 storage located in the European Union. [docs/security.md](docs/security.md) details what remains readable if part of the chain is compromised, the limits of the approach and what to check over time. [docs/format.md](docs/format.md) describes the links, the encryption and the API: enough to write a program that opens or creates the same secrets, without reading the code.
+On the server side, everything runs on Cloudflare: a Worker, one Durable Object per secret, which counts attempts and erases the content at the right time, and R2 storage located in the European Union. [docs/security.md](docs/security.md) details what remains readable if part of the chain is compromised, the limits of the approach and what to check over time. [docs/format.md](docs/format.md) describes the links, the encryption and the API, for anyone who wants to write a compatible program without reading the code.
 
 ## Ask for a secret
 
-The page `/request` works the other way round: you ask for a password, instead of sending one. It gives two links. One is to be sent: it lets someone answer, only once, but not read the answer. The other is to be kept: it opens the answer. A passkey or a passphrase can take the place of that second link: you then open the one you sent again.
+On the page `/request`, you ask someone for a password instead of sending one. The page gives you two links. You send the first one. It lets someone answer once, and doesn't let them read the answer. You keep the second one, the private link, which opens the answer. If you're afraid of losing it, you can add a passkey or a passphrase to the request, then come back through the link you sent.
 
-Whoever answers writes a text or picks files, with no account and nothing to set. Their answer is an ordinary secret, erased once read, or after 7 days. The link of that secret is encrypted in turn, for the person who asked (HPKE, RFC 9180): the service cannot read the answer, and neither can someone who sees the link of the request go by.
+Whoever answers writes a text or picks files, with no account and nothing to set. Their answer is an ordinary secret, erased once read, or after 7 days. The link of that secret is encrypted in turn, for the person who asked (HPKE, RFC 9180). Neither the service nor someone who only has the request's link can read the answer.
 
-The service knows neither who is asking nor who answers. [docs/security.md](docs/security.md#asking-for-a-secret) says what that changes, and how to keep a link replaced on the way from handing the answer to someone else. The page exists only when creation is open to everyone, since answering means creating a secret.
+The service knows neither who is asking nor who answers. [docs/security.md](docs/security.md#asking-for-a-secret) says what that changes, and how to keep a link replaced on the way from handing the answer to someone else. The page only exists when anyone can create secrets, since whoever answers creates one.
 
 ## From a terminal
 
@@ -71,11 +73,11 @@ The site opens at <http://localhost:8787>, with the creation form at the top of 
 
 ## Verify
 
-`pnpm check` runs everything the CI runs: the types, the linter, the tests of the encryption and of the creation and opening flows under Node, the Worker tests in Cloudflare's runtime, and the build.
+`pnpm check` runs the checks the CI makes on every commit, except the trip through Chrome (`pnpm e2e`, below): the types, the linter, the tests of the encryption and of the creation and opening flows under Node, the Worker tests in Cloudflare's runtime, and the build.
 
 One of these tests invents its cases. Sequences of actions drawn at random, several at the same time, during a storage outage or right at the deadline, are played on the real Worker and compared with a model of the service (`test/worker/model/`): a secret is only ever given to one page, and none of its content is left after its end. [CONTRIBUTING.md](CONTRIBUTING.md#what-is-checked) says how to play thousands of others.
 
-The build is reproducible: from the same commit, anyone gets exactly the same bytes. The footer shows that commit; so start from a clone of the repository, not from a ZIP archive, which does not know it. `dist/manifest.json` lists the hash of every file served, the CI publishes its own on every commit, and `pnpm live-check https://<domain>` compares a live site with your build in Google Chrome, file by file, security headers included, then creates two test secrets there, a text and a file, opens them and checks that they no longer open. `pnpm e2e` runs the same check on a local Worker; the CI runs it on every commit. This check sees a mistake or a crude change, not a careful attacker: [docs/security.md](docs/security.md#the-limits) explains why. To check what your own browser received, on a visit nothing tells apart from any other, `pnpm live-check --har export.har` compares the Network tab's HAR export with the build, offline; [docs/security.md](docs/security.md#check-your-own-visit) explains how to make the export.
+The build is reproducible: from the same commit, anyone gets exactly the same bytes. The footer shows that commit; so start from a clone of the repository, not from a ZIP archive, which does not know it. `dist/manifest.json` lists the hash of every file served, the CI publishes its own on every commit, and `pnpm live-check https://<domain>` compares a live site with your build in Google Chrome, file by file, security headers included, then creates two test secrets there, a text and a file, opens them and checks that they no longer open. `pnpm e2e` runs the same check on a local Worker; the CI runs it on every commit. This check catches a mistake or a crude change, but a careful attacker can get past it. [docs/security.md](docs/security.md#the-limits) explains why. To check what your own browser received, on an ordinary visit, `pnpm live-check --har export.har` compares the Network tab's HAR export with the build, offline; [docs/security.md](docs/security.md#check-your-own-visit) explains how to make the export.
 
 `pnpm e2e` also passes texts and files between the command line tool and the site, both ways, dropped connections included. `dist/cli-manifest.json` gives the hash of that tool's files, apart from the site's.
 
@@ -87,7 +89,7 @@ gpg --import .github/deploy-key.asc && git verify-tag "$tag"
 git checkout "$tag" && pnpm install --frozen-lockfile && pnpm live-check https://<domain>
 ```
 
-For the code alone, there is no need to build: GitHub signs the hash of every file the CI builds from `main`, and the page gives those of its script and stylesheet. Save the page from the Network tab, then, with GitHub's command line and any account:
+If you only want to check the code, you don't need to build it. GitHub signs the hash of every file the CI builds from `main`, and the page gives those of its script and stylesheet. Save the page from the Network tab, then, with GitHub's command line and any account:
 
 ```bash
 gh attestation verify index.html --repo ronael/secret-share --source-ref refs/heads/main
@@ -109,7 +111,7 @@ Each feature keeps its texts in `messages/en.ts` and `messages/fr.ts`, side by s
 
 `test/node/architecture.test.ts` enforces these boundaries: a feature does not import another, only adapters talk to the network, no HTML is inserted from strings, randomness and encryption go through WebCrypto. The Content Security Policy forbids any script or style from elsewhere.
 
-The public pages, the home page, the request page, the comparison and the legal notice, can also be read without JavaScript: a search engine, an assistant or a text browser finds the same texts there, at one address per language. The build writes them as HTML (`src/client/plain.tsx`), and the style sheet hides them as long as the script can start, because a secret's link opens at the same address as the home page. To add a page, write its address, title and summary in `projectConfig.pages`, its component in a feature, and the line that ties them together in `src/client/app/text-pages.tsx`: the build, the sitemap and `pnpm live-check` pick it up on their own.
+The public pages can also be read without JavaScript: a search engine, an assistant or a text browser finds the same texts there, at one address per language. The build writes them as HTML (`src/client/plain.tsx`), and the style sheet hides them as long as the script can start, because a secret's link opens at the same address as the home page. To add a page, write its address, title and summary in `projectConfig.pages`, its component in a feature, and the line that ties them together in `src/client/app/text-pages.tsx`: the build, the sitemap and `pnpm live-check` pick it up on their own.
 
 The comparison with other services, at `/compare` and `/fr/comparaison`, keeps its answers apart, in `src/project/comparison.ts`: one per service and question, in both languages, with the address where it was read. The pages repeat none of them, and a test refuses an answer without a source.
 
@@ -121,7 +123,7 @@ Everything that defines the application (name, languages, durations, limits, enc
 
 ## Contributing
 
-Issues and pull requests are welcome, in English or French. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to prepare a change and what the CI checks. A vulnerability is reported privately, never in a public issue: the steps are in [SECURITY.md](SECURITY.md). Exchanges follow the [code of conduct](CODE_OF_CONDUCT.md).
+Issues and pull requests are welcome, in English or French. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to prepare a change and what the CI checks. Report a vulnerability privately, not in a public issue. The steps are in [SECURITY.md](SECURITY.md). Everyone taking part is expected to follow the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## License
 

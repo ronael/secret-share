@@ -27,7 +27,7 @@ const SCREEN = {
   erase: "Erase the secret",
   confirm: "Yes, erase it",
   erased: /^The link no longer works\./,
-  withdrawn: /^This secret was withdrawn\./,
+  withdrawn: /^This secret was withdrawn/,
 };
 
 /** Ce que dit l'accueil sans JavaScript, le bouton qui change sa langue, et ce que répond le script à un lien abîmé ou à une adresse inconnue. */
@@ -61,13 +61,13 @@ const REQUEST = {
   added: "Added",
   write: "Secret to send",
   send: "Send the secret",
-  sent: /^It is sent\./,
-  asking: "Are you the one asking?",
-  own: "With my passkey",
+  sent: /^Your answer was sent\./,
+  asking: "Did you make this request?",
+  own: "Open with my passkey",
   waiting: /^No answer yet\./,
   arrived: /^The answer is here\./,
   open: "Open the secret",
-  answered: /^Already answered\./,
+  answered: /^This link has been used to send an answer/,
 };
 
 /** Ce que suit, sans souris, un visiteur anglophone à qui l'on refuse la création, qui y renonce, ou qui revient sur l'onglet de sa demande. */

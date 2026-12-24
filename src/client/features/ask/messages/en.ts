@@ -15,9 +15,9 @@ export function askEn(f: Format): AskMessages {
       case "server":
         return "The service is having a problem. Try again in a moment.";
       case "throttled":
-        return "Too many requests at once from this connection. Try again in a minute.";
+        return "There's too much traffic from your connection. Try again in a minute.";
       case "blocked":
-        return "The service refused this request. Try again in a moment, or from another connection.";
+        return "The service blocked your connection. Try again in a moment, or from another one.";
       case "quota":
         return `The service has reached its daily limit. Come back ${f.deadline(nextUtcDay(Date.now()))}.`;
       case "refused":
@@ -42,17 +42,17 @@ export function askEn(f: Format): AskMessages {
         case "session-expired":
           return "Your session has expired. Reload the page to sign in again, then start over.";
         case "blocked":
-          return "The service refused this request. Try again in a moment, or from another connection.";
+          return "The service blocked your connection. Try again in a moment, or from another one.";
         case "rate-limited":
-          return `Too many creations at once from this connection: ${limits.creationsPerMinute} per minute at most. Try again in a minute.`;
+          return `You can't create more than ${limits.creationsPerMinute} secrets or requests a minute from the same connection. Try again in a minute.`;
         case "throttled":
-          return "Too many requests at once from this connection. Try again in a minute.";
+          return "There's too much traffic from your connection. Try again in a minute.";
         case "daily-limit":
-          return `The service has been too busy today. Try again ${f.deadline(nextUtcDay(Date.now()))}.`;
+          return `The service has reached its daily limit. Try again ${f.deadline(nextUtcDay(Date.now()))}.`;
         case "line-limit":
           return `Too many creations from this connection today. Try again ${f.deadline(nextUtcDay(Date.now()))}, or from another one.`;
         case "quota":
-          return `The service has reached its daily request limit. It reopens ${f.deadline(nextUtcDay(Date.now()))}.`;
+          return `The service has reached its daily limit. It reopens ${f.deadline(nextUtcDay(Date.now()))}.`;
         case "network":
           return "The request could not be created. Check your connection, then try again.";
         case "server":
@@ -60,7 +60,7 @@ export function askEn(f: Format): AskMessages {
       }
     },
     checking: "Checking…",
-    ready: { lead: "The request is ready.", soft: "Now send it." },
+    ready: { lead: "The request is ready", soft: "to send." },
     waiting: { lead: "No answer yet.", soft: "It will arrive here." },
     link: {
       label: "Link to send",
@@ -72,14 +72,14 @@ export function askEn(f: Format): AskMessages {
       copiedAnnouncement: "Link to send copied.",
       share: "Share",
     },
-    copyRefused: "Your browser refused to copy. The link is selected: copy it by hand.",
+    copyRefused: "Your browser refused to copy. The link is selected, so you can copy it yourself.",
     ways: {
-      title: "To find the answer again",
-      needed: "Choose a way before you close this page. Without one, nobody can read the answer.",
-      ready: "All set: you can close this page.",
+      title: "To get back to the answer",
+      needed: "Choose how you'll get back here before you close this page. Otherwise nobody can read the answer.",
+      ready: "You're all set. You can close this page.",
       passkey: {
         title: "Passkey",
-        text: "Reopen the link you sent: your face or fingerprint is enough.",
+        text: "Reopen the link you sent, then use your face or fingerprint.",
         action: "Add",
         busy: "Waiting…",
         done: "Added",
@@ -91,7 +91,7 @@ export function askEn(f: Format): AskMessages {
         text: "Reopen the link you sent, then type it.",
         action: "Choose",
         change: "Change",
-        spent: "Disabled after too many wrong attempts. Choose another one.",
+        spent: "It's blocked after too many mistakes. Choose another one.",
         doneAnnouncement: "Passphrase saved.",
         name: (expiry) => `Request expiring ${expiry}`,
         label: "Your passphrase",
@@ -102,19 +102,19 @@ export function askEn(f: Format): AskMessages {
         copy: "Copy",
         copied: "Copied",
         copiedAnnouncement: "Passphrase copied.",
-        hint: `At least ${crypto.passphraseAdvisedLength} characters. Nobody else will know it: the service cannot give it back to you.`,
-        suggested: "Copy it now: it will not be shown again.",
-        copyRefused: "Your browser refused to copy. The passphrase is selected: copy it by hand.",
+        hint: `Use at least ${crypto.passphraseAdvisedLength} characters. Don't forget it, because we can't give it back to you.`,
+        suggested: "Copy it now. You won't see it again.",
+        copyRefused: "Your browser refused to copy. The passphrase is selected, so you can copy it yourself.",
         save: "Save",
         saving: "Saving…",
       },
       link: {
         title: "Private link",
-        text: "It opens the answer on its own: keep it to yourself.",
+        text: "It's all anyone needs to open the answer, so keep it to yourself.",
         copy: "Copy",
         copied: "Copied",
         copiedAnnouncement: "Private link copied.",
-        copyRefused: "Your browser refused to copy. The link is selected below: copy it by hand.",
+        copyRefused: "Your browser refused to copy. The link is selected below, so you can copy it yourself.",
       },
       problem(problem) {
         switch (problem) {
@@ -123,7 +123,7 @@ export function askEn(f: Format): AskMessages {
           case "unsupported":
             return "This device does not allow it. Choose another way.";
           case "too-short":
-            return `Too short, it could be guessed: it takes at least ${crypto.passphraseAdvisedLength} characters.`;
+            return `It's too short and easy to guess. Use at least ${crypto.passphraseAdvisedLength} characters.`;
           default:
             return watched(problem);
         }
@@ -132,12 +132,12 @@ export function askEn(f: Format): AskMessages {
     arrived: "The answer is here.",
     expires: "Expires",
     answers: "Answer",
-    onlyOne: "Only one, from anyone who has this link",
+    onlyOne: "The first one, whoever it comes from",
     checked: (when) => `Checked ${when}.`,
     lastChecked: (when) => `Last checked ${when}.`,
     again: "Check again",
     still: "Still nothing",
-    unreachable: { lead: "Could not check.", soft: "For now.", retry: "Try again" },
+    unreachable: { lead: "We can't check", soft: "right now.", retry: "Try again" },
     problem: watched,
     cancel: {
       title: "Sent to the wrong person?",
@@ -155,20 +155,20 @@ export function askEn(f: Format): AskMessages {
         case "damaged":
           return {
             lead: "This link is damaged.",
-            soft: "It was copied wrong.",
+            soft: "It may be incomplete.",
             body: "Copy your whole private link again, down to the last character, then open it.",
           };
         case "exposed":
           return {
             lead: "This link is not safe.",
             soft: "An app changed it.",
-            body: "By rewriting it, the app sent its key to the server along with the address. To be safe, create a new request, send its link instead of the first one, and tell the person not to answer that one.",
+            body: "By changing it, the app sent us the key it contains. To be safe, create a new request and send the new link to the person. Tell them not to answer the first one.",
           };
         case "unreadable":
           return {
             lead: "Unreadable answer.",
             soft: "It may have been altered.",
-            body: "It cannot be decrypted with your private link. Create a new request, and let the person know: they will have to answer again.",
+            body: "Your private link can't decrypt it. Create a new request, and ask the person to answer again.",
           };
         case "gone":
           break;
@@ -178,19 +178,19 @@ export function askEn(f: Format): AskMessages {
           return {
             lead: "The request is cancelled.",
             soft: "Nobody can answer it.",
-            body: "The link you sent is no longer of any use. If someone opens it, the page tells them that the request was cancelled.",
+            body: "The link you sent no longer works. If someone opens it, the page tells them the request was cancelled.",
           };
         case "expired":
           return {
-            lead: "The request has expired.",
-            soft: "It stayed too long.",
-            body: `A request waits ${life}, then its answer waits for you ${life} too. If you still need this secret, create a new request.`,
+            lead: "The request has expired",
+            soft: "and no longer works.",
+            body: `A request stays open for ${life}, and the answer is kept for ${life} after it arrives. If you still need this secret, create a new request.`,
           };
         case "unknown":
           return {
-            lead: "No trace is left.",
-            soft: "Too much time passed.",
-            body: `The service forgets a request ${f.duration(limits.tombstoneSeconds)} after it ends. This one expired or was cancelled longer ago than that.`,
+            lead: "There's no record left",
+            soft: "of this request.",
+            body: `We keep a record of a request for ${f.duration(limits.tombstoneSeconds)} after it ends. This one expired or was cancelled longer ago than that.`,
           };
       }
     },

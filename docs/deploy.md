@@ -2,7 +2,7 @@
 
 English · [Français](deploy.fr.md)
 
-Deployment starts from your own machine, and its script speaks your system's language, English or French. No secret is in the repository: the Cloudflare token lives in the macOS keychain. On another platform, adapt `cloudflareEnv` in `scripts/cloudflare.mjs` to your secret manager.
+You deploy from your own computer, with a script that uses your system's language, English or French. There is no secret in the repository, and the Cloudflare token is kept in the macOS keychain. On another platform, adapt `cloudflareEnv` in `scripts/cloudflare.mjs` to your secret manager.
 
 You need a GitHub account, a domain name and, on that machine, Node and pnpm (see [“Try it locally”](../README.md#try-it-locally)), Google Chrome, GnuPG and GitHub's command line, signed in (`gh auth login`).
 
@@ -15,7 +15,7 @@ You need a GitHub account, a domain name and, on that machine, Node and pnpm (se
 3. Fork this repository on GitHub, leaving “Copy the `main` branch only” ticked. In the Actions tab, enable the workflows, which GitHub leaves off on a fork: the CI then runs on every commit to `main`. Clone your fork, then run `pnpm install`. The original's `deploy-…` tags, signed with a key that is not yours, would stop the deployment: if your fork has them anyway, `git push --delete origin $(git tag --list 'deploy-*')` removes them.
 4. Choose who can create secrets, with `projectConfig.creation` in `src/project/config/index.ts`.
    - `"public"`, the shipped setting: anyone, from the home page, at most 10 secrets or secret requests per minute per IP address, and 3,000 per day for the whole service, including 20 GB of files; as that ceiling gets closer, each connection only gets a share of it. The numbers are set in `limits.creationsPerMinute` (and `ratelimits` in `wrangler.jsonc`; a test checks that they agree), in `limits.daily` and in `limits.lineShares`; a test refuses a daily limit too high for the free plan. You then need an address for reporting an abusive link, in `contact.abuse`: Cloudflare Email Routing can forward `abuse@<domain>` to your inbox, and `pnpm neutralize` erases a reported secret without opening it; a secret request is erased from the dashboard. First read what this commits you to, in [security.md](security.md#open-to-everyone).
-   - `"private"`: only the people Cloudflare Access lets in, on `/new`; the home page then offers a demo that sends nothing. In Zero Trust, create the team: even for the free plan, for 50 people, Cloudflare asks for a payment method, and charges nothing. Then create a “Self-hosted” application on the paths `<domain>/new` and `<domain>/api/new`, with a rule that admits only the people allowed to create secrets. Note the “Application Audience (AUD) Tag”. The Worker checks the Access token itself: a configuration mistake blocks creation, it does not open it. The check of the live site, which has no account, then creates no secret: it only makes sure that `/new` does not open to everyone.
+   - `"private"`: only the people Cloudflare Access lets in, on `/new`; the home page then offers a demo that sends nothing. In Zero Trust, create the team: even for the free plan, for 50 people, Cloudflare asks for a payment method, and charges nothing. Then create a “Self-hosted” application on the paths `<domain>/new` and `<domain>/api/new`, with a rule that admits only the people allowed to create secrets. Note the “Application Audience (AUD) Tag”. The Worker checks the Access token itself: if a setting is wrong, creation stays closed. The check of the live site, which has no account, then creates no secret: it only makes sure that `/new` does not open to everyone.
 5. Replace the original instance's values with yours. A value you forget stays the author's: your files, your visitors or your reports would go to them.
 
    | File | What you put there |
@@ -70,19 +70,19 @@ You need a GitHub account, a domain name and, on that machine, Node and pnpm (se
     pnpm deploy:prod
     ```
 
-    The first time, the script also asks for a `workers.dev` name, which is public: Cloudflare requires one from every account before any upload, even if the site never uses it. Wait for the end before opening the site: looked up too early, a brand-new address stays unreachable from your network for half an hour.
+    The first time, the script also asks for a `workers.dev` name, which will be public. Cloudflare requires one from every account before any upload, even if the site never uses it. Wait for the end before opening the site, because a brand-new address that is looked up too early stays unreachable from your network for half an hour.
 11. The dashboard goes last, once the site is live and checked, and the script then prints a link. Open it in the browser where you want to create the passkey: it works once, within the hour.
 12. Enable the daily check, “Live site integrity”, on its own page in the Actions tab: GitHub turns it off separately on a fork. Before the deployment, it would fail every day.
 13. The site answers only over HTTPS and asks browsers never to call it any other way. To make that true from the very first visit, submit the domain to <https://hstspreload.org>. Do it only if all its subdomains will stay on HTTPS: getting out takes months.
-14. On launch day, set `projectConfig.preview.indexed` back to `true`: the pages stop asking search engines to ignore them, and the build gives them the list, in `sitemap.xml`. The title, the description and the image, one per language, that a messaging app shows when a link is pasted come from the same config; after changing that title or the site's colours, redraw the images with `pnpm preview-image`.
+14. On launch day, set `projectConfig.preview.indexed` back to `true`: the pages stop asking search engines to ignore them, and the build gives them the list, in `sitemap.xml`. The title, the description and the image, one per language, that a messaging app shows when a link is pasted come from the same config; after changing that title or the site's colors, redraw the images with `pnpm preview-image`.
 
 If Cloudflare refuses the European jurisdiction for Durable Objects on your plan, set `DO_JURISDICTION` to `none` in `wrangler.jsonc` and adapt the configuration test. The R2 storage stays in the European Union; the Durable Objects, which hold only hashes, dates and, for a secret request, its encrypted keys and answer, are then no longer kept there.
 
 ## The dashboard
 
-`pnpm deploy:prod` also puts a private dashboard online, at `https://dashboard.<domain>`. It first says, in one sentence, whether anything needs your attention: the site no longer answers, visitors run into errors, the daily check failed or stopped, the daily limit is close, usage is out of the ordinary. It then shows the usage of the last thirty days, in numbers only, and erases a reported link without opening it. Its page asks GitHub without an account, which requires a public repository.
+`pnpm deploy:prod` also puts a private dashboard online, at `https://dashboard.<domain>`. It first says, in one sentence, whether anything needs your attention: the site no longer answers, visitors run into errors, the daily check failed or stopped, the daily limit is close, usage is out of the ordinary. It then shows the usage of the last thirty days, in numbers only, and erases a reported link without opening it. Its page queries GitHub without an account, which requires a public repository.
 
-It opens with the passkey and nothing else: no password, no email, no account to create. You create it once, and your password manager or your device keeps it. If you lose it, or want to change it, `pnpm passkey` gives a new link, using the Cloudflare token in the keychain. The new one replaces the old one and closes the open sessions.
+It opens with the passkey. There is no password and no account to create. You create it once, and your password manager or your device keeps it. If you lose it, or want to change it, `pnpm passkey` gives a new link, using the Cloudflare token in the keychain. The new one replaces the old one and closes the open sessions.
 
 ## Later versions
 
@@ -94,7 +94,7 @@ Every day, `.github/workflows/integrity.yml` verifies the signature of the lates
 
 ## Getting the original's fixes
 
-Your copy receives nothing by itself. Tell it once where the original is:
+Your copy does not update itself. Tell it once where the original is:
 
 ```bash
 git remote add upstream https://github.com/ronael/secret-share.git
@@ -110,18 +110,18 @@ git fetch --no-tags upstream && git diff main...upstream/main
 git merge upstream/main && pnpm install && pnpm check
 ```
 
-If there is a conflict, keep your values. The rest is an ordinary deployment.
+If there is a conflict, keep your values. Then deploy as usual.
 
 ## Publishing the command line tool
 
 A copy has nothing to publish: the original's tool works with it, through `--site https://<domain>` or the `READONCE_SITE` variable, and the one `pnpm build` prepares in `dist/cli` already knows your domain. To publish yours anyway, first give it a name of its own, in `cliConfig.command`, and rewrite `src/cli/README.md` and `src/cli/README.fr.md`: npm refuses a name that is taken.
 
-Deploying does not publish it: only you do. Raise `cliConfig.version` in `src/project/config/index.ts`, push to `main`, wait for a green CI, then, from a clean clone of that commit:
+Deploying the site does not publish it. That is up to you. Raise `cliConfig.version` in `src/project/config/index.ts`, push to `main`, wait for a green CI, then, from a clean clone of that commit:
 
 ```bash
 pnpm build && npm publish ./dist/cli
 ```
 
-The `./` matters: without it, npm would look for a GitHub repository named `dist/cli`.
+Don't forget the `./`, or npm would look for a GitHub repository named `dist/cli`.
 
-The first time, also add `npm install -g readonce` to the tool's two READMEs. The command is not there yet: as long as the name is not yours, someone else could take it, and it would install their package.
+The first time, also add `npm install -g readonce` to the tool's two READMEs. The command is not there yet, because someone else could take that name before you, and it would then install their package.

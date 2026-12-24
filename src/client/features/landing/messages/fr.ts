@@ -14,14 +14,14 @@ export function landingFr(f: Format) {
       lead: "Envoyez un mot de passe",
       soft: "sans le laisser traîner.",
       intro: "Vous envoyez un lien à la place du mot de passe. Il s'ouvre une seule fois, puis le mot de passe est effacé. Dans votre messagerie, il ne reste qu'un lien qui ne marche plus.",
-      facts: { free: "Gratuit, sans compte", encrypted: "Chiffré de bout en bout", europe: "Stocké en Europe", source: "Code public" },
+      facts: { free: "Gratuit, sans compte", encrypted: "Chiffré de bout en bout", europe: "Stocké en Europe", source: "Code source public" },
       learnMore: "Comment ça marche",
       /** Sous le formulaire : c'est parfois l'autre qui a le mot de passe. */
       receive: { question: "Vous attendez un mot de passe\u00a0?", action: "Demandez-\u2060le avec un lien" },
       viewSource: "Voir le code source",
     },
     demo: {
-      title: "Essayez ici",
+      title: "Exemple",
       nothingSent: "Rien n'est envoyé",
       label: "Votre secret",
       placeholder: "Écrivez quelque chose",
@@ -38,15 +38,15 @@ export function landingFr(f: Format) {
       items: [
         {
           title: "Vous collez le mot de passe",
-          body: "Avant de l'envoyer, votre navigateur le chiffre avec une clé tirée au hasard (AES-\u2060256). Nous ne recevons qu'une suite de caractères, que personne ne peut lire sans cette clé.",
+          body: "Votre navigateur (Chrome, Safari…) le chiffre avant l'envoi, avec une clé tirée au hasard (AES-\u2060256). Nous ne recevons qu'un texte illisible, sans la clé.",
         },
         {
           title: "Vous envoyez un lien temporaire",
-          body: "La clé est dans le lien, après le #. Un navigateur n'envoie jamais cette partie d'une adresse, donc nous ne la voyons pas. Vous gardez aussi un lien de suivi, pour savoir si l'autre a été ouvert, ou pour effacer le mot de passe si vous changez d'avis.",
+          body: "Votre destinataire reçoit la clé avec le lien, après le #. Les navigateurs n'envoient jamais cette partie aux sites, donc nous ne la voyons pas. Vous gardez aussi un lien de suivi, pour savoir si l'autre a été ouvert, ou pour tout effacer avant si vous vous êtes trompé de personne.",
         },
         {
           title: "Il s'ouvre une seule fois",
-          body: `Votre destinataire lit le mot de passe, et nous supprimons notre copie dès que son navigateur l'a reçu. Si personne n'ouvre le lien, nous la supprimons au bout du délai que vous avez choisi, de ${f.duration(shortest)} à ${f.duration(longest)}. {mail}, lui, reste dans les deux messageries tant que personne ne l'efface.`,
+          body: `Votre destinataire lit le mot de passe, et nous supprimons notre copie dès que son navigateur l'a reçu. Si personne n'ouvre le lien, nous la supprimons au bout du délai que vous avez choisi, de ${f.duration(shortest)} à ${f.duration(longest)}. {mail} reste dans les deux messageries tant que personne ne l'efface.`,
         },
       ],
     },
@@ -66,13 +66,13 @@ export function landingFr(f: Format) {
     /** Ce que voit la personne qui reçoit le lien. */
     received: {
       title: "Votre destinataire n'a rien à installer",
-      body: "Il clique sur un bouton et le mot de passe s'affiche, sans compte à créer. Si quelqu'un a ouvert le lien avant lui, la page le lui dit. Il vous prévient, et vous changez le mot de passe.",
+      body: "Dites-\u2060lui que le lien vient de vous. Il clique sur un bouton, sans compte, et copie le mot de passe avant de fermer la page. Si elle dit que le lien a déjà servi, changez le mot de passe.",
       /** L'essai à deux : les mots sont ceux de la vraie page, test/node/i18n.test.ts vérifie l'accord. */
       trial: {
         visitors: { recipient: "Votre destinataire", stranger: "Quelqu'un d'autre qui a le lien" },
         sealed: "Texte chiffré",
         decrypted: "Déchiffré sur cet appareil",
-        late: "Ce secret a déjà été lu. Il n'existe plus.",
+        late: "Ce lien a déjà servi et ne marche plus.",
         open: "Ouvrir le secret",
         outcomes: { read: "Lu", late: "Trop tard" },
         start: "Ouvrez le lien d'un côté, puis de l'autre.",
@@ -96,12 +96,12 @@ export function landingFr(f: Format) {
       sampleSize: f.size(2_600_000),
       rounded: "taille arrondie à 64\u00a0Ko près",
       chunks: (count: number) =>
-        `Le fichier part en ${count} morceaux de 64\u00a0Ko, chiffrés un par un. S'il en manque un, ou si quelqu'un en a modifié un, la personne qui ouvre le lien en est avertie.`,
+        `Le fichier part en ${count} morceaux de 64\u00a0Ko, chiffrés un par un, et arrive entier. S'il en manque un, ou si quelqu'un en a modifié un, la personne qui l'ouvre en est avertie.`,
     },
     /** Demander un secret, au lieu de l'envoyer. */
     ask: {
       title: "Quelqu'un doit vous envoyer un mot de passe\u00a0?",
-      body: "Envoyez-\u2060lui un lien. Il écrit le mot de passe sur la page qui s'ouvre, sans compte ni application, et personne d'autre que vous ne peut le lire.",
+      body: "Envoyez-\u2060lui un lien. Il écrit le mot de passe sur la page qui s'ouvre, sans compte ni application, et nous ne pouvons pas le lire.",
       action: "Demander un mot de passe",
       sample: "Wi-Fi du bureau\u00a0: tulipe-4821",
       links: {
@@ -111,7 +111,7 @@ export function landingFr(f: Format) {
     },
     server: {
       title: "Ce qu'un pirate trouverait chez nous",
-      record: "Voici tout ce que nous gardons d'un texte qui attend d'être lu",
+      record: "Il ne pourrait lire aucun secret. Voici tout ce que nous gardons d'un texte en attente",
       rows: {
         id: { label: "identifiant", note: "Tiré au hasard, il ne dit rien du contenu." },
         hash: { label: "empreinte", note: "Sert à vérifier que la personne a bien le lien." },
@@ -127,7 +127,7 @@ export function landingFr(f: Format) {
         "La clé, puisqu'elle est dans le lien",
         "La phrase de passe, si vous en avez mis une",
       ],
-      fullAccess: `Même en copiant toute la base, il ne pourrait lire aucun secret. Et une fois le lien ouvert, nous ne gardons pendant ${f.duration(projectConfig.limits.tombstoneSeconds)} qu'une ligne sans contenu, qui sert à dire pourquoi le lien ne marche plus.`,
+      fullAccess: `Une fois le lien ouvert, nous ne gardons pendant ${f.duration(projectConfig.limits.tombstoneSeconds)} qu'une ligne sans contenu, qui sert à dire pourquoi le lien ne marche plus.`,
       limitsTitle: "Ce que nous ne pouvons pas empêcher",
       limits: {
         device: {
@@ -144,11 +144,11 @@ export function landingFr(f: Format) {
         },
         traces: {
           title: "Notre hébergeur voit votre adresse IP",
-          body: "Cloudflare, qui est américain, voit l'adresse IP et l'heure de chaque visite, comme tout hébergeur. Nous n'en tenons aucun journal, et ni lui ni nous ne pouvons lire ce que vous envoyez.",
+          body: "Cloudflare, qui est américain, voit l'adresse IP et l'heure de chaque visite, comme tout hébergeur. Nous ne les enregistrons pas, et ni lui ni nous ne pouvons lire ce que vous envoyez.",
         },
       },
       /** Le chemin vers la page qui en dit plus (`pages.trust`). */
-      trust: "Comment vérifier un site comme le nôtre",
+      trust: "Qui tient ce site, et comment le vérifier",
     },
     proof: {
       title: "Regardez ce que nous recevons",
@@ -171,19 +171,19 @@ export function landingFr(f: Format) {
         action: "Lire le test",
       },
       daily: {
-        title: "Le site envoie-\u2060t-\u2060il bien le code publié\u00a0?",
+        title: "Le site est-\u2060il conforme à son code source\u00a0?",
         body: "Chaque jour, une machine de GitHub reconstruit le code public et compare chaque fichier à celui de ce site.",
         action: "Voir les contrôles",
       },
     },
     openSource: {
-      title: "Le code est public, vous pouvez le vérifier",
+      title: "Le code source du site est public",
       body: "Tout le code est sur GitHub, sous licence MIT. Ces commandes reconstruisent la dernière version et la comparent, fichier par fichier, à ce que le site vous envoie.",
       private: "Sur ce site, la création de secrets est réservée. Vous pouvez installer le vôtre sur votre propre compte Cloudflare.",
       viewSource: "Voir le code source",
       terminal: "Vérifier la version en ligne",
       /** Création réservée : le contrôle, qui n'a pas de compte, n'essaie aucun secret. */
-      expected: `Si tout va bien, la réponse dit que le site est conforme\u00a0: ses fichiers sont ceux que vous venez de construire, et ${projectConfig.creation === "public" ? "deux secrets d'essai ne s'y ouvrent qu'une fois" : "la page où l'on crée est fermée à qui n'est pas admis"}.`,
+      expected: `Si tout va bien, la réponse dit que le site est conforme. Ses fichiers sont ceux que vous venez de construire, et ${projectConfig.creation === "public" ? "deux secrets d'essai ne s'y sont ouverts qu'une fois" : "la page où l'on crée est fermée à qui n'est pas admis"}.`,
     },
     /** Le tableau court. Ses réponses sont dans src/project/comparison.ts. */
     compare: {

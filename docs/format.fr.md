@@ -144,7 +144,7 @@ Chacun fait 60 octets. `V` en fait 32, tirés au hasard à la création de la p
 
 ## L'API
 
-Du JSON sur HTTPS, à l'adresse même du site. Un corps en JSON demande `Content-Type: application/json` et fait 262 144 octets au plus. Dans le JSON et dans les en-têtes, les octets sont en base64url ; les fichiers chiffrés voyagent en octets bruts. Dès qu'il a un `id`, le secret, ou la demande, est désigné par un en-tête `Secret-Id: <id>`, jamais dans l'adresse. Toute méthode autre que GET demande un en-tête `Origin` égal à l'adresse du site, sans `/` à la fin : un navigateur le pose de lui-même, un programme doit l'ajouter. Ne suivez jamais une redirection : l'API n'en fait aucune, et elle emporterait un jeton ailleurs.
+Du JSON sur HTTPS, à l'adresse même du site. Un corps en JSON demande `Content-Type: application/json` et fait 262 144 octets au plus. Dans le JSON et dans les en-têtes, les octets sont en base64url ; les fichiers chiffrés sont envoyés en octets bruts. Dès qu'il a un `id`, le secret, ou la demande, est désigné par un en-tête `Secret-Id: <id>`, jamais dans l'adresse. Toute méthode autre que GET demande un en-tête `Origin` égal à l'adresse du site, sans `/` à la fin : un navigateur le pose de lui-même, un programme doit l'ajouter. Ne suivez jamais une redirection : l'API n'en fait aucune, et elle emporterait un jeton ailleurs.
 
 | Requête | Corps | Réponse |
 | --- | --- | --- |
@@ -169,7 +169,7 @@ Du JSON sur HTTPS, à l'adresse même du site. Un corps en JSON demande `Content
 
 ### Créer
 
-`ttlSeconds` vaut 3600, 86400 ou 604800. Prenez 604800 pour le secret qui répond à une demande : il doit être encore là quand la réponse est lue. Sans `followHash`, le secret ne pourra pas être repris.
+`ttlSeconds` vaut 3600, 86400 ou 604800. Prenez 604800 pour le secret qui répond à une demande : il doit être encore là quand la réponse est lue. Sans `followHash`, le secret ne pourra pas être retiré.
 
 Un fichier fait 100 032 352 octets chiffrés au plus. Il s'envoie en `partCount` morceaux de 8 390 656 octets (128 blocs), numérotés à partir de 1 ; le dernier contient ce qui reste, de 1 à 128 blocs. Chaque `PUT` donne la taille de son morceau dans `Content-Length`, et ne demande aucun jeton, pas plus que `complete`. Les morceaux partent dans n'importe quel ordre, et peuvent repartir quand la connexion lâche : les mêmes octets, jamais chiffrés de nouveau à partir d'un fichier qui a pu changer. `complete` fait alors exister le secret, dont la durée part de là ; rappelé après une réponse perdue, il donne la même. Tout cela dispose de 60 minutes après `POST /api/new/file`, et de `(partCount + 1) × 5` appels, ceux qui échouent et `complete` compris. Au-delà, la réponse est `gone`.
 
@@ -185,13 +185,13 @@ Un `openToken` faux reçoit `bad-token` avec `attemptsLeft` : 4, 3, 2, 1, puis 
 
 ### Suivre
 
-`withdraw` reprend un secret que personne n'a encore ouvert, et l'efface. Sa réponse dit ce que le secret est devenu, comme celle de `status` : `withdrawn`, ou par exemple `opened` s'il est trop tard.
+`withdraw` efface un secret que personne n'a encore ouvert. Sa réponse dit ce que le secret est devenu, comme celle de `status` : `withdrawn`, ou par exemple `opened` s'il est trop tard.
 
 ### Demander
 
 Une demande attend une réponse pendant 7 jours, puis la réponse attend 7 jours d'être lue. Un jeton faux n'y coûte rien, pas plus qu'un jeton de suivi faux : `bad-token` vient alors sans `attemptsLeft`. `unlock` est la seule exception.
 
-Seule la première réponse est gardée. La même, renvoyée à l'octet près, est acceptée ; une autre reçoit `conflict`, et mieux vaut reprendre avec `withdraw` le secret qu'elle annonçait, puisque personne ne le lira. `collect` s'appelle autant de fois qu'on veut, et n'efface rien. `cancel` met fin à une demande qui attend encore ; une réponse déjà là y reste.
+Seule la première réponse est gardée. La même, renvoyée à l'octet près, est acceptée ; une autre reçoit `conflict`, et mieux vaut effacer avec `withdraw` le secret qu'elle annonçait, puisque personne ne le lira. `collect` s'appelle autant de fois qu'on veut, et n'efface rien. `cancel` met fin à une demande qui attend encore ; une réponse déjà là y reste.
 
 `spare-key` dépose un double, à tout moment ; un nouveau remplace celui de la même sorte. Tant que la demande est là, `status` et `collect` ont deux membres de plus s'il y en a : `passkey`, qui est ce double, et `passphrase`, qui vaut `true`. `unlock` rend l'autre. Chaque jeton faux y compte, comme pour `open` : `bad-token` vient avec `attemptsLeft`, et à 0 ce double est effacé, mais pas la demande. `passphrase` vaut alors `false`, jusqu'à ce qu'un nouveau soit déposé : dites à la personne que sa phrase n'ouvre plus rien.
 

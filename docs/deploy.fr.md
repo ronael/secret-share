@@ -2,7 +2,7 @@
 
 [English](deploy.md) · Français
 
-La mise en ligne part de votre poste, et son script parle la langue du système, français ou anglais. Aucun secret n'est dans le dépôt : le jeton Cloudflare vit dans le trousseau macOS. Sur une autre plateforme, adaptez `cloudflareEnv` dans `scripts/cloudflare.mjs` à votre gestionnaire de secrets.
+Vous mettez le site en ligne depuis votre ordinateur, avec un script qui s'affiche dans la langue du système, français ou anglais. Aucun secret n'est dans le dépôt, et le jeton Cloudflare est rangé dans le trousseau macOS. Sur une autre plateforme, adaptez `cloudflareEnv` dans `scripts/cloudflare.mjs` à votre gestionnaire de secrets.
 
 Il vous faut un compte GitHub, un nom de domaine et, sur ce poste, Node et pnpm (voir [« Essayer en local »](../README.fr.md#essayer-en-local)), Google Chrome, GnuPG et la ligne de commande de GitHub, connectée (`gh auth login`).
 
@@ -15,7 +15,7 @@ Il vous faut un compte GitHub, un nom de domaine et, sur ce poste, Node et pnpm 
 3. Forkez ce dépôt sur GitHub, en laissant cochée la case « Copy the `main` branch only ». Dans l'onglet Actions, activez les workflows, que GitHub laisse éteints sur un fork : la CI tourne ensuite à chaque commit sur `main`. Clonez votre fork, puis lancez `pnpm install`. Les étiquettes `deploy-…` de l'original, signées par une autre clé que la vôtre, arrêteraient la mise en ligne : si votre fork les a quand même, `git push --delete origin $(git tag --list 'deploy-*')` les retire.
 4. Choisissez qui peut créer des secrets, avec `projectConfig.creation` dans `src/project/config/index.ts`.
    - `"public"`, le réglage livré : tout le monde, depuis la page d'accueil, au plus 10 secrets ou demandes de secret par minute et par adresse IP, et 3 000 par jour pour tout le service, dont 20 Go de fichiers ; quand ce plafond approche, chaque connexion n'a plus droit qu'à une part. Les nombres se règlent dans `limits.creationsPerMinute` (et `ratelimits` de `wrangler.jsonc`, un test vérifie l'accord), dans `limits.daily` et dans `limits.lineShares` ; un test refuse un plafond du jour trop haut pour l'offre gratuite. Il faut alors une adresse où signaler un lien abusif, dans `contact.abuse` : le routage d'e-mails de Cloudflare peut faire suivre `abuse@<domaine>` vers votre boîte, et `pnpm neutralize` efface un secret signalé sans l'ouvrir ; une demande de secret s'efface depuis le tableau de bord. Lisez d'abord ce que cela engage, dans [security.fr.md](security.fr.md#création-ouverte-à-tous).
-   - `"private"` : seulement les personnes que Cloudflare Access admet, sur `/new` ; la page d'accueil propose alors un essai qui ne transmet rien. Dans Zero Trust, créez l'équipe : même pour l'offre gratuite, de 50 personnes, Cloudflare demande un moyen de paiement, sans rien débiter. Créez ensuite une application « Self-hosted » sur les chemins `<domaine>/new` et `<domaine>/api/new`, avec une règle qui n'admet que les personnes autorisées à créer des secrets. Notez l'« Application Audience (AUD) Tag ». Le Worker vérifie lui-même le jeton d'Access : une erreur de réglage bloque la création, elle ne l'ouvre pas. Le contrôle du site en ligne, qui n'a pas de compte, ne crée alors aucun secret : il vérifie seulement que `/new` ne s'ouvre pas à tout le monde.
+   - `"private"` : seulement les personnes que Cloudflare Access admet, sur `/new` ; la page d'accueil propose alors un essai qui ne transmet rien. Dans Zero Trust, créez l'équipe : même pour l'offre gratuite, de 50 personnes, Cloudflare demande un moyen de paiement, sans rien débiter. Créez ensuite une application « Self-hosted » sur les chemins `<domaine>/new` et `<domaine>/api/new`, avec une règle qui n'admet que les personnes autorisées à créer des secrets. Notez l'« Application Audience (AUD) Tag ». Le Worker vérifie lui-même le jeton d'Access : si un réglage est faux, la création reste fermée. Le contrôle du site en ligne, qui n'a pas de compte, ne crée alors aucun secret : il vérifie seulement que `/new` ne s'ouvre pas à tout le monde.
 5. Remplacez les valeurs de l'instance d'origine par les vôtres. Une valeur oubliée reste celle de l'auteur : vos fichiers, vos visiteurs ou vos signalements iraient chez lui.
 
    | Fichier | Ce que vous y mettez |
@@ -70,7 +70,7 @@ Il vous faut un compte GitHub, un nom de domaine et, sur ce poste, Node et pnpm 
     pnpm deploy:prod
     ```
 
-    La première fois, le script vous demande aussi un nom en `workers.dev`, public : Cloudflare en exige un de chaque compte avant tout envoi, même si le site ne s'en sert pas. Attendez la fin pour ouvrir le site : demandée trop tôt, une adresse toute neuve reste introuvable une demi-heure sur votre réseau.
+    La première fois, le script vous demande aussi un nom en `workers.dev`, qui sera public. Cloudflare en exige un de chaque compte avant tout envoi, même si le site ne s'en sert pas. Attendez la fin pour ouvrir le site, car une adresse toute neuve demandée trop tôt reste introuvable une demi-heure sur votre réseau.
 11. Le tableau de bord part en dernier, une fois le site en ligne et contrôlé, et le script affiche alors un lien. Ouvrez-le dans le navigateur où vous voulez créer la passkey : il ne sert qu'une fois, dans l'heure.
 12. Activez le contrôle quotidien, « Live site integrity », sur sa propre page de l'onglet Actions : GitHub l'éteint à part sur un fork. Avant la mise en ligne, il échouerait chaque jour.
 13. Le site ne répond qu'en HTTPS et demande aux navigateurs de ne plus jamais l'appeler autrement. Pour que ce soit vrai dès la toute première visite, proposez le domaine sur <https://hstspreload.org>. Faites-le seulement si tous ses sous-domaines resteront en HTTPS : en sortir prend des mois.
@@ -82,7 +82,7 @@ Si Cloudflare refuse la juridiction européenne des Durable Objects sur votre of
 
 `pnpm deploy:prod` met aussi en ligne un tableau de bord privé, à l'adresse `https://dashboard.<domaine>`. Il dit d'abord, en une phrase, si quelque chose demande votre attention : le site ne répond plus, des visiteurs rencontrent des erreurs, le contrôle quotidien a échoué ou s'est arrêté, la limite du jour approche, l'usage sort de l'ordinaire. Il montre ensuite l'usage des trente derniers jours, en nombres seulement, et efface un lien signalé sans l'ouvrir. Sa page interroge GitHub sans compte, ce qui demande un dépôt public.
 
-Il s'ouvre avec la passkey, et rien d'autre : ni mot de passe, ni courriel, ni compte à créer. Vous la créez une fois, et votre gestionnaire de mots de passe ou votre appareil la garde. Si vous la perdez, ou pour en changer, `pnpm passkey` donne un nouveau lien, avec le jeton Cloudflare du trousseau. La nouvelle remplace l'ancienne et ferme les sessions ouvertes.
+Il s'ouvre avec la passkey. Il n'y a ni mot de passe, ni compte à créer. Vous la créez une fois, et votre gestionnaire de mots de passe ou votre appareil la garde. Si vous la perdez, ou pour en changer, `pnpm passkey` donne un nouveau lien, avec le jeton Cloudflare du trousseau. La nouvelle remplace l'ancienne et ferme les sessions ouvertes.
 
 ## Les versions suivantes
 
@@ -94,7 +94,7 @@ Chaque jour, `.github/workflows/integrity.yml` vérifie la signature du dernier 
 
 ## Recevoir les corrections de l'original
 
-Votre copie ne reçoit rien d'elle-même. Dites-lui une fois où est l'original :
+Votre copie ne se met pas à jour toute seule. Indiquez-lui une fois où est l'original :
 
 ```bash
 git remote add upstream https://github.com/ronael/secret-share.git
@@ -110,18 +110,18 @@ git fetch --no-tags upstream && git diff main...upstream/main
 git merge upstream/main && pnpm install && pnpm check
 ```
 
-S'il y a un conflit, gardez vos valeurs. La suite est une mise en ligne ordinaire.
+S'il y a un conflit, gardez vos valeurs. Ensuite, mettez le site en ligne comme d'habitude.
 
 ## Publier l'outil en ligne de commande
 
 Une copie n'a rien à publier : l'outil de l'original marche avec elle, par `--site https://<domaine>` ou la variable `READONCE_SITE`, et celui que `pnpm build` prépare dans `dist/cli` connaît déjà votre domaine. Pour publier quand même le vôtre, donnez-lui d'abord un nom à lui, dans `cliConfig.command`, et réécrivez `src/cli/README.md` et `src/cli/README.fr.md` : npm refuse un nom déjà pris.
 
-La mise en ligne ne le publie pas, vous seul le faites. Augmentez `cliConfig.version` dans `src/project/config/index.ts`, poussez sur `main`, attendez la CI verte, puis, depuis un clone propre de ce commit :
+La mise en ligne du site ne le publie pas, c'est à vous de le faire. Augmentez `cliConfig.version` dans `src/project/config/index.ts`, poussez sur `main`, attendez la CI verte, puis, depuis un clone propre de ce commit :
 
 ```bash
 pnpm build && npm publish ./dist/cli
 ```
 
-Le `./` compte : sans lui, npm chercherait un dépôt GitHub nommé `dist/cli`.
+N'oubliez pas le `./`, sinon npm chercherait un dépôt GitHub nommé `dist/cli`.
 
-La première fois, ajoutez aussi `npm install -g readonce` aux deux README de l'outil. La commande n'y est pas encore : tant que le nom n'est pas à vous, quelqu'un d'autre pourrait le prendre, et elle installerait son paquet.
+La première fois, ajoutez aussi `npm install -g readonce` aux deux README de l'outil. La commande n'y est pas encore, parce que quelqu'un d'autre pourrait prendre ce nom avant vous, et elle installerait alors son paquet.
