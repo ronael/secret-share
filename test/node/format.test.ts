@@ -161,6 +161,16 @@ describe("format v1", () => {
     expect(header).toEqual({ name: "a.txt", type: "", size: 4 });
     expect(await blob.text()).toBe("4721");
   });
+
+  it("refuse dès le premier bloc un en-tête de plus de 4 096 octets, ou qui annonce plus de 100 Mo", async () => {
+    const keys = await deriveSecretKeys(new Uint8Array(MASTER));
+    const json = (name: string, size: number) => JSON.stringify({ name, type: "", size });
+    const longest = "a".repeat(4_096 - json("", 0).length);
+    // Le second bloc arrive, donc le premier s'ouvre : le reste du fichier n'est pas attendu.
+    const begin = (header: string) => new FileDecryptor(keys).push(sealFile(framed(header.length, header, 2)));
+    for (const header of [json(longest, 0), json("a", 100_000_000)]) await expect(begin(header)).resolves.toBeUndefined();
+    for (const header of [json(`${longest}a`, 0), json("a", 100_000_001)]) await expect(begin(header)).rejects.toMatchObject({ code: "corrupt" });
+  });
 });
 
 const published = (file: string) => new Uint8Array(readFileSync(new URL(`../../docs/${file}`, import.meta.url)));
