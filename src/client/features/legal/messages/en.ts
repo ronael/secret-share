@@ -57,7 +57,7 @@ export function legalEn(): LegalMessages {
         },
         {
           term: "Your IP address",
-          text: `Only when you create a secret or a request, it keys the counter that limits everyone to ${limits.creationsPerMinute} creations a minute. Cloudflare keeps that counter for a minute; the service never writes it down.`,
+          text: `Only when you create a secret or a request, it keys the counter that limits everyone to ${limits.creationsPerMinute} creations a minute. Cloudflare keeps that counter for a minute; the service never writes this address down. On busy days, it works out a number from it, so that a single connection cannot take all the room. Thousands of addresses get the same one, it changes every day, and it is erased at midnight (UTC).`,
         },
         {
           term: "Nothing else",

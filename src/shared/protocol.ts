@@ -224,6 +224,7 @@ export type ErrorCode =
   | "too-large"
   | "rate-limited"
   | "daily-limit"
+  | "line-limit"
   | "not-found"
   | "unavailable";
 

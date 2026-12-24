@@ -101,6 +101,7 @@ const CREATION_PROBLEMS: Record<CreationProblem, true> = {
   "session-expired": true,
   "rate-limited": true,
   "daily-limit": true,
+  "line-limit": true,
   ...SERVICE_PROBLEMS,
 };
 const CREATE_PROBLEMS: Record<CreateProblem, true> = {

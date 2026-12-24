@@ -109,7 +109,7 @@ describe("demander un secret", () => {
     expect(store.get().phase).toEqual({ name: "start", creating: false, problem: "network" });
     requests.offline = false;
     const create = vi.spyOn(requests, "create");
-    for (const problem of ["daily-limit", "rate-limited", "throttled", "quota", "blocked", "session-expired"] as const) {
+    for (const problem of ["daily-limit", "line-limit", "rate-limited", "throttled", "quota", "blocked", "session-expired"] as const) {
       create.mockRejectedValueOnce(new ApiError(problem, 503));
       await store.create();
       expect(store.get().phase).toMatchObject({ problem });

@@ -180,12 +180,25 @@ describe("configuration", () => {
     // essais ratés compris, une pour compter cette fin dans les totaux du jour, 3 par morceau
     // de fichier, dont son volume au compteur du jour, et une par erreur que le service compte
     // encore : l'offre en permet 100 000 par jour. Au pire, un script renvoie le même petit morceau
-    // tant que le volume du jour l'accepte ; ensuite, un morceau refusé n'écrit rien.
+    // tant que le volume du jour l'accepte ; ensuite, un morceau refusé n'écrit rien. Compter la part
+    // de chaque connexion n'en ajoute que 3 par jour, pour l'effacer à minuit.
     const parts = Math.ceil(bytes / countedPartMinBytes);
-    expect(creations * 21 + parts * 3 + countedFailures).toBeLessThan(100_000);
+    expect(creations * 21 + parts * 3 + countedFailures + 3).toBeLessThan(100_000);
     // Environ 12 Ko pendant tout ce temps, un jour de plus pour l'arrondi, pour 5 Go en tout.
     const seconds = Math.max(...projectConfig.ttl.optionsSeconds) + projectConfig.limits.tombstoneSeconds + 24 * 3600;
     expect(creations * (seconds / (24 * 3600)) * 12 * 1024).toBeLessThan(5_000_000_000);
+  });
+
+  it("resserre la part de chaque connexion à mesure que la journée se remplit, sans couper un fichier commencé", () => {
+    const { daily, lineShares, linePartsBeyondShare } = projectConfig.limits;
+    for (const [index, { from, share }] of lineShares.entries()) {
+      const next = lineShares[index + 1];
+      expect(next === undefined || (next.from > from && next.share < share), String(from)).toBe(true);
+    }
+    expect(linePartsBeyondShare).toBeGreaterThanOrEqual(partCountFor(FILE_CIPHERTEXT_MAX_BYTES));
+    // Combien de connexions il faut pour fermer la création : docs/security.fr.md en annonce plus de 260.
+    const needed = lineShares.reduce((lines, { from, share }, index) => lines + (daily.creations * ((lineShares[index + 1]?.from ?? 1) - from)) / share, 0);
+    expect(needed).toBeGreaterThan(260);
   });
 
   it("laisse au navigateur tous ses essais pour envoyer un morceau", () => {

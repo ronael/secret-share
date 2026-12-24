@@ -210,6 +210,7 @@ An error has the body `{error, attemptsLeft?, reason?}`. Go by `error`: two code
 | `conflict` | 409 | the request already has another answer, or a part of the file is missing |
 | `too-large` | 413 | the file or the body is too large |
 | `rate-limited` | 429 | too many creations in a minute from this internet connection; wait for `Retry-After`, in seconds |
+| `line-limit` | 429 | too many creations today from this internet connection, on a day when the site is getting close to what it accepts; wait for `Retry-After`, in seconds, or use another connection |
 | `daily-limit` | 503 | the site has reached what it accepts in a day; wait for `Retry-After`, in seconds |
 | `unavailable` | 503 | something failed on the server, and nothing was lost: try again a little later |
 

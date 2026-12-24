@@ -195,6 +195,12 @@ describe("réponse refusée", () => {
     }
   });
 
+  it("reconnaît le refus d'une connexion qui a eu sa part de la journée ; un code plus récent qu'elle se lit comme le quota du jour", async () => {
+    expect((await errorFrom(answers({ error: "line-limit" }, 429))).code).toBe("line-limit");
+    // Une page ouverte avant une mise en ligne dit ainsi de revenir le lendemain, ce qui reste vrai.
+    expect((await errorFrom(answers({ error: "later-limit" }, 429))).code).toBe("quota");
+  });
+
   it("lit un 403 sans JSON comme un refus du pare-feu, sans parler de session quand la création est ouverte", async () => {
     expect(projectConfig.creation).toBe("public");
     expect((await errorFrom(() => Promise.resolve(new Response("<html>Blocked</html>", { status: 403 })))).code).toBe("blocked");

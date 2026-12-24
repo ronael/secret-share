@@ -2,7 +2,7 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NodeFiles } from "../../../src/cli/adapters/node-files";
 import type { Tools } from "../../../src/cli/commands/command";
 import { EXIT } from "../../../src/cli/exit";
@@ -21,7 +21,10 @@ beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), "outil-"));
   server = new MemorySecretServer();
 });
-afterEach(() => rmSync(folder, { recursive: true, force: true }));
+afterEach(() => {
+  rmSync(folder, { recursive: true, force: true });
+  vi.restoreAllMocks();
+});
 
 const type = (args: string[], situation?: Situation) => typeOn({ secrets: server, requests: new MemoryRequestServer(server) }, args, situation);
 
@@ -169,6 +172,16 @@ describe("envoyer", () => {
     expect(exit).toBe(EXIT.network);
     expect(said).toBe(texts.site.follow.problem("network"));
     expect(terminal.output).toBe("");
+  });
+
+  it("dit quand revenir à qui a trop créé, un secret comme une demande", async () => {
+    const { ask, create } = texts.site;
+    vi.spyOn(MemoryRequestServer.prototype, "create").mockImplementation(() => Promise.reject(new ApiError("line-limit", 429)));
+    expect(await type(["request"])).toMatchObject({ exit: EXIT.refused, said: ask.creationProblem("line-limit") });
+    for (const limit of ["rate-limited", "daily-limit", "line-limit"] as const) {
+      server.createText = () => Promise.reject(new ApiError(limit, 429));
+      expect(await type(["send"], { piped: "a" }), limit).toMatchObject({ exit: EXIT.refused, said: create.problem(limit, { mode: "text", bytes: 0, fileName: "" }) });
+    }
   });
 
   it("n'accuse pas la connexion quand c'est le service qui ne va pas", async () => {

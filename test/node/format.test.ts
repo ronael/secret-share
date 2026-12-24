@@ -256,6 +256,7 @@ const ERROR_CODES = Object.keys({
   "too-large": true,
   "rate-limited": true,
   "daily-limit": true,
+  "line-limit": true,
   "not-found": true,
   unavailable: true,
 } satisfies Record<ErrorCode, true>) as ErrorCode[];

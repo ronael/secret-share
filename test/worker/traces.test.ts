@@ -112,7 +112,7 @@ describe("traces laissées dans le stockage", () => {
 
   it("n'écrit rien dans le compteur du jour pour une création refusée", async () => {
     const budget = env.DAILY_BUDGET.get(env.DAILY_BUDGET.idFromName("jour sans création"));
-    expect(await budget.reserve(1, { creations: 0, bytes: 1 })).toBe(false);
+    expect(await budget.reserve(1, { creations: 0, bytes: 1 })).toBe("daily-limit");
     expect(await footprint(budget)).toEqual(NOTHING);
   });
 });

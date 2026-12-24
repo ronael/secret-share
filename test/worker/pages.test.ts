@@ -1,4 +1,3 @@
-import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import { deriveSecretKeys, encryptText, newMasterSecret, newRequest } from "../../src/crypto";
@@ -7,8 +6,9 @@ import { toBase64Url } from "../../src/shared/base64url";
 import { ENCRYPTED_RECORD_BYTES, PART_BYTES } from "../../src/shared/layout";
 import { SECURITY_HEADERS } from "../../src/shared/security-headers";
 import { secondsToNextUtcDay } from "../../src/worker/http";
-import { countedBytes, type DailyUsage, USAGE_KEY } from "../../src/worker/daily-budget";
-import { createWorker, creationLimitKey } from "../../src/worker/index";
+import { countedBytes, type DailyUsage } from "../../src/worker/daily-budget";
+import { createWorker } from "../../src/worker/index";
+import { creationLimitKey } from "../../src/worker/line";
 import { dailyBudget } from "../../src/worker/objects";
 import { call, JSON_HEADERS, postJson, randomToken, REMOTE, storedRecord } from "./support";
 
@@ -227,8 +227,9 @@ describe("création ouverte", () => {
   });
 
   /** Ce que le compteur du jour a déjà compté, d'autres tests compris. */
-  function usedToday() {
-    return runInDurableObject(dailyBudget(env), (_budget, { storage }) => storage.kv.get<DailyUsage>(USAGE_KEY) ?? { creations: 0, requests: 0, bytes: 0 });
+  async function usedToday(): Promise<DailyUsage> {
+    const totals = await dailyBudget(env).totals();
+    return { creations: totals?.creations ?? 0, requests: totals?.requests ?? 0, bytes: totals?.bytes ?? 0 };
   }
 
   it("refuse toute création au-delà du plafond du jour, d'où qu'elle vienne, demande de secret comprise", async () => {

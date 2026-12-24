@@ -97,7 +97,7 @@ describe("totaux du jour", () => {
     const part = projectConfig.limits.countedPartMinBytes;
     const limits = { creations: 3, bytes: part };
     expect([await budget.reserveRequest(limits), await budget.reserve(part, limits), await budget.reserveRequest(limits)]).toEqual([true, true, true]);
-    expect([await budget.reserve(0, limits), await budget.reserveRequest(limits)]).toEqual([false, false]);
+    expect([await budget.reserve(0, limits), await budget.reserveRequest(limits)]).toEqual(["daily-limit", "daily-limit"]);
     // Un morceau de fichier qui arrive n'efface rien de ce qui est déjà compté.
     expect(await budget.receive(part, limits)).toBe(true);
     expect(await budget.totals()).toMatchObject({ creations: 1, requests: 2, bytes: part });
@@ -110,7 +110,7 @@ describe("totaux du jour", () => {
     expect(await budget.totals()).toMatchObject({ creations: 4, requests: 0, bytes: 7 });
     expect(await budget.reserveRequest({ creations: 5, bytes: 7 })).toBe(true);
     expect(await budget.totals()).toMatchObject({ creations: 4, requests: 1, bytes: 7 });
-    expect(await budget.reserve(0, { creations: 5, bytes: 7 })).toBe(false);
+    expect(await budget.reserve(0, { creations: 5, bytes: 7 })).toBe("daily-limit");
   });
 
   it("compte une seule fois un secret ouvert dont R2 tarde à effacer le contenu", async () => {

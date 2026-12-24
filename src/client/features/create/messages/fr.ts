@@ -109,6 +109,8 @@ export function createFr(f: Format) {
             ? `Le service a reçu trop de secrets aujourd'hui. Réessayez ${reopens}.`
             : `Le service ne prend plus de fichiers aujourd'hui. Réessayez ${reopens}.`;
         }
+        case "line-limit":
+          return `Beaucoup de secrets ont été créés aujourd'hui depuis cette connexion. Réessayez ${f.deadline(nextUtcDay(Date.now()))}, ou depuis une autre connexion.`;
         case "quota":
           return `Le service a atteint sa limite de requêtes du jour. Il rouvre ${f.deadline(nextUtcDay(Date.now()))}.`;
         case "network":

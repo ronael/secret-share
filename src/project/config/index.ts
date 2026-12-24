@@ -240,6 +240,20 @@ export const projectConfig = {
      */
     countedPartMinBytes: 2 * 1000 * 1000,
     /**
+     * Ce qu'une même connexion peut prendre de cette journée, quand la création est ouverte à tous :
+     * sans cela, une seule la fermerait à tout le monde. `from` : la part du plafond déjà prise, de 0
+     * à 1, à partir de laquelle `share` s'applique ; avant la première, rien n'est compté. Un texte ou
+     * une demande prend une place, un fichier une aussi, et une de plus par morceau envoyé : 13 pour
+     * 100 Mo. À relever avec le plafond : pour 20 000 créations, 200, 50 et 10.
+     */
+    lineShares: [
+      { from: 0.1, share: 30 },
+      { from: 0.5, share: 10 },
+      { from: 0.75, share: 5 },
+    ],
+    /** Morceaux qu'un fichier commencé peut envoyer au-delà de cette part : les 12 d'un fichier de 100 Mo, et quelques renvois. */
+    linePartsBeyondShare: 15,
+    /**
      * Vie d'une demande de secret : le temps d'attendre une réponse, puis de la lire. C'est
      * aussi la durée de vie du secret qui y répond, donc l'une de `ttl.optionsSeconds`.
      */

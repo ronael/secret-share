@@ -6,6 +6,7 @@
  */
 import { projectConfig, publicPages } from "../project/config/index";
 import type { FailedAction } from "../shared/daily-totals";
+import { utcDay } from "../shared/day";
 import {
   FILE_CIPHERTEXT_MAX_BYTES,
   isValidFileCiphertextSize,
@@ -25,7 +26,7 @@ import {
 } from "../shared/protocol";
 import { assetCacheControl, PAGE_CACHE_CONTROL } from "../shared/security-headers";
 import { AccessKeyCache, verifyAccessJwt } from "./access";
-import type { DailyLimits } from "./daily-budget";
+import type { DailyLimits, DailyTerms } from "./daily-budget";
 import {
   binaryField,
   errorResponse,
@@ -41,6 +42,7 @@ import {
   tokenField,
   withHeaders,
 } from "./http";
+import { creationLimitKey, lineNumber } from "./line";
 import { box, dailyBudget } from "./objects";
 import { answerRequest, cancelRequest, collectAnswer, createRequest, keepSpareKey, readNewRequest, requestStatus, unlockRequest } from "./request-routes";
 
@@ -70,9 +72,10 @@ export interface WorkerOptions {
   readonly daily: DailyLimits;
 }
 
-/** Compte le secret dans le plafond du jour (`fileBytes` : 0 pour un texte), ou le refuse si ce plafond est atteint. */
-async function withinDailyBudget(env: Env, fileBytes: number, limits: DailyLimits): Promise<void> {
-  if (!(await dailyBudget(env).reserve(fileBytes, limits))) throw new HttpError("daily-limit");
+/** Compte le secret dans la journée (`fileBytes` : 0 pour un texte), ou le refuse si elle est pleine, ou si cette connexion y a déjà pris sa part. */
+async function withinDailyBudget(env: Env, fileBytes: number, daily: DailyTerms): Promise<void> {
+  const counted = await dailyBudget(env).reserve(fileBytes, daily);
+  if (counted !== true) throw new HttpError(counted);
 }
 
 /** Création réservée : jeton Access valide, sauf en développement local explicite. */
@@ -88,31 +91,10 @@ async function isCreator(request: Request, url: URL, env: WorkerEnv): Promise<bo
   return identity !== null;
 }
 
-/**
- * Création ouverte : quelques secrets par minute et par ligne internet. L'adresse ne
- * sert que de clé au compteur de Cloudflare ; le Worker ne la garde ni ne la journalise.
- */
-async function withinCreationLimit(request: Request, env: Env): Promise<void> {
-  const address = request.headers.get("CF-Connecting-IP") ?? "local";
+/** Création ouverte : quelques secrets par minute et par ligne internet. */
+async function withinCreationLimit(address: string, env: Env): Promise<void> {
   const { success } = await env.CREATION_LIMIT.limit({ key: creationLimitKey(address) });
   if (!success) throw new HttpError("rate-limited");
-}
-
-/**
- * La clé du compteur pour une adresse. Un abonné IPv6 reçoit tout un bloc, un /56 le plus
- * souvent (RIPE-690), soit 256 réseaux /64, et peut changer d'adresse à chaque requête : en
- * IPv6, c'est ce bloc qui compte. Une adresse IPv4, même écrite en IPv6 (::ffff:203.0.113.7),
- * compte telle quelle.
- */
-export function creationLimitKey(address: string): string {
-  if (!address.includes(":") || address.includes(".")) return address;
-  const [head = "", tail] = address.toLowerCase().split("::");
-  const left = head === "" ? [] : head.split(":");
-  const right = tail === undefined || tail === "" ? [] : tail.split(":");
-  const groups = tail === undefined ? left : [...left, ...Array<string>(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right];
-  // 56 bits : trois groupes, et les deux premiers chiffres du quatrième.
-  const fourth = `${(groups[3] ?? "0").padStart(4, "0").slice(0, 2)}00`;
-  return `${[...groups.slice(0, 3), fourth].map((group) => group.replace(/^0+(?=.)/, "")).join(":")}::/56`;
 }
 
 function isTtl(value: unknown): value is number {
@@ -138,7 +120,7 @@ function announced(body: unknown): { tokenHash: string; followHash: string | nul
   return { tokenHash: tokenField(body, "tokenHash"), followHash, ttlSeconds };
 }
 
-async function newText(request: Request, env: Env, daily: DailyLimits): Promise<Response> {
+async function newText(request: Request, env: Env, daily: DailyTerms): Promise<Response> {
   const body = await readJson(request);
   const common = announced(body);
   const ciphertext = binaryField(body, "ciphertext");
@@ -151,7 +133,7 @@ async function newText(request: Request, env: Env, daily: DailyLimits): Promise<
   return jsonResponse({ id, expiresAt: result.expiresAt ?? 0 } satisfies CreatedResponse, 201);
 }
 
-async function newFile(request: Request, env: Env, daily: DailyLimits): Promise<Response> {
+async function newFile(request: Request, env: Env, daily: DailyTerms): Promise<Response> {
   const body = await readJson(request);
   const common = announced(body);
   const size = field(body, "size");
@@ -166,7 +148,7 @@ async function newFile(request: Request, env: Env, daily: DailyLimits): Promise<
   return jsonResponse({ id } satisfies StartedFileResponse, 201);
 }
 
-async function uploadPart(request: Request, env: Env, id: string, partNumber: number, daily: DailyLimits): Promise<Response> {
+async function uploadPart(request: Request, env: Env, id: string, partNumber: number, daily: DailyTerms): Promise<Response> {
   const length = Number(request.headers.get("Content-Length") ?? "NaN");
   if (!Number.isSafeInteger(length) || request.body === null) throw new HttpError("invalid-request");
   const stub = box(env, id);
@@ -247,9 +229,10 @@ async function withdrawSecret(request: Request, env: Env, id: string): Promise<R
 }
 
 /** Une demande de secret tient sous les mêmes plafonds qu'un secret : elle occupe autant de place, et se répète aussi vite. */
-async function newRequest(request: Request, env: Env, daily: DailyLimits): Promise<Response> {
+async function newRequest(request: Request, env: Env, daily: DailyTerms): Promise<Response> {
   const input = readNewRequest(await readJson(request));
-  if (!(await dailyBudget(env).reserveRequest(daily))) throw new HttpError("daily-limit");
+  const counted = await dailyBudget(env).reserveRequest(daily);
+  if (counted !== true) throw new HttpError(counted);
   return createRequest(env, input);
 }
 
@@ -258,25 +241,28 @@ const CREATIONS: readonly string[] = [`POST ${apiPaths.newText}`, `POST ${apiPat
 
 async function create(request: Request, url: URL, env: WorkerEnv, options: WorkerOptions): Promise<Response> {
   const asked = `${request.method} ${url.pathname}`;
+  let daily: DailyTerms = options.daily;
   if (options.creation === "private") {
     if (!(await isCreator(request, url, env))) throw new HttpError("unauthorized");
-  } else if (CREATIONS.includes(asked)) {
-    // Seul le début d'une création compte : les morceaux d'un fichier suivent sans limite.
-    await withinCreationLimit(request, env);
+  } else {
+    const address = request.headers.get("CF-Connecting-IP") ?? "local";
+    // Dans la minute, seul le début d'une création compte : les morceaux d'un fichier suivent.
+    if (CREATIONS.includes(asked)) await withinCreationLimit(address, env);
+    daily = { ...daily, line: await lineNumber(address, utcDay(Date.now())) };
   }
   switch (asked) {
     case `POST ${apiPaths.newText}`:
-      return newText(request, env, options.daily);
+      return newText(request, env, daily);
     case `POST ${apiPaths.newFile}`:
-      return newFile(request, env, options.daily);
+      return newFile(request, env, daily);
     case `POST ${apiPaths.newRequest}`:
-      return newRequest(request, env, options.daily);
+      return newRequest(request, env, daily);
     case `POST ${apiPaths.fileComplete}`:
       return completeFile(env, targetId(request));
   }
   const part = PART_PATH.exec(url.pathname)?.[1];
   if (part === undefined || request.method !== "PUT") throw new HttpError("not-found");
-  return uploadPart(request, env, targetId(request), Number(part), options.daily);
+  return uploadPart(request, env, targetId(request), Number(part), daily);
 }
 
 async function route(request: Request, url: URL, env: WorkerEnv, options: WorkerOptions): Promise<Response> {

@@ -38,10 +38,10 @@ export function unrecognized(said: string): (error: unknown) => never {
 }
 
 /** Les limites que seule une création rencontre ; `said` les dit selon ce qu'on créait. */
-export function creationRefused(said: (limit: "rate-limited" | "daily-limit") => string): (error: unknown) => never {
+export function creationRefused(said: (limit: "rate-limited" | "daily-limit" | "line-limit") => string): (error: unknown) => never {
   return (error) => {
     const code = error instanceof ApiError ? error.code : null;
-    throw code === "rate-limited" || code === "daily-limit" ? new Failure(EXIT.refused, said(code)) : error;
+    throw code === "rate-limited" || code === "daily-limit" || code === "line-limit" ? new Failure(EXIT.refused, said(code)) : error;
   };
 }
 
