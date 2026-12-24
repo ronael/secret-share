@@ -11,6 +11,14 @@ You need a GitHub account, a domain name and, on your computer, Node and pnpm (s
 1. Create a Cloudflare account dedicated to the service, with an email address used only for it, a passkey and two-factor authentication. The free plan is enough to start: [security.md](security.md#open-to-everyone) says what it allows.
 2. Buy the domain in that account, or add its zone. In the zone's settings, turn off everything that rewrites pages or adds something to them: Email Address Obfuscation, Automatic HTTPS Rewrites, Rocket Loader, Web Analytics, Zaraz, Bot Fight Mode, Speed Brain, and Network Error Logging, which makes the visitors' browser send reports to Cloudflare. The integrity check would fail otherwise, and that is on purpose. Turn on Always Use HTTPS: Cloudflare serves the page without going through the Worker, and this option is what redirects it when it is requested in plain HTTP. Require at least TLS 1.2, turn on DNSSEC and, since the domain sends no email, publish a DMARC policy of `p=reject`: nobody will be able to write in its name. So that `www.<domain>` leads to the site, add a proxied `www` DNS record (an AAAA to `100::` is enough) and a 301 redirect rule to `https://<domain>` (template “Redirect from WWW to root”). Finally, turn on Certificate Transparency Monitoring: Cloudflare then warns you of every certificate issued for the domain, and a fake certificate would allow a perfect copy of the site.
 
+   Also create the rate limiting rule that the free plan allows (Security rules, “Rate limiting rules”), only for the addresses that wake a Worker:
+
+   ```text
+   starts_with(http.request.uri.path, "/api/") or http.request.uri.path in {"/" "/new" "/404" "/404.html"}
+   ```
+
+   Above 50 requests in 10 seconds from the same IP address, have it block that address for 10 seconds. Nobody goes that fast, even to send 100 MB. Without it, a script uses up in a quarter of an hour the day's 100,000 requests, which the site and the dashboard share. The free plan does not tell subdomains apart: `/` is there for the dashboard's page.
+
    A subdomain of one you already own works too. But these settings apply to the whole domain: check first what lives there, its email above all.
 3. Fork this repository on GitHub, leaving “Copy the `main` branch only” ticked. In the Actions tab, enable the workflows, which GitHub leaves off on a fork: the CI then runs on every commit to `main`. Clone your fork, then run `pnpm install`. The original's `deploy-…` tags record its deployments, not yours, and yours would stop at them: if your fork has them anyway, `git push --delete origin $(git tag --list 'deploy-*')` removes them.
 4. Choose who can create secrets, with `projectConfig.creation` in `src/project/config/index.ts`.

@@ -16,12 +16,10 @@ import { JSON_HEADERS, LOCAL, randomToken } from "./support";
 
 type DashboardWorkerEnv = Parameters<typeof dashboard.fetch>[1];
 
-/** Les fichiers du tableau, réduits à sa page et à un script, et qui s'en sert. */
-export const files = vi.fn<(asked: Request | URL) => Promise<Response>>(async (asked) => {
-  const { pathname } = new URL(asked instanceof URL ? asked : asked.url);
-  if (pathname === "/") return new Response('<!doctype html><html lang="fr"><body></body></html>', { headers: { "Content-Type": "text/html; charset=utf-8" } });
-  return new Response(pathname, { status: pathname.startsWith("/assets/") ? 200 : 404 });
-});
+/** Les fichiers du tableau, réduits à sa page, la seule que son Worker leur demande. */
+export const files = vi.fn<(asked: Request | URL) => Promise<Response>>(
+  async () => new Response('<!doctype html><html lang="fr"><body></body></html>', { headers: { "Content-Type": "text/html; charset=utf-8" } }),
+);
 
 export const door = () => doorkeeper(env);
 

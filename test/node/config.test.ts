@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { UNKNOWN_PAGE_FILE } from "../../scripts/pages.mjs";
 import { NETWORK_PROBE_PATH } from "../../src/client/core/http";
 import { SEND_ATTEMPTS } from "../../src/client/features/create/adapters/http-uploader";
+import { dashboardPaths } from "../../src/dashboard/protocol";
 import { dashboardConfig, deployConfig, pageTitle, projectConfig, publicPages } from "../../src/project/config";
 import { apiPaths } from "../../src/shared/protocol";
 import {
@@ -153,14 +154,22 @@ describe("configuration", () => {
     expect(dashboard.workers_dev).toBe(false);
     expect(dashboard.preview_urls).toBe(false);
     for (const same of ["account_id", "compatibility_date", "observability"]) expect(dashboard[same], same).toEqual(site[same]);
-    // Tout passe par le Worker, qui dit à la page si la porte est ouverte et pose les protections de chaque fichier.
-    expect(dashboard.assets).toEqual({ directory: "./dist/dashboard", binding: "ASSETS", run_worker_first: true });
+    // Le quota du jour vaut pour les deux Workers : celui-ci n'est appelé que pour sa page, où il écrit si la porte est ouverte, et pour son API.
+    expect(dashboard.assets).toEqual({ directory: "./dist/dashboard", binding: "ASSETS", not_found_handling: "404-page", run_worker_first: ["/", "/api/*"] });
+    for (const path of Object.values(dashboardPaths)) expect(path.startsWith("/api/"), path).toBe(true);
     expect(dashboard.services).toEqual([{ binding: "SERVICE", service: projectConfig.id, entrypoint: "Operations" }]);
     // L'empreinte d'un lien de création ne s'écrit jamais ici : `pnpm passkey` la donne au Worker.
     expect(dashboard.vars).toEqual({ DO_JURISDICTION: "eu" });
     // Il ne touche directement ni aux fichiers ni aux secrets : il ne garde que sa passkey et ses sessions.
     expect(dashboard).not.toHaveProperty("r2_buckets");
     expect(dashboard.durable_objects).toEqual({ bindings: [{ name: "DOORKEEPER", class_name: "Doorkeeper" }] });
+  });
+
+  it("donne à recopier une règle de débit qui couvre toutes les adresses qui réveillent un Worker", () => {
+    const woken = ["wrangler.dashboard.jsonc", "wrangler.jsonc"].flatMap((file) => (readWranglerConfig(file).assets as { run_worker_first: string[] }).run_worker_first);
+    const pages = woken.filter((path) => path !== "/api/*").map((path) => `"${path}"`);
+    const rule = `starts_with(http.request.uri.path, "/api/") or http.request.uri.path in {${pages.join(" ")}}`;
+    for (const guide of ["docs/deploy.md", "docs/deploy.fr.md"]) expect(readFileSync(new URL(`../../${guide}`, import.meta.url), "utf8"), guide).toContain(rule);
   });
 
   it("montre sur le tableau de bord des workflows qui existent", () => {

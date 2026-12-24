@@ -1,17 +1,18 @@
 /**
- * Les fichiers que Cloudflare sert sans le Worker portent les mêmes en-têtes que ceux
- * qu'il sert lui-même : ce test lit le `_headers` de la dernière construction.
+ * Les fichiers que Cloudflare sert sans le Worker, sur le site et sur le tableau de bord, portent les
+ * mêmes en-têtes que ceux qu'il sert lui-même : ce test lit les `_headers` de la dernière construction.
  */
 import { describe, expect, it } from "vitest";
 import { pageFile, UNKNOWN_PAGE_FILE } from "../../scripts/pages.mjs";
+import { DASHBOARD_HEADERS } from "../../src/dashboard/headers";
 import { projectConfig, publicPages } from "../../src/project/config";
 import { assetCacheControl, HTTPS_ONLY_HEADERS, PAGE_CACHE_CONTROL, SECURITY_HEADERS, securityHeaders } from "../../src/shared/security-headers";
-import { built } from "./support/built";
+import { built, builtFiles } from "./support/built";
 
 /** Les règles du fichier, dans l'ordre : l'adresse, puis ses lignes d'en-têtes. */
-function rules(): Map<string, string[]> {
+function rules(build: string): Map<string, string[]> {
   const parsed = new Map<string, string[]>();
-  for (const block of built("client/_headers").toString("utf8").trim().split(/\n\s*\n/)) {
+  for (const block of built(`${build}/_headers`).toString("utf8").trim().split(/\n\s*\n/)) {
     const [path = "", ...lines] = block.split("\n");
     expect(parsed.has(path), `règle en double : ${path}`).toBe(false);
     parsed.set(path, lines.map((line) => line.trim()));
@@ -19,29 +20,28 @@ function rules(): Map<string, string[]> {
   return parsed;
 }
 
-describe("en-têtes des fichiers servis sans le Worker", () => {
+describe.each([
+  { build: "client", security: SECURITY_HEADERS, pages: publicPages().map(({ path }) => pageFile(path)) },
+  { build: "dashboard", security: DASHBOARD_HEADERS, pages: ["/index.html"] },
+])("en-têtes des fichiers de dist/$build servis sans le Worker", ({ build, security, pages }) => {
   it("pose tous les en-têtes de sécurité, HSTS compris, sur toutes les adresses", () => {
-    const all = rules().get("/*") ?? [];
-    for (const [name, value] of Object.entries({ ...SECURITY_HEADERS, ...HTTPS_ONLY_HEADERS })) expect(all).toContain(`${name}: ${value}`);
+    const all = rules(build).get("/*") ?? [];
+    for (const [name, value] of Object.entries({ ...security, ...HTTPS_ONLY_HEADERS })) expect(all).toContain(`${name}: ${value}`);
   });
 
   it("ne laisse garder aucune page, ni la réponse à une adresse inconnue, qui n'ont que la règle générale", () => {
-    const parsed = rules();
+    const parsed = rules(build);
     expect((parsed.get("/*") ?? []).filter((line) => line.includes("Cache-Control"))).toEqual(["! Cache-Control", `Cache-Control: ${PAGE_CACHE_CONTROL}`]);
-    for (const { path } of publicPages()) expect([parsed.has(path), parsed.has(pageFile(path))], path).toEqual([false, false]);
-    expect(parsed.has(UNKNOWN_PAGE_FILE)).toBe(false);
+    const files = builtFiles(build).map((path) => `/${path}`);
+    // Sans page pour les adresses inconnues, Cloudflare appellerait le Worker à chacune d'elles.
+    expect(files.filter((path) => path.endsWith(".html"))).toEqual([...pages, UNKNOWN_PAGE_FILE].toSorted());
+    expect([...parsed.keys()].toSorted()).toEqual(["/*", ...files.filter((path) => path !== "/_headers" && !path.endsWith(".html"))].toSorted());
   });
 
   it("donne à chaque autre fichier construit sa durée de garde, en effaçant d'abord toute autre", () => {
-    const parsed = rules();
-    const manifest = JSON.parse(built("manifest.json").toString("utf8")) as Record<string, string>;
-    expect(Object.keys(manifest)).not.toContain("/_headers");
-    const pages = new Set([...publicPages().map(({ path }) => pageFile(path)), UNKNOWN_PAGE_FILE]);
-    expect(Object.keys(manifest)).toEqual(expect.arrayContaining([...pages]));
-    for (const path of Object.keys(manifest).filter((each) => !pages.has(each))) {
-      expect(parsed.get(path), path).toEqual(["! Cache-Control", `Cache-Control: ${assetCacheControl(path)}`]);
-    }
-    expect(Object.keys(manifest).some((path) => assetCacheControl(path).includes("immutable"))).toBe(true);
+    const files = [...rules(build)].filter(([path]) => path !== "/*");
+    for (const [path, lines] of files) expect(lines, path).toEqual(["! Cache-Control", `Cache-Control: ${assetCacheControl(path)}`]);
+    expect(files.some(([path]) => assetCacheControl(path).includes("immutable"))).toBe(true);
   });
 });
 
@@ -71,7 +71,7 @@ describe.skipIf(projectConfig.sourceUrl === null && projectConfig.contact.abuse 
       Canonical: `https://${domain}/.well-known/security.txt`,
       ...(sourceUrl === null ? {} : { Policy: `${sourceUrl}/blob/main/SECURITY.md` }),
     });
-    expect(rules().get("/.well-known/security.txt")).toEqual(["! Cache-Control", `Cache-Control: ${assetCacheControl("/.well-known/security.txt")}`]);
+    expect(rules("client").get("/.well-known/security.txt")).toEqual(["! Cache-Control", `Cache-Control: ${assetCacheControl("/.well-known/security.txt")}`]);
   });
 
   it("n'expire pas dans le mois qui vient : sinon, repoussez contact.securityTxtExpires", () => {
