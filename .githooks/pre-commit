@@ -7,7 +7,8 @@ here=$(dirname "$0")
 
 node "$here/review-commits.mjs" --staged
 
-# Sans les paquets (une copie de travail toute neuve), la CI et le push feront ce contrôle.
+# Le linter et ses règles sont ceux du dossier, comme pour `pnpm check` : on ne commite que sur un travail qu'on a
+# relu. Sans les paquets (une copie de travail toute neuve), la CI et le push feront ce contrôle.
 [ -x node_modules/.bin/oxlint ] || exit 0
 git diff --cached --name-only --diff-filter=ACMR -z -- '*.ts' '*.tsx' '*.mjs' |
   xargs -0 sh -c '[ $# = 0 ] || exec node_modules/.bin/oxlint --deny-warnings --report-unused-disable-directives "$@"' oxlint

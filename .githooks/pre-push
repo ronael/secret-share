@@ -8,7 +8,7 @@ here=$(dirname "$0")
 node "$here/review-commits.mjs" --push
 case $? in
   0) ;;
-  3) exit 0 ;; # Rien à contrôler : une étiquette signée, ou un effacement permis.
+  3) exit 0 ;; # Aucun commit nouveau ne part : un nom de plus, ou un effacement permis.
   *) exit 1 ;;
 esac
 

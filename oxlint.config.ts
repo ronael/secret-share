@@ -76,7 +76,7 @@ export default defineConfig({
     },
     {
       // Les scripts tournent sur le poste de qui les lance, ou sur un runner de GitHub, avec
-      // leurs outils (git, gpg, gh, pnpm) installés où ils veulent : ils viennent du PATH. Et ils
+      // leurs outils (git, gh, pnpm) installés où ils veulent : ils viennent du PATH. Et ils
       // parlent à cette personne : c'est leur console.
       files: ["scripts/**"],
       rules: { "sonarjs/no-os-command-from-path": "off", "no-console": "off" },
