@@ -81,7 +81,7 @@ export async function keepSpareKey(request: Request, env: Env, id: string): Prom
   const body = await readJson(request);
   const result = await box(env, id).keepSpareKey(tokenField(body, "token"), readSpareKey(body));
   if (result.status === "gone") return gone(result.reason);
-  if (result.status === "bad-token") return errorResponse("bad-token");
+  if (result.status !== "kept") return errorResponse(result.status);
   return jsonResponse({ state: "kept" } satisfies SpareKeyResponse);
 }
 

@@ -70,7 +70,16 @@ describe("archive reçue", () => {
   });
 
   it("dit qu'il ne voit pas ce que contient une archive d'un autre format", async () => {
-    for (const name of ["a.rar", "a.7z", "A.TAR.GZ", "a.tgz"]) expect(await insideArchive(name, new Blob(["x"])), name).toEqual(UNREADABLE);
+    const names = ["a.rar", "a.7z", "A.TAR.GZ", "a.tgz", "a.lzh", "a.arj", "a.cpio", "a.Z", "a.7z.001"];
+    for (const name of names) expect(await insideArchive(name, new Blob(["x"])), name).toEqual(UNREADABLE);
+  });
+
+  it("le dit aussi d'une archive rangée dans une autre, dont la liste ne montre que le nom", async () => {
+    for (const inner of ["factures.7z", "Photos.ZIP", "sauvegarde.tar.gz", "factures.7z.001"]) {
+      expect(await insideArchive("a.zip", await archiveOf("lisez-moi.txt", inner)), inner).toEqual(UNREADABLE);
+    }
+    // Un programme qu'on voit reste ce qu'il y a de plus utile à dire.
+    expect(await insideArchive("a.zip", await archiveOf("factures.7z", "facture.exe"))).toEqual(risky("exe"));
   });
 
   it("dit de même, sans échouer ni figer, d'une archive abîmée ou piégée", async () => {

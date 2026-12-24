@@ -13,6 +13,7 @@ import {
   TEXT_CIPHERTEXT_BYTES,
 } from "../../src/shared/layout";
 import { receiveWindowSeconds } from "../../src/shared/receive-window";
+import { WRITES_PER_PART, WRITES_PER_SECRET } from "../shared/writes";
 
 /** Lit une configuration de wrangler en retirant les commentaires de ligne (aucune chaîne n'y contient « // »). */
 function readWranglerConfig(file = "wrangler.jsonc"): Record<string, unknown> {
@@ -189,16 +190,22 @@ describe("configuration", () => {
   });
 
   it("tient dans l'offre gratuite des Durable Objects, même au plafond du jour", () => {
-    const { countedFailures, countedPartMinBytes, daily } = projectConfig.limits;
+    const { countedFailures, countedPartMinBytes, daily, lineShares, spareKeyUses } = projectConfig.limits;
     const { creations, bytes } = daily;
-    // Au plus une vingtaine d'écritures par secret, de sa création à la fin de sa trace,
-    // essais ratés compris, une pour compter cette fin dans les totaux du jour, 3 par morceau
-    // de fichier, dont son volume au compteur du jour, et une par erreur que le service compte
-    // encore : l'offre en permet 100 000 par jour. Au pire, un script renvoie le même petit morceau
-    // tant que le volume du jour l'accepte ; ensuite, un morceau refusé n'écrit rien. Compter la part
-    // de chaque connexion n'en ajoute que 3 par jour, pour l'effacer à minuit.
+    // Ce qu'écrivent un secret, avec toutes les erreurs permises, et un morceau de fichier (test/shared/writes.ts), puis
+    // une écriture par erreur que le service compte encore : l'offre en permet 100 000 par jour. Au pire, un script
+    // renvoie le même petit morceau tant que le volume du jour l'accepte ; ensuite, un morceau refusé n'écrit rien.
+    // Compter la part de chaque connexion n'en ajoute que 3 par jour, pour l'effacer à minuit.
     const parts = Math.ceil(bytes / countedPartMinBytes);
-    expect(creations * 21 + parts * 3 + countedFailures + 3).toBeLessThan(100_000);
+    expect(creations * WRITES_PER_SECRET + parts * WRITES_PER_PART + countedFailures + 3).toBeLessThan(100_000);
+    // Une demande n'écrit que 8 fois, mais chaque dépôt d'un double de sa clé et chaque essai de sa phrase écrit
+    // aussi : il en faut assez pour qui y revient dix fois par jour pendant deux semaines. Une seule connexion, avec
+    // toutes les demandes qu'elle peut créer un jour calme et tout ce qu'elles permettent, prend moins de la moitié de
+    // ces écritures. Serrer davantage ne protégerait pas mieux : chaque écriture coûte déjà une requête au même script,
+    // et l'offre permet autant de requêtes que d'écritures.
+    const [quiet] = lineShares;
+    expect(spareKeyUses).toBeGreaterThanOrEqual(10 * 14);
+    expect((creations * quiet.from + quiet.share) * (8 + spareKeyUses)).toBeLessThan(50_000);
     // Environ 12 Ko pendant tout ce temps, un jour de plus pour l'arrondi, pour 5 Go en tout.
     const seconds = Math.max(...projectConfig.ttl.optionsSeconds) + projectConfig.limits.tombstoneSeconds + 24 * 3600;
     expect(creations * (seconds / (24 * 3600)) * 12 * 1024).toBeLessThan(5_000_000_000);
@@ -220,15 +227,8 @@ describe("configuration", () => {
     expect(projectConfig.limits.sendsPerPart).toBeGreaterThan(SEND_ATTEMPTS);
   });
 
-  it("épingle la clé complète des mises en ligne signées d'avant GitHub", () => {
-    // Une empreinte complète (40 caractères), jamais un identifiant court qu'on peut contrefaire.
-    expect(deployConfig.signingKeyFingerprint).toMatch(/^[0-9A-F]{40}$/);
-  });
-
-  it("vérifie chaque jour les étiquettes avec la même clé et le même workflow que la mise en ligne", () => {
+  it("vérifie chaque jour l'étiquette auprès du même workflow et du même environnement que la mise en ligne", () => {
     const workflow = readWorkflow("integrity.yml");
-    expect(workflow).toContain(`SIGNING_KEY: ${deployConfig.signingKeyFingerprint}`);
-    expect(workflow).toContain(`gpg --batch --quiet --import ${deployConfig.publicKeyFile}`);
     expect(workflow).toContain(`actions/workflows/${deployConfig.workflow}/runs`);
     expect(workflow).toContain(`.name == "${deployConfig.environment}"`);
   });

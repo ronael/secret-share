@@ -1,29 +1,44 @@
-/** L'entrée du tableau de bord : le lien qui crée la passkey, le sens de chaque refus, et où mène chaque essai. */
+/** L'entrée du tableau de bord : le lien qui crée la passkey, le sens de chaque refus, ce qu'on demande à l'appareil, et où mène chaque essai. */
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { newPasskeyLink } from "../../../scripts/passkey.mjs";
+import { conclusionOf, dispatch } from "../../../scripts/github.mjs";
+import { giveLink, newPasskeyLink, saveSetting } from "../../../scripts/passkey.mjs";
 import { SourceError } from "../../../src/dashboard/client/core/problem";
+import { BrowserPasskeys } from "../../../src/dashboard/client/features/entrance/adapters/browser-passkeys";
 import { HttpGatekeeper } from "../../../src/dashboard/client/features/entrance/adapters/http-gatekeeper";
 import { EntranceError, type Gatekeeper, type PasskeyDevice } from "../../../src/dashboard/client/features/entrance/ports";
 import { createEntranceStore } from "../../../src/dashboard/client/features/entrance/store";
 import { setupCode } from "../../../src/dashboard/client/features/entrance/usecases/setup-code";
-import { readSetup } from "../../../src/dashboard/setup-link";
+import { readSetup, writeSetup } from "../../../src/dashboard/setup-link";
 import { dashboardConfig } from "../../../src/project/config";
 
+// Ce que la commande demande à GitHub et au réseau, et le temps qu'elle attend entre deux essais.
+vi.mock("../../../scripts/github.mjs");
+vi.mock("../../../scripts/new-address.mjs");
+vi.mock("node:timers/promises");
+
+const MINUTE = 60_000;
 const NOW = Date.UTC(2026, 11, 23, 12);
 const { code: CODE, fragment: FRAGMENT, setting: SETTING } = newPasskeyLink(NOW);
 const CHALLENGE = { challenge: "", rpId: dashboardConfig.domain };
 const SIGNED = { id: "ma-passkey", authenticatorData: "", clientData: "", signature: "" };
 const CREATED = { attestation: "", clientData: "" };
 
+const hashOf = (code: string) => createHash("sha256").update(code).digest("base64url");
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
 describe("lien de création", () => {
-  it("porte un code que la page lit, et dont le Worker ne connaît que l'empreinte et la fin", () => {
+  it("porte un code que la page lit, et dont le Worker ne connaît que l'empreinte et la fin, une heure plus tard", () => {
     expect(setupCode(FRAGMENT)).toBe(CODE);
-    expect(readSetup(SETTING)).toEqual({
-      codeHash: createHash("sha256").update(CODE).digest("base64url"),
-      expiresAt: NOW + dashboardConfig.setupLinkSeconds * 1000,
-    });
+    // Après le « # » : un navigateur n'envoie jamais cette partie d'une adresse.
+    expect(FRAGMENT).toBe(`#passkey.${CODE}`);
+    expect(readSetup(SETTING)).toEqual({ codeHash: hashOf(CODE), expiresAt: NOW + 60 * MINUTE });
     expect(SETTING).not.toContain(CODE);
     expect(newPasskeyLink(NOW).code).not.toBe(CODE);
   });
@@ -44,6 +59,31 @@ describe("lien de création", () => {
     expect(endings.filter((last) => readSetup(`${codeHash.slice(0, -1)}${last}.${expiresAt}`) !== null).join("")).toBe("AEIMQUYcgkosw048");
   });
 
+  it("ne donne son code qu'au tableau : GitHub, dont le journal est public, n'en voit que l'empreinte et la fin", async () => {
+    vi.mocked(dispatch).mockResolvedValue({ id: 1, url: "https://example.test/run" });
+    vi.mocked(conclusionOf).mockResolvedValue("success");
+    const fetched = vi.fn<typeof fetch>(async () => Response.json({}));
+    vi.stubGlobal("fetch", fetched);
+    const said = vi.spyOn(console, "log").mockReturnValue();
+    await giveLink();
+    const [, code = ""] = /\/#passkey\.([\w-]{43})$/m.exec(said.mock.calls.join("\n")) ?? [];
+    expect(vi.mocked(dispatch).mock.calls).toEqual([["passkey.yml", { setting: expect.stringMatching(new RegExp(`^${hashOf(code)}\\.\\d{13}$`)) }]]);
+    expect(fetched.mock.calls.map(([url]) => url)).toEqual([`https://${dashboardConfig.domain}/api/entrance/challenge`]);
+  });
+
+  it("n'est pas donné au tableau s'il devait servir plus d'une heure, même demandé sans cette commande", async () => {
+    vi.stubEnv("GITHUB_ACTIONS", "true");
+    // Sans jeton, rien ne part chez Cloudflare : un réglage accepté s'arrête là.
+    vi.stubEnv("CLOUDFLARE_API_TOKEN", undefined);
+    const saved = (expiresAt: number) => {
+      vi.stubEnv("PASSKEY_SETTING", writeSetup({ codeHash: hashOf(CODE), expiresAt }));
+      return saveSetting();
+    };
+    await expect(saved(Date.now() + 60 * MINUTE)).rejects.toThrow(/^(?:jeton absent|no token)/);
+    await expect(saved(Date.now() + 70 * MINUTE)).rejects.toThrow(/plus longtemps|longer/);
+    await expect(saved(Date.now() - 1)).rejects.toThrow(/expir/);
+  });
+
   it("vient de la commande que nomme la page", () => {
     const { scripts } = JSON.parse(readFileSync(new URL("../../../package.json", import.meta.url), "utf8")) as { scripts: Record<string, string> };
     expect(scripts.passkey).toBe("node scripts/passkey.mjs");
@@ -51,7 +91,6 @@ describe("lien de création", () => {
 });
 
 describe("refus du Worker", () => {
-  afterEach(() => vi.unstubAllGlobals());
   const answering = (status: number) => vi.stubGlobal("fetch", () => Promise.resolve(Response.json({}, { status })));
   const door = new HttpGatekeeper();
   const ASKED: Record<string, () => Promise<unknown>> = {
@@ -76,6 +115,37 @@ describe("refus du Worker", () => {
   it.each(Object.keys(ASKED))("une panne reste une panne, quand on demande %s", async (asked) => {
     answering(503);
     await expect(ASKED[asked]?.()).rejects.toEqual(new SourceError({ name: "refused", status: 503 }));
+  });
+
+  it("n'écrit rien dans l'adresse de ces demandes : le code du lien part dans leur corps", async () => {
+    const fetched = vi.fn<typeof fetch>(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetched);
+    for (const ask of Object.values(ASKED)) await ask();
+    expect(fetched.mock.calls.map(([url]) => url)).toEqual(["/api/entrance/challenge", "/api/entrance/challenge", "/api/entrance/enter", "/api/entrance/passkey"]);
+    expect(fetched.mock.calls.filter(([, init]) => String(init?.body).includes(CODE))).toHaveLength(2);
+  });
+});
+
+describe("appareil de la personne", () => {
+  it("doit la reconnaître s'il le peut, pour créer la passkey comme pour entrer", async () => {
+    const asked: unknown[] = [];
+    const nothing = new ArrayBuffer();
+    const credential = { id: "", response: { attestationObject: nothing, authenticatorData: nothing, clientDataJSON: nothing, signature: nothing } };
+    const answer = (verification: unknown) => {
+      asked.push(verification);
+      return Promise.resolve(credential);
+    };
+    vi.stubGlobal("window", { PublicKeyCredential: true });
+    vi.stubGlobal("navigator", {
+      credentials: {
+        create: ({ publicKey }: CredentialCreationOptions) => answer(publicKey?.authenticatorSelection?.userVerification),
+        get: ({ publicKey }: CredentialRequestOptions) => answer(publicKey?.userVerification),
+      },
+    });
+    const device = new BrowserPasskeys();
+    await device.create(CHALLENGE, "Tableau");
+    await device.sign(CHALLENGE);
+    expect(asked).toEqual(["preferred", "preferred"]);
   });
 });
 

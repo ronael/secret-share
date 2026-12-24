@@ -36,6 +36,8 @@ async function neutralize(request: Request, url: URL, env: WorkerEnv): Promise<R
   if (!isSameOrigin(request, url)) throw new HttpError("forbidden");
   const body = (await readJson(request)) as { id?: unknown } | null;
   if (!isSecretId(body?.id)) throw new HttpError("invalid-request");
+  // Le corps a pu traîner, et la session se fermer entre-temps, depuis un autre appareil : on le redemande juste avant d'effacer.
+  if (!(await isAdmitted(request, url, env))) throw new HttpError("unauthorized");
   return jsonResponse((await env.SERVICE.neutralize(body.id)) satisfies NeutralizeResponse);
 }
 
@@ -81,6 +83,7 @@ export default {
       if (error instanceof HttpError) return secure(errorResponse(error.code, error.extra));
       // En ligne, seul le type d'erreur est journalisé : un message peut contenir un identifiant.
       const kind = error instanceof Error ? error.name : "inconnue";
+      // oxlint-disable-next-line no-console -- le type de l'erreur, et rien d'autre : sans lui, une panne ne laisserait aucune trace.
       console.error("Erreur inattendue", isLocal(url) ? error : kind);
       return secure(errorResponse("unavailable"));
     }

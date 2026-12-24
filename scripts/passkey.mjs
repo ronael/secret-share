@@ -7,13 +7,15 @@
 // Ce réglage part par GitHub : le script lance .github/workflows/passkey.yml, qui attend la même
 // approbation qu'une mise en ligne, puis le donne au Worker avec le jeton Cloudflare de
 // l'environnement « production ». Le journal du workflow, public, ne montre que l'empreinte, qui ne
-// permet pas de retrouver le code. Le script affiche le lien dès que le tableau reconnaît le code.
+// permet pas de retrouver le code. Elle est aussi dans le titre du lancement : qui peut écrire dans le
+// dépôt peut en lancer un à lui au même moment, et le sien approuvé lui donnerait le tableau. Le script
+// affiche le lien dès que le tableau reconnaît le code.
 //
 // Usage : pnpm passkey
 import { createHash, randomBytes } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { dashboardPaths } from "../src/dashboard/protocol.ts";
-import { readSetup, SETUP_FRAGMENT, writeSetup } from "../src/dashboard/setup-link.ts";
+import { CLOCK_SKEW_MS, readSetup, SETUP_FRAGMENT, writeSetup } from "../src/dashboard/setup-link.ts";
 import { dashboardConfig, deployConfig } from "../src/project/config/index.ts";
 import { askWrangler, cloudflareEnv, DASHBOARD_FILE, readWranglerConfig, Refusal, takeSecret, wranglerSucceeds } from "./cloudflare.mjs";
 import { conclusionOf, dispatch } from "./github.mjs";
@@ -39,24 +41,28 @@ export function hadPasskeyLink(env) {
 const ORIGIN = `https://${dashboardConfig.domain}`;
 const TRY_EVERY_MS = 5000;
 const TRIES = 24;
-/** L'horloge de GitHub et celle du poste peuvent différer un peu. */
-const CLOCK_SKEW_MS = 5 * 60_000;
 
-/** Vrai dès que le tableau accepte ce code : un réglage part en quelques secondes, un nouveau domaine peut demander des minutes. */
-async function isAccepted(code) {
+/**
+ * Ce que le tableau répond à ce code : « known » dès qu'il le reconnaît. Un réglage part en quelques
+ * secondes, un nouveau domaine peut demander des minutes. Sinon « unknown » s'il l'a refusé jusqu'au bout,
+ * et « silent » s'il n'a jamais répondu.
+ */
+async function answerTo(code) {
   // Le demander à son adresse avant qu'elle existe la ferait manquer une demi-heure sur ce réseau.
   await publishedAddress(dashboardConfig.domain);
   const request = { method: "POST", headers: { "Content-Type": "application/json", Origin: ORIGIN }, body: JSON.stringify({ code }) };
+  let answer = "silent";
   for (let tried = 0; tried < TRIES; tried++) {
     await sleep(TRY_EVERY_MS);
     const response = await fetch(ORIGIN + dashboardPaths.challenge, request).catch(() => null);
-    if (response?.ok) return true;
+    if (response?.ok) return "known";
+    answer = response?.status === 404 ? "unknown" : "silent";
   }
-  return false;
+  return answer;
 }
 
 /** Sur GitHub, dans passkey.yml : donne au tableau le réglage reçu, s'il est bien formé et encore valable. */
-async function saveSetting() {
+export async function saveSetting() {
   const token = takeSecret("CLOUDFLARE_API_TOKEN");
   if (process.env.GITHUB_ACTIONS !== "true") {
     throw new Refusal(say(`--ci ne sert que dans le workflow ${deployConfig.passkeyWorkflow}, sur GitHub`, `--ci only runs in the ${deployConfig.passkeyWorkflow} workflow, on GitHub`));
@@ -95,18 +101,31 @@ async function saveSetting() {
 }
 
 /** Sur le poste : tire le code, fait donner son empreinte au tableau par GitHub, puis affiche le lien. */
-async function giveLink() {
+export async function giveLink() {
   const { code, fragment, setting } = newPasskeyLink();
   const { expiresAt } = readSetup(setting);
   const { id, url } = await dispatch(deployConfig.passkeyWorkflow, { setting });
-  console.log(say(`GitHub attend votre approbation, depuis votre téléphone ou ici :\n  ${url}`, `GitHub waits for your approval, from your phone or here:\n  ${url}`));
+  console.log(
+    say(
+      `GitHub attend votre approbation, depuis votre téléphone ou ici :\n  ${url}\nLe titre de la page doit porter ce réglage :\n  ${setting}\nUn autre viendrait de quelqu'un d'autre, à qui il ouvrirait le tableau : refusez-le.`,
+      `GitHub waits for your approval, from your phone or here:\n  ${url}\nThe page's title must carry this setting:\n  ${setting}\nAnother one would come from someone else, and would open the dashboard to them: reject it.`,
+    ),
+  );
   const conclusion = await conclusionOf(id, Math.max(0, (expiresAt - Date.now()) / 1000));
   if (conclusion === null) throw new Refusal(say("le lien a expiré avant la fin du workflow : relancez pnpm passkey", "the link expired before the workflow ended: run pnpm passkey again"));
   if (conclusion !== "success") throw new Refusal(say(`le workflow s'est arrêté sans donner le réglage au tableau (${conclusion}) : ${url}`, `the workflow stopped without giving the setting to the dashboard (${conclusion}): ${url}`));
-  const ready = await isAccepted(code);
+  const answer = await answerTo(code);
+  if (answer === "unknown") {
+    throw new Refusal(
+      say(
+        "le tableau répond, mais ne reconnaît pas ce code : un autre réglage que le vôtre a pu être enregistré. Regardez qui l'a lancé, dans les lancements du workflow, et relancez pnpm passkey aussitôt : le nouveau remplace l'autre",
+        "the dashboard answers, but does not know this code: another setting than yours may have been saved. Look at who started it, in the workflow's runs, and run pnpm passkey again at once: the new one replaces the other",
+      ),
+    );
+  }
   const minutes = Math.floor((expiresAt - Date.now()) / 60_000);
   console.log(
-    ready
+    answer === "known"
       ? say(`\nOuvrez ce lien pour créer votre passkey. Il ne sert qu'une fois, dans les ${minutes} minutes :`, `\nOpen this link to create your passkey. It works once, within ${minutes} minutes:`)
       : say(
           `\nLe tableau ne répond pas encore à son adresse. Ce lien créera votre passkey dès qu'il répondra. Il ne sert qu'une fois, dans les ${minutes} minutes :`,

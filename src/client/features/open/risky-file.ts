@@ -5,12 +5,13 @@ import { trimEndWhere } from "../../../shared/trim-end";
  * raccourcis, réglages, images disque, documents à macros, pages web et images SVG,
  * qui portent aussi des scripts. Un lien de secret est un bon déguisement pour en
  * envoyer un ; le destinataire est prévenu avant d'enregistrer. La liste part de celle
- * que Gmail refuse en pièce jointe.
+ * que Gmail refuse en pièce jointe. « pub » n'y est pas : un document Publisher peut porter des
+ * macros, mais c'est aussi l'extension d'une clé publique SSH, qu'on s'envoie bien plus souvent ici.
  */
 const RISKY_EXTENSIONS: ReadonlySet<string> = new Set(
   `
   exe ex ex_ com scr pif bat cmd msi msix msixbundle msp mst msu appx appxbundle appinstaller application appref-ms
-  dll sys ocx drv cpl lib vxd nsh cab hta chm hlp lnk url scf reg inf ins isp msc jnlp gadget
+  dll sys ocx drv cpl lib vxd nsh cab hta chm hlp lnk url website scf rdp reg inf ins isp msc jnlp gadget
   js jse mjs vb vbs vbe ws wsf wsh wsc sct shb shs ps1 psm1 psd1 ps1xml psc1
   settingcontent-ms library-ms search-ms searchconnector-ms diagcab diagcfg diagpkg xll
 
@@ -20,12 +21,12 @@ const RISKY_EXTENSIONS: ReadonlySet<string> = new Set(
   sh bash zsh csh tcsh ksh fish run desktop appimage deb rpm snap flatpak flatpakref
   py pyw pyc pyz pl rb php lua jar class apk apks xapk ipa
 
-  iso img vhd vhdx
+  iso img vhd vhdx sparsebundle cdr toast
 
-  docm dotm xlsm xltm xlam xlsb pptm potm ppsm ppam sldm ade adp mdb mde accdb accde one
-  doc dot xls xlt xla ppt pot pps ppa
+  docm dotm xlsm xltm xlam xlsb pptm potm ppsm ppam sldm ade adp mdb mde accdb accde one vsdm vssm vstm
+  doc dot xls xlt xla xlm xlw ppt pot pps ppa vsd vss vst slk iqy oqy dqy rqy
 
-  html htm xhtml xht shtml mht mhtml svg svgz
+  html htm xhtml xht shtml mht mhtml webarchive svg svgz
   `
     .trim()
     .split(/\s+/),

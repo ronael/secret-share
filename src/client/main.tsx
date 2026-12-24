@@ -14,7 +14,7 @@ import {
 import { type PageName, projectConfig, publicPages } from "../project/config/index";
 import { newReaderToken } from "../shared/protocol";
 import type { Route } from "./app/App";
-import { type KeptLink, type KeptRequest, readArrival } from "./app/arrival";
+import { type KeptLink, type KeptReader, type KeptRequest, readArrival } from "./app/arrival";
 import { mount } from "./app/mount";
 import { createStore } from "./core/store";
 import { HttpAnswerDesk } from "./features/answer/adapters/http-answer-desk";
@@ -24,7 +24,7 @@ import { createRecovering } from "./features/answer/usecases/recover-request";
 import { BrowserPasskeys } from "./features/ask/adapters/browser-passkeys";
 import { HttpRequestKeeper } from "./features/ask/adapters/http-request-keeper";
 import { askMessages } from "./features/ask/messages";
-import { type AskActions, createAskStore, hasWayBack } from "./features/ask/store";
+import { type AskActions, createAskStore, whenAnswered } from "./features/ask/store";
 import { createAsking } from "./features/ask/usecases/ask-secret";
 import { createReturning } from "./features/ask/usecases/prepare-return";
 import { HttpSecretUploader } from "./features/create/adapters/http-uploader";
@@ -58,13 +58,13 @@ const { arrival, address } = readArrival({
 if (address !== null) window.history.replaceState(null, "", address);
 
 /** Ce que l'onglet retrouvera s'il est rechargé, à cette adresse ; sans `at`, celle où il est. */
-const keep = (state: KeptLink | KeptRequest, at?: string) => window.history.replaceState(state, "", at);
+const keep = (state: KeptLink | KeptReader | KeptRequest, at?: string) => window.history.replaceState(state, "", at);
 const forget = () => window.history.replaceState(null, "");
 
 /**
- * On est venu par le lien d'une demande. Si c'est la sienne, qu'une passkey ou une phrase de passe a
- * fait retrouver, l'onglet ne retient rien de plus que ce lien, jusqu'à ce qu'on ouvre la réponse :
- * on est peut-être chez quelqu'un d'autre, où un onglet fermé se rouvre, et où « Retour » y ramène.
+ * On est venu par le lien d'une demande. Si c'est la sienne, qu'une passkey ou une phrase de passe a fait
+ * retrouver, l'onglet n'ajoute à ce lien que le jeton de lecture, le temps que la réponse arrive : on est
+ * peut-être chez quelqu'un d'autre, où un onglet fermé se rouvre, et où « Retour » y ramène.
  */
 const bySentLink = arrival.kind === "answer";
 
@@ -134,12 +134,13 @@ function openSecret(fragment: string, state: Omit<KeptLink, "link">): Route {
     return { name: "open", store: createOpenStore({ name: "invalid-link", reason }, false), asked, alone: false };
   }
   const kept: KeptLink = { ...state, link: fragment };
-  if (!(asked && bySentLink)) keep(kept, projectConfig.paths.open);
+  if (!bySentLink) keep(kept, projectConfig.paths.open);
   const fetcher = new HttpSecretFetcher();
   const unseal = createUnsealer(fetcher, link, { readerToken: reader, onReceived: forget });
   const store = createOpenStore(
     (passphrase) => {
-      keep({ ...kept, tried: true }, projectConfig.paths.open);
+      if (bySentLink) keep({ reader });
+      else keep({ ...kept, tried: true }, projectConfig.paths.open);
       return unseal(passphrase);
     },
     link.hasPassphrase,
@@ -171,39 +172,38 @@ function askActions(link: OwnerLink | null): AskActions {
 }
 
 /** Demander un secret. `returning` : le lien privé d'une demande déjà faite. */
-function askSecret(returning: { fragment: string; copied: boolean } | null): AskRoute {
+function askSecret(returning: { fragment: string; copied: boolean; byPrivateLink: boolean } | null): AskRoute {
   const link = returning === null ? null : parseOwnerFragment(returning.fragment);
   const actions = askActions(link);
   if (returning === null) return waitForAnswer(remembered(createAskStore(actions, "start")));
   if (link === null) return { name: "ask", store: createAskStore(actions, "damaged") };
-  keep({ request: returning.fragment, copied: returning.copied });
-  const store = remembered(createAskStore(actions, "return", returning.copied));
+  const { fragment: request, copied, byPrivateLink } = returning;
+  keep({ request, copied, byPrivateLink });
+  const store = remembered(createAskStore(actions, byPrivateLink ? "link" : "return", copied));
   void store.check();
   return waitForAnswer(store);
 }
 
 /** Tant qu'on attend, l'onglet se souvient de la demande : rechargé, il la retrouve. */
 function remembered(store: AskRoute["store"]): AskRoute["store"] {
-  store.subscribe(({ phase, copied }) => {
-    if (phase.name === "waiting") keep({ request: new URL(phase.info.privateLink).hash, copied });
+  store.subscribe(({ phase, copied, byPrivateLink }) => {
+    if (phase.name === "waiting") keep({ request: new URL(phase.info.privateLink).hash, copied, byPrivateLink });
     if (phase.name === "gone" || phase.name === "unreadable") forget();
   });
   return store;
 }
 
-/** Une fois arrivée, la réponse s'ouvre à la même place, comme tout autre secret. */
+/** Une fois arrivée, la réponse s'ouvre à la même place, comme tout autre secret ; déjà commencée, l'ouverture reprend avec le même jeton. */
 function waitForAnswer(store: AskRoute["store"]): AskRoute {
-  store.subscribe((state) => {
-    const { phase } = state;
-    if (phase.name === "answered") routes.set(openSecret(`#${phase.secret}`, { reader: newReaderToken(), tried: false, asked: true, alone: !hasWayBack(state) }));
-  });
+  const reader = bySentLink ? arrival.reader : null;
+  whenAnswered(store, ({ secret, alone }) => routes.set(openSecret(`#${secret}`, { reader: reader ?? newReaderToken(), tried: reader !== null, asked: true, alone })));
   return { name: "ask", store };
 }
 
 /** On a retrouvé sa demande : la page qui attend la réponse prend la suite, dès que le serveur lui a dit où elle en est. */
 function recognize(link: OwnerLink): void {
   // Une passkey ou une phrase de passe a rendu la clé : on n'a toujours pas copié son lien privé.
-  const store = createAskStore(askActions(link), "return", false);
+  const store = createAskStore(askActions(link), "return");
   const route = waitForAnswer(store);
   const stop = store.subscribe(({ phase }) => {
     if (phase.name === "checking") return;
@@ -219,8 +219,12 @@ function answerRequest(fragment: string): Route {
   const link = parseRequestFragment(fragment);
   const desk = new HttpAnswerDesk();
   const store = createAnswerStore(link === null ? null : { answering: createAnswering(desk, link), recovering: createRecovering(desk, passkeys, link) });
-  store.subscribe(({ phase }) => {
-    if (phase.name === "recognized" && link !== null) recognize({ id: link.id, ownerKey: phase.ownerKey });
+  const stop = store.subscribe(({ phase }) => {
+    if (phase.name !== "recognized" || link === null) return;
+    // Une seule fois : une vérification plus lente que la passkey changerait encore cet état, et la réponse déjà
+    // lue laisserait place à « déjà ouvert ».
+    stop();
+    recognize({ id: link.id, ownerKey: phase.ownerKey });
   });
   // La personne ne règle rien : son secret attend aussi longtemps que la demande a attendu.
   const secret = newSecret({ ttlSeconds: projectConfig.limits.requestSeconds, passphrase: null });

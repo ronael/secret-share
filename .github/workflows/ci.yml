@@ -1,6 +1,7 @@
 # Contrôles de chaque commit : types, linter, tests (Node et runtime Cloudflare), construction,
 # puis le parcours d'un secret dans Chrome. Sur main, GitHub signe ensuite l'empreinte de
-# chaque fichier construit, ceux du site et ceux de l'outil en ligne de commande.
+# chaque fichier construit, ceux du site et ceux de l'outil en ligne de commande : ils le sont par un
+# job à part, où n'ont tourné ni les tests, ni le linter, ni leurs paquets.
 # La CI ne déploie rien : la mise en ligne (deploy.yml, lancée à la main puis approuvée)
 # vérifie qu'elle est verte et que ses fichiers construits sont identiques.
 # Linux seulement : aucun job macOS ou Windows.
@@ -29,31 +30,70 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Tout l'historique : les commits d'une pull request se relisent un par un.
+          fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+          package-manager-cache: false
+      # Ce que disent et touchent les commits (scripts/review-commits.mjs), avec les règles de la base :
+      # une pull request ne peut pas changer une règle et l'enfreindre du même geste. Tant que la base n'en a
+      # pas, avec les siennes, et rien de mêlé. Ce qu'une personne doit relire avant la fusion s'affiche dans
+      # le résumé du lancement.
+      - name: Review the commits with the rules of the base
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          mkdir "$RUNNER_TEMP/review"
+          rules=$BASE
+          git cat-file -e "$BASE:scripts/review-commits.mjs" 2> /dev/null || rules=$HEAD_SHA
+          for script in review-commits language; do
+            git show "$rules:scripts/$script.mjs" > "$RUNNER_TEMP/review/$script.mjs"
+          done
+          node "$RUNNER_TEMP/review/review-commits.mjs" "$BASE..$HEAD_SHA"
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
+      # Les gardes, par leur propre commande : une pull request pourrait vider « pnpm check » de ce qu'il lance.
+      - run: node_modules/.bin/vitest run --config vitest.node.config.ts test/node/guards.test.ts
       - run: pnpm check
+      # Le contrôle du site en ligne, joué sur un Worker local dans le Google Chrome de
+      # l'image Ubuntu : un texte et un fichier créés, ouverts, puis refusés à un second navigateur.
+      - run: pnpm e2e
+
+  # Les listes d'empreintes : celles que GitHub signe, et celle que la mise en ligne compare à ses fichiers.
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: node scripts/build.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: manifest
           path: |
             dist/manifest.json
             dist/cli-manifest.json
+            dist/deployment.json
           if-no-files-found: error
           retention-days: 90
-      # Le contrôle du site en ligne, joué sur un Worker local dans le Google Chrome de
-      # l'image Ubuntu : un texte et un fichier créés, ouverts, puis refusés à un second navigateur.
-      - run: pnpm e2e
 
-  # Chacun peut ainsi vérifier qu'un fichier du site, ou l'outil qu'il a installé, a été construit
+  # Chacun peut ainsi vérifier qu'un fichier du site, ou ceux de l'outil qu'il installe, ont été construits
   # depuis ce dépôt, sans rien reconstruire : docs/security.fr.md, « Vérifier sa visite » et « Depuis
   # un terminal ». La signature entre dans un journal public et définitif, avec le nom du dépôt et
   # le commit.
   # Un job à part, sans code du dépôt ni dépendance : le droit de signer ne va qu'à lui.
   attest:
-    needs: check
+    needs: [check, build]
     # GitHub ne signe pas pour un dépôt privé, sauf offre Enterprise.
     if: github.event_name == 'push' && !github.event.repository.private
     runs-on: ubuntu-24.04

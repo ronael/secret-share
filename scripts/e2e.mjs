@@ -6,11 +6,12 @@
 // de bord privé, relié à ce Worker, doit ensuite s'ouvrir avec sa passkey, que Chrome simule, et
 // avoir compté ces trois secrets. Trois fichiers envoyés par un seul lien doivent arriver tels
 // quels, dans une archive. Quelqu'un répond à une demande de secret, et la personne qui l'a
-// faite lit la réponse en revenant par le lien envoyé, avec une passkey. Enfin, au clavier seul,
-// un refus se redit à chaque essai, et le focus ne se perd pas. Lancé par la CI
-// (.github/workflows/ci.yml) ; en local, `pnpm e2e` demande Google Chrome.
+// faite lit la réponse en revenant par le lien envoyé, avec une passkey. Un texte et un fichier au
+// nom trompeur se lisent sur un téléphone. Au clavier seul, un refus se redit à chaque essai, et le
+// focus ne se perd pas. Tout du long, rien d'un secret ne doit rester dans une page, ni en sortir
+// (traces.mjs). Lancé par la CI (.github/workflows/ci.yml) ; en local, `pnpm e2e` demande Google Chrome.
 import { randomBytes } from "node:crypto";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
@@ -22,6 +23,7 @@ import { say } from "./language.mjs";
 import { checkHar, checkLiveSite, creationPage, sendSecret, stage, UNKNOWN_ADDRESS, visitor } from "./live-check.mjs";
 import { LOCAL, registry, startWorker } from "./local-worker.mjs";
 import { newPasskeyLink, SETTING } from "./passkey.mjs";
+import { expectGone, expectSecretField, expectTraces, keepSecret, leaks, openBrowser, secretWord } from "./traces.mjs";
 
 /** Ce que voit un visiteur anglophone quand il efface le secret qu'il a envoyé, puis quand le destinataire l'ouvre. */
 const SCREEN = {
@@ -31,10 +33,12 @@ const SCREEN = {
   withdrawn: /^This secret was withdrawn/,
 };
 
-/** Ce que dit l'accueil sans JavaScript, le bouton qui change sa langue, et ce que répond le script à un lien abîmé ou à une adresse inconnue. */
+/** Ce que dit l'accueil sans JavaScript, le bouton qui change sa langue, et ce que répond le script à un mauvais lien ou à une adresse inconnue. */
 const NEEDS_SCRIPT = { fr: "Cette page a besoin de JavaScript.", en: "This page needs JavaScript." };
 const LANGUAGE_BUTTON = { fr: "Français", en: "English" };
 const DAMAGED = { link: "/#v1.abime", title: /^This link is damaged\./ };
+/** Une application a récrit le « # » : la clé est partie au serveur avec l'adresse. */
+const EXPOSED = { link: "/%23v1.abime", title: /^This link is no longer safe\./ };
 const NOWHERE = /^This link leads nowhere\./;
 
 /** L'entrée du tableau de bord : la passkey se crée avec un lien, qui ne sert qu'une fois, puis elle seule l'ouvre. */
@@ -50,27 +54,50 @@ const FILES = {
   modes: "What you're sending",
   mode: "File",
   input: "File to send",
-  remove: "Remove notes.txt",
   archive: "3 files.zip",
   create: "Create the link",
   open: "Open the secret",
+  risky: /^This archive contains a type of file that can be dangerous \(\.exe\)\./,
+  ready: /^The file is ready\./,
   save: "Save the file",
+  erased: /^The file is ready\.\s+Our copy is erased\./,
 };
 
 /** Ce que voient, en anglais, la personne qui demande un secret, celle qui lui répond, et une troisième, arrivée après. */
 const REQUEST = {
   create: "Create the request",
+  privateLink: "Private link",
   addPasskey: "Add",
   added: "Added",
+  caution: /^We don't know who they are\./,
   write: "Secret to send",
   send: "Send the secret",
   sent: /^Your answer was sent\./,
+  keep: "Copy the status link",
   asking: "Is this your request?",
   own: "Open with my passkey",
   waiting: /^No answer yet\./,
+  given: /^This private link lets you read the answer\. If someone gave it to you/,
+  another: "Create a new request",
   arrived: /^The answer is here\./,
   open: "Open the secret",
+  failed: /^The server isn't responding\./,
+  text: /^Here's the secret\./,
   answered: /^This link has been used to send an answer/,
+};
+
+/** Ce que voient, en anglais, la personne qui envoie un texte avec une phrase de passe, puis un fichier, et celle qui les lit. */
+const READING = {
+  lock: "Passphrase",
+  choose: "Pick one",
+  qr: "QR code of the link",
+  line: /^Copy the value of/,
+  copy: "Copy the secret",
+  show: "Show the secret",
+  again: "Create another secret",
+  moved: /has changed, or is no longer where it was\./,
+  remove: "Remove the file",
+  risky: /^This type of file can be dangerous\./,
 };
 
 /** Ce que suit, sans souris, un visiteur anglophone à qui l'on refuse la création, qui y renonce, ou qui revient sur l'onglet de sa demande. */
@@ -115,6 +142,44 @@ function watchBottom(title) {
   look();
 }
 
+/** Dans la page : on part vers un autre onglet, ou on en revient. */
+function setAway(away) {
+  Object.defineProperty(document, "hidden", { configurable: true, value: away });
+  document.dispatchEvent(new Event("visibilitychange"));
+}
+
+/**
+ * Dans la page : une extension en a mis tout l'écran dans un cadre à elle, puis on la quitte, et le navigateur
+ * la garde telle quelle pour « Retour ». Rend ce qu'il en remontrerait, une fois passé le temps de la reconstruire.
+ */
+async function leaveForGood() {
+  const [shown] = document.getElementById("app").children;
+  const frame = document.createElement("div");
+  shown.replaceWith(frame);
+  frame.append(shown);
+  // React ne trouve plus ce qu'il doit retirer, et le signale : c'est attendu.
+  window.addEventListener("error", (event) => event.preventDefault());
+  window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  return document.body.textContent.trim();
+}
+
+/** Dans la page : le navigateur refuse de copier un lien, et la page le montre alors, à copier à la main. */
+function refuseCopy() {
+  navigator.clipboard.writeText = () => Promise.reject(new Error("refus"));
+}
+
+/** Le lien que la page montre, d'après la lettre qui en dit la sorte (src/client/app/arrival.ts). */
+const linkShownBy = async (page, letter) => keepSecret(((await page.getByText(new RegExp(`#${letter}\\d+\\.`)).textContent()) ?? "").trim());
+
+const press = (page, name) => page.getByRole("button", { name, exact: true }).click();
+
+/** Refuse un titre qui dit notre copie effacée quand le serveur ne l'a pas confirmé. */
+async function expectNotErased(page, heading) {
+  const title = await page.getByRole("heading", { name: heading }).textContent();
+  if (!title.endsWith("Our copy will be erased.")) throw new Error(say(`effacement annoncé, mais pas confirmé : ${title}`, `erasure announced, but not confirmed: ${title}`));
+}
+
 /** Dans la page : attend qu'un élément soit en entier à l'écran, ou refuse au bout de cinq secondes. */
 function untilInSight(element, refusal) {
   return new Promise((resolve, reject) => {
@@ -126,10 +191,10 @@ function untilInSight(element, refusal) {
 
 /** Un secret effacé par la personne qui l'a envoyé, sur un téléphone : la page le lui confirme, et le lien le dit au destinataire. */
 async function withdrawalProblem(origin) {
-  const browser = await chromium.launch({ channel: "chrome" });
+  const browser = await openBrowser();
   try {
     return await stage(say("effacement", "erasing"), async () => {
-      const { link, follow } = await sendSecret(await visitor(browser), origin, "e2e");
+      const { link, follow } = await sendSecret(await visitor(browser), origin, secretWord("e2e"));
       await follow.setViewportSize(PHONE);
       await follow.getByRole("button", { name: SCREEN.erase, exact: true }).click();
       await follow.waitForTimeout(CONFIRM_PAUSE_MS);
@@ -139,8 +204,10 @@ async function withdrawalProblem(origin) {
       const jump = await follow.evaluate(() => window.jump);
       if (jump > 1) throw new Error(say(`la page saute de ${jump} px quand la réponse arrive`, `the page jumps ${jump} px when the answer comes`));
       const reader = await visitor(browser);
-      await reader.goto(link);
+      await reader.goto(keepSecret(link));
       await reader.getByRole("heading", { name: SCREEN.withdrawn }).waitFor();
+      // Le lien de suivi reste dans l'adresse de l'une ; celui du secret, qui n'ouvre plus rien, a quitté l'onglet de l'autre.
+      for (const page of [follow, reader]) await expectTraces(page);
     });
   } finally {
     await browser.close();
@@ -158,7 +225,7 @@ function countRefusals() {
 
 /** Sans souris, et sans voir l'écran, on ne suit la page que par le focus et par ce qu'elle annonce. */
 async function keyboardProblem(origin) {
-  const browser = await chromium.launch({ channel: "chrome" });
+  const browser = await openBrowser();
   try {
     return await stage(say("au clavier", "with the keyboard"), async () => {
       const page = await visitor(browser);
@@ -202,6 +269,7 @@ async function keyboardProblem(origin) {
       await asker.getByText(KEYBOARD.copied, { exact: true }).waitFor();
       await asker.getByRole("button", { name: KEYBOARD.choose, exact: true }).press("Enter");
       const passphrase = asker.getByRole("textbox", { name: KEYBOARD.passphrase, exact: true });
+      await expectSecretField(passphrase, { autocomplete: "new-password" });
       await passphrase.press("a");
       await asker.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
       await asker.getByRole("heading", { name: KEYBOARD.waiting }).waitFor();
@@ -348,7 +416,7 @@ async function settlesDown(browser, origin) {
 
 /** Les pages publiques, avec et sans leur script. */
 async function publicPagesProblem(origin) {
-  const browser = await chromium.launch({ channel: "chrome" });
+  const browser = await openBrowser();
   try {
     return (
       (await stage(say("pages sans JavaScript", "pages without JavaScript"), () => readWithoutScript(browser, origin))) ??
@@ -359,6 +427,7 @@ async function publicPagesProblem(origin) {
         const page = await hideUntilScript(browser, origin, DAMAGED.link, DAMAGED.title);
         // Un téléphone partage l'adresse de référence : celle de l'accueil n'a rien à faire sur un secret.
         if ((await page.locator('link[rel="canonical"]').count()) > 0) throw new Error(say("un lien de secret garde l'adresse de l'accueil", "a secret link keeps the home address"));
+        await expectTraces(await hideUntilScript(browser, origin, EXPOSED.link, EXPOSED.title));
       })) ??
       (await stage(say("langue de la page", "page language"), () => switchLanguage(browser, origin))) ??
       (await stage(say("comparaison", "comparison"), () => openComparison(browser, origin))) ??
@@ -373,7 +442,7 @@ async function publicPagesProblem(origin) {
 async function recordedVisitProblems(origin) {
   const folder = await mkdtemp(join(tmpdir(), "visite-"));
   const har = join(folder, "visite.har");
-  const browser = await chromium.launch({ channel: "chrome" });
+  const browser = await openBrowser();
   try {
     const context = await browser.newContext({ recordHar: { path: har, content: "embed" } });
     const page = await context.newPage();
@@ -483,10 +552,11 @@ async function staysOverSettings(cross) {
 async function severalFilesProblem(origin) {
   const { recordBytes, partRecords } = projectConfig.crypto;
   const file = (name, bytes) => ({ name, mimeType: "application/octet-stream", buffer: randomBytes(bytes) });
-  // Deux du même nom, dont un trop gros pour partir d'un seul morceau, et un vide.
-  const sent = [file("été.bin", recordBytes * partRecords), file("été.bin", 1000), file("vide.txt", 0)];
-  const names = ["été.bin", "été (2).bin", "vide.txt"];
-  const browser = await chromium.launch({ channel: "chrome" });
+  // Deux du même nom, dont un trop gros pour partir d'un seul morceau, et un programme, vide.
+  const [twice, removed] = [secretWord("été"), `${secretWord("notes")}.txt`];
+  const sent = [file(`${twice}.bin`, recordBytes * partRecords), file(`${twice}.bin`, 1000), file("vide.exe", 0)];
+  const names = [`${twice}.bin`, `${twice} (2).bin`, "vide.exe"];
+  const browser = await openBrowser();
   try {
     return await stage(say("plusieurs fichiers", "several files"), async () => {
       const sender = await visitor(browser);
@@ -496,23 +566,32 @@ async function severalFilesProblem(origin) {
       await sender.goto(creationPage(origin));
       await sender.getByRole("group", { name: FILES.modes }).getByText(FILES.mode, { exact: true }).click();
       const input = sender.getByLabel(FILES.input);
-      await input.setInputFiles([sent[0], file("notes.txt", 10)]);
-      if (await sender.getByRole("button", { name: FILES.remove, exact: true }).evaluate(staysOverSettings)) {
+      await input.setInputFiles([sent[0], file(removed, 10)]);
+      const cross = sender.getByRole("button", { name: `Remove ${removed}`, exact: true });
+      await cross.waitFor();
+      await expectTraces(sender);
+      if (await cross.evaluate(staysOverSettings)) {
         throw new Error(say("le fichier retiré se voit encore, par-dessus les réglages", "the removed file still shows, over the settings"));
       }
+      // Le retrait s'annonce, avec le nom du fichier.
+      await expectTraces(sender);
       await input.setInputFiles([sent[1], sent[2]]);
       await sender.getByTitle(FILES.archive, { exact: true }).waitFor();
       await sender.getByRole("button", { name: FILES.create, exact: true }).click();
-      const link = ((await sender.getByText(/#v\d+\./).textContent()) ?? "").trim();
+      const link = await linkShownBy(sender, "v");
 
       const reader = await visitor(browser);
       await reader.goto(link);
       await reader.getByRole("button", { name: FILES.open, exact: true }).click();
+      await reader.getByText(FILES.risky).waitFor();
+      await expectNotErased(reader, FILES.ready);
       const [download] = await Promise.all([reader.waitForEvent("download"), reader.getByRole("button", { name: FILES.save, exact: true }).click()]);
       if (download.suggestedFilename() !== FILES.archive) throw new Error(say(`archive nommée ${download.suggestedFilename()}`, `archive named ${download.suggestedFilename()}`));
       const received = readZip(await readFile(await download.path()));
       const intact = received.length === sent.length && received.every(({ name, content }, index) => name === names[index] && content.equals(sent[index].buffer));
       if (!intact) throw new Error(say("les fichiers reçus ne sont pas ceux envoyés", "the files received are not the files sent"));
+      await reader.getByRole("heading", { name: FILES.erased }).waitFor();
+      await expectTraces(reader);
     });
   } finally {
     await browser.close();
@@ -521,7 +600,7 @@ async function severalFilesProblem(origin) {
 
 /** Un texte trop long, refusé, puis envoyé comme fichier : le lien s'affiche, animations comprises. */
 async function longTextProblem(origin) {
-  const browser = await chromium.launch({ channel: "chrome" });
+  const browser = await openBrowser();
   try {
     return await stage(say("texte trop long", "text too long"), async () => {
       const sender = await visitor(browser);
@@ -536,16 +615,127 @@ async function longTextProblem(origin) {
 }
 
 /**
+ * Un texte et sa phrase de passe. Sur un téléphone, même dézoomé, la page se méfie davantage : copier le
+ * texte le masque, et toucher la barre d'adresse aussi, avant comme après son arrivée.
+ */
+async function readTextOnPhone(sender, reader, origin) {
+  const [login, password, phrase] = ["marie", "sesame", "phrase"].map(secretWord);
+  const [text, lock, asked] = [sender.getByLabel(REQUEST.write, { exact: true }), sender.getByPlaceholder(READING.choose), reader.getByLabel(READING.lock, { exact: true })];
+  await sender.goto(creationPage(origin));
+  await text.fill(`Login: ${login}\nPassword: <b>${password}</b>`);
+  await sender.getByRole("switch", { name: READING.lock }).click();
+  await lock.fill(phrase);
+  for (const field of [text, lock]) await expectSecretField(field);
+  await press(sender, FILES.create);
+  const link = await linkShownBy(sender, "v");
+  await expectTraces(sender);
+  // Une photo de l'écran suffirait à ouvrir le secret : le QR code attend qu'on le demande.
+  if ((await sender.getByRole("img", { name: READING.qr }).count()) > 0) throw new Error(say("le QR code s'affiche sans qu'on le demande", "the QR code shows without being asked for"));
+
+  await reader.goto(link);
+  await asked.fill(phrase);
+  await expectSecretField(asked);
+  // Le temps d'ouvrir, l'onglet garde le lien dans son état, et nulle part ailleurs.
+  await expectTraces(reader, "history.state");
+  // La confirmation du serveur se perd en route.
+  await reader.route("**/api/received", (route) => route.abort());
+  await reader.evaluate(() => (document.hasFocus = () => false));
+  await press(reader, FILES.open);
+  await expectNotErased(reader, REQUEST.text);
+  await expectGone(reader);
+  await reader.evaluate(() => delete document.hasFocus);
+  await press(reader, READING.show);
+  await reader.getByRole("button", { name: READING.line }).last().waitFor();
+  await expectTraces(reader);
+  for (const leave of [() => press(reader, READING.copy), () => reader.evaluate(() => window.dispatchEvent(new Event("blur")))]) {
+    await leave();
+    await expectGone(reader);
+    await press(reader, READING.show);
+    await reader.getByText(`<b>${password}</b>`, { exact: true }).waitFor();
+  }
+  if ((await reader.evaluate(leaveForGood)) !== "") throw new Error(say("« Retour » remontrerait la page quittée", "“Back” would show the page that was left"));
+}
+
+/** Ensuite, dans les mêmes onglets, un fichier dont le nom, coupé trop tôt, passerait pour celui d'une facture. */
+async function readTrapOnPhone(sender, reader, folder) {
+  const [name, extension] = [`${secretWord("facture")}.pdf${" ".repeat(60)}`, ".settingcontent-ms"];
+  const path = join(folder, name + extension);
+  const choose = async () => {
+    await writeFile(path, "piège");
+    await sender.getByLabel(FILES.input).setInputFiles(path);
+  };
+  await press(sender, READING.again);
+  await sender.getByRole("group", { name: FILES.modes }).getByText(FILES.mode, { exact: true }).click();
+  // Effacé du disque avant de partir, il est nommé dans ce que dit la page.
+  await choose();
+  await rm(path);
+  await press(sender, FILES.create);
+  await sender.getByText(READING.moved).waitFor();
+  await expectTraces(sender);
+  await press(sender, READING.remove);
+  await choose();
+  await press(sender, FILES.create);
+  const link = await linkShownBy(sender, "v");
+  await expectTraces(sender);
+
+  // Collé dans le même onglet, un autre lien ne change que la fin de l'adresse : la page doit la relire, et l'en retirer.
+  await reader.setViewportSize(PHONE);
+  await reader.goto(link);
+  await press(reader, FILES.open);
+  for (const warning of [reader.getByText(READING.risky), reader.getByText(extension, { exact: true })]) {
+    await warning.evaluate(untilInSight, say("le fichier reçu ne montre pas qu'il est dangereux", "the file received does not show that it is dangerous"));
+  }
+  await expectTraces(reader, "history.state");
+}
+
+/** Deux secrets écrits sur un ordinateur, et lus sur un téléphone. */
+async function phoneProblem(origin) {
+  const folder = await mkdtemp(join(tmpdir(), "piege-"));
+  const browser = await openBrowser();
+  try {
+    const sender = await visitor(browser);
+    const zoomedOut = { width: 2 * PHONE.width, height: 2 * PHONE.height };
+    const phone = await browser.newContext({ locale: "en-US", viewport: zoomedOut, screen: PHONE, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+    await phone.grantPermissions(["clipboard-write"], { origin });
+    const reader = await phone.newPage();
+    return (
+      (await stage(say("texte lu sur un téléphone", "text read on a phone"), () => readTextOnPhone(sender, reader, origin))) ??
+      (await stage(say("fichier au nom trompeur", "file with a misleading name"), () => readTrapOnPhone(sender, reader, folder)))
+    );
+  } finally {
+    await browser.close();
+    await rm(folder, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Une personne ouvre, sur un téléphone, le lien privé d'une demande. Si quelqu'un le lui a donné, il lirait
+ * aussi la réponse : la page le dit avant de montrer quoi envoyer, même rechargée, et mène à une demande à soi.
+ */
+async function openGivenLink(page, privateLink) {
+  const caution = page.getByText(REQUEST.given);
+  await page.setViewportSize(PHONE);
+  await page.goto(privateLink);
+  await caution.evaluate(untilInSight, say("l'avertissement reste hors de l'écran", "the warning stays off screen"));
+  await page.reload();
+  await caution.waitFor();
+  await page.getByRole("link", { name: REQUEST.another, exact: true }).click();
+  await page.getByRole("button", { name: REQUEST.create, exact: true }).waitFor();
+  await expectTraces(page);
+}
+
+/**
  * Une demande de secret, de la création à la réponse. La personne qui demande n'a gardé qu'une
  * passkey : elle revient par le lien qu'elle a envoyé, où la page la reconnaît et lui ouvre la
- * réponse. Tant qu'elle ne l'ouvre pas, l'onglet n'en retient rien : rechargé, il ne la reconnaît
- * plus. C'est peut-être l'ordinateur d'un autre, où un onglet fermé se rouvre.
+ * réponse. Rechargé, l'onglet ne la reconnaît plus : c'est peut-être l'ordinateur d'un autre, où un
+ * onglet fermé se rouvre. Si l'ouverture a coupé, il ne garde que de quoi la reprendre, une fois la
+ * personne reconnue de nouveau.
  */
 async function requestProblem(origin) {
   if (!isPublished("request")) return null;
-  const secret = `e2e ${randomBytes(8).toString("hex")}`;
-  const press = (page, name) => page.getByRole("button", { name, exact: true }).click();
-  const browser = await chromium.launch({ channel: "chrome" });
+  const secret = secretWord("e2e");
+  const legal = projectConfig.pages.legal.en.path;
+  const browser = await openBrowser();
   try {
     return await stage(say("demande de secret", "asking for a secret"), async () => {
       const asker = await visitor(browser);
@@ -556,28 +746,67 @@ async function requestProblem(origin) {
       await addPasskeyKeeper(asker);
       await asker.goto(new URL(projectConfig.pages.request.en.path, origin).href);
       await press(asker, REQUEST.create);
-      const link = ((await asker.getByText(/#d\d+\./).textContent()) ?? "").trim();
+      const link = await linkShownBy(asker, "d");
+      await asker.evaluate(refuseCopy);
+      await asker.getByRole("group", { name: REQUEST.privateLink }).getByRole("button").click();
+      await openGivenLink(await visitor(browser), await linkShownBy(asker, "r"));
       await press(asker, REQUEST.addPasskey);
       await asker.getByText(REQUEST.added, { exact: true }).waitFor();
+      // Le temps d'attendre, l'onglet garde le lien privé dans son état, et nulle part ailleurs.
+      await expectTraces(asker, "history.state");
+      await asker.reload();
+      await linkShownBy(asker, "d");
+      if ((await asker.getByText(REQUEST.given).count()) > 0) throw new Error(say("la page met en garde contre sa propre demande", "the page warns about one's own request"));
 
       await asker.goto(link);
       await press(asker, REQUEST.asking);
       await claim(REQUEST.waiting);
+      await expectTraces(asker);
       await asker.reload();
       await asker.getByRole("button", { name: REQUEST.asking, exact: true }).waitFor();
 
+      // Un lien reçu s'ouvre souvent sur un téléphone : on y lit, avant d'écrire, que personne ne sait qui demande.
       const helper = await visitor(browser);
+      await helper.setViewportSize(PHONE);
       await helper.goto(link);
+      await helper.getByText(REQUEST.caution).evaluate(untilInSight, say("l'avertissement reste hors de l'écran", "the warning stays off screen"));
       await helper.getByLabel(REQUEST.write, { exact: true }).fill(secret);
       await press(helper, REQUEST.send);
       await helper.getByRole("heading", { name: REQUEST.sent }).waitFor();
+      await helper.evaluate(refuseCopy);
+      await press(helper, REQUEST.keep);
+      await linkShownBy(helper, "s");
+      await expectTraces(helper);
 
       await asker.reload();
       await claim(REQUEST.arrived);
+      await expectTraces(asker);
       await asker.reload();
       await claim(REQUEST.arrived);
+      // Le serveur ouvre la réponse, qui se perd en route : il ne la redonnera qu'au jeton que garde cet onglet.
+      await asker.route("**/api/open", (route) => route.fetch().then(() => route.abort()), { times: 1 });
       await press(asker, REQUEST.open);
+      await asker.getByText(REQUEST.failed).waitFor();
+      await expectTraces(asker, "reader token");
+      await asker.reload();
+      await claim(REQUEST.arrived);
+      // Partie avant que le texte n'arrive, elle ne le trouve pas affiché en revenant ; repartie, il se masque encore.
+      await asker.evaluate(setAway, true);
+      await press(asker, REQUEST.open);
+      await asker.getByRole("heading", { name: REQUEST.text }).waitFor();
+      await expectGone(asker);
+      await asker.evaluate(setAway, false);
+      await press(asker, READING.show);
       await asker.getByText(secret, { exact: true }).waitFor();
+      await expectTraces(asker);
+      await asker.evaluate(setAway, true);
+      await expectGone(asker);
+      await asker.evaluate(setAway, false);
+      // Un lien du site prend la place de cette page : « Retour » n'y ramène pas.
+      const before = await asker.evaluate(() => history.length);
+      await asker.locator(`footer a[href="${legal}"]`).click();
+      await asker.waitForURL(origin + legal);
+      if ((await asker.evaluate(() => history.length)) > before) throw new Error(say("« Retour » ramène à un secret", "“Back” leads to a secret"));
 
       const late = await visitor(browser);
       await late.goto(link);
@@ -589,16 +818,23 @@ async function requestProblem(origin) {
 }
 
 const service = await startWorker("wrangler.jsonc", { ...LOCAL, DEV_SKIP_ACCESS: "1" });
-let problems;
+/** Une faute volontaire est-elle à l'essai ? Le premier problème suffit alors à la refuser. */
+const firstOnly = process.env.FIRST_PROBLEM_ONLY === "1";
+const problems = [];
 try {
   const { origin } = await service.url;
-  const journeys = [await withdrawalProblem(origin), await publicPagesProblem(origin)].filter((problem) => problem !== null);
-  problems = [...(await checkLiveSite(origin)), ...journeys, ...(await recordedVisitProblems(origin))];
-  // Si le parcours a échoué, ses comptes ne veulent plus rien dire.
-  const board = problems.length === 0 ? await dashboardProblem(origin) : null;
-  if (board !== null) problems.push(board);
-  // Après le tableau, qui n'attend pas ces secrets-là dans ses comptes.
-  problems.push(...[await severalFilesProblem(origin), await longTextProblem(origin), await requestProblem(origin), await keyboardProblem(origin)].filter((problem) => problem !== null));
+  const counted = [withdrawalProblem, publicPagesProblem, checkLiveSite, recordedVisitProblems];
+  const others = [severalFilesProblem, longTextProblem, requestProblem, phoneProblem, keyboardProblem];
+  // Pendant un sabotage (scripts/sabotage.mjs), les écrans où passe un secret viennent d'abord, et le tableau de bord,
+  // dont les comptes supposent l'autre ordre, attend le parcours ordinaire.
+  const journeys = firstOnly ? [...others.toReversed(), ...counted] : [...counted, dashboardProblem, ...others];
+  for (const journey of journeys) {
+    if (firstOnly && problems.length > 0) break;
+    // Si le parcours a échoué, ses comptes ne veulent plus rien dire.
+    if (journey === dashboardProblem && problems.length > 0) continue;
+    problems.push(...[(await journey(origin)) ?? []].flat());
+  }
+  problems.push(...leaks(origin));
 } finally {
   await service.dispose();
   await rm(registry, { recursive: true, force: true });
@@ -607,9 +843,10 @@ if (problems.length > 0) {
   console.error(`${say("Parcours en échec :", "Run failed:")}\n  ${problems.join("\n  ")}`);
   process.exit(1);
 }
+const dashboard = firstOnly ? "" : say(", tableau de bord juste, ouvert par sa seule passkey", ", the dashboard, opened by its passkey alone, counted right");
 console.log(
   say(
-    `Parcours réussi : fichiers conformes, un texte et un fichier ouverts une fois, puis refusés, un autre secret effacé avant d'être lu, pages lisibles sans JavaScript et muettes avant leur script, visite enregistrée conforme, tableau de bord juste, ouvert par sa seule passkey, trois fichiers arrivés tels quels dans une archive${isPublished("request") ? ", et une réponse lue par la personne qui l'avait demandée" : ""}.`,
-    `Run passed: files match, a text and a file opened once, then were refused, another secret was erased before being read, pages read without JavaScript and stay blank until their script, the recorded visit matches, the dashboard, opened by its passkey alone, counted right, three files arrived intact in one archive${isPublished("request") ? ", and an answer was read by the person who had asked for it" : ""}.`,
+    `Parcours réussi : fichiers conformes, un texte et un fichier ouverts une fois, puis refusés, un autre secret effacé avant d'être lu, pages lisibles sans JavaScript et muettes avant leur script, visite enregistrée conforme${dashboard}, trois fichiers arrivés tels quels dans une archive${isPublished("request") ? ", une réponse lue par la personne qui l'avait demandée" : ""}, et rien d'un secret resté dans une page, ni sorti d'elle.`,
+    `Run passed: files match, a text and a file opened once, then were refused, another secret was erased before being read, pages read without JavaScript and stay blank until their script, the recorded visit matches${dashboard}, three files arrived intact in one archive${isPublished("request") ? ", an answer was read by the person who had asked for it" : ""}, and nothing of a secret stayed in a page or left it.`,
   ),
 );

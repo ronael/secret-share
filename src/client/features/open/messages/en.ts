@@ -112,7 +112,7 @@ export function openEn(f: Format): OpenMessages {
         `The download stopped partway through. Keep this page open and try again. You have ${f.duration(receiveWindowSeconds(size))} from the moment you opened the secret.`,
       risky: "This type of file can be dangerous. Only open it if you were expecting it.",
       riskyInside: (extension) => `This archive contains a type of file that can be dangerous (.${extension}). Only open it if you were expecting it.`,
-      unreadable: "We can't see what's inside this archive. Only open it if you were expecting it.",
+      unreadable: "We can't see everything inside this archive. Only open it if you were expecting it.",
       onlyHere: "You can only read it on this device now. Save it before you close the page.",
       notSaved: "Nothing is saved until you ask.",
       retry: "Try again",
@@ -150,7 +150,7 @@ export function openEn(f: Format): OpenMessages {
             return {
               lead: "This link is no longer safe.",
               soft: "An app changed it.",
-              body: "By changing it, the app sent us the key it contains. The secret wasn't opened. To be safe, ask the person who sent it to you for a new link. If it's a password, they should change it too.",
+              body: "By changing it, the app sent us the key it contains. The secret wasn't opened. To be safe, ask the person who sent it to you for a new link. Ask them to erase the first secret with their status link as well, because someone else could still open it. If it's a password, they should change it too.",
             };
           case "refused":
             return {

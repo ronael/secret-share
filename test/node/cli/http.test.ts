@@ -1,8 +1,10 @@
 /** Ce que l'outil demande au serveur, et ce qu'il fait quand la connexion lâche : contre un vrai serveur HTTP, sur ce poste. */
+import { generateKeyPairSync, sign } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { createServer as createSecureServer, globalAgent } from "node:https";
 import type { AddressInfo } from "node:net";
 import { buffer } from "node:stream/consumers";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Http, type HttpOptions } from "../../../src/cli/adapters/http";
 import { HttpRequestServer } from "../../../src/cli/adapters/http-requests";
 import { HttpSecretServer } from "../../../src/cli/adapters/http-secrets";
@@ -28,6 +30,10 @@ const cutAfter = (content: Uint8Array, bytes: number): Answer => (response) => {
   response.write(content.subarray(0, bytes), () => response.destroy());
 };
 const whole = (content: Uint8Array): Answer => (response) => void response.writeHead(200).end(content);
+/** De quoi ne pas prendre une machine occupée pour un serveur qui se tait. */
+const PATIENT = { silenceMs: 30_000 };
+/** Une réponse de cette taille : JSON ne tient pas compte des espaces de la fin. */
+const padded = (body: unknown, bytes: number, status = 200): Answer => (response) => void response.writeHead(status).end(JSON.stringify(body).padEnd(bytes));
 
 const PROBE = "/robots.txt";
 const id = newSecretId();
@@ -105,6 +111,72 @@ describe("demandes au serveur", () => {
   });
 });
 
+describe("une instance piégée", () => {
+  it("ne remplit pas la mémoire d'une réponse sans fin : 256 Kio au plus, refus compris", async () => {
+    script = [padded({ state: "gone" }, 262_144), padded({ state: "gone" }, 262_145), padded({ error: "gone" }, 262_145, 500)];
+    const server = connect(PATIENT);
+    expect(await server.status(id)).toEqual({ state: "gone" });
+    await expect(server.status(id)).rejects.toMatchObject({ code: "too-large" });
+    // Trop longue, l'explication d'un refus n'est pas lue : il ne reste que son numéro.
+    await expect(server.status(id)).rejects.toMatchObject({ code: "unavailable" });
+  });
+
+  it("n'impose pas un fichier sans fin : l'outil s'arrête à la taille annoncée, et en refuse une que le service n'admet pas", async () => {
+    const download = (size: number) => connect(PATIENT).download(id, "lecteur", size, async () => undefined);
+    script = [whole(new Uint8Array(65_553)), answers({ error: "gone" }, 404)];
+    await expect(download(65_552)).rejects.toMatchObject({ code: "too-large" });
+    // Un bloc de plus que le plus gros fichier : rien n'est même demandé.
+    await expect(download(100_097_904)).rejects.toMatchObject({ code: "too-large" });
+    expect(asked).toHaveLength(1);
+  });
+});
+
+/** Un certificat que son serveur s'est fait lui-même, à ce nom : ce que présente qui se met à la place du service. */
+function selfSigned(name: string) {
+  const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const der = (tag: number, ...content: Uint8Array[]) => {
+    const body = Buffer.concat(content);
+    return Buffer.concat([Buffer.from([tag, 0x82, body.length >> 8, body.length & 0xff]), body]);
+  };
+  const sequence = (...content: Uint8Array[]) => der(0x30, ...content);
+  const ecdsaWithSha256 = sequence(Buffer.from("06082a8648ce3d040302", "hex"));
+  const commonName = sequence(der(0x31, sequence(Buffer.from("0603550403", "hex"), der(0x0c, Buffer.from(name)))));
+  const validity = sequence(der(0x17, Buffer.from("200101000000Z")), der(0x17, Buffer.from("491231235959Z")));
+  const body = sequence(der(0x02, Buffer.from([1])), ecdsaWithSha256, commonName, validity, commonName, publicKey.export({ type: "spki", format: "der" }));
+  const signed = sequence(body, ecdsaWithSha256, der(0x03, Buffer.from([0]), sign("sha256", body, privateKey)));
+  return { key: privateKey.export({ type: "pkcs8", format: "pem" }), cert: `-----BEGIN CERTIFICATE-----\n${signed.toString("base64")}\n-----END CERTIFICATE-----` };
+}
+
+describe("en https", () => {
+  it("ne dit rien à un serveur dont le certificat ne prouve pas qui il est", async ({ onTestFinished }) => {
+    const certificate = selfSigned("localhost");
+    let reached = 0;
+    const secure = createSecureServer(certificate, (request, response) => {
+      reached += 1;
+      answers({ state: "gone" })(response, request);
+    });
+    await new Promise<void>((resolve) => secure.listen(0, "127.0.0.1", resolve));
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+      delete globalAgent.options.ca;
+      secure.closeAllConnections();
+      secure.close();
+    });
+    const ask = (host: string) => {
+      origin = `https://${host}:${(secure.address() as AddressInfo).port}`;
+      return connect(PATIENT).status(id);
+    };
+    // Souvent posée pour un autre outil, cette variable dit à Node d'accepter n'importe quel certificat.
+    vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0");
+    await expect(ask("localhost")).rejects.toMatchObject({ code: "network", cause: { code: "DEPTH_ZERO_SELF_SIGNED_CERT" } });
+    // Ce poste le reconnaît maintenant, mais il ne vaut que pour son nom.
+    globalAgent.options.ca = certificate.cert;
+    await expect(ask("127.0.0.1")).rejects.toMatchObject({ code: "network", cause: { code: "ERR_TLS_CERT_ALTNAME_INVALID" } });
+    expect(reached).toBe(0);
+    expect(await ask("localhost")).toEqual({ state: "gone" });
+  });
+});
+
 describe("un serveur plus récent que l'outil", () => {
   it("peut donner une raison que l'outil ne connaît pas : c'est comme s'il n'en disait aucune", async () => {
     script = ["opened", "archived", "cancelled", "archived"].map((reason) => answers({ state: "gone", reason }));
@@ -166,7 +238,8 @@ describe("connexion qui lâche", () => {
   });
 
   it("reprend un téléchargement sans redonner ce qui est déjà arrivé", async () => {
-    const content = new Uint8Array(300_000).map((_, index) => index % 251);
+    // Cinq blocs chiffrés.
+    const content = new Uint8Array(327_760).map((_, index) => index % 251);
     // Coupé tôt, plus tard, puis fermé sans erreur avant la fin.
     script = [cutAfter(content, 100_000), cutAfter(content, 50_000), cutAfter(content, 200_000), whole(content.subarray(0, 250_000)), whole(content)];
     const received: Uint8Array[] = [];

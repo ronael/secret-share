@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { constants, openAsBlob } from "node:fs";
-import { open, rm, stat, statfs, writeFile } from "node:fs/promises";
+import { constants, openAsBlob, type Stats } from "node:fs";
+import { type FileHandle, open, rm, stat, statfs, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { isatty } from "node:tty";
@@ -21,6 +21,49 @@ async function tryFolder(folder: string): Promise<void> {
   await rm(trial).catch(() => {});
 }
 
+/** Le numéro de ce compte. Absent sous Windows, où Node ne sait ni à qui est un fichier, ni en changer les droits. */
+const accountId = (): number | undefined => process.geteuid?.();
+
+/**
+ * Ce qui est là est-il à un autre compte, qui y lirait ce qu'on écrit ? Un appareil du système convient,
+ * comme /dev/null. Un de ses fichiers, non : on ne pourrait pas en changer les droits.
+ */
+function isForeign(found: Stats): boolean {
+  const me = accountId();
+  return me !== undefined && found.uid !== me && (found.uid !== 0 || found.isFile());
+}
+
+/** D'autres comptes que le sien peuvent-ils lire ce fichier, ou y écrire ? */
+const isShared = (found: Stats): boolean => accountId() !== undefined && found.isFile() && (found.mode & 0o077) !== 0;
+
+/**
+ * Ouvre ce fichier pour y écrire, sans rien y changer. Le système peut l'accepter, et refuser pourtant d'en changer les
+ * droits, sur un partage en réseau par exemple : `makePrivate` ne le découvrirait qu'une fois le secret ouvert, donc
+ * perdu. Remettre les mêmes droits le dit d'avance : faux s'il le refuse.
+ */
+async function tryFile(path: string): Promise<boolean> {
+  const file = await open(path, constants.O_WRONLY);
+  try {
+    const found = await file.stat();
+    if (!isShared(found)) return true;
+    return await file.chmod(found.mode & 0o7777).then(
+      () => true,
+      () => false,
+    );
+  } finally {
+    await file.close();
+  }
+}
+
+/** Réserve à la personne ce qui était déjà là ; faux si la place a changé de main depuis qu'on l'a regardée. */
+async function makePrivate(file: FileHandle): Promise<boolean> {
+  const found = await file.stat();
+  if (isForeign(found)) return false;
+  // Un fichier garde sinon ses anciens droits, et d'autres comptes le lisaient peut-être.
+  if (isShared(found)) await file.chmod(0o600);
+  return true;
+}
+
 export class NodeFiles implements Files {
   async kind(path: string): Promise<"file" | "folder" | "other" | "nothing"> {
     try {
@@ -39,9 +82,13 @@ export class NodeFiles implements Files {
 
   async noRoom(path: string, bytes: number): Promise<NoRoom | null> {
     try {
+      const found = await stat(path);
       // Un essai, et non `access`, qui peut dire oui à ce qui sera refusé : sous Windows, ou dans le bac à sable d'un agent.
-      if ((await this.kind(path)) === "folder") await tryFolder(path);
-      else await (await open(path, constants.O_WRONLY)).close();
+      if (found.isDirectory()) await tryFolder(path);
+      else if (isForeign(found)) return "foreign";
+      // Un tube ne s'essaie pas : qui le lit prendrait l'essai pour la fin.
+      else if (!found.isFile()) return null;
+      else if (!(await tryFile(path))) return "shared";
     } catch (error) {
       const code = systemCode(error) ?? "";
       if (FULL.has(code)) return "full";
@@ -53,7 +100,7 @@ export class NodeFiles implements Files {
   }
 
   async save(path: string, content: Blob, replace: boolean): Promise<boolean> {
-    let file: Awaited<ReturnType<typeof open>>;
+    let file: FileHandle;
     try {
       // « x » refuse la place prise au moment même d'écrire, et ne suit pas un lien symbolique.
       file = await open(path, replace ? "w" : "wx", 0o600);
@@ -64,6 +111,7 @@ export class NodeFiles implements Files {
     // Un tube ou un périphérique ne se vide pas sur le disque, et ne s'efface surtout pas.
     const regular = (await file.stat()).isFile();
     try {
+      if (replace && !(await makePrivate(file))) return false;
       // « -o /dev/stdout » désigne l'écran : ce qui s'y écrit doit s'y lire, sans agir dessus.
       await writeFile(file, isatty(file.fd) ? visibleText(await content.text()) : content.stream());
       // Le serveur efface ensuite sa copie : celle-ci doit être sur le disque, et non en mémoire.
@@ -76,6 +124,11 @@ export class NodeFiles implements Files {
       await file.close();
     }
     return true;
+  }
+
+  async exposed(path: string): Promise<boolean> {
+    // Le secret est déjà enregistré : ne pas savoir répondre ne doit pas passer pour une perte.
+    return stat(path).then(isShared, () => false);
   }
 
   typed(path: string): string {

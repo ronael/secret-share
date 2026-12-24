@@ -260,6 +260,12 @@ export const projectConfig = {
     requestSeconds: 7 * 24 * HOUR,
     /** Essais d'ouverture (phrase de passe fausse) avant destruction du secret. */
     openAttempts: 5,
+    /**
+     * Dépôts d'un double de la clé d'une demande et essais de sa phrase de passe, bons compris : chacun
+     * écrit, et une seule demande suffirait sinon à un script pour épuiser les écritures du jour. De quoi
+     * y revenir dix fois par jour pendant ses deux semaines.
+     */
+    spareKeyUses: 140,
     /** Délai pour terminer l'envoi d'un fichier. */
     uploadWindowSeconds: 1 * HOUR,
     /**
@@ -295,7 +301,7 @@ export const projectConfig = {
      * panne qui dure n'épuise pas celles dont le reste a besoin, et à ce nombre, le tableau de bord
      * en sait assez.
      */
-    countedFailures: 1_000,
+    countedFailures: 900,
     /** Corps d'une requête JSON. */
     jsonBodyMaxBytes: 256 * KIB,
   },
@@ -439,11 +445,4 @@ export const deployConfig = {
    * sur main, après l'approbation de la personne qui tient le service.
    */
   environment: "production",
-  /**
-   * Jusqu'au 24 décembre 2026, la mise en ligne partait d'un Mac et signait son étiquette deploy-…
-   * avec cette clé GPG, dont la clé publique est dans `publicKeyFile`. Le script de mise en ligne
-   * et le contrôle quotidien reconnaissent encore ces étiquettes-là.
-   */
-  signingKeyFingerprint: "00551BF996DFC328C84943D7DFB25E0E323255A3",
-  publicKeyFile: ".github/deploy-key.asc",
 } as const;

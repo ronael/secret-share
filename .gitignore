@@ -7,3 +7,5 @@ dashboard-configuration.d.ts
 coverage/
 *.log
 .DS_Store
+.vscode/
+.idea/

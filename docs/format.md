@@ -181,7 +181,7 @@ If an answer is lost or the connection drops, call `open` again with the same tw
 
 Call `received` only when nothing can be lost anymore: everything is decrypted, and a file is written to the disk without an error. The server then erases the content. `erased` is `true` when it is done, and `false` when the server has yet to do it, which it will by itself. If nobody calls `received`, the content is erased at the end of that time.
 
-A wrong `openToken` gets `bad-token` with `attemptsLeft`: 4, 3, 2, 1, then 0, when the secret is erased. Each one counts, even the same one sent again after a lost answer. Without `.p`, a token refused once always will be: do not send it again.
+A wrong `openToken` gets `bad-token` with `attemptsLeft`: 4, 3, 2, 1, then 0, when the secret is erased. Each one counts, even the same one sent again after a lost answer. Once the secret is opened, they start again from five for the page that opened it, and the last one erases the content: the reason is then `opened`. Without `.p`, a token refused once always will be: do not send it again.
 
 ### Following
 
@@ -193,7 +193,7 @@ A request waits for an answer for 7 days, then the answer waits for 7 days to be
 
 Only the first answer is kept. The same one, sent again byte for byte, is accepted; another gets `conflict`, and it is best to erase the secret it announced, with `withdraw`, since nobody will read it. `collect` can be called as often as needed, and erases nothing. `cancel` ends a request that is still waiting; an answer that is already there stays.
 
-`spare-key` leaves a spare copy, at any time; a new one replaces the one of the same kind. While the request is there, `status` and `collect` have two more members if there is any: `passkey`, which is that copy, and `passphrase`, which is `true`. `unlock` gives back the other one. Each wrong token counts there, as for `open`: `bad-token` comes with `attemptsLeft`, and at 0 that copy is erased, but not the request. `passphrase` is then `false`, until a new one is left: tell the person that their passphrase no longer opens anything.
+`spare-key` leaves a spare copy, at any time; a new one replaces the one of the same kind, except for the passphrase already there, which keeps its copy and the attempts it has left. A passphrase that comes back after another one also gets back the attempts it had left. While the request is there, `status` and `collect` have two more members if there is any: `passkey`, which is that copy, and `passphrase`, which is `true`. `unlock` gives back the other one. Each wrong token counts there, as for `open`: `bad-token` comes with `attemptsLeft`, and at 0 that copy is erased, but not the request. `passphrase` is then `false`, until a copy is left for another passphrase, the same one getting `conflict`, even later: tell the person that theirs no longer opens anything. A request allows 140 copies left and attempts, the right ones included. When too few remain for a passphrase, `spare-key` gets `conflict`; after the last one, `passphrase` is `false`.
 
 ### Errors
 
@@ -207,7 +207,7 @@ An error has the body `{error, attemptsLeft?, reason?}`. Go by `error`: two code
 | `forbidden` | 403 | `Origin` is missing, or is not the site's address |
 | `gone` | 404 | the secret, or the upload, is not there or no longer there |
 | `not-found` | 404 | the API has no such address |
-| `conflict` | 409 | the request already has another answer, or a part of the file is missing |
+| `conflict` | 409 | the request already has another answer, or does not accept this spare copy; or a part of the file is missing |
 | `too-large` | 413 | the file or the body is too large |
 | `rate-limited` | 429 | too many creations in a minute from this internet connection; wait for `Retry-After`, in seconds |
 | `line-limit` | 429 | too many creations today from this internet connection, on a day when the site is getting close to what it accepts; wait for `Retry-After`, in seconds, or use another connection |

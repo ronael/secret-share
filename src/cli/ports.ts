@@ -35,21 +35,27 @@ export interface Terminal {
   askHidden(question: string): Promise<string | null>;
 }
 
-/** Pourquoi on ne pourrait pas écrire quelque part. */
-export type NoRoom = "missing" | "protected" | "full";
+/**
+ * Pourquoi on ne pourrait pas écrire quelque part. « foreign » : c'est à un autre compte, qui y lirait le secret.
+ * « shared » : d'autres comptes lisent ce fichier, et le système refuse d'en changer les droits.
+ */
+export type NoRoom = "missing" | "protected" | "foreign" | "shared" | "full";
 
 export interface Files {
   /** Ce qu'il y a à cet endroit ; « other » : un tube, un périphérique. */
   kind(path: string): Promise<"file" | "folder" | "other" | "nothing">;
   /** Un fichier à envoyer, lu sur le disque au fur et à mesure. */
   read(path: string): Promise<File>;
-  /** Peut-on écrire `bytes` octets dans ce dossier, ou à la place de ce fichier ? Null si oui. */
+  /** Peut-on écrire `bytes` octets dans ce dossier ou ce tube, ou à la place de ce fichier ? Null si oui. */
   noRoom(path: string, bytes: number): Promise<NoRoom | null>;
   /**
-   * Écrit un fichier, que seule la personne peut lire s'il est nouveau. Faux si la place est
-   * prise, sauf avec `replace`. Un échec ne laisse pas derrière lui un fichier à moitié écrit.
+   * Écrit un fichier, que seule la personne peut lire (sous Windows, Node ne sait pas en changer les
+   * droits). Faux si la place est prise ; avec `replace`, seulement si elle l'est par un autre compte.
+   * Un échec ne laisse pas derrière lui un fichier à moitié écrit.
    */
   save(path: string, content: Blob, replace: boolean): Promise<boolean>;
+  /** D'autres comptes peuvent-ils lire ce fichier-ci, une fois écrit ? Oui si son disque ne garde pas les droits. */
+  exposed(path: string): Promise<boolean>;
   /** Un dossier tapé à la main : « ~ » y veut dire le sien, que le terminal n'a pas remplacé. */
   typed(path: string): string;
 }

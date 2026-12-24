@@ -53,7 +53,7 @@ export function FilePanel({ phase, info }: { phase: FilePhase; info: OpenState["
             </>
           ) : (
             <>
-              <p className="flex max-w-full min-w-0 text-[1.0625rem] leading-7 font-medium text-ink-foreground" title={header.name}>
+              <p translate="no" className="flex max-w-full min-w-0 text-[1.0625rem] leading-7 font-medium text-ink-foreground" title={header.name}>
                 <span className="truncate">
                   <CipherText text={base} mode="decipher" oneLine />
                 </span>

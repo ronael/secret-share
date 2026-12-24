@@ -1,6 +1,6 @@
 /** L'archive qui réunit plusieurs fichiers : écrite octet par octet, elle doit s'ouvrir partout, ou ne pas partir. */
 import { crc32 as zlibCrc32 } from "node:zlib";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { archiveEntries } from "../../src/client/features/create/archive-entries";
 import { FileChangedError } from "../../src/client/features/create/read-file";
 import { crc32, zip, zipSize } from "../../src/client/features/create/zip";
@@ -42,6 +42,11 @@ function fileReadBy(name: string, size: number, read: (start: number, end: numbe
   return Object.defineProperty(file, "slice", { value: slice });
 }
 
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
+
 describe("archive ZIP", () => {
   it("calcule la même somme de contrôle que zlib, d'un coup ou par morceaux", () => {
     const bytes = bytesOf(300_000);
@@ -51,13 +56,12 @@ describe("archive ZIP", () => {
     expect(crc32(bytes.subarray(70_001), crc32(bytes.subarray(0, 70_001)))).toBe(zlibCrc32(bytes));
   });
 
-  it("range chaque fichier tel quel, avec son nom, sa date et sa somme", async () => {
+  it("range chaque fichier tel quel, avec son nom et sa somme", async () => {
     const files = [fileOf("contrat signé 📄.pdf", bytesOf(70_000)), fileOf("vide.txt", ""), fileOf("photo.jpg", bytesOf(3 * MIB + 7, 9))];
     const archive = readZip(await readAll(await zip(files)));
     expect(archive.map(({ name }) => name)).toEqual(["contrat signé 📄.pdf", "vide.txt", "photo.jpg"]);
     const originals = await Promise.all(files.map(async (file) => Buffer.from(await file.arrayBuffer())));
     expect(archive.every(({ content }, index) => originals[index]?.equals(content))).toBe(true);
-    for (const { modified } of archive) expect(modified).toEqual(MODIFIED);
   });
 
   it("donne les mêmes octets, quelle que soit la taille des tranches lues", async () => {
@@ -87,15 +91,16 @@ describe("archive ZIP", () => {
     expect(asked).toEqual([MIB, MIB, MIB, MIB, MIB, 3]);
   });
 
-  it("n'écrit que des dates que le format connaît", async () => {
-    const dates = [new Date(1970, 0, 1), new Date(1980, 0, 1), new Date(2026, 1, 28, 23, 59, 59), new Date(2150, 5, 1)];
-    const archive = readZip(await readAll(await zip(dates.map((date, index) => fileOf(`${index}.txt`, "x", date.getTime())))));
-    expect(archive.map(({ modified }) => modified)).toEqual([
-      new Date(1980, 0, 1),
-      new Date(1980, 0, 1),
-      new Date(2026, 1, 28, 23, 59, 58),
-      new Date(2107, 11, 31, 23, 59, 58),
-    ]);
+  it("ne date les fichiers que du jour de l'envoi, en UTC : ni leur propre date, ni l'heure, ni le fuseau", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // Là où l'on envoie, c'est déjà le lendemain, ou encore la veille.
+    for (const [zone, sentAt, day] of [["Pacific/Auckland", "2026-07-14T23:30:05Z", 15], ["America/Los_Angeles", "2026-07-14T00:30:05Z", 13]] as const) {
+      vi.stubEnv("TZ", zone);
+      vi.setSystemTime(sentAt);
+      expect(new Date().getDate(), zone).toBe(day);
+      const archive = readZip(await readAll(await zip([fileOf("a.txt"), fileOf("b.txt", "x", 0), fileOf("c.txt", "x", Date.now())])));
+      expect(archive.map(({ modified }) => modified), zone).toEqual(Array.from({ length: 3 }, () => new Date(2026, 6, 14, 0, 0, 0)));
+    }
   });
 
   it("échoue en nommant le fichier qui a changé entre les deux lectures", async () => {

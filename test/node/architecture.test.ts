@@ -27,12 +27,20 @@ const files = sourceFiles(SRC).map((path) => ({
   code: stripComments(readFileSync(path, "utf8")),
 }));
 
+/** Tout ce qu'un fichier importe, quelle que soit la forme : `import … from "…"`, `import "…"`, `import("…")`. */
+const IMPORTS = [/^\s*(?:import|export)\b[^"'`;=]*?\bfrom\s*["']([^"']+)["']/gm, /^\s*import\s*["']([^"']+)["']/gm, /\bimport\(\s*["'`]([^"'`]+)["'`]/g];
+
 function imports(code: string): string[] {
-  return [...code.matchAll(/from\s+"([^"]+)"/g)].map((match) => match[1] ?? "");
+  return IMPORTS.flatMap((form) => [...code.matchAll(form)].map((match) => match[1] ?? ""));
 }
 
 function where(predicate: (path: string) => boolean) {
   return files.filter((file) => predicate(file.path));
+}
+
+/** Les fichiers dont le code contient ce motif : une liste fermée, qu'un fichier de plus fait échouer. */
+function using(...patterns: RegExp[]): string[] {
+  return files.filter((file) => patterns.some((pattern) => pattern.test(file.code))).map((file) => file.path).toSorted();
 }
 
 /** Les deux pages : le site, et le tableau de bord privé. Les mêmes règles tiennent l'une et l'autre. */
@@ -76,10 +84,20 @@ describe("frontières", () => {
   });
 
   it("réserve le réseau aux adaptateurs", () => {
-    for (const file of where(inPage)) {
-      if (PAGES.some((page) => file.path === `${page}/core/http.ts`)) continue;
-      expect(file.code, file.path).not.toMatch(/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon/);
-    }
+    // Un fichier par programme, et rien dans le chiffrement : une mesure d'usage, un suivi d'erreurs ou une
+    // recherche de mise à jour commence toujours par un appel de plus. `env.ASSETS.fetch` lit nos propres fichiers.
+    const calls = /(?<![\w.]|async )fetch\(|\b(?:globalThis|window|self)\.fetch\b/;
+    // Une image, une fenêtre ou une préconnexion de React donnent aussi l'adresse du visiteur à un autre site.
+    const others = /XMLHttpRequest|WebSocket|EventSource|WebTransport|RTCPeerConnection|sendBeacon|new Image\(|window\.open\(|\b(?:preconnect|prefetchDNS|preload|preinit)(?:Module)?\(/;
+    expect(using(calls, others, /node:(?:https?|http2|net|tls|dgram|dns)\b/)).toEqual([
+      "cli/adapters/http.ts",
+      "client/core/http.ts",
+      "dashboard/client/core/http.ts",
+      // Le tableau regarde la page du site, comme un visiteur.
+      "dashboard/worker/index.ts",
+      // Les clés publiques de Cloudflare Access, si la création est réservée.
+      "worker/access.ts",
+    ]);
     const reaching: string[] = [];
     for (const file of where((path) => /client\/(app|design-system)\/|\/components\/|\/store\.ts$|\/usecases\//.test(path))) {
       for (const target of imports(file.code)) {
@@ -169,9 +187,45 @@ describe("frontières", () => {
     }
   });
 
+  it("ne laisse le chiffrement et le protocole toucher à rien de l'appareil", () => {
+    // Une phrase étirée gardée « pour la fois d'après », une mesure du temps de calcul : tout part d'ici.
+    const device = /\b(?:navigator|window|document|location|history|globalThis|self|process|performance)\s*(?:\?\.|[.[])/;
+    expect(using(device).filter((path) => /^(?:crypto|shared|project)\//.test(path))).toEqual([]);
+  });
+
+  it("garde l'outil à un seul réseau, un certificat vérifié, et sa sortie à un seul endroit", () => {
+    const tool = (paths: string[]) => paths.filter((path) => path.startsWith("cli/"));
+    // Un vieux Node, un proxy ou un certificat fait maison : la tentation de ne plus vérifier commence par un de ces mots.
+    expect(tool(using(/NODE_TLS_REJECT_UNAUTHORIZED|rejectUnauthorized:(?!\s*true\b)|checkServerIdentity/))).toEqual([]);
+    expect(tool(using(/node:child_process|node:worker_threads|node:cluster|node:vm|node:inspector/))).toEqual([]);
+    // Une demande écrite sur la sortie d'erreur échapperait à la règle « no-console ».
+    expect(tool(using(/\bprocess\b/))).toEqual(["cli/adapters/node-files.ts", "cli/adapters/node-terminal.ts", "cli/main.ts"]);
+    expect(where((path) => path.startsWith("cli/adapters/")).filter(({ code }) => /process\.env/.test(code))).toEqual([]);
+  });
+
+  it("ne donne les totaux et l'effacement sans jeton qu'au tableau de bord", () => {
+    expect(using(/\.(?:totals|dailyTotals|neutralize)\(/)).toEqual([
+      "dashboard/worker/index.ts",
+      "worker/operations.ts",
+      // L'objet d'un secret passe l'ordre à la demande qu'il abrite peut-être.
+      "worker/secret-box.ts",
+    ]);
+  });
+
+  it("n'écrit une adresse de l'API que dans les deux protocoles, où une liste fermée les compte", () => {
+    // Une adresse écrite sur place échapperait aux tests, qui essaient chacune de celles-là sans jeton ni session.
+    expect(using(/(["'`])(?:[A-Z]+ )?\/api\/[\w/-]*\w\1/)).toEqual(["dashboard/protocol.ts", "shared/protocol.ts"]);
+  });
+
+  it("compare chaque empreinte sans que la durée dise où elle diffère", () => {
+    // Aucun test de comportement ne le verrait : la fonction et son seul appelant sont nommés ici.
+    expect(using(/timingSafeEqual/)).toEqual(["worker/digest.ts"]);
+    expect(where((path) => path === "worker/digest.ts").map(({ code }) => /crypto\.subtle\.timingSafeEqual\(left, right\)/.test(code))).toEqual([true]);
+  });
+
   it("n'insère jamais de HTML par chaîne de caractères", () => {
     for (const file of where(inPage)) {
-      expect(file.code, file.path).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|dangerouslySetInnerHTML|document\.write|\beval\(|new Function\(/);
+      expect(file.code, file.path).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|dangerouslySetInnerHTML|document\.write|\beval\(|new Function\(|createContextualFragment|DOMParser|HTMLUnsafe|srcdoc|trustedTypes/i);
     }
   });
 
@@ -188,9 +242,56 @@ describe("frontières", () => {
   });
 
   it("n'utilise que WebCrypto pour l'aléa et le chiffrement", () => {
-    for (const file of files) {
-      expect(file.code, file.path).not.toMatch(/Math\.random\(/);
-    }
+    expect(using(/Math\.random\b/)).toEqual([]);
+    // Un UUID n'a que 122 bits au hasard, et se lit comme une clé entière : ici, il ne nomme qu'un fichier d'essai.
+    expect(using(/randomUUID/)).toEqual(["cli/adapters/node-files.ts"]);
+    // Le chiffrement ne s'écrit que là : ni ailleurs dans la page, ni par le module de Node.
+    expect(using(/subtle\.(?:encrypt|decrypt|deriveKey|deriveBits|generateKey|wrapKey|unwrapKey)|node:crypto/)).toEqual([
+      "cli/adapters/node-files.ts",
+      "crypto/file.ts",
+      "crypto/hkdf.ts",
+      "crypto/hpke.ts",
+      "crypto/keys.ts",
+      "crypto/sealed-bytes.ts",
+    ]);
+  });
+
+  it("n'emploie dans les pages et le chiffrement que React et Motion", () => {
+    // Chaque paquet livré voit les secrets en clair (CONTRIBUTING.fr.md). Le HTML sans script se rend à la construction.
+    const known = ["motion/react", "react", "react-dom", "react-dom/client", "react-dom/server.edge"];
+    const packages = where((path) => !/(?:^|\/)worker\/|^cli\//.test(path)).flatMap((file) => imports(file.code).filter((target) => !target.startsWith(".")).map((target) => ({ target, path: file.path })));
+    expect(packages.filter(({ target }) => !known.includes(target))).toEqual([]);
+    expect(packages.filter(({ target }) => target.includes("server")).map(({ path }) => path)).toEqual(["client/plain.tsx"]);
+  });
+
+  it("ne laisse écrire sur l'appareil que la langue et l'usage d'une passkey", () => {
+    // docs/security.fr.md et les mentions légales le promettent : jamais un secret, un lien, une phrase ni un chiffre du tableau.
+    expect(using(/localStorage|sessionStorage|indexedDB|\bcaches\b|cookieStore|document\.cookie|navigator\.storage|serviceWorker|(?:push|replace)State/)).toEqual([
+      "client/features/ask/adapters/browser-passkeys.ts",
+      "client/main.tsx",
+      "dashboard/client/main.tsx",
+    ]);
+    const written = files.flatMap((file) => [...file.code.matchAll(/\.setItem\(([^)]*)\)/g)].map(([, what = ""]) => `${file.path} : ${what}`));
+    expect(written.toSorted()).toEqual(['client/features/ask/adapters/browser-passkeys.ts : USED_KEY, "1"', "client/main.tsx : LOCALE_KEY, next"]);
+  });
+
+  it("ne laisse changer l'adresse de la page qu'à l'entrée, et aux liens du site", () => {
+    // Un lien remis dans l'adresse reste dans l'historique, et part avec une capture d'écran.
+    expect(using(/\blocation\.(?:assign|replace|reload)\(|\blocation(?:\.(?:href|hash|search|pathname))?\s*=[^=]/)).toEqual([
+      "client/app/mount.tsx",
+      "client/core/links.ts",
+      "client/main.tsx",
+      "dashboard/client/example/main.tsx",
+      "dashboard/client/main.tsx",
+    ]);
+  });
+
+  it("n'écrit l'adresse d'aucun autre site là où passe un secret", () => {
+    // Un bouton de partage, une police, une image : chacun donnerait au tiers le lien, ou l'adresse du visiteur.
+    // Les autres pages citent des sources ; celles-ci n'ont personne à citer.
+    const cites = /^(?:client\/features\/(?:compare|guides|landing|legal)|dashboard|cli|worker|project)\//;
+    // Un exemple de lien, montré à qui n'a collé que sa fin.
+    expect(using(/https?:\/\//).filter((path) => !cites.test(path))).toEqual(["client/features/open/components/LinkHelp.tsx"]);
   });
 
   it("n'écrit le nom du service qu'à un seul endroit", () => {

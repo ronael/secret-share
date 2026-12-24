@@ -5,13 +5,17 @@ import { deployConfig } from "../src/project/config/index.ts";
 import { capture, Refusal } from "./cloudflare.mjs";
 import { say } from "./language.mjs";
 
-/** Les derniers lancements à la main de ce workflow : leur identifiant et leur adresse ; null si GitHub ne répond pas. */
+/** Les derniers lancements à la main de ce workflow : leur identifiant, leur adresse et leur titre ; null si GitHub ne répond pas. */
 function dispatchedRuns(workflow) {
-  const listed = capture("gh", ["run", "list", "--repo", deployConfig.githubRepo, "--workflow", workflow, "--event", "workflow_dispatch", "--limit", "20", "--json", "databaseId,url"]);
+  const listed = capture("gh", ["run", "list", "--repo", deployConfig.githubRepo, "--workflow", workflow, "--event", "workflow_dispatch", "--limit", "20", "--json", "databaseId,url,displayTitle"]);
   return listed.status === 0 ? JSON.parse(listed.stdout) : null;
 }
 
-/** Lance `workflow` sur main, avec ces champs ; rend l'identifiant et l'adresse du lancement. */
+/**
+ * Lance `workflow` sur main, avec ces champs ; rend l'identifiant et l'adresse du lancement. Le titre d'un
+ * lancement porte ses champs (« run-name » du workflow) : quelqu'un d'autre peut en lancer un au même moment,
+ * et c'est le sien que la personne irait sinon approuver.
+ */
 export async function dispatch(workflow, fields = {}) {
   // Sans la liste d'avant, un ancien lancement passerait pour le nouveau.
   const earlier = dispatchedRuns(workflow);
@@ -23,7 +27,7 @@ export async function dispatch(workflow, fields = {}) {
   // GitHub montre le lancement au bout de quelques secondes.
   for (let tried = 0; tried < 20; tried++) {
     await sleep(2000);
-    const run = dispatchedRuns(workflow)?.find(({ databaseId }) => !before.has(databaseId));
+    const run = dispatchedRuns(workflow)?.find(({ databaseId, displayTitle }) => !before.has(databaseId) && Object.values(fields).every((value) => displayTitle.includes(value)));
     if (run !== undefined) return { id: run.databaseId, url: run.url };
   }
   const page = `https://github.com/${deployConfig.githubRepo}/actions/workflows/${workflow}`;

@@ -143,7 +143,7 @@ export function openFr(f: Format) {
         `Le téléchargement s'est arrêté en route. Gardez cette page ouverte et réessayez. Vous avez ${f.duration(receiveWindowSeconds(size))} à partir de l'ouverture du secret.`,
       risky: "Ce type de fichier peut être dangereux. Ne l'ouvrez que si vous l'attendiez.",
       riskyInside: (extension: string) => `Cette archive contient un type de fichier qui peut être dangereux (.${extension}). Ne l'ouvrez que si vous l'attendiez.`,
-      unreadable: "Nous ne pouvons pas voir ce que contient cette archive. Ne l'ouvrez que si vous l'attendiez.",
+      unreadable: "Nous ne pouvons pas voir tout ce que contient cette archive. Ne l'ouvrez que si vous l'attendiez.",
       onlyHere: "Il n'est plus lisible que sur cet appareil. Enregistrez-\u2060le avant de fermer la page.",
       notSaved: "Rien n'est enregistré tant que vous ne le demandez pas.",
       retry: "Réessayer",
@@ -186,7 +186,7 @@ export function openFr(f: Format) {
             return {
               lead: "Ce lien n'est plus sûr.",
               soft: "Une appli l'a modifié.",
-              body: "En le modifiant, elle nous a envoyé la clé qu'il contient. Le secret n'a pas été ouvert. Par prudence, demandez un nouveau lien à la personne qui vous l'a envoyé. Si c'est un mot de passe, elle devrait aussi le changer.",
+              body: "En le modifiant, elle nous a envoyé la clé qu'il contient. Le secret n'a pas été ouvert. Par prudence, demandez un nouveau lien à la personne qui vous l'a envoyé. Demandez-\u2060lui aussi d'effacer le premier secret avec son lien de suivi, car quelqu'un d'autre pourrait encore l'ouvrir. Si c'est un mot de passe, elle devrait aussi le changer.",
             };
           case "refused":
             return {

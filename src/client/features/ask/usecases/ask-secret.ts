@@ -20,7 +20,7 @@ import type { RequestKeeper } from "../ports";
 /** Les moyens de retrouver une demande par le lien envoyé, sans avoir gardé l'autre (prepare-return.ts). */
 export interface Spares {
   passkey: boolean;
-  /** « spent » : après trop d'essais faux, elle n'ouvre plus rien. */
+  /** « spent » : après trop d'essais, elle n'ouvre plus rien. */
   passphrase: boolean | "spent";
 }
 

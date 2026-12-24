@@ -32,9 +32,10 @@ export interface Opened {
 }
 
 /** `room` : le dossier ou le fichier où il doit rester de la place ; null pour un tube, qui n'en prend pas. */
-async function checkRoom({ room }: Place, bytes: number, { files, texts }: Tools): Promise<void> {
-  const problem = room === null ? null : await files.noRoom(room, bytes);
-  if (room !== null && problem !== null) throw new Failure(EXIT.file, texts.open.noRoom[problem](room));
+async function checkRoom({ path, room }: Place, bytes: number, { files, texts }: Tools): Promise<void> {
+  const where = room ?? path;
+  const problem = await files.noRoom(where, bytes);
+  if (problem !== null) throw new Failure(EXIT.file, texts.open.noRoom[problem](where));
 }
 
 async function mayReplace(path: string, { terminal, texts }: Tools): Promise<boolean> {
@@ -179,12 +180,13 @@ async function showText(text: string, { terminal, texts }: Tools): Promise<void>
 class SavedFailure extends Failure {}
 
 async function announceFile(path: string, bytes: number, tools: Tools): Promise<void> {
-  const { terminal, texts } = tools;
+  const { files, terminal, texts } = tools;
   if (terminal.showsResult) terminal.note(texts.open.saved(bytes));
   await terminal.result(`${path}\n`).catch((error: unknown) => {
     const { exit, message } = explain(error, tools);
     throw new SavedFailure(exit, `${message}\n${texts.open.kept(path)}`);
   });
+  if (await files.exposed(path)) terminal.say(texts.open.exposed);
 }
 
 /** Rend le secret à la personne ; vrai si le serveur a confirmé avoir effacé sa copie. */

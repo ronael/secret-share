@@ -6,7 +6,7 @@
  */
 import { createCipheriv, createDecipheriv, createHash, hkdfSync, pbkdf2Sync } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   acceptInvitation,
   answerToken,
@@ -44,7 +44,7 @@ import {
   SPARE_KEY_BYTES,
   TEXT_CIPHERTEXT_BYTES,
 } from "../../src/shared/layout";
-import { apiPaths, type ErrorCode, GONE_REASONS, REQUEST_GONE_REASONS } from "../../src/shared/protocol";
+import { apiPaths, type ErrorCode, GONE_REASONS, REQUEST_GONE_REASONS, secretHeader } from "../../src/shared/protocol";
 import { receiveWindowSeconds } from "../../src/shared/receive-window";
 import { errorResponse } from "../../src/worker/http";
 import vectors from "../../docs/format/vectors.json" with { type: "json" };
@@ -53,6 +53,11 @@ const MASTER = Buffer.from(Array.from({ length: 32 }, (_, index) => index));
 
 function derive(ikm: Uint8Array, label: string, length: number): Buffer {
   return Buffer.from(hkdfSync("sha256", ikm, new Uint8Array(0), `secret-share/v1/${label}`, length));
+}
+
+/** Ce dont tout découle quand il y a une phrase de passe, ici déjà mise en forme : `ikm` dans la documentation. */
+function withPassphrase(master: Buffer, passphrase: string): Buffer {
+  return Buffer.concat([master, pbkdf2Sync(passphrase, derive(master, "passphrase-salt", 16), 600_000, 32, "sha256")]);
 }
 
 /** AES-256-GCM, l'étiquette d'authentification à la fin. */
@@ -103,8 +108,7 @@ async function openFile(keys: SecretKeys, sealed: Uint8Array) {
 describe("format v1", () => {
   it("chiffre un texte protégé par une phrase de passe comme le dit la documentation", async () => {
     const keys = await deriveSecretKeys(new Uint8Array(MASTER), "été");
-    const stretched = pbkdf2Sync("\u00e9t\u00e9", derive(MASTER, "passphrase-salt", 16), 600_000, 32, "sha256");
-    const ikm = Buffer.concat([MASTER, stretched]);
+    const ikm = withPassphrase(MASTER, "\u00e9t\u00e9");
 
     const token = derive(ikm, "open-token", 32);
     expect(keys.token).toBe(token.toString("base64url"));
@@ -112,10 +116,24 @@ describe("format v1", () => {
 
     const sealed = await encryptText(keys, "clé du local : 4721");
     const plain = decrypt(derive(ikm, "text-key", 32), sealed.subarray(0, 12), "secret-share/v1/text", sealed.subarray(12));
-    expect(plain.length).toBe(65_536);
+    expect(plain).toHaveLength(65_536);
     const end = 4 + plain.readUInt32BE(0);
     expect(plain.subarray(4, end).toString("utf8")).toBe("clé du local : 4721");
     expect(plain.subarray(end).every((byte) => byte === 0)).toBe(true);
+  });
+
+  it("étire la même phrase autrement pour chaque lien, l'un après l'autre sur la même page, si longue soit-elle", async () => {
+    const passphrase = "cheval correct agrafe batterie, ".repeat(4).trim();
+    for (const master of [MASTER, Buffer.alloc(32, 9)]) {
+      const { token } = await deriveSecretKeys(new Uint8Array(master), passphrase);
+      expect(token).toBe(derive(withPassphrase(master, passphrase), "open-token", 32).toString("base64url"));
+    }
+  });
+
+  it("compose les accents d'une phrase, et ne touche pas au reste", async () => {
+    // NFKC, qu'on conseille parfois pour un mot de passe, écrirait « no 2... » : la bonne phrase serait refusée.
+    const { token } = await deriveSecretKeys(new Uint8Array(MASTER), "Cafe\u0301 n\u00ba\u00a02\u2026");
+    expect(token).toBe(derive(withPassphrase(MASTER, "Caf\u00e9 n\u00ba\u00a02\u2026"), "open-token", 32).toString("base64url"));
   });
 
   it("chiffre un fichier bloc par bloc, le dernier marqué comme tel", async () => {
@@ -123,7 +141,7 @@ describe("format v1", () => {
     const content = Buffer.alloc(100_000, "relevé ");
     const encryptor = new FileEncryptor(keys, new Blob([content]), { name: "relevé.txt", type: "text/plain", size: content.length });
     const sealed = await encryptor.encryptPart(1);
-    expect(sealed.length).toBe(2 * 65_552);
+    expect(sealed).toHaveLength(2 * 65_552);
 
     const key = derive(MASTER, "file-key", 32);
     const first = decrypt(key, Buffer.from("000000000000000000000000", "hex"), "secret-share/v1/file", sealed.subarray(0, 65_552));
@@ -142,6 +160,16 @@ describe("format v1", () => {
     const { header, blob } = await openFile(keys, sealFile(framed(json.length, `${json}4721 et la suite`)));
     expect(header).toEqual({ name: "a.txt", type: "", size: 4 });
     expect(await blob.text()).toBe("4721");
+  });
+
+  it("refuse dès le premier bloc un en-tête de plus de 4 096 octets, ou qui annonce plus de 100 Mo", async () => {
+    const keys = await deriveSecretKeys(new Uint8Array(MASTER));
+    const json = (name: string, size: number) => JSON.stringify({ name, type: "", size });
+    const longest = "a".repeat(4_096 - json("", 0).length);
+    // Le second bloc arrive, donc le premier s'ouvre : le reste du fichier n'est pas attendu.
+    const begin = (header: string) => new FileDecryptor(keys).push(sealFile(framed(header.length, header, 2)));
+    for (const header of [json(longest, 0), json("a", 100_000_000)]) await expect(begin(header)).resolves.toBeUndefined();
+    for (const header of [json(`${longest}a`, 0), json("a", 100_000_001)]) await expect(begin(header)).rejects.toMatchObject({ code: "corrupt" });
   });
 });
 
@@ -166,8 +194,42 @@ async function keysOf({ link, id, master, passphrase, normalizedPassphrase, open
   return keys;
 }
 
+/**
+ * Le début du SHA-256 de chaque exemple, et du fichier qu'il nomme. Un format qui change devient v2, à côté de
+ * v1 : on ajoute des exemples, avec leur empreinte ici, sans en refaire ni en retirer un seul.
+ */
+const PUBLISHED = {
+  text: "a76c1c71",
+  file: "d6c4e276",
+  follow: "45e81801",
+  request: "85688392",
+  refusedLinks: "5dce139d 9d65e433 52a24974 489b5493 d7ac9ea9",
+  emptyText: "1d21e228",
+  windowsText: "8622259f",
+  emptyFile: "abb000a5",
+  fullRecordFile: "4eb9162d",
+  names: "93ccf36e f1919e2f 6d40c1b0 169140d8 0bb7852b f1478d88 414d4e60 99251508",
+  refusedLinksWithGoodCheck: "28db0cbf 339cf9b1 f47b524b 9b4155cb ed871a9a bbc6c002 f7286a9c 085a0f86",
+  refusedRecords: "4ada0d2a 921132c7 da511b91 84b2493f",
+  refusedTexts: "c9142f13 3eac4e0c be2f250d",
+  refusedFiles: "a7289588 66964c75 0797341f 26e2554d 4f7673e5 c71a2dd1 5a08e1ac 473f213d b6b355b4",
+};
+
 /** Les exemples publiés ne se refabriquent pas : s'ils ne s'ouvrent plus, les liens déjà envoyés non plus. */
 describe("exemples publiés avec la documentation du format", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("ne changent pas, et aucun ne se retire", () => {
+    const mark = (example: string | object) => {
+      const hash = createHash("sha256").update(JSON.stringify(example));
+      if (typeof example === "object" && "ciphertext" in example) hash.update(published(`format/${example.ciphertext}`));
+      return hash.digest("hex").slice(0, 8);
+    };
+    expect(Object.fromEntries(Object.entries(vectors).map(([kind, examples]) => [kind, [examples].flat().map(mark).join(" ")]))).toEqual(PUBLISHED);
+  });
+
   it.each([vectors.text, vectors.emptyText, vectors.windowsText])("ouvrent un texte : $ciphertext", async (text) => {
     expect(await decryptText(await keysOf(text), published(`format/${text.ciphertext}`))).toBe(text.plaintext);
   });
@@ -181,6 +243,15 @@ describe("exemples publiés avec la documentation du format", () => {
     // Rien n'y est tiré au hasard : avec la même clé, le site refait les mêmes octets.
     const again = await new FileEncryptor(keys, blob, file.header).encryptPart(1);
     expect(Buffer.from(again).equals(sealed)).toBe(true);
+  });
+
+  it.each([
+    ["iPhone", "Mozilla/5.0 (iPhone; CPU iPhone OS 16_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.4 Mobile/15E148 Safari/604.1"],
+    ["Android", "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/111.0.0.0 Mobile Safari/537.36"],
+  ])("donnent les mêmes clés sur un vieux téléphone (%s), si lente que soit la phrase à étirer", async (_name, userAgent) => {
+    vi.stubGlobal("navigator", { userAgent, hardwareConcurrency: 2, deviceMemory: 1, maxTouchPoints: 5 });
+    const { master, passphrase, openToken } = vectors.text;
+    expect((await deriveSecretKeys(fromBase64Url(master), passphrase)).token).toBe(openToken);
   });
 
   it("disent ce qui reste d'un nom de fichier", () => {
@@ -245,6 +316,33 @@ describe("exemples publiés avec la documentation du format", () => {
   });
 });
 
+/** Ce que les formules ont de commun dans les deux langues. Les tests qui relisent avec Node les suivent, ici et à côté. */
+const FORMULAS = [
+  "iv ‖ AES-256-GCM(",
+  '= HKDF(M, "secret-share/v1/passphrase-salt", 16)',
+  "ikm = M ‖ ",
+  'openToken = HKDF(ikm, "secret-share/v1/open-token", 32)',
+  'textKey = HKDF(ikm, "secret-share/v1/text-key", 32)',
+  'fileKey = HKDF(ikm, "secret-share/v1/file-key", 32)',
+  'SEAL(textKey, "secret-share/v1/text", u32(',
+  "= AES-256-GCM(fileKey, nonce, ",
+  '"secret-share/v1/file"',
+  "nonce = 3 ",
+  " ‖ u64(i) ‖ 0x01 ",
+  'K = SHA-256("secret-share/request/v1/link-key" ‖ P)',
+  'invitation = SEAL(HKDF(K, "secret-share/request/v1/invitation-key", 32), "secret-share/request/v1/invitation", P)',
+  'keyring = SEAL(HKDF(S, "secret-share/request/v1/keyring-key", 32), "secret-share/request/v1/keyring", d ‖ P)',
+  'answerToken = HKDF(K, "secret-share/request/v1/answer-token", 32)',
+  'ownerToken = HKDF(S, "secret-share/request/v1/owner-token", 32)',
+  "mode PSK (0x01)",
+  "suite DHKEM(P-256, HKDF-SHA256) 0x0010, HKDF-SHA256 0x0001, AES-256-GCM 0x0002",
+  'info "secret-share/request/v1/answer"',
+  'spareKey = SEAL(HKDF(K ‖ V, "secret-share/request/v1/passkey-key", 32), "secret-share/request/v1/passkey-spare", S)',
+  '= HKDF(K, "secret-share/request/v1/passphrase-salt", 16)',
+  ', "secret-share/request/v1/passphrase-key", 32), "secret-share/request/v1/passphrase-spare", S)',
+  ', "secret-share/request/v1/passphrase-token", 32)',
+];
+
 /** Tous les codes d'erreur : le typage refuse d'en oublier un. */
 const ERROR_CODES = Object.keys({
   gone: true,
@@ -265,10 +363,14 @@ describe("documentation du format", () => {
   it.each([
     ["format.md", "en-US", "days"],
     ["format.fr.md", "fr-FR", "jours"],
-  ])("dit les mêmes chemins, les mêmes nombres et les mêmes erreurs que le code (%s)", (page, locale, days) => {
-    // Une page écrit ses milliers avec une espace ordinaire.
-    const text = new TextDecoder().decode(published(page)).replaceAll("\u00a0", " ");
+  ])("dit les mêmes formules, les mêmes chemins, les mêmes nombres et les mêmes erreurs que le code (%s)", (page, locale, days) => {
+    // Une page écrit ses milliers avec une espace ordinaire, et aligne ses formules.
+    const text = new TextDecoder().decode(published(page)).replace(/[ \u00a0]+/g, " ");
+    for (const formula of FORMULAS) expect(text).toContain(formula);
     for (const path of Object.values(apiPaths)) expect(text).toContain(typeof path === "string" ? `${path}\`` : `${path(1).slice(0, -1)}<n>\``);
+    // En toutes lettres : une page ouverte avant une mise en ligne envoie encore cet en-tête.
+    expect(secretHeader("<id>")).toEqual({ "Secret-Id": "<id>" });
+    expect(text).toContain("`Secret-Id: <id>`");
     const { limits, crypto, ttl } = projectConfig;
     const written = (value: number) => value.toLocaleString(locale).replaceAll("\u202f", " ");
     for (const value of [

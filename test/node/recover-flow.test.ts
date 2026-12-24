@@ -1,5 +1,6 @@
 /** Retrouver sa demande par le lien qu'on a envoyé, avec une passkey ou une phrase de passe : des deux pages au serveur en mémoire. */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { ApiError } from "../../src/client/core/http";
 import { type AnswerStore, isClaimable } from "../../src/client/features/answer/store";
 import { hasWayBack } from "../../src/client/features/ask/store";
 import { parseOwnerFragment, parseRequestFragment } from "../../src/crypto";
@@ -163,6 +164,11 @@ describe("revenir avec une phrase de passe", () => {
     // Un onglet rechargé ne retient pas que tout était prêt : il le redemande.
     expect(hasWayBack((await askPage(privateLink, false)).get())).toBe(false);
 
+    // La même ne regagne pas ses essais : la page dit qu'elle est refusée, et non que le service a un problème.
+    expect(await store.addPassphrase(PHRASE)).toBe(false);
+    expect(store.get().adding).toEqual({ spare: "passphrase", busy: false, problem: "used-up" });
+    expect(hasWayBack(store.get())).toBe(false);
+
     await store.addPassphrase("une autre, plus longue");
     expect(hasWayBack(store.get())).toBe(true);
     expect(hasWayBack((await askPage(privateLink, false)).get())).toBe(true);
@@ -215,6 +221,16 @@ describe("pendant qu'on revient, ou qu'on s'y prépare", () => {
     expect(store.get()).toMatchObject({ phase: { name: "gone", reason: "expired" }, adding: null });
   });
 
+  it("dit la même chose d'une passkey et d'une phrase quand la demande n'en accepte plus aucune, sans en accuser le service", async () => {
+    const { store, requests } = await asked();
+    vi.spyOn(requests, "keepSpareKey").mockRejectedValue(new ApiError("conflict", 409));
+    expect(await store.addPasskey()).toBe(false);
+    expect(store.get().adding).toEqual({ spare: "passkey", busy: false, problem: "used-up" });
+    expect(await store.addPassphrase(PHRASE)).toBe(false);
+    expect(store.get().adding).toEqual({ spare: "passphrase", busy: false, problem: "used-up" });
+    expect(hasWayBack(store.get())).toBe(false);
+  });
+
   it("laisse réessayer quand la connexion lâche", async () => {
     const { store, link, privateLink, answerPage, requests } = await asked();
     requests.offline = true;
@@ -250,9 +266,16 @@ describe("pendant qu'on revient, ou qu'on s'y prépare", () => {
 
   it("ne confie au serveur ni la clé, ni la phrase, ni ce que garde la passkey", async () => {
     const { store, privateLink, requests, passkeys } = await asked();
+    const sent = vi.spyOn(requests, "keepSpareKey");
     await store.addPasskey();
     await store.addPassphrase(PHRASE);
-    const known = JSON.stringify([...requests.requests]);
+    // Tout ce qui est parti, et pas seulement ce que le serveur en garde.
+    const encoded = expect.stringMatching(/^[\w-]+$/);
+    expect(sent.mock.calls.map(([, spare]) => spare)).toEqual([
+      { token: encoded, kind: "passkey", spareKey: encoded },
+      { token: encoded, kind: "passphrase", spareKey: encoded, tokenHash: encoded },
+    ]);
+    const known = JSON.stringify([[...requests.requests], sent.mock.calls]);
     for (const bytes of [parsed(parseOwnerFragment(hashOf(privateLink))).ownerKey, await passkeys.read()]) {
       expect(known).not.toContain(Buffer.from(bytes).toString("base64url"));
     }

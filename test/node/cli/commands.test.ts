@@ -1,9 +1,10 @@
 /** Les commandes de bout en bout, avec un serveur en mémoire, un terminal de papier et un vrai dossier. */
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, constants, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { open, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { NodeFiles } from "../../../src/cli/adapters/node-files";
 import type { Tools } from "../../../src/cli/commands/command";
 import { EXIT } from "../../../src/cli/exit";
@@ -36,6 +37,13 @@ const sendFiles = async (...files: File[]) =>
   createSecret(server, { kind: "files", files }, { origin: SITE, archiveName: () => "fichiers.zip", ttlSeconds: 3600, passphrase: null });
 const sendFile = (content: string, name: string) => sendFiles(new File([content], name));
 
+/** Ce que répond le système quand l'outil change les droits d'un fichier ouvert. `path` : n'importe quel fichier. */
+async function chmodOn(path: string) {
+  const handle = await open(path);
+  onTestFinished(() => handle.close());
+  return vi.spyOn(Object.getPrototypeOf(handle) as typeof handle, "chmod");
+}
+
 /** Le secret attend toujours : rien n'a été ouvert. */
 const stillWaits = async (link: string) => (await server.status(parseLinkFragment(new URL(link).hash)?.id ?? "")).state === "sealed";
 
@@ -63,15 +71,16 @@ describe("envoyer", () => {
   it("demande le texte sans l'afficher quand rien n'arrive par un tube", async () => {
     const { link, terminal } = await type(["send"], { answers: ["saisi"] });
     expect(terminal.asked).toEqual([texts.send.ask]);
+    expect(terminal.askedHidden).toEqual(terminal.asked);
     expect(terminal.noted.join()).toContain("5\u00a0characters");
     expect((await type(["open", link])).terminal.output).toBe("saisi");
   });
 
   it("refuse un secret donné en argument, sans le répéter, en disant quoi faire", async () => {
     for (const secret of ["hunter2", "x".repeat(5000), "a/b\\c d'é"]) {
-      const { exit, said, terminal } = await type(["send", secret]);
+      const { exit, terminal } = await type(["send", secret]);
       expect(exit).toBe(EXIT.usage);
-      expect(said).toBe(`${texts.send.noFile(1, 1)} ${texts.send.ifSecret}`);
+      expect(terminal.shown).toBe(`${texts.send.noFile(1, 1)} ${texts.send.ifSecret}`);
       expect(terminal.output).toBe("");
     }
     expect(server.secrets.size).toBe(0);
@@ -81,10 +90,10 @@ describe("envoyer", () => {
     const file = join(folder, "a.pdf");
     writeFileSync(file, "a");
     for (const args of [["-p", "hunter2", file], ["-p", file, "hunter2"], ["-p", "hunter2"], ["hunter2", "-p", file, folder]]) {
-      const { exit, said } = await type(["send", ...args]);
+      const { exit, terminal } = await type(["send", ...args]);
       expect(exit, args.join(" ")).toBe(EXIT.usage);
-      expect(said).toContain(texts.passphrase.inArgument);
-      expect(said).not.toContain("hunter2");
+      expect(terminal.shown).toContain(texts.passphrase.inArgument);
+      expect(terminal.shown).not.toContain("hunter2");
     }
     expect(await type(["open", "-p", "hunter2", "lien"])).toMatchObject({ exit: EXIT.usage, said: texts.passphrase.inArgument });
     expect(server.secrets.size).toBe(0);
@@ -200,6 +209,13 @@ describe("phrase de passe", () => {
     expect((await type(["open", link], { answers: ["cheval agrafe"] })).terminal.output).toBe("a");
   });
 
+  it("ne s'affiche jamais quand on la tape, ni pour la choisir, ni pour la confirmer, ni pour ouvrir", async () => {
+    const { choose, again, ask } = texts.passphrase;
+    const { link, terminal } = await type(["send", "-p"], { piped: "a", answers: ["cheval agrafe", "cheval agrafe"] });
+    expect(terminal.askedHidden).toEqual([choose, again]);
+    expect((await type(["open", link], { answers: ["cheval agrafe"] })).terminal.askedHidden).toEqual([ask]);
+  });
+
   it("laissée vide, elle est tirée au hasard, puis montrée", async () => {
     const { link, said } = await type(["send", "-p"], { piped: "a", answers: [" "] });
     const suggested = /: (\S+-\S+-\S+)\n/.exec(said)?.[1] ?? "";
@@ -230,6 +246,17 @@ describe("phrase de passe", () => {
     expect((await type(["open", link], { env, answers: ["cheval agrafe"] })).terminal.output).toBe("a");
   });
 
+  it("ne part pas non plus vers une adresse qui ressemble à la bonne : le nom entier compte, le port et le https aussi", async () => {
+    const { link } = await send("a", "cheval agrafe");
+    const { domain } = projectConfig;
+    const lookalikes = [`https://www.${domain}`, `https://x${domain}`, `https://${domain}.pli.exemple`, `https://${domain}:8443`].map((address) => [address, SITE] as const);
+    for (const [address, site] of [...lookalikes, ["http://localhost:8787", "https://localhost:8787"] as const]) {
+      const { exit, said, connected } = await type(["open", link.replace(SITE, address)], { env: { site, passphrase: "cheval agrafe" } });
+      expect({ exit, connected }, address).toEqual({ exit: EXIT.usage, connected: [] });
+      expect(said).toContain(texts.passphrase.elsewhere);
+    }
+  });
+
   it("fausse, elle se redemande ; donnée par une variable, elle ne coûte qu'un essai", async () => {
     const { link } = await send("a", "cheval agrafe");
     const typed = await type(["open", link], { answers: ["", "faux", "cheval agrafe"] });
@@ -254,7 +281,10 @@ describe("phrase de passe", () => {
 describe("ouvrir un texte", () => {
   it("lit aussi le lien dans un tube, ou le demande", async () => {
     expect((await type(["open"], { piped: `${(await send("a")).link}\n` })).terminal.output).toBe("a");
-    expect((await type(["open"], { answers: [(await send("b")).link] })).terminal.output).toBe("b");
+    const { terminal } = await type(["open"], { answers: [(await send("b")).link] });
+    expect(terminal.output).toBe("b");
+    // Tant qu'il n'a pas servi, qui le lirait à l'écran ouvrirait le secret.
+    expect(terminal.askedHidden).toEqual([texts.link.ask]);
     expect(await type(["open"])).toMatchObject({ exit: EXIT.usage, said: texts.link.missing });
   });
 
@@ -363,6 +393,119 @@ describe("ouvrir un fichier", () => {
     expect(readFileSync(path, "utf8")).toBe("encore");
   });
 
+  it("retire aux autres comptes le fichier qu'il remplace, avant d'y écrire", async () => {
+    const path = join(folder, ".env");
+    writeFileSync(path, "avant");
+    chmodSync(path, 0o666);
+    const content = new Blob(["CLE=hunter2"]);
+    const stream = content.stream.bind(content);
+    const rights: number[] = [];
+    content.stream = () => {
+      rights.push(statSync(path).mode & 0o777);
+      return stream();
+    };
+    expect(await new NodeFiles().save(path, content, true)).toBe(true);
+    expect(rights).toEqual([0o600]);
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+    expect(readFileSync(path, "utf8")).toBe("CLE=hunter2");
+  });
+
+  it("n'ouvre rien si le système refuse de retirer aux autres le fichier à remplacer, et s'en passe s'il est déjà à elle seule", async () => {
+    const path = join(folder, ".env");
+    writeFileSync(path, "avant");
+    chmodSync(path, 0o644);
+    // Un partage en réseau, ou le bac à sable d'un agent : on y écrit, mais sans pouvoir changer les droits.
+    (await chmodOn(path)).mockRejectedValue(Object.assign(new Error("refusé"), { code: "EPERM" }));
+    const { link } = await sendFile("reçu", "a.txt");
+    expect(await type(["open", link, "-o", path, "--force"])).toMatchObject({ exit: EXIT.file, said: texts.open.noRoom.shared(path) });
+    expect([readFileSync(path, "utf8"), await stillWaits(link)]).toEqual(["avant", true]);
+    chmodSync(path, 0o600);
+    expect((await type(["open", link, "-o", path, "--force"])).exit).toBe(EXIT.done);
+    expect(readFileSync(path, "utf8")).toBe("reçu");
+  });
+
+  it("prévient, une fois le secret enregistré, quand le disque ne garde pas les droits et que d'autres comptes le lisent", async () => {
+    // Une clé USB, ou un disque de Windows ouvert depuis WSL : y changer les droits réussit toujours, sans effet.
+    const replaced = join(folder, ".env");
+    writeFileSync(replaced, "avant");
+    chmodSync(replaced, 0o755);
+    (await chmodOn(replaced)).mockResolvedValue(undefined);
+    expect(await type(["open", (await send("reçu")).link, "-o", replaced, "--force"])).toMatchObject({ exit: EXIT.done, link: replaced, said: texts.open.exposed });
+    expect(readFileSync(replaced, "utf8")).toBe("reçu");
+    chmodSync(replaced, 0o600);
+    expect(await type(["open", (await send("reçu")).link, "-o", replaced, "--force"])).toMatchObject({ exit: EXIT.done, said: "" });
+
+    // Un nouveau fichier y prend aussi les droits que montre ce disque.
+    const files = new NodeFiles();
+    const save = files.save.bind(files);
+    files.save = async (path, ...rest) => {
+      const saved = await save(path, ...rest);
+      chmodSync(path, 0o755);
+      return saved;
+    };
+    expect(await type(["open", (await sendFile("reçu", "a.txt")).link, "-o", folder], { files })).toMatchObject({ exit: EXIT.done, said: texts.open.exposed });
+  });
+
+  it("n'essaie pas de changer les droits sous Windows, où Node ne le sait pas, et n'en dit rien", async () => {
+    const path = join(folder, ".env");
+    writeFileSync(path, "avant");
+    chmodSync(path, 0o666);
+    const chmod = await chmodOn(path);
+    const { geteuid } = process;
+    onTestFinished(() => {
+      Object.assign(process, { geteuid });
+    });
+    delete process.geteuid;
+    expect(await type(["open", (await sendFile("reçu", "a.txt")).link, "-o", path, "--force"])).toMatchObject({ exit: EXIT.done, said: "" });
+    expect(readFileSync(path, "utf8")).toBe("reçu");
+    expect(chmod).not.toHaveBeenCalled();
+  });
+
+  it("écrit dans un tube sans l'essayer d'abord : qui le lit prendrait l'essai pour la fin", async () => {
+    const pipe = join(folder, "tube");
+    execFileSync("/usr/bin/mkfifo", [pipe]);
+    const reading = readFile(pipe, "utf8");
+    expect(await type(["open", (await sendFile("reçu", "a.txt")).link, "-o", pipe])).toMatchObject({ exit: EXIT.done, link: pipe });
+    expect(await reading).toBe("reçu");
+  });
+
+  describe("là où un autre compte a mis un fichier ou un tube, dans lequel il lirait le secret", () => {
+    /** Les deux, et ce que l'autre compte lit au bout du tube. Le test se fait passer pour un compte qui ne les a pas créés. */
+    async function foreign() {
+      const [file, pipe] = [join(folder, "fichier"), join(folder, "tube")];
+      writeFileSync(file, "avant");
+      execFileSync("/usr/bin/mkfifo", [pipe]);
+      // Déjà ouvert : sinon, y écrire attendrait un lecteur.
+      const reader = await open(pipe, constants.O_RDONLY | constants.O_NONBLOCK);
+      onTestFinished(() => reader.close());
+      vi.spyOn(process, "geteuid").mockReturnValue(statSync(file).uid + 1);
+      return { file, pipe, piped: () => reader.readFile("utf8") };
+    }
+
+    it("n'ouvre rien, même avec --force ; un appareil du système, lui, convient", async () => {
+      const { file, pipe, piped } = await foreign();
+      for (const path of [file, pipe]) {
+        const { link } = await sendFile("reçu", "a.txt");
+        const { exit, said } = await type(["open", link, "-o", path, "--force"]);
+        expect({ exit, waits: await stillWaits(link), piped: await piped() }, path).toEqual({ exit: EXIT.file, waits: true, piped: "" });
+        expect(said).toBe(texts.open.noRoom.foreign(path));
+      }
+      expect(readFileSync(file, "utf8")).toBe("avant");
+      expect((await type(["open", (await sendFile("reçu", "a.txt")).link, "-o", "/dev/null"])).exit).toBe(EXIT.done);
+    });
+
+    it("se met à côté s'ils sont apparus une fois le secret ouvert", async () => {
+      const { file, pipe, piped } = await foreign();
+      // Au dernier regard, la place convenait encore.
+      const files: Tools["files"] = Object.assign(new NodeFiles(), { noRoom: async () => null });
+      for (const path of [file, pipe]) {
+        const { exit, link } = await type(["open", (await sendFile("reçu", "a.txt")).link, "-o", path, "--force"], { files });
+        expect({ exit, link, piped: await piped() }).toEqual({ exit: EXIT.done, link: `${path} (1)`, piped: "" });
+        expect(readFileSync(link, "utf8")).toBe("reçu");
+      }
+    });
+  });
+
   it("n'ouvre rien si l'endroit ne convient pas", async () => {
     const { link } = await sendFile("reçu", "a.txt");
     const locked = join(folder, "fermé");
@@ -427,6 +570,23 @@ describe("ouvrir un fichier", () => {
     expect(server.secrets.get(id)?.ciphertext).toHaveLength(0);
   });
 
+  it("ne le dit reçu qu'une fois vraiment sur le disque : en mémoire seulement, une coupure de courant l'emporterait", async () => {
+    const { link } = await sendFile("reçu", "a.txt");
+    const probe = await open(folder);
+    const sync = vi.spyOn(Object.getPrototypeOf(probe) as typeof probe, "sync");
+    await probe.close();
+    const received = vi.spyOn(server, "received");
+    expect((await type(["open", link, "-o", folder])).exit).toBe(EXIT.done);
+    expect(sync).toHaveBeenCalledBefore(received);
+  });
+
+  it("le dit perdu, et non reçu, quand la sortie standard qui devait le prendre casse", async () => {
+    const received = vi.spyOn(server, "received");
+    const { exit, said } = await type(["open", (await sendFile("reçu", "a.txt")).link, "-o", "-"], { closed: true });
+    expect({ exit, said }).toEqual({ exit: EXIT.file, said: `${texts.fileProblem("EPIPE")}\n${texts.open.lost}` });
+    expect(received).not.toHaveBeenCalled();
+  });
+
   it("le garde sous un nom ordinaire quand le disque refuse celui d'origine, au lieu de le perdre", async () => {
     const files = new NodeFiles();
     const save = files.save.bind(files);
@@ -444,7 +604,7 @@ describe("ouvrir un fichier", () => {
     expect((await type(["open", (await send("a")).link, "-o", long])).terminal.output).toBe(`${join(folder, "secret")}\n`);
   });
 
-  it("prend « ~ » pour le dossier de la personne, dans celui qu'elle tape", async ({ onTestFinished }) => {
+  it("prend « ~ » pour le dossier de la personne, dans celui qu'elle tape", async () => {
     const { HOME } = process.env;
     onTestFinished(() => {
       process.env["HOME"] = HOME;

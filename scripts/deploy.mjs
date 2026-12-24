@@ -2,40 +2,45 @@
 //
 // Le jeton Cloudflare n'existe que dans l'environnement « production » du dépôt. GitHub ne le
 // donne qu'au workflow .github/workflows/deploy.yml, pour main, une fois la mise en ligne
-// approuvée, depuis un téléphone aussi bien qu'un ordinateur. Ce workflow lance ce script avec
-// --ci. Le script refuse tant que la configuration contient des valeurs à renseigner (dans une
-// copie, celles de l'instance d'origine aussi), ou si main a bougé entre-temps. Il montre ce qui
-// change depuis la dernière mise en ligne approuvée, puis exige que la CI de ce commit soit verte et
-// ait construit exactement les mêmes fichiers. Il déploie, puis contrôle le site en ligne dans Chrome
-// (scripts/live-check.mjs) : si le contrôle échoue, il revient de lui-même à la version précédente.
-// Sinon, il pose l'étiquette deploy-…, la trace de ce qui est en ligne, puis met en ligne le tableau
-// de bord privé.
+// approuvée, depuis un téléphone aussi bien qu'un ordinateur. Ce workflow lance ce script deux fois.
 //
-// Sans --ci, sur un poste, il fait les vérifications qui ne demandent rien de construire, lance le
-// workflow et donne l'adresse où l'approuver : ni la construction, ni les tests, ni aucune
-// dépendance ne tournent alors sur le poste.
+// Avec --summary, avant l'approbation et sans jeton : il refuse tant que la configuration contient des
+// valeurs à renseigner (dans une copie, celles de l'instance d'origine aussi), si main a bougé, si la
+// dernière mise en ligne n'a pas été approuvée ou si la CI de ce commit n'est pas verte ; et il écrit, sur
+// la page du lancement, ce que l'approbation laisserait partir. passkey.yml s'en sert aussi.
 //
-// Jusqu'au 24 décembre 2026, la mise en ligne partait d'un Mac, avec une étiquette signée par la clé
-// GPG de `deployConfig` : ce script et le contrôle quotidien reconnaissent encore celles-là.
+// Avec --ci, après l'approbation : il refait ces vérifications, puis exige que les fichiers à envoyer,
+// construits à part par un job qui n'a pas le jeton, soient un à un ceux de la CI. Il déploie, puis
+// contrôle le site en ligne dans Chrome (scripts/live-check.mjs) : si le contrôle échoue, il revient de
+// lui-même à la dernière version approuvée. Sinon, il pose l'étiquette deploy-…, la trace de ce qui est
+// en ligne, puis met en ligne le tableau de bord privé.
+//
+// Sans l'un ni l'autre, sur un poste, il fait les mêmes vérifications, lance le workflow et donne
+// l'adresse où l'approuver : ni la construction, ni les tests, ni aucune dépendance ne tournent alors
+// sur le poste.
 //
 // Usage : pnpm deploy:dry-run   les vérifications, rien n'est lancé
 //         pnpm deploy:prod      lance la mise en ligne, que GitHub fait approuver
 import { spawnSync } from "node:child_process";
+import { appendFileSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { dashboardConfig, deployConfig, projectConfig } from "../src/project/config/index.ts";
-import { capture, cloudflareEnv, DASHBOARD_FILE, readWranglerConfig, Refusal, root, SITE_FILE, takeSecret, wranglerSucceeds } from "./cloudflare.mjs";
+import { askWrangler, capture, cloudflareEnv, DASHBOARD_FILE, readWranglerConfig, Refusal, root, SITE_FILE, takeSecret, wranglerSucceeds } from "./cloudflare.mjs";
+import { SENT_LIST, sentFiles } from "./fingerprints.mjs";
 import { dispatch } from "./github.mjs";
-import { say } from "./language.mjs";
+import { printable, say } from "./language.mjs";
 import { publishedAddress } from "./new-address.mjs";
 import { originalValues } from "./original.mjs";
 import { hadPasskeyLink } from "./passkey.mjs";
+import { sensitive } from "./review-commits.mjs";
 import { ensureAccountName } from "./workers-dev.mjs";
 
 const dryRun = process.argv.includes("--dry-run");
 const ci = process.argv.includes("--ci");
+const summary = process.argv.includes("--summary");
 // Pris avant toute autre chose, puis donnés seulement à wrangler et à gh : rien d'autre de ce que
 // lance le script ne les reçoit.
 const cloudflareToken = takeSecret("CLOUDFLARE_API_TOKEN");
@@ -66,20 +71,12 @@ function step(message) {
   console.log(`\n${message}`);
 }
 
-/** Un titre de commit peut contenir des caractères invisibles, qui effaceraient des lignes à l'écran. */
-function printable(text) {
-  return text.replace(/[^\P{C}\n]/gu, "\ufffd");
-}
-
-/** Vrai si l'étiquette est signée par la clé épinglée, comme celles d'avant GitHub. */
-function isSigned(tag) {
-  const { status, stderr } = capture("git", ["verify-tag", "--raw", tag]);
-  const validSig = stderr.split("\n").find((line) => line.startsWith("[GNUPG:] VALIDSIG "));
-  return status === 0 && validSig?.trim().split(" ").at(-1) === deployConfig.signingKeyFingerprint;
-}
-
-/** Vrai si l'une des personnes que l'environnement demandait a approuvé une mise en ligne de ce commit, partie de main. */
-function approvedOnGitHub(sha) {
+/**
+ * Vrai si l'une des personnes que l'environnement demandait a déjà approuvé une mise en ligne de ce commit,
+ * partie de main. Le lancement en cours ne compte pas : son approbation, donnée pour « la même version »,
+ * ferait passer pour approuvée une étiquette que quelqu'un vient de poser sur des commits jamais relus.
+ */
+function isApproved(sha) {
   const runs = JSON.parse(
     gh([
       "api",
@@ -89,12 +86,8 @@ function approvedOnGitHub(sha) {
     ]),
   );
   const approvals = `[.[] | select(.state == "approved" and any(.environments[]; .name == "${deployConfig.environment}"))] | length`;
-  return runs.some((id) => Number(gh(["api", `repos/${repo}/actions/runs/${id}/approvals`, "--jq", approvals])) > 0);
-}
-
-/** Vrai si la mise en ligne de cette étiquette a été approuvée : sur GitHub, ou signée avant. */
-function isApproved(tag) {
-  return isSigned(tag) || approvedOnGitHub(run("git", ["rev-parse", `${tag}^{commit}`]));
+  const earlier = runs.filter((id) => String(id) !== process.env.GITHUB_RUN_ID);
+  return earlier.some((id) => Number(gh(["api", `repos/${repo}/actions/runs/${id}/approvals`, "--jq", approvals])) > 0);
 }
 
 async function checkConfiguration() {
@@ -161,13 +154,14 @@ function checkGit() {
   checkClean();
   const branch = run("git", ["rev-parse", "--abbrev-ref", "HEAD"]);
   // Sur GitHub, le commit lancé peut être extrait tel quel, hors de toute branche.
-  const onMain = branch === "main" || (ci && branch === "HEAD" && process.env.GITHUB_REF === "refs/heads/main");
+  const onMain = branch === "main" || ((ci || summary) && branch === "HEAD" && process.env.GITHUB_REF === "refs/heads/main");
   if (!onMain) throw new Refusal(say(`on ne met en ligne que main (branche actuelle : ${branch})`, `only main goes live (current branch: ${branch})`));
   run("git", ["fetch", "--quiet", "--tags", "origin", "main"]);
   const head = run("git", ["rev-parse", "HEAD"]);
-  if (head !== run("git", ["rev-parse", "origin/main"])) {
+  // Le nom entier : une étiquette nommée « origin/main » passerait sinon devant la branche.
+  if (head !== run("git", ["rev-parse", "refs/remotes/origin/main"])) {
     throw new Refusal(
-      ci
+      ci || summary
         ? say("main a avancé depuis le lancement : relancez la mise en ligne", "main moved on since the launch: run the deployment again")
         : say("main et origin/main diffèrent : poussez ou récupérez d'abord", "main and origin/main differ: push or pull first"),
     );
@@ -175,75 +169,141 @@ function checkGit() {
   return head;
 }
 
-/** La dernière mise en ligne publiée sur GitHub dont `head` descend ; null s'il n'y en a pas. */
-function lastDeployment(head) {
-  const published = new Set(run("git", ["ls-remote", "--tags", "--refs", "origin", "deploy-*"]).split("\n").map((line) => line.split("refs/tags/")[1]));
-  // Une étiquette restée sur ce poste, d'une mise en ligne arrêtée avant GitHub, ne compte pas.
-  const local = run("git", ["tag", "--list", "deploy-*"]).split("\n").filter((tag) => tag !== "" && !published.has(tag));
-  const last = capture("git", ["describe", "--tags", "--match", "deploy-*", ...local.flatMap((tag) => ["--exclude", tag]), "--abbrev=0", head]);
-  return last.status === 0 ? last.stdout : null;
+/** Une étiquette de mise en ligne publiée, telle que git la liste : le nom que pose `tagDeployment`, et rien autour. */
+const PUBLISHED_TAG = /^[0-9a-f]+\trefs\/tags\/(deploy-\d{8}-\d{4})$/;
+
+/** La fin de la minute que dit le nom d'une étiquette : il ne va pas jusqu'aux secondes. */
+function endOf(tag) {
+  const [, year, month, day, hour, minute] = /^deploy-(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)$/.exec(tag).map(Number);
+  return Date.UTC(year, month - 1, day, hour, minute + 1);
 }
 
-function describeChanges(tag) {
-  if (tag === null) {
-    console.log(say("  Première mise en ligne : relisez tout le dépôt avant de l'approuver.", "  First deployment: review the whole repository before approving it."));
-    return;
-  }
-  // Qui peut écrire dans le dépôt peut y poser une étiquette. Posée sur un commit piégé, une
-  // fausse le ferait disparaître de la liste ci-dessous.
-  if (!isApproved(tag)) {
-    const key = deployConfig.signingKeyFingerprint;
+/**
+ * L'étiquette de la dernière mise en ligne publiée sur GitHub ; null s'il n'y en a pas. Qui peut écrire dans le
+ * dépôt peut y poser une étiquette, ou ramener main en arrière. Une fausse, sur un commit piégé, le ferait
+ * disparaître de ce qu'on relit avant d'approuver ; et un main revenu à une vieille version la ferait passer pour
+ * celle qui est en ligne. Il faut donc qu'elle ait été approuvée, et que `head` en descende.
+ */
+function lastDeployment(head) {
+  // Une étiquette restée sur ce poste, d'une mise en ligne arrêtée avant GitHub, ne compte pas. Datée de l'avenir, une
+  // fausse passerait longtemps pour la dernière.
+  const lines = run("git", ["ls-remote", "--tags", "--refs", "origin"]).split("\n");
+  const published = lines.flatMap((line) => PUBLISHED_TAG.exec(line)?.[1] ?? []);
+  const tag = published.filter((name) => endOf(name) <= Date.now() + 60_000).toSorted().at(-1);
+  if (tag === undefined) return null;
+  if (!isApproved(run("git", ["rev-parse", `refs/tags/${tag}^{commit}`]))) {
     throw new Refusal(
       say(
-        `l'étiquette ${tag} n'a été ni approuvée sur GitHub, ni signée par la clé ${key}. Quelqu'un d'autre l'a posée : cherchez qui avant de mettre quoi que ce soit en ligne`,
-        `tag ${tag} was neither approved on GitHub nor signed with key ${key}. Someone else created it: find out who before deploying anything`,
+        `aucune mise en ligne approuvée n'a posé l'étiquette ${tag}. Cherchez qui l'a posée avant de mettre quoi que ce soit en ligne. Si elle a plus de 90 jours, GitHub a effacé l'approbation : docs/deploy.fr.md dit comment repartir. Si vous rejouez un lancement arrêté en route, lancez-en plutôt un neuf (pnpm deploy:prod)`,
+        `no approved deployment created tag ${tag}. Find out who created it before deploying anything. If it is over 90 days old, GitHub has erased the approval: docs/deploy.md says how to start over. If you are re-running a launch that stopped halfway, start a new one instead (pnpm deploy:prod)`,
       ),
     );
   }
-  const range = `${tag}..HEAD`;
-  const commits = run("git", ["log", "--oneline", "--no-decorate", range]);
-  if (commits === "") {
-    console.log(say(`  Rien de nouveau depuis ${tag} : la même version repart.`, `  Nothing new since ${tag}: the same version goes out again.`));
-    return;
+  if (capture("git", ["merge-base", "--is-ancestor", `refs/tags/${tag}`, head]).status !== 0) {
+    throw new Refusal(
+      say(
+        `main ne descend pas de ${tag}, la dernière mise en ligne : une version plus ancienne repartirait sans que rien ne le dise. Cherchez qui a ramené main en arrière. Pour revenir sur un changement, défaites-le avec « git revert »`,
+        `main does not descend from ${tag}, the last deployment: an older version would go out without anything saying so. Find out who moved main back. To undo a change, use \`git revert\``,
+      ),
+    );
   }
-  const since = say(`Depuis ${tag} :`, `Since ${tag}:`);
-  console.log(`  ${since}\n${printable(commits).replace(/^/gm, "    ")}\n`);
-  console.log(printable(run("git", ["diff", "--stat", range])).replace(/^/gm, "    "));
-  console.log(`\n  ${say("Le détail :", "In detail:")} git diff ${range}`);
+  return tag;
 }
 
-/** La CI de ce commit, qui doit être verte : rend l'identifiant de son lancement. */
+/**
+ * Ce que l'approbation laisse partir : chaque commit depuis la dernière mise en ligne, l'ampleur du
+ * changement, puis les fichiers à relire. Deux colonnes de texte, `indent` devant chaque ligne.
+ */
+function changesSince(tag, indent) {
+  if (tag === null) return [say("Première mise en ligne : relisez tout le dépôt avant de l'approuver.", "First deployment: review the whole repository before approving it.")];
+  const range = `refs/tags/${tag}..HEAD`;
+  const commits = run("git", ["log", "--oneline", "--no-decorate", range]);
+  if (commits === "") return [say(`Rien de nouveau depuis ${tag} : c'est la version déjà en ligne.`, `Nothing new since ${tag}: it is the version already online.`)];
+  const block = (text) => printable(text).replace(/^/gm, indent);
+  const files = run("git", ["diff", "--name-only", "--no-renames", "-z", range]).split("\0").filter(Boolean);
+  const listed = sensitive(files).flatMap(([kind, paths]) => [`${kind} :`, block(paths.map((path) => path.replaceAll("\n", "\ufffd")).join("\n"))]);
+  return [
+    say(`Depuis ${tag} :`, `Since ${tag}:`),
+    block(commits),
+    block(run("git", ["diff", "--shortstat", range]).trim()),
+    ...(listed.length === 0 ? [] : [say("À relire avant d'approuver.", "To review before approving."), ...listed]),
+  ];
+}
+
+/** Ce que la CI doit avoir joué : un job vidé de ses étapes, ou sauté, serait vert lui aussi. */
+const TESTING_STEPS = ["Run pnpm install --frozen-lockfile", "Run pnpm check", "Run pnpm e2e"];
+
+/** La CI de ce commit, qui doit être verte et avoir tout joué : rend l'identifiant de son lancement. */
 function greenCi(head) {
-  const runs = JSON.parse(gh(["run", "list", "--repo", repo, "--workflow", "ci.yml", "--commit", head, "--event", "push", "--json", "databaseId,status,conclusion", "--limit", "1"]));
+  const runs = JSON.parse(gh(["run", "list", "--repo", repo, "--workflow", "ci.yml", "--branch", "main", "--commit", head, "--event", "push", "--json", "databaseId,status,conclusion", "--limit", "1"]));
   const latest = runs[0];
   if (latest === undefined) throw new Refusal(say("la CI n'a pas tourné sur ce commit", "the CI has not run on this commit"));
   if (latest.status !== "completed" || latest.conclusion !== "success") {
     const state = latest.conclusion ? `${latest.status}, ${latest.conclusion}` : latest.status;
     throw new Refusal(say(`la CI de ce commit n'est pas verte (${state})`, `this commit's CI is not green (${state})`));
   }
+  const { jobs } = JSON.parse(gh(["run", "view", String(latest.databaseId), "--repo", repo, "--json", "jobs"]));
+  const played = jobs.filter(({ name }) => name === "check").flatMap(({ steps }) => steps.filter(({ conclusion }) => conclusion === "success").map(({ name }) => name));
+  const missing = TESTING_STEPS.filter((name) => !played.includes(name));
+  if (missing.length > 0) {
+    throw new Refusal(say(`la CI de ce commit est verte sans avoir joué : ${missing.join(", ")}`, `this commit's CI is green without having run: ${missing.join(", ")}`));
+  }
   return latest.databaseId;
 }
 
-/** Ce qui part est construit ici : ce doit être exactement ce que la CI a construit et testé. */
+/**
+ * Ce qui part a été construit deux fois, par deux machines : ici, chaque fichier reçu est recompté, puis
+ * comparé à la liste de la CI. Rien ne manque, rien n'est en trop, pas même un fichier que Cloudflare lirait
+ * sans le servir. Celle que le contrôle en ligne suivra (manifest.json) doit être la même aussi.
+ */
 async function checkSameFiles(ciRun) {
-  run(process.execPath, ["scripts/build.mjs"]);
   const directory = await mkdtemp(join(tmpdir(), "secret-share-ci-"));
   try {
     gh(["run", "download", String(ciRun), "--repo", repo, "--name", "manifest", "--dir", directory]);
-    const fromCi = await readFile(join(directory, "manifest.json"), "utf8");
-    const built = await readFile(join(root, "dist", "manifest.json"), "utf8");
-    if (fromCi !== built) throw new Refusal(say("les fichiers construits ici diffèrent de ceux de la CI", "the files built here differ from the CI's"));
+    const expected = JSON.parse(await readFile(join(directory, SENT_LIST), "utf8"));
+    const received = await sentFiles(join(root, "dist"));
+    const different = [...new Set([...Object.keys(expected), ...Object.keys(received)])].filter((file) => expected[file] !== received[file]);
+    const [there, here] = await Promise.all([directory, join(root, "dist")].map((folder) => readFile(join(folder, "manifest.json"), "utf8")));
+    if (there !== here) different.push("manifest.json");
+    if (different.length > 0 || Object.keys(received).length === 0) {
+      const files = printable(different.join(", "));
+      throw new Refusal(say(`les fichiers à envoyer diffèrent de ceux de la CI : ${files}`, `the files to send differ from the CI's: ${files}`));
+    }
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
 }
 
-/** Le site est en ligne mais ne passe pas le contrôle : revient de lui-même à la version d'avant, s'il y en a une. */
+/** Les derniers « versions » ou « deployments » du site. wrangler écrit parfois une ligne de plus, pour annoncer une version de lui-même. */
+function askList(what, env) {
+  const answer = askWrangler([what, "list", "--json", "--config", SITE_FILE], env) ?? "";
+  return JSON.parse(answer.slice(answer.indexOf("["), answer.lastIndexOf("]") + 1));
+}
+
+/**
+ * L'identifiant de la version qu'on avait envoyée quand l'étiquette `last` a été posée : approuvée, puis contrôlée. La
+ * version d'avant celle qu'on vient d'envoyer peut en être une autre, mise en ligne avec un jeton volé, et c'est elle que
+ * « wrangler rollback » choisirait seul. Null si on ne la retrouve pas : Cloudflare ne montre que les plus récentes.
+ */
+function approvedVersion(last, env) {
+  try {
+    // L'étiquette suit l'envoi et le contrôle. Une version peut aussi avoir été envoyée pendant ce temps, sans servir.
+    const served = new Set(askList("deployments", env).flatMap(({ versions }) => versions.map(({ version_id: id }) => id)));
+    const sent = askList("versions", env).map(({ id, metadata }) => ({ id, date: Date.parse(metadata.created_on) }));
+    return sent.toSorted((a, b) => a.date - b.date).findLast(({ id, date }) => served.has(id) && date < endOf(last))?.id ?? null;
+  } catch {
+    // Une réponse illisible ne doit pas cacher le message qui suit : il dit comment revenir à la main.
+    return null;
+  }
+}
+
+/** Le site est en ligne mais ne passe pas le contrôle : revient de lui-même à la dernière version approuvée, s'il la retrouve. */
 function stopAfterFailedCheck(problems, head, last, env) {
   console.error(say(`  Déployé, mais le site ne passe pas le contrôle :\n    ${problems.join("\n    ")}`, `  Deployed, but the site fails the check:\n    ${problems.join("\n    ")}`));
   // La première fois, il n'y a pas de version précédente.
   const short = head.slice(0, 7);
-  const back = last !== null && wranglerSucceeds(["rollback", "--message", say(`Contrôle en ligne échoué pour ${short}`, `Live check failed for ${short}`), "--yes"], env);
+  const version = last === null ? null : approvedVersion(last, env);
+  const back = version !== null && wranglerSucceeds(["rollback", version, "--message", say(`Contrôle en ligne échoué pour ${short}`, `Live check failed for ${short}`), "--yes", "--config", SITE_FILE], env);
   throw new Incident(
     [
       say(
@@ -251,7 +311,7 @@ function stopAfterFailedCheck(problems, head, last, env) {
         "Look for what changes the responses (the Cloudflare zone's settings, in particular) or breaks the run (Durable Objects jurisdiction, R2).",
       ),
       back
-        ? say(`La version précédente, ${last}, est de nouveau en ligne.`, `The previous version, ${last}, is live again.`)
+        ? say(`La dernière version approuvée, celle de ${last}, est de nouveau en ligne.`, `The last approved version, the one of ${last}, is live again.`)
         : say(
             "Le site reste en ligne tel quel. Pour revenir à une version précédente : tableau de bord Cloudflare, Workers, ce Worker, onglet Deployments.",
             "The site stays live as it is. To go back to a previous version: Cloudflare dashboard, Workers, this Worker, Deployments tab.",
@@ -341,24 +401,26 @@ async function deploy(wrangler, head, last) {
   // Le dernier filet d'abord : R2 efface de lui-même ce que le service aurait oublié.
   const [bucket] = wrangler.r2_buckets;
   wranglerDoes(["r2", "bucket", "lifecycle", "set", bucket.bucket_name, "--file", "r2-lifecycle.json", "--jurisdiction", bucket.jurisdiction, "--force"]);
-  wranglerDoes(["deploy"]);
+  // Le fichier nommé, toujours : sans lui, wrangler suit .wrangler/deploy/config.json s'il existe, un dossier que
+  // git ignore, et mettrait en ligne une configuration que personne n'a relue.
+  wranglerDoes(["deploy", "--config", SITE_FILE]);
 
   step(say("7. Vérification en ligne", "7. Live check"));
   // Chargé ici seulement : il apporte Playwright, que le poste n'a pas à faire tourner pour lancer la mise en ligne.
-  const { checkLiveSite } = await import("./live-check.mjs");
+  const { checkLiveSite, FULL_DAY } = await import("./live-check.mjs");
   const ip = await publishedAddress(projectConfig.domain);
   let problems = [];
   for (let attempt = 1; attempt <= 6; attempt++) {
     problems = await checkLiveSite(undefined, ip);
-    if (problems.length === 0) break;
+    if (problems.every((problem) => problem === FULL_DAY)) break;
     // Un essai crée jusqu'à deux secrets : cette pause les garde sous la limite par adresse (`limits.creationsPerMinute`).
     await sleep(10_000);
   }
-  if (problems.length > 0) stopAfterFailedCheck(problems, head, last, env);
-  const tried =
-    projectConfig.creation === "private"
-      ? say("la page où l'on crée est fermée à qui n'est pas admis", "the page for creating secrets is closed to anyone not admitted")
-      : say("deux secrets de test, un texte et un fichier, s'ouvrent une fois", "two test secrets, a text and a file, open once");
+  if (problems.some((problem) => problem !== FULL_DAY)) stopAfterFailedCheck(problems, head, last, env);
+  let tried = say("deux secrets de test, un texte et un fichier, s'ouvrent une fois", "two test secrets, a text and a file, open once");
+  if (projectConfig.creation === "private") tried = say("la page où l'on crée est fermée à qui n'est pas admis", "the page for creating secrets is closed to anyone not admitted");
+  // Revenir en arrière n'y changerait rien, et laisserait à qui remplit la journée le pouvoir d'empêcher une correction.
+  if (problems.length > 0) tried = say(`la nouvelle version reste en ligne, mais ${FULL_DAY}`, `the new version stays online, but ${FULL_DAY}`);
   console.log(say(`  Chaque fichier servi a l'empreinte de la construction, et ${tried}.`, `  Every file served carries the build's fingerprint, and ${tried}.`));
 
   step(say("8. Étiquette", "8. Tag"));
@@ -367,9 +429,34 @@ async function deploy(wrangler, head, last) {
   deployDashboard(env);
 }
 
+/** Avant l'approbation : ce qu'elle laisserait partir, ou pourquoi rien ne partira, sur la page du lancement. */
+async function summarize() {
+  const page = [];
+  try {
+    await checkConfiguration();
+    const head = checkGit();
+    page.push(say(`## Approuver, c'est lancer \`${head.slice(0, 7)}\` avec le jeton Cloudflare`, `## Approving runs \`${head.slice(0, 7)}\` with the Cloudflare token`));
+    const last = lastDeployment(head);
+    // Quatre espaces devant : du texte brut, où un titre de commit ne peut ni fermer un bloc, ni en cacher un autre.
+    page.push(...changesSince(last, "    "));
+    if (last !== null) page.push(say(`[Voir les différences](https://github.com/${repo}/compare/${last}...${head})`, `[See the differences](https://github.com/${repo}/compare/${last}...${head})`));
+    greenCi(head);
+    page.push(say("La CI de ce commit est verte, et elle a joué tous les tests.", "This commit's CI is green, and it ran every test."));
+  } catch (error) {
+    if (error instanceof Refusal) page.push(say("**Rien ne partira :**", "**Nothing will go out:**"), printable(error.message).replace(/^/gm, "    "));
+    throw error;
+  } finally {
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${page.join("\n\n")}\n`);
+  }
+}
+
 async function main() {
-  if (ci && process.env.GITHUB_ACTIONS !== "true") {
-    throw new Refusal(say(`--ci ne sert que dans le workflow ${deployConfig.workflow}, sur GitHub`, `--ci only runs in the ${deployConfig.workflow} workflow, on GitHub`));
+  if ((ci || summary) && process.env.GITHUB_ACTIONS !== "true") {
+    throw new Refusal(say(`--ci et --summary ne servent que dans le workflow ${deployConfig.workflow}, sur GitHub`, `--ci and --summary only run in the ${deployConfig.workflow} workflow, on GitHub`));
+  }
+  if (summary) {
+    await summarize();
+    return;
   }
   step("1. Configuration");
   const wrangler = await checkConfiguration();
@@ -378,13 +465,12 @@ async function main() {
   console.log(`  main = origin/main = ${head}`);
   step(say("3. Ce qui change", "3. What changes"));
   const last = lastDeployment(head);
-  describeChanges(last);
+  console.log(changesSince(last, "    ").map((part) => (part.startsWith("    ") ? part : `  ${part}`)).join("\n\n"));
+  if (last !== null) console.log(`\n  ${say("Le détail :", "In detail:")} git diff ${last}..HEAD`);
   step("4. CI");
   const ciRun = greenCi(head);
   if (ci) {
     await checkSameFiles(ciRun);
-    // Rien n'a bougé pendant la construction : ce qui part est ce que la CI a testé.
-    checkClean();
     console.log(say("  CI verte, fichiers identiques à ceux de la CI.", "  CI green, files identical to the CI's."));
     await deploy(wrangler, head, last);
     return;
@@ -401,7 +487,12 @@ async function main() {
   }
   step(say("5. Lancement", "5. Launch"));
   const { url } = await dispatch(deployConfig.workflow);
-  console.log(say(`  GitHub attend maintenant votre approbation, depuis votre téléphone ou ici :\n  ${url}`, `  GitHub now waits for your approval, from your phone or here:\n  ${url}`));
+  console.log(
+    say(
+      `  GitHub construit les fichiers, puis vous demande votre approbation, d'ici deux minutes, sur votre téléphone ou ici :\n  ${url}`,
+      `  GitHub builds the files, then asks for your approval, within two minutes, on your phone or here:\n  ${url}`,
+    ),
+  );
 }
 
 try {

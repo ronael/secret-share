@@ -3,7 +3,7 @@ import { request as httpsRequest } from "node:https";
 import { text } from "node:stream/consumers";
 import { setTimeout as delay } from "node:timers/promises";
 import { ApiError, type ApiErrorCode, errorFor, NETWORK_PROBE_PATH } from "../../client/core/http";
-import { cliConfig } from "../../project/config/index";
+import { cliConfig, projectConfig } from "../../project/config/index";
 import { GONE_REASONS, REQUEST_GONE_REASONS } from "../../shared/protocol";
 
 /** Le réseau coupé ne se dit pas toujours : sans un octet pendant ce temps, on le tient pour coupé. */
@@ -16,6 +16,8 @@ const PROBE_PAUSE_MS = 5000;
 const RETRY_PAUSE_MS = 30_000;
 /** Un morceau part par tranches, pour que l'avancement se voie sur une connexion lente. */
 const SLICE_BYTES = 256 * 1024;
+/** Une réponse, hors téléchargement : pas plus que ce que le Worker lit d'une demande. Le plus long texte chiffré en prend le tiers. */
+const ANSWER_MAX_BYTES = projectConfig.limits.jsonBodyMaxBytes;
 
 /** Pourquoi un secret, ou une demande, n'est plus là : ce que cet outil sait en dire. */
 const REASONS: ReadonlySet<unknown> = new Set([...GONE_REASONS, ...REQUEST_GONE_REASONS]);
@@ -111,11 +113,11 @@ export class Http {
   }
 
   /** Le corps d'une réponse, à mesure qu'il arrive. Coupé en route, c'est une erreur réseau comme une autre. */
-  async askBytes(demand: Demand): Promise<AsyncIterable<Uint8Array>> {
+  async askBytes(demand: Demand, maxBytes = ANSWER_MAX_BYTES): Promise<AsyncIterable<Uint8Array>> {
     const response = await this.#exchange(demand);
     const status = response.statusCode ?? 0;
-    if (status >= 200 && status < 300) return orNetworkError(response);
-    const body = await text(response).catch(() => "");
+    if (status >= 200 && status < 300) return atMost(maxBytes, response);
+    const body = await text(atMost(ANSWER_MAX_BYTES, response)).catch(() => "");
     // Le Worker ne redirige jamais l'API : c'est une autre adresse, ou Cloudflare Access.
     throw status >= 300 && status < 400 ? new ApiError("session-expired", status) : errorFor(status, body);
   }
@@ -150,6 +152,8 @@ export class Http {
         method,
         signal: this.#options.signal,
         timeout: silenceMs,
+        // Écrit ici, sinon NODE_TLS_REJECT_UNAUTHORIZED=0, posée pour un autre outil, ferait accepter tout certificat.
+        rejectUnauthorized: true,
         headers: {
           ...headers,
           "User-Agent": `${cliConfig.command}/${cliConfig.version}`,
@@ -182,10 +186,16 @@ export class Http {
   }
 }
 
-async function* orNetworkError(chunks: AsyncIterable<Uint8Array>): AsyncGenerator<Uint8Array> {
+/** Un lien mène où veut qui l'a fait : une instance piégée pourrait répondre sans fin, et remplir la mémoire. */
+async function* atMost(maxBytes: number, response: IncomingMessage): AsyncGenerator<Uint8Array> {
+  let left = maxBytes;
   try {
-    yield* chunks;
+    for await (const chunk of response as AsyncIterable<Uint8Array>) {
+      left -= chunk.length;
+      if (left < 0) throw new ApiError("too-large", response.statusCode ?? 0);
+      yield chunk;
+    }
   } catch (error) {
-    throw networkError(error);
+    throw error instanceof ApiError ? error : networkError(error);
   }
 }

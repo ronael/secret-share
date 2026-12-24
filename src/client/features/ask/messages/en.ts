@@ -62,6 +62,10 @@ export function askEn(f: Format): AskMessages {
     checking: "Checking…",
     ready: { lead: "The request is ready", soft: "to send." },
     waiting: { lead: "No answer yet.", soft: "It will arrive here." },
+    given: {
+      title: "Is this your request?",
+      body: "This private link lets you read the answer. If someone gave it to you, they can read it too. Create your own request instead.",
+    },
     link: {
       label: "Link to send",
       qr: "QR code",
@@ -91,7 +95,7 @@ export function askEn(f: Format): AskMessages {
         text: "Reopen the link you sent, then type it.",
         action: "Choose",
         change: "Change",
-        spent: "Your passphrase is blocked after too many mistakes. Choose another one.",
+        spent: "Your passphrase no longer works. Copy your private link instead.",
         doneAnnouncement: "Passphrase saved.",
         name: (expiry) => `Request expiring ${expiry}`,
         label: "Your passphrase",
@@ -124,6 +128,8 @@ export function askEn(f: Format): AskMessages {
             return "This device doesn't allow it. Choose another way.";
           case "too-short":
             return `It's too short and easy to guess. Use at least ${crypto.passphraseAdvisedLength} characters.`;
+          case "used-up":
+            return "We can't add it to this request. Copy your private link instead.";
           default:
             return watched(problem);
         }
@@ -162,7 +168,7 @@ export function askEn(f: Format): AskMessages {
           return {
             lead: "This link isn't safe.",
             soft: "An app changed it.",
-            body: "By changing it, the app sent us the key it contains. To be safe, create a new request and send the new link to the person. Tell them not to answer the first one.",
+            body: "By changing it, the app sent us the key it contains. To be safe, create a new request and send the new link to the person. Tell them not to answer the first one. If they already have, ask them to erase their answer with their status link.",
           };
         case "unreadable":
           return {

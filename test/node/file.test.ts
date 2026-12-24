@@ -9,6 +9,7 @@ import {
   newMasterSecret,
   type SecretKeys,
 } from "../../src/crypto";
+import { recordNonce } from "../../src/crypto/file";
 import { projectConfig } from "../../src/project/config";
 import { ENCRYPTED_RECORD_BYTES, expectedPartBytes, PART_BYTES } from "../../src/shared/layout";
 
@@ -58,7 +59,7 @@ describe("fichier chiffré", () => {
       const content = sampleBytes(size);
       const { encryptor, parts } = await encryptAll(keys, content, "Été 2026 — photos.zip");
       const data = concat(parts);
-      expect(data.length).toBe(encryptor.ciphertextBytes);
+      expect(data).toHaveLength(encryptor.ciphertextBytes);
       expect(data.length % ENCRYPTED_RECORD_BYTES).toBe(0);
 
       const result = await decryptAll(keys, data, 12_345);
@@ -79,6 +80,17 @@ describe("fichier chiffré", () => {
 
     const result = await decryptAll(keys, concat(parts), 1 << 20);
     expect(Buffer.from(await result.blob.arrayBuffer()).equals(Buffer.from(content))).toBe(true);
+  });
+
+  it("ne donne jamais le même nonce à deux blocs, jusqu'au bout d'un fichier de 100 Mo", () => {
+    // Avec son en-tête, il fait 1 526 blocs. Le numéro d'un bloc, sur huit octets, suit trois octets nuls ;
+    // la marque du dernier vient après.
+    for (const counter of [...Array(1_526).keys(), 2 ** 32]) {
+      for (const [last, mark] of [[false, "00"], [true, "01"]] as const) {
+        const nonce = Buffer.from(recordNonce(counter, last)).toString("hex");
+        expect(nonce, `bloc ${counter}`).toBe(`${counter.toString(16).padStart(22, "0")}${mark}`);
+      }
+    }
   });
 
   it("ne trahit la taille qu'à 64 Kio près", async () => {
@@ -131,6 +143,11 @@ describe("fichier chiffré", () => {
       await expect(decryptAll(keys, data.subarray(0, data.length - 3))).rejects.toMatchObject({ code: "corrupt" });
     });
 
+    it("quelques octets en trop à la fin", async () => {
+      const { keys, data } = await setup();
+      await expect(decryptAll(keys, concat([data, new Uint8Array(3)]))).rejects.toMatchObject({ code: "corrupt" });
+    });
+
     it("un flux vide", async () => {
       const { keys } = await setup();
       await expect(decryptAll(keys, new Uint8Array(0))).rejects.toBeInstanceOf(CryptoError);
@@ -172,7 +189,7 @@ describe("fichier chiffré", () => {
   });
 
   it("raccourcit un nom trop long sans couper un caractère", () => {
-    expect(Array.from(clampFileName("é".repeat(300))).length).toBe(255);
+    expect(Array.from(clampFileName("é".repeat(300)))).toHaveLength(255);
     expect(clampFileName("🔑".repeat(300)).endsWith("🔑")).toBe(true);
     expect(clampFileName("court.txt")).toBe("court.txt");
   });

@@ -1,4 +1,4 @@
-import { closeSync, fstatSync, openSync, writeFileSync, writeSync } from "node:fs";
+import { closeSync, fstatSync, fsyncSync, openSync, writeFileSync, writeSync } from "node:fs";
 import { addAbortSignal } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
 import { isatty, ReadStream } from "node:tty";
@@ -93,6 +93,8 @@ export class NodeTerminal implements Terminal {
     this.progress(null);
     if (typeof content === "string") return write(this.showsResult ? visibleText(content) : content);
     for await (const chunk of content.stream()) await write(chunk);
+    // Le serveur efface ensuite sa copie : celle-ci doit être sur le disque, et non en mémoire.
+    if (resultGoesToFile()) fsyncSync(1);
   }
 
   say(text: string): void {

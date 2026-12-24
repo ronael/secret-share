@@ -1,18 +1,43 @@
+import { listDurableObjectIds, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import { deriveSecretKeys, encryptText, newMasterSecret, newRequest } from "../../src/crypto";
 import { pageTitle, projectConfig, publicPages } from "../../src/project/config/index";
 import { toBase64Url } from "../../src/shared/base64url";
 import { ENCRYPTED_RECORD_BYTES, PART_BYTES } from "../../src/shared/layout";
+import { apiPaths, type ErrorResponse } from "../../src/shared/protocol";
 import { SECURITY_HEADERS } from "../../src/shared/security-headers";
 import { secondsToNextUtcDay } from "../../src/worker/http";
 import { countedBytes, type DailyUsage } from "../../src/worker/daily-budget";
-import { createWorker } from "../../src/worker/index";
+import { createWorker, DailyBudget, Operations, SecretBox } from "../../src/worker/index";
 import { creationLimitKey } from "../../src/worker/line";
 import { dailyBudget } from "../../src/worker/objects";
 import { call, JSON_HEADERS, LOCAL, postJson, randomToken, REMOTE, storedRecord } from "./support";
 
 const SOME_ID = "AAAAAAAAAAAAAAAAAAAAAA";
+
+/** Les adresses qui créent. Avec les suivantes, c'est toute l'API, en toutes lettres : une de plus se décide, et s'ajoute ici. */
+const CREATIONS = [
+  ["POST", "/api/new/text"],
+  ["POST", "/api/new/file"],
+  ["POST", "/api/new/request"],
+] as const;
+/** Celles qui visent un secret, ou une demande, que désigne l'en-tête Secret-Id. */
+const TARGETED = [
+  ["GET", "/api/status"],
+  ["POST", "/api/open"],
+  ["GET", "/api/download"],
+  ["POST", "/api/received"],
+  ["POST", "/api/withdraw"],
+  ["PUT", "/api/new/file/parts/1"],
+  ["POST", "/api/new/file/complete"],
+  ["GET", "/api/request/status"],
+  ["POST", "/api/request/answer"],
+  ["POST", "/api/request/collect"],
+  ["POST", "/api/request/cancel"],
+  ["POST", "/api/request/spare-key"],
+  ["POST", "/api/request/unlock"],
+] as const;
 
 function expectSecurityHeaders(response: Response) {
   for (const [name, value] of Object.entries(SECURITY_HEADERS)) expect(response.headers.get(name), name).toBe(value);
@@ -190,18 +215,31 @@ describe("création ouverte", () => {
     expectSecurityHeaders(response);
   });
 
-  it(`limite à ${projectConfig.limits.creationsPerMinute} créations par minute et par adresse`, async () => {
-    const headers = { "Content-Type": "application/json", "CF-Connecting-IP": "203.0.113.7" };
+  it("limite à 10 créations par minute et par adresse, celle que donne Cloudflare, et ne la garde nulle part", async () => {
+    const address = "203.0.113.7";
+    // Ces trois en-têtes, le visiteur y écrit ce qu'il veut : s'y fier lui rendrait dix créations à chaque nouvelle adresse.
+    const create = async (index: number, path = "/api/new/text", payload: object | null = null) => {
+      const claimed = `198.51.100.${index}`;
+      const headers = { "Content-Type": "application/json", "CF-Connecting-IP": address, "X-Forwarded-For": claimed, "X-Real-IP": claimed, "True-Client-IP": claimed };
+      return postJson(path, payload ?? (await textPayload()), { base: REMOTE, worker: open, headers });
+    };
     await clearOfMinuteEdge();
-    for (let index = 0; index < projectConfig.limits.creationsPerMinute; index++) {
-      expect((await postJson("/api/new/text", await textPayload(), { base: REMOTE, worker: open, headers })).response.status).toBe(201);
-    }
-    const refused = await postJson("/api/new/text", await textPayload(), { base: REMOTE, worker: open, headers });
+    for (let index = 0; index < 10; index++) expect((await create(index)).response.status).toBe(201);
+    const refused = await create(10);
     expect(refused.response.status).toBe(429);
     expect(refused.response.headers.get("Retry-After")).toBe("60");
     expect(refused.json()).toEqual({ error: "rate-limited" });
+    // Les trois sortes de création prennent sur les mêmes dix.
+    expect((await create(11, "/api/new/request", (await newRequest()).sealed)).json()).toEqual({ error: "rate-limited" });
+    expect((await create(12, "/api/new/file", { tokenHash: randomToken(), ttlSeconds: 3600, size: ENCRYPTED_RECORD_BYTES, partCount: 1 })).json()).toEqual({ error: "rate-limited" });
     // Une autre adresse n'est pas concernée.
     expect((await postJson("/api/new/text", await textPayload(), { base: REMOTE, worker: open })).response.status).toBe(201);
+
+    // R2 ne garde que des secrets, sous leur identifiant, et la journée ne sait rien de cette adresse.
+    const files = (await env.BLOBS.list()).objects.map(({ key }) => key);
+    expect(files.filter((key) => !/^[tf]\/[\w-]{22}$/.test(key))).toEqual([]);
+    const day = await runInDurableObject(dailyBudget(env), (_day, { storage }) => [...storage.kv.list()]);
+    expect(JSON.stringify(day)).not.toContain(address);
   });
 
   it("compte ensemble les adresses IPv6 d'un même abonné, pas celles du bloc voisin", async () => {
@@ -241,6 +279,7 @@ describe("création ouverte", () => {
     const text = async () => postJson("/api/new/text", await textPayload(), { base: REMOTE, worker: capped });
     const request = async () => postJson("/api/new/request", (await newRequest()).sealed, { base: REMOTE, worker: capped });
     for (const create of [text, request, text]) expect((await create()).response.status).toBe(201);
+    const boxes = await listDurableObjectIds(env.SECRET_BOX);
     for (const create of [text, request]) {
       const refused = await create();
       expect(refused.response.status).toBe(503);
@@ -249,8 +288,9 @@ describe("création ouverte", () => {
       expect(retryAfter).toBeGreaterThan(0);
       expect(retryAfter).toBeLessThanOrEqual(24 * 3600);
     }
-    // Une création refusée ne compte pas.
+    // Une création refusée ne compte pas, et ne range rien : comptée après coup, elle ferait grossir le stockage sans fin.
     expect(await usedToday()).toEqual({ ...before, creations: before.creations + 2, requests: before.requests + 1 });
+    expect(await listDurableObjectIds(env.SECRET_BOX)).toHaveLength(boxes.length);
   });
 
   it("plafonne le volume des fichiers reçus, pas annoncés, sans jamais bloquer les textes", async () => {
@@ -302,26 +342,39 @@ describe("création ouverte", () => {
   });
 });
 
+describe("adresses de l'API", () => {
+  it("sont celles-là, et pas une de plus : aucune n'efface sans jeton, ni ne montre les totaux", async () => {
+    const known = new Set([...CREATIONS, ...TARGETED].map(([method, path]) => `${method} ${path}`));
+    // On essaie tout ce que savent faire les objets et le tableau de bord, sous son nom, et ce qu'on serait tenté d'ajouter.
+    const abilities = [SecretBox, DailyBudget, Operations].flatMap(({ prototype }) => Object.getOwnPropertyNames(prototype));
+    const words = [...abilities, "delete", "erase", "remove", "report", "stats", "count", "list", "admin", "debug", "logs"];
+    const paths = words.map((word) => word.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)).flatMap((word) => [`/api/${word}`, `/api/new/${word}`, `/api/request/${word}`]);
+    const tried = paths.flatMap((path) => ["GET", "POST", "PUT", "DELETE"].map((method) => `${method} ${path}`));
+    const answering = new Set<string>();
+    for (const address of new Set([...known, ...tried])) {
+      const [method = "", path = ""] = address.split(" ");
+      const { error } = (await call(path, { method, id: SOME_ID })).json() as Partial<ErrorResponse>;
+      if (error !== "not-found") answering.add(address);
+    }
+    expect(answering).toEqual(known);
+    expect(new Set(Object.values(apiPaths).map((path) => (typeof path === "string" ? path : path(1))))).toEqual(new Set([...CREATIONS, ...TARGETED].map(([, path]) => path)));
+  });
+});
+
 describe("requêtes d'un autre site", () => {
-  it("refuse une ouverture sans en-tête Origin ou venue d'ailleurs", async () => {
-    const payload = { token: randomToken() };
-    for (const origin of [null, "https://ailleurs.example", `${LOCAL}.ailleurs.example`]) {
-      expect((await postJson("/api/open", payload, { id: SOME_ID, origin })).response.status).toBe(403);
+  const writes = [...CREATIONS, ...TARGETED].filter(([method]) => method !== "GET");
+
+  it.each(writes)("refuse une écriture sans en-tête Origin ou venue d'ailleurs : %s %s", async (method, path) => {
+    // « null » en toutes lettres : ce qu'envoie un cadre isolé, ou une page ouverte depuis un fichier.
+    for (const origin of [null, "null", "https://ailleurs.example", `${LOCAL}.ailleurs.example`]) {
+      const { response, json } = await call(path, { method, id: SOME_ID, origin });
+      expect([response.status, json()], String(origin)).toEqual([403, { error: "forbidden" }]);
     }
   });
 });
 
 describe("identifiant du secret visé", () => {
-  const routes = [
-    ["GET", "/api/status"],
-    ["POST", "/api/open"],
-    ["GET", "/api/download"],
-    ["POST", "/api/received"],
-    ["PUT", "/api/new/file/parts/1"],
-    ["POST", "/api/new/file/complete"],
-  ] as const;
-
-  it.each(routes)("est refusé s'il manque ou s'il est mal écrit : %s %s", async (method, path) => {
+  it.each(TARGETED)("est refusé s'il manque ou s'il est mal écrit : %s %s", async (method, path) => {
     expect((await call(path, { method })).response.status).toBe(400);
     // Seize octets n'ont qu'une écriture : « B » à la fin en serait une autre.
     for (const id of ["court", `${SOME_ID}A`, `${SOME_ID.slice(0, 21)}B`]) {
@@ -329,8 +382,10 @@ describe("identifiant du secret visé", () => {
     }
   });
 
-  it.each(routes)("n'est jamais lu dans l'adresse, qui finit dans des journaux : %s %s", async (method, path) => {
+  it.each(TARGETED)("n'est jamais lu dans l'adresse, qui finit dans des journaux : %s %s", async (method, path) => {
     expect((await call(`${path}/${SOME_ID}`, { method, id: SOME_ID })).response.status).toBe(404);
+    // Sans l'en-tête, il manque, même écrit après un « ? ».
+    expect((await call(`${path}?id=${SOME_ID}&secret=${SOME_ID}&Secret-Id=${SOME_ID}`, { method })).response.status).toBe(400);
   });
 });
 

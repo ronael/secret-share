@@ -60,14 +60,16 @@ export type Box =
       readonly parts: readonly boolean[];
     }
   | { readonly is: "sealed"; readonly until: number; readonly tries: number }
-  | { readonly is: "opened"; readonly until: number; readonly by: string }
+  | { readonly is: "opened"; readonly until: number; readonly by: string; readonly tries: number }
   | {
       readonly is: "request";
       readonly until: number;
       readonly answer: string | null;
       /** Le dernier double déposé, de chaque sorte. */
       readonly passkey: string | null;
-      readonly passphrase: { readonly number: string; readonly tries: number } | null;
+      readonly passphrase: string | null;
+      /** Les essais qui restent à chaque phrase déjà déposée. */
+      readonly tries: Readonly<Record<string, number>>;
     }
   /** `missedBy` : la page qui l'avait ouvert, si elle n'a pas confirmé à temps. `erased` faux : R2 n'a pas répondu, le contenu reste à effacer. */
   | { readonly is: "gone"; readonly until: number; readonly why: string; readonly missedBy: string | null; readonly erased: boolean };
@@ -89,6 +91,9 @@ export interface Around {
   /** Les heures qu'il a été pendant ce temps : une durée ou une panne peut se compter à chacune. */
   readonly times: readonly number[];
 }
+
+/** Les actions qui demandent ce que devient un secret ou une demande. */
+export const ASKING = "status open download withdraw look answer collect cancel keep unlock neutralize";
 
 /** Une issue permise : la réponse, et ce que devient l'adresse. */
 export type Outcome = readonly [reply: string, world: World];
