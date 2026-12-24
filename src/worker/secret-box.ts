@@ -270,9 +270,9 @@ export class SecretBox extends DurableObject<Env> {
     // Le volume du jour compte ce qui arrive vraiment, pas ce qui est annoncé.
     const counted = await dailyBudget(this.env).receive(bytes, daily);
     if (counted !== true) return { status: counted };
-    // Pendant cette attente, un autre morceau a pu commencer, le fichier s'assembler, ou l'échéance passer.
+    // Pendant cette attente, d'autres envois ont pu prendre les derniers permis, le fichier s'assembler, ou l'échéance passer.
     const current = this.load();
-    if (current?.state !== "uploading" || this.assembling) return { status: "gone" };
+    if (current?.state !== "uploading" || this.assembling || current.sendsLeft <= 0) return { status: "gone" };
     this.save({ ...current, sendsLeft: current.sendsLeft - 1 });
     return { status: "ok", key: record.key, uploadId: record.uploadId };
   }

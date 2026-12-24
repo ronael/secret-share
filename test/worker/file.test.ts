@@ -6,12 +6,13 @@ import { projectConfig } from "../../src/project/config";
 import { ENCRYPTED_RECORD_BYTES, FILE_CIPHERTEXT_MAX_BYTES, PART_BYTES, partCountFor } from "../../src/shared/layout";
 import { type CreatedResponse, newSecretId, type StartedFileResponse, type StatusResponse } from "../../src/shared/protocol";
 import { receiveWindowSeconds } from "../../src/shared/receive-window";
-import { RECORD_KEY } from "../../src/worker/secret-box";
+import { RECORD_KEY, type SecretBox } from "../../src/worker/secret-box";
 import {
   breakStorage,
   call,
   confirmReceived,
   expireNow,
+  inside,
   openSecret,
   postJson,
   randomToken,
@@ -60,6 +61,14 @@ function opaque(length: number): Uint8Array {
   return bytes;
 }
 
+/** Un fichier d'un seul bloc, déposé en entier : il attend qu'on l'ouvre. */
+async function depositFile(keys: SecretKeys): Promise<string> {
+  const id = await startFile(keys, ENCRYPTED_RECORD_BYTES);
+  await putPart(id, 1, opaque(ENCRYPTED_RECORD_BYTES));
+  expect((await completeFile(id)).response.status).toBe(201);
+  return id;
+}
+
 /** Une page ouvre le fichier ; rend son jeton, qui autorise le téléchargement. */
 async function openFile(id: string, keys: SecretKeys): Promise<string> {
   const readerToken = randomToken();
@@ -103,6 +112,8 @@ describe("secret fichier", () => {
     const transfer = await download(id, page);
     expect(transfer.response.status).toBe(200);
     expect(transfer.response.headers.get("Content-Type")).toBe("application/octet-stream");
+    // Le navigateur n'en garde pas de copie, qui survivrait à celle du serveur.
+    expect(transfer.response.headers.get("Cache-Control")).toBe("no-store");
 
     const decryptor = new FileDecryptor(keys);
     await decryptor.push(transfer.body);
@@ -117,6 +128,17 @@ describe("secret fichier", () => {
     expect(await env.BLOBS.head(key(id))).toBeNull();
     expect((await download(id, page)).response.status).toBe(404);
     expect((await openSecret(id, keys.token)).response.status).toBe(404);
+  });
+
+  it("ne s'ouvre que pour une page, même si plusieurs arrivent au même instant, et elle seule le télécharge", async () => {
+    const keys = await deriveSecretKeys(newMasterSecret());
+    const id = await depositFile(keys);
+    const pages = Array.from({ length: 5 }, randomToken);
+    const answers = await inside(id, (box) => Promise.all(pages.map((page) => box.open(keys.token, page))));
+    expect(answers.filter(({ status }) => status === "file")).toHaveLength(1);
+    for (const refused of answers.filter(({ status }) => status !== "file")) expect(refused).toEqual({ status: "gone", reason: "opened" });
+    const downloads = await Promise.all(pages.map((page) => download(id, page)));
+    expect(downloads.filter(({ response }) => response.status === 200)).toHaveLength(1);
   });
 
   it("répond pareil si le navigateur redemande la fin d'un envoi, puis plus rien une fois ouvert", async () => {
@@ -197,6 +219,15 @@ describe("secret fichier", () => {
     expect(await storedState(id)).toBe("gone");
     expect((await completeFile(id)).response.status).toBe(404);
     expect((await openSecret(id, keys.token)).json()).toEqual({ error: "gone" });
+  });
+
+  it("compte un à un des envois arrivés ensemble : pas un de plus que permis", async () => {
+    const id = await startFile(await deriveSecretKeys(newMasterSecret()), ENCRYPTED_RECORD_BYTES);
+    // Un morceau et l'assemblage, à cinq envois chacun : dix en tout. Chacun attend le compteur du jour, et les autres arrivent pendant ce temps.
+    const send = (box: SecretBox) => box.beginPart(1, ENCRYPTED_RECORD_BYTES, projectConfig.limits.daily);
+    const replies = await inside(id, (box) => Promise.all(Array.from({ length: 14 }, () => send(box))));
+    expect(replies.filter(({ status }) => status === "ok")).toHaveLength(10);
+    expect(replies.filter(({ status }) => status === "gone")).toHaveLength(4);
   });
 
   it("reprend un assemblage que R2 a manqué, pas sans fin", async () => {
@@ -288,10 +319,15 @@ describe("secret fichier", () => {
   it("abandonne un envoi resté inachevé à l'échéance", async () => {
     const keys = await deriveSecretKeys(newMasterSecret());
     const id = await startFile(keys, 2 * ENCRYPTED_RECORD_BYTES);
+    const { uploadId = "" } = (await storedRecord(id)) as { uploadId?: string };
+    const upload = env.BLOBS.resumeMultipartUpload(key(id), uploadId);
+    await upload.uploadPart(1, opaque(2 * ENCRYPTED_RECORD_BYTES));
     await expireNow(id);
     expect(await runDurableObjectAlarm(stubFor(id))).toBe(true);
     expect(await storedState(id)).toBe("gone");
     expect((await putPart(id, 1, opaque(2 * ENCRYPTED_RECORD_BYTES))).response.status).toBe(404);
+    // R2 aussi l'a oublié, avec ce qui était déjà arrivé.
+    await expect(upload.uploadPart(1, opaque(2 * ENCRYPTED_RECORD_BYTES))).rejects.toThrow("does not exist");
   });
 
   it("efface le fichier ouvert mais jamais téléchargé à la fin du délai", async () => {
@@ -308,5 +344,16 @@ describe("secret fichier", () => {
     expect(late.json()).toEqual({ error: "gone", reason: "unreceived" });
     // Pour toute autre page, il est « ouvert », pas « expiré sans être lu ».
     expect((await openSecret(id, keys.token)).json()).toEqual({ error: "gone", reason: "opened" });
+  });
+
+  it("ne se télécharge plus une fois ce délai passé, même si l'alarme tarde", async () => {
+    const keys = await deriveSecretKeys(newMasterSecret());
+    const id = await depositFile(keys);
+    const page = await openFile(id, keys);
+    await expireNow(id);
+    const late = await download(id, page);
+    expect(late.response.status).toBe(404);
+    expect(late.json()).toEqual({ error: "gone", reason: "unreceived" });
+    expect(await env.BLOBS.head(key(id))).toBeNull();
   });
 });

@@ -5,15 +5,15 @@
 import { createExecutionContext, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
-import { acceptInvitation, answerToken, newMasterSecret, openAnswer, openKeyring, ownerToken, type SecretLink, sealAnswer } from "../../src/crypto";
+import { acceptInvitation, answerToken, newMasterSecret, newRequest, openAnswer, openKeyring, ownerToken, type SecretLink, sealAnswer } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
 import { fromBase64Url, toBase64Url } from "../../src/shared/base64url";
 import { ANSWER_BYTES, INVITATION_BYTES, KEYRING_BYTES, SPARE_KEY_BYTES } from "../../src/shared/layout";
-import { type CollectResponse, newSecretId, type RequestStatusResponse } from "../../src/shared/protocol";
+import { type CollectResponse, type CreatedResponse, newSecretId, type RequestStatusResponse } from "../../src/shared/protocol";
 import { Operations } from "../../src/worker/operations";
 import { REQUEST_KEY } from "../../src/worker/request-desk";
 import type { SecretBox } from "../../src/worker/secret-box";
-import { call, createRequest, createTextSecret, expireNow, footprint, NOTHING, openSecret, postJson, randomToken, type StoredRequest, stubFor } from "./support";
+import { call, contents, createRequest, createTextSecret, expireNow, footprint, inside, NOTHING, openSecret, postJson, randomToken, type StoredRequest, stubFor } from "./support";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const LIFE_MS = projectConfig.limits.requestSeconds * 1000;
@@ -30,12 +30,6 @@ const answer = async (request: StoredRequest, sealed: string) =>
 
 const hashOf = async (token: string) => toBase64Url(new Uint8Array(await crypto.subtle.digest("SHA-256", fromBase64Url(token))));
 
-/** Tout ce que garde l'objet : ses enregistrements, et son alarme. */
-const contents = (id: string) =>
-  runInDurableObject(stubFor(id), async (_instance, { storage }) => ({ records: [...storage.kv.list()], alarm: await storage.getAlarm() }));
-/** Plusieurs appels dans le même tour de l'objet : le plus serré qu'ils puissent être. */
-const inside = <T>(id: string, work: (box: SecretBox) => Promise<T>) => runInDurableObject(stubFor(id), (box: SecretBox) => work(box));
-
 /** Ce que fait la page de qui répond : lire l'invitation, puis y chiffrer le lien de son secret. */
 async function sealedFor(request: StoredRequest, secret: SecretLink): Promise<string> {
   const found = await status(request.id);
@@ -50,6 +44,8 @@ describe("demande de secret", () => {
     expect(request.expiresAt).toBeGreaterThanOrEqual(before + LIFE_MS);
     expect(await status(request.id)).toEqual({ state: "waiting", expiresAt: request.expiresAt, invitation: request.sealed.invitation });
     expect((await collect(request)).json()).toEqual({ state: "waiting", expiresAt: request.expiresAt, keyring: request.sealed.keyring });
+    // Le serveur n'en garde rien d'autre que ce qu'il a reçu : ni qui demande, ni d'où.
+    expect((await contents(request.id)).records).toEqual([["request", { ...request.sealed, state: "waiting", deadline: request.expiresAt }]]);
 
     const secret = { id: newSecretId(), master: newMasterSecret(), hasPassphrase: false };
     const sealed = await sealedFor(request, secret);
@@ -232,6 +228,14 @@ describe("demande de secret", () => {
       expect(replies.map(({ json }) => json())).toEqual([{ state: "gone" }, { erased: false }, { error: "gone" }, { error: "gone" }, { error: "gone" }]);
       expect(await contents(id)).toEqual(before);
     }
+  });
+
+  it("reçoit son adresse du serveur, quoi qu'on lui demande : un vieux lien ne ressert jamais", async () => {
+    const wanted = newSecretId();
+    const { response, json } = await postJson("/api/new/request", { ...(await newRequest()).sealed, id: wanted });
+    expect(response.status).toBe(201);
+    expect((json() as CreatedResponse).id).not.toBe(wanted);
+    expect(await status(wanted)).toEqual({ state: "gone" });
   });
 
   it("refuse tout ce qui n'a pas exactement la forme attendue", async () => {

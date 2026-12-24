@@ -12,6 +12,7 @@ import {
   breakStorage,
   call,
   confirmReceived,
+  contents,
   createTextSecret,
   expireNow,
   footprint,
@@ -27,6 +28,23 @@ import {
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 describe("traces laissées dans le stockage", () => {
+  it("ne range dans l'objet que des empreintes, une taille et une échéance : le contenu, même chiffré, n'y entre jamais", async () => {
+    // Cloudflare garde trente jours l'historique d'un objet : ce qui y entre y reste, même effacé aussitôt.
+    const secret = await createTextSecret("jamais dans l'objet");
+    const { id, token, tokenHash } = secret;
+    const sealed = { state: "ready", kind: "text", key: `t/${id}`, tokenHash, followHash: expect.any(String), size: 65_564, attemptsLeft: 5, deadline: expect.any(Number) };
+    expect((await contents(id)).records).toEqual([["record", sealed]]);
+    const page = randomToken();
+    await openSecret(id, token, page);
+    expect((await contents(id)).records).toEqual([["record", { ...sealed, state: "opened", readerHash: expect.any(String) }]]);
+    // Une fois lu : ni sa nature, ni sa taille, ni l'heure.
+    await confirmReceived(id, page);
+    const { records, alarm } = await contents(id);
+    expect(records).toEqual([["record", { state: "gone", cleanup: null, reason: "opened", readerHash: null, deadline: alarm }]]);
+    // Et rien dans une table à part : ces deux-là sont celles du runtime, pour les enregistrements et l'alarme.
+    expect((await footprint(stubFor(id))).tables).toEqual(["_cf_KV", "_cf_METADATA"]);
+  });
+
   it("n'écrit rien pour un lien inconnu, quoi qu'on lui demande", async () => {
     const id = newSecretId();
     const answers = [
@@ -52,8 +70,8 @@ describe("traces laissées dans le stockage", () => {
     const { alarm } = await footprint(stub);
     if (alarm === null) throw new Error("terme attendu");
     expect(alarm % DAY_MS).toBe(0);
-    expect(alarm).toBeGreaterThanOrEqual(openedAt + projectConfig.limits.tombstoneSeconds * 1000);
-    expect(alarm).toBeLessThanOrEqual(Date.now() + projectConfig.limits.tombstoneSeconds * 1000 + DAY_MS);
+    expect(alarm).toBeGreaterThanOrEqual(openedAt + 30 * DAY_MS);
+    expect(alarm).toBeLessThanOrEqual(Date.now() + 31 * DAY_MS);
 
     // Une alarme venue trop tôt n'efface rien.
     expect(await runDurableObjectAlarm(stub)).toBe(true);
