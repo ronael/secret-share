@@ -3,7 +3,7 @@
  * fois, et rien qui dise lequel. Compter ne doit jamais gêner la personne qui ouvre un secret.
  */
 import { createExecutionContext, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import { env } from "cloudflare:workers";
+import { env, WorkerEntrypoint } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
 import { answerToken } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
@@ -154,6 +154,12 @@ describe("totaux du jour", () => {
 });
 
 describe("point d'entrée du tableau de bord", () => {
+  it("n'offre que deux opérations : les totaux, et l'effacement", () => {
+    // Cloudflare laisse le tableau appeler tout ce que porte la classe, même ce que TypeScript dit privé.
+    expect(Object.getOwnPropertyNames(Operations.prototype).toSorted()).toEqual(["constructor", "dailyTotals", "neutralize"]);
+    expect(Object.getPrototypeOf(Operations)).toBe(WorkerEntrypoint);
+  });
+
   it("rend les jours du plus ancien au plus récent, et dit qu'un jour sans rien est inconnu", async () => {
     await createTextSecret("compté");
     const days = await operations().dailyTotals(3);
@@ -177,10 +183,12 @@ describe("point d'entrée du tableau de bord", () => {
   });
 
   it("efface un secret signalé sans l'ouvrir ; le destinataire lit qu'il a été détruit", async () => {
-    const before = await today();
+    const stored = async () => (await env.BLOBS.list()).objects.map(({ key }) => key);
+    const [before, others] = [await today(), new Set(await stored())];
     const secret = await createTextSecret("signalé");
     expect(await operations().neutralize(secret.id)).toEqual({ erased: true, reason: "attempts" });
-    expect(await env.BLOBS.head(projectConfig.storage.textPrefix + secret.id)).toBeNull();
+    // Rien de lui ne reste, même rangé ailleurs.
+    expect((await stored()).filter((key) => !others.has(key))).toEqual([]);
     expect((await openSecret(secret.id, secret.token)).json()).toEqual({ error: "gone", reason: "attempts" });
     // Une seconde demande le dit déjà effacé.
     expect(await operations().neutralize(secret.id)).toEqual({ erased: false, reason: "attempts" });

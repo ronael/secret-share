@@ -4,15 +4,16 @@ import { dashboardPaths, totalsPath, type TotalsResponse } from "../../src/dashb
 import { DASHBOARD_HEADERS } from "../../src/dashboard/worker/index";
 import { projectConfig } from "../../src/project/config";
 import { SECURITY_HEADERS } from "../../src/shared/security-headers";
-import { ask as askStranger, files, movedIn } from "./dashboard-support";
-import { createTextSecret, JSON_HEADERS, LOCAL, openSecret } from "./support";
+import { Operations } from "../../src/worker/operations";
+import { ask as askStranger, type Asked, files, movedIn } from "./dashboard-support";
+import { call, createTextSecret, JSON_HEADERS, LOCAL, openSecret, postJson, REMOTE } from "./support";
 
 let cookie: string;
 beforeAll(async () => {
   ({ cookie } = await movedIn());
 });
 
-const ask = (path: string, init: RequestInit = {}) => askStranger(path, { cookie, ...init });
+const ask = (path: string, asked: Asked = {}) => askStranger(path, { cookie, ...asked });
 
 const neutralize = (id: unknown, origin: string | null = LOCAL) =>
   askStranger(dashboardPaths.neutralize, { cookie, method: "POST", origin, headers: JSON_HEADERS, body: JSON.stringify({ id }) });
@@ -46,12 +47,27 @@ describe("page du tableau de bord", () => {
 });
 
 describe("ce que demande la page du tableau de bord", () => {
-  it("rend les totaux des jours demandés", async () => {
+  it("rend les totaux des jours demandés : une date et des nombres, rien qui dise quel secret", async () => {
     await createTextSecret("compté");
     const response = await ask(totalsPath(7));
+    // Ni gardés par le navigateur, ni lisibles d'une autre adresse : ces en-têtes, et aucun de plus.
+    const expected = new Headers({ ...DASHBOARD_HEADERS, "Cache-Control": "no-store", "Content-Type": "application/json; charset=utf-8" });
+    expect(Object.fromEntries(response.headers)).toEqual(Object.fromEntries(expected));
     const { days } = await response.json<TotalsResponse>();
     expect(days).toHaveLength(7);
     expect(days.at(-1)?.totals?.creations).toBeGreaterThan(0);
+    const count = expect.any(Number);
+    const endings = { opened: count, expired: count, withdrawn: count, attempts: count };
+    const failures = { create: count, open: count, download: count, other: count };
+    expect(days.at(-1)).toEqual({ day: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), totals: { creations: count, requests: count, bytes: count, endings, failures } });
+  });
+
+  it("n'existe qu'ici : le site public ne connaît aucune de ces adresses", async () => {
+    for (const path of Object.values(dashboardPaths)) {
+      for (const { response, json } of [await call(path), await postJson(path, {})]) {
+        expect([response.status, json()], path).toEqual([404, { error: "not-found" }]);
+      }
+    }
   });
 
   it("dit si le site répond, et comment, sans le laisser attendre", async () => {
@@ -63,6 +79,14 @@ describe("ce que demande la page du tableau de bord", () => {
     expect(await (await ask(dashboardPaths.site)).json()).toEqual({ answers: false, status: 522 });
     fetched.mockRejectedValueOnce(new DOMException("trop long", "TimeoutError"));
     expect(await (await ask(dashboardPaths.site)).json()).toEqual({ answers: false, status: null });
+  });
+
+  it("ne laisse d'une erreur, dans les journaux, que son type : ni message, ni adresse, ni cookie", async () => {
+    const logged = vi.spyOn(console, "error").mockReturnValue();
+    vi.spyOn(Operations.prototype, "dailyTotals").mockRejectedValueOnce(new TypeError("un message, et ce qu'il contient"));
+    const response = await ask(totalsPath(1), { base: REMOTE, cookie: `__Host-${cookie}` });
+    expect([response.status, await response.json()]).toEqual([503, { error: "unavailable" }]);
+    expect(logged.mock.calls).toEqual([["Erreur inattendue", "TypeError"]]);
   });
 
   it("efface un lien signalé, d'après son seul identifiant", async () => {

@@ -4,6 +4,7 @@
  * raté, test/worker/text.test.ts le vérifie.
  */
 import { describe, expect, it } from "vitest";
+import { capture } from "../../scripts/cloudflare.mjs";
 import { API, neutralize, outcome, refusal, target } from "../../scripts/neutralize.mjs";
 import { projectConfig } from "../../src/project/config";
 import { apiPaths, GONE_REASONS, newSecretId, REQUEST_GONE_REASONS, type RequestStatusResponse, SECRET_ID_HEADER } from "../../src/shared/protocol";
@@ -49,6 +50,13 @@ describe("lien visé", () => {
       expect(found).toEqual({ id, origin: ORIGIN });
       expect(JSON.stringify(found)).not.toContain(KEY);
     }
+  });
+
+  it("se dit à l'écran par son identifiant, sans la clé", () => {
+    // Node ne parle jamais à ce port : le script dit ce qu'il va faire, puis échoue.
+    const { status, stdout, stderr } = capture(process.execPath, ["scripts/neutralize.mjs", `http://127.0.0.1:9/#v1.${id}.${KEY}.abcd`]);
+    expect([status, stdout]).toEqual([1, expect.stringContaining(id)]);
+    expect(stdout + stderr).not.toContain(KEY);
   });
 
   it("prend un identifiant seul sur le site par défaut, et rien d'autre", () => {
