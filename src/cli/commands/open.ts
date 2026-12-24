@@ -13,7 +13,7 @@ function answeredSecret({ origin, link }: Extract<Link, { kind: "owner" }>, pati
   const notYet = async (expiresAt: number) => {
     if (!patient) throw new Failure(EXIT.unanswered, tools.texts.request.notYet(expiresAt));
     await opening.prepare();
-    return awaitAnswer(asking, tools);
+    return awaitAnswer(asking, expiresAt, tools);
   };
   return currentAnswer(asking, notYet, tools);
 }

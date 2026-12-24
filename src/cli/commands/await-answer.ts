@@ -17,12 +17,12 @@ export const LONGEST_PAUSE_MS = 60_000;
 /** Il n'y a plus à attendre. */
 type FinalReply = Exclude<AskReply, { state: "waiting" }>;
 
-/** Une panne qui passera : la demande, elle, attend toujours. */
-function isPassing(error: unknown, signal: AbortSignal): boolean {
-  return !signal.aborted && error instanceof ApiError && watchProblem(error) !== "refused";
+/** Une panne qui passera, tant que la demande attend : elle expire même si le serveur ne répond plus pour le dire. */
+function isPassing(error: unknown, expiresAt: number, signal: AbortSignal): boolean {
+  return !signal.aborted && Date.now() < expiresAt && error instanceof ApiError && watchProblem(error) !== "refused";
 }
 
-async function finalReply(asking: Asking, { pause, signal, terminal, texts }: Tools): Promise<FinalReply> {
+async function finalReply(asking: Asking, expiresAt: number, { pause, signal, terminal, texts }: Tools): Promise<FinalReply> {
   let silent = false;
   for (let wait = REPEAT_FIRST_MS; ; wait = nextPause(wait, LONGEST_PAUSE_MS)) {
     await pause(wait);
@@ -31,7 +31,7 @@ async function finalReply(asking: Asking, { pause, signal, terminal, texts }: To
       if (reply.state !== "waiting") return reply;
       silent = false;
     } catch (error) {
-      if (!isPassing(error, signal)) throw error;
+      if (!isPassing(error, expiresAt, signal)) throw error;
       if (!silent) terminal.say(texts.server.waiting);
       silent = true;
     }
@@ -47,10 +47,10 @@ function secretIn(reply: FinalReply, { terminal, texts }: Tools): SecretLink {
   return link;
 }
 
-/** Le secret déposé en réponse, dès que quelqu'un a répondu. */
-export async function awaitAnswer(asking: Asking, tools: Tools): Promise<SecretLink> {
+/** Le secret déposé en réponse, dès que quelqu'un a répondu à cette demande, qui expire à `expiresAt`. */
+export async function awaitAnswer(asking: Asking, expiresAt: number, tools: Tools): Promise<SecretLink> {
   tools.terminal.say(tools.texts.request.waiting);
-  return secretIn(await finalReply(asking, tools), tools);
+  return secretIn(await finalReply(asking, expiresAt, tools), tools);
 }
 
 /** Le secret déposé en réponse s'il est déjà là ; sinon, `notYet` décide, sachant quand la demande expire. */
