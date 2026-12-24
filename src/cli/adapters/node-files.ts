@@ -2,9 +2,11 @@ import { randomUUID } from "node:crypto";
 import { constants, openAsBlob } from "node:fs";
 import { open, rm, stat, statfs, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
+import { isatty } from "node:tty";
 import { cliConfig } from "../../project/config/index";
 import type { Files, NoRoom } from "../ports";
 import { systemCode } from "../system-code";
+import { visibleText } from "../visible-text";
 
 /** Aucun fichier ne porte ce nom, ou ne pourrait le porter : un secret tapé là par erreur, souvent. */
 const NOTHING_THERE: ReadonlySet<string> = new Set(["ENOENT", "ENOTDIR", "ENAMETOOLONG"]);
@@ -61,7 +63,8 @@ export class NodeFiles implements Files {
     // Un tube ou un périphérique ne se vide pas sur le disque, et ne s'efface surtout pas.
     const regular = (await file.stat()).isFile();
     try {
-      await writeFile(file, content.stream());
+      // « -o /dev/stdout » désigne l'écran : ce qui s'y écrit doit s'y lire, sans agir dessus.
+      await writeFile(file, isatty(file.fd) ? visibleText(await content.text()) : content.stream());
       // Le serveur efface ensuite sa copie : celle-ci doit être sur le disque, et non en mémoire.
       if (regular) await file.sync();
     } catch (error) {

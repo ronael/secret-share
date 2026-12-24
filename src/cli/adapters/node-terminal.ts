@@ -4,6 +4,7 @@ import { StringDecoder } from "node:string_decoder";
 import { isatty, ReadStream } from "node:tty";
 import { HiddenLine } from "../hidden-line";
 import type { Terminal } from "../ports";
+import { visibleText } from "../visible-text";
 
 /** Le terminal lui-même, quoi qu'on ait fait de l'entrée et des sorties du programme. */
 const TERMINAL = "/dev/tty";
@@ -90,13 +91,13 @@ export class NodeTerminal implements Terminal {
 
   async result(content: string | Blob): Promise<void> {
     this.progress(null);
-    if (typeof content === "string") return write(content);
+    if (typeof content === "string") return write(this.showsResult ? visibleText(content) : content);
     for await (const chunk of content.stream()) await write(chunk);
   }
 
   say(text: string): void {
     this.progress(null);
-    process.stderr.write(`${text.replaceAll(WORD_JOINER, "")}\n`);
+    process.stderr.write(`${visibleText(text.replaceAll(WORD_JOINER, ""))}\n`);
   }
 
   note(text: string): void {
@@ -178,7 +179,7 @@ export class NodeTerminal implements Terminal {
       signal.addEventListener("abort", abandon, { once: true });
       keys.on("data", typed).on("end", closed).on("error", abandon);
       if (hidden) keys.setRawMode(true);
-      keyboard.show(`${hidden ? ANNOUNCE_PASTE : ""}${question} `);
+      keyboard.show(`${hidden ? ANNOUNCE_PASTE : ""}${visibleText(question)} `);
     });
   }
 }
