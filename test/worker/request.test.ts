@@ -116,6 +116,17 @@ describe("demande de secret", () => {
     expect(await inside(dropped.id, (box) => Promise.all([box.cancelRequest(toCancel), box.answerRequest(tooLate, first)]))).toEqual([gone, gone]);
   });
 
+  it("garde la réponse et le double de la clé arrivés dans le même tour, quel que soit le premier", async () => {
+    for (const answerFirst of [true, false]) {
+      const request = await createRequest();
+      const [{ token: answering }, { token: owning }] = [await answerToken(request.requestKey), await ownerToken(request.ownerKey)];
+      const spare = { kind: "passkey", spareKey: random(SPARE_KEY_BYTES) } as const;
+      const calls = [(box: SecretBox) => box.answerRequest(answering, random(ANSWER_BYTES)), (box: SecretBox) => box.keepSpareKey(owning, spare)];
+      await inside(request.id, (box) => Promise.all((answerFirst ? calls : calls.toReversed()).map((run) => run(box))));
+      expect(await status(request.id)).toEqual({ state: "answered", passkey: spare.spareKey });
+    }
+  });
+
   it("garde la réponse si l'alarme de l'ancienne échéance sonne juste après", async () => {
     const request = await createRequest();
     await answer(request, random(ANSWER_BYTES));
