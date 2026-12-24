@@ -264,6 +264,7 @@ describe("répondre", () => {
     const { link, privateLink } = await ask();
     const { exit, terminal } = await type(["answer"], { piped: "hunter2", answers: [link] });
     expect({ exit, asked: terminal.asked }).toEqual({ exit: EXIT.done, asked: [texts.link.ask] });
+    expect(terminal.askedHidden).toEqual(terminal.asked);
     expect((await type(["open", privateLink])).link).toBe("hunter2");
     // Personne pour le donner.
     expect(await type(["answer"], { piped: link })).toMatchObject({ exit: EXIT.usage, said: texts.link.missing });
@@ -273,6 +274,7 @@ describe("répondre", () => {
     const { link, privateLink } = await ask();
     const { exit, terminal } = await type(["answer", link], { answers: ["hunter2"] });
     expect({ exit, asked: terminal.asked }).toEqual({ exit: EXIT.done, asked: [texts.send.ask] });
+    expect(terminal.askedHidden).toEqual(terminal.asked);
     expect((await type(["open", privateLink])).link).toBe("hunter2");
   });
 
@@ -294,10 +296,10 @@ describe("répondre", () => {
   it("refuse un secret à la place du lien, sans le répéter", async () => {
     const { link } = await ask();
     for (const args of [["hunter2"], ["hunter2", link], [link, "hunter2"]]) {
-      const { exit, said } = await type(["answer", ...args]);
+      const { exit, terminal } = await type(["answer", ...args]);
       expect(exit, args.join(" ")).toBe(EXIT.usage);
-      expect(said).toContain(texts.send.ifSecret);
-      expect(said).not.toContain("hunter2");
+      expect(terminal.shown).toContain(texts.send.ifSecret);
+      expect(terminal.shown).not.toContain("hunter2");
     }
     expect(secrets.secrets.size).toBe(0);
   });
@@ -432,9 +434,19 @@ describe("les quatre sortes de liens", () => {
     for (const kind of ["secret", "follow", "request", "owner"] as const) {
       for (const command of ["open", "status", "erase", "answer"]) {
         const reply = await type([command, given[kind].slice(0, -1)], { piped: "a" });
-        expect(reply.exit).toBe(EXIT.damaged);
-        expect(reply.said).toContain(said[kind].body);
+        const { lead, soft, body } = said[kind];
+        // Et rien d'autre : à un lien coupé d'un caractère, il ne manque rien de sa clé.
+        expect({ exit: reply.exit, shown: reply.terminal.shown }).toEqual({ exit: EXIT.damaged, shown: `${lead} ${soft}\n${body}` });
       }
+    }
+  });
+
+  it("d'un format plus récent, ou en clair, ne se répètent pas non plus", async () => {
+    for (const link of Object.values(await links())) {
+      const newer = await type(["status", link.replace(/(?<=#.)1/, "2")]);
+      expect({ exit: newer.exit, shown: newer.terminal.shown }).toEqual({ exit: EXIT.damaged, shown: texts.link.newer });
+      const insecure = await type(["status", link.replace("https:", "http:")]);
+      expect({ exit: insecure.exit, shown: insecure.terminal.shown }).toEqual({ exit: EXIT.usage, shown: texts.link.insecure });
     }
   });
 });

@@ -2,21 +2,58 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NodeFiles } from "../../../src/cli/adapters/node-files";
 import { NodeTerminal } from "../../../src/cli/adapters/node-terminal";
 
-vi.mock("node:tty", async (original) => ({ ...(await original<typeof import("node:tty")>()), isatty: () => true }));
+/** La fenêtre où tourne l'outil, /dev/tty : ce qu'on y tape s'affiche, sauf en mode brut. */
+const tty = vi.hoisted(() => ({ screen: "", raw: false, type: (_keys: string) => {} }));
+vi.mock("node:tty", async (original) => {
+  const { EventEmitter } = await import("node:events");
+  class Keyboard extends EventEmitter {
+    constructor() {
+      super();
+      tty.type = (keys) => {
+        if (!tty.raw) tty.screen += keys;
+        this.emit("data", Buffer.from(keys));
+      };
+    }
+    setRawMode(raw: boolean) {
+      tty.raw = raw;
+    }
+    destroy() {}
+  }
+  return { ...(await original<typeof import("node:tty")>()), isatty: () => true, ReadStream: Keyboard };
+});
 /** Un système peut ne pas savoir dire ce qu'est une sortie : cela n'empêche pas d'y écrire. */
 const unknown = () => {
   throw Object.assign(new Error("sortie inconnue"), { code: "EISDIR" });
 };
-vi.mock("node:fs", async (original) => ({ ...(await original<typeof import("node:fs")>()), fstatSync: () => unknown() }));
-afterEach(() => void vi.restoreAllMocks());
+vi.mock("node:fs", async (original) => ({
+  ...(await original<typeof import("node:fs")>()),
+  fstatSync: () => unknown(),
+  openSync: () => 0,
+  closeSync: () => {},
+  writeSync: (_screen: number, text: string) => {
+    tty.screen += text;
+  },
+}));
+beforeEach(() => {
+  tty.screen = "";
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
-/** Efface l'écran, puis renverse le sens de lecture. */
-const ACTING = "a\u001b[2J\u202eb";
-const READABLE = "a\\x1b[2J\\u202eb";
+/** Efface l'écran, puis renverse le sens de lecture, de trois façons. */
+const ACTING = "a\u001b[2J\u202e\u2067\u200fb";
+const READABLE = "a\\x1b[2J\\u202e\\u2067\\u200fb";
+
+function openTerminal() {
+  const stopping = new AbortController();
+  return new NodeTerminal({ signal: stopping.signal, interrupt: () => stopping.abort(new Error("Ctrl+C")) });
+}
 
 it("un nom venu du disque ou de la ligne de commande s'y lit, sans agir dessus", async () => {
   const screen: string[] = [];
@@ -27,7 +64,7 @@ it("un nom venu du disque ou de la ligne de commande s'y lit, sans agir dessus",
   };
   vi.spyOn(process.stdout, "write").mockImplementation(write);
   vi.spyOn(process.stderr, "write").mockImplementation(write);
-  const terminal = new NodeTerminal({ signal: new AbortController().signal, interrupt: () => {} });
+  const terminal = openTerminal();
   terminal.say(ACTING);
   await terminal.result(`${ACTING}\n`);
   expect(screen).toEqual([`${READABLE}\n`, `${READABLE}\n`]);
@@ -40,4 +77,41 @@ it("un texte reçu aussi, même quand on donne le terminal comme fichier : « -o
   const shown = readFileSync(path, "utf8");
   rmSync(folder, { recursive: true });
   expect(shown).toBe(READABLE);
+});
+
+describe("une question", () => {
+  /** Demande au terminal d'annoncer un collage, puis de ne plus le faire. */
+  const [ANNOUNCED, FORGOTTEN] = ["\u001b[?2004h", "\u001b[?2004l"];
+
+  it("répète un nom sans qu'il agisse, et montre la réponse qu'on tape", async () => {
+    const answer = openTerminal().ask(ACTING);
+    tty.type("oui\n");
+    expect(await answer).toBe("oui");
+    expect(tty.screen).toBe(`${READABLE} oui\n`);
+  });
+
+  it("dont la réponse est un secret n'en montre rien, puis rend le terminal comme avant, même après Ctrl+C", async () => {
+    const answer = openTerminal().askHidden("Secret :");
+    tty.type("hunter2");
+    tty.type("\r");
+    expect(await answer).toBe("hunter2");
+    expect(tty).toMatchObject({ screen: `${ANNOUNCED}Secret : ${FORGOTTEN}\n`, raw: false });
+
+    const interrupted = openTerminal().askHidden("Secret :");
+    tty.type("hunter2\u0003");
+    await expect(interrupted).rejects.toThrow("Ctrl+C");
+    expect(tty.screen).not.toContain("hunter2");
+    expect(tty.raw).toBe(false);
+  });
+
+  it("prend la suite d'un texte collé, qui sinon s'afficherait et que le shell exécuterait", async () => {
+    vi.useFakeTimers();
+    const answer = openTerminal().askHidden("Secret :");
+    tty.type("ligne 1\r");
+    // Un terminal qui n'annonce pas le collage en donne les lignes une à une, à quelques millisecondes d'écart.
+    vi.advanceTimersByTime(40);
+    tty.type("ligne 2\r");
+    vi.advanceTimersByTime(60);
+    expect(await answer).toBe("ligne 1\nligne 2");
+  });
 });
