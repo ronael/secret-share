@@ -230,6 +230,7 @@ export function Composer({ handle, variant, store, state: latest, sealingText, o
         <Notice
           id={contentProblemId}
           message={place === "content" ? message : null}
+          namesFile={problem === "file-changed"}
           action={
             problem === "text-too-long" ? (
               <Button
