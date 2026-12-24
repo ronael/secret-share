@@ -37,6 +37,13 @@ const sendFiles = async (...files: File[]) =>
   createSecret(server, { kind: "files", files }, { origin: SITE, archiveName: () => "fichiers.zip", ttlSeconds: 3600, passphrase: null });
 const sendFile = (content: string, name: string) => sendFiles(new File([content], name));
 
+/** Ce que répond le système quand l'outil change les droits d'un fichier ouvert. `path` : n'importe quel fichier. */
+async function chmodOn(path: string) {
+  const handle = await open(path);
+  onTestFinished(() => handle.close());
+  return vi.spyOn(Object.getPrototypeOf(handle) as typeof handle, "chmod");
+}
+
 /** Le secret attend toujours : rien n'a été ouvert. */
 const stillWaits = async (link: string) => (await server.status(parseLinkFragment(new URL(link).hash)?.id ?? "")).state === "sealed";
 
@@ -408,15 +415,50 @@ describe("ouvrir un fichier", () => {
     writeFileSync(path, "avant");
     chmodSync(path, 0o644);
     // Un partage en réseau, ou le bac à sable d'un agent : on y écrit, mais sans pouvoir changer les droits.
-    const handle = await open(path);
-    onTestFinished(() => handle.close());
-    vi.spyOn(Object.getPrototypeOf(handle) as typeof handle, "chmod").mockRejectedValue(Object.assign(new Error("refusé"), { code: "EPERM" }));
+    (await chmodOn(path)).mockRejectedValue(Object.assign(new Error("refusé"), { code: "EPERM" }));
     const { link } = await sendFile("reçu", "a.txt");
-    expect(await type(["open", link, "-o", path, "--force"])).toMatchObject({ exit: EXIT.file, said: texts.open.noRoom.protected(path) });
+    expect(await type(["open", link, "-o", path, "--force"])).toMatchObject({ exit: EXIT.file, said: texts.open.noRoom.shared(path) });
     expect([readFileSync(path, "utf8"), await stillWaits(link)]).toEqual(["avant", true]);
     chmodSync(path, 0o600);
     expect((await type(["open", link, "-o", path, "--force"])).exit).toBe(EXIT.done);
     expect(readFileSync(path, "utf8")).toBe("reçu");
+  });
+
+  it("prévient, une fois le secret enregistré, quand le disque ne garde pas les droits et que d'autres comptes le lisent", async () => {
+    // Une clé USB, ou un disque de Windows ouvert depuis WSL : y changer les droits réussit toujours, sans effet.
+    const replaced = join(folder, ".env");
+    writeFileSync(replaced, "avant");
+    chmodSync(replaced, 0o755);
+    (await chmodOn(replaced)).mockResolvedValue(undefined);
+    expect(await type(["open", (await send("reçu")).link, "-o", replaced, "--force"])).toMatchObject({ exit: EXIT.done, link: replaced, said: texts.open.exposed });
+    expect(readFileSync(replaced, "utf8")).toBe("reçu");
+    chmodSync(replaced, 0o600);
+    expect(await type(["open", (await send("reçu")).link, "-o", replaced, "--force"])).toMatchObject({ exit: EXIT.done, said: "" });
+
+    // Un nouveau fichier y prend aussi les droits que montre ce disque.
+    const files = new NodeFiles();
+    const save = files.save.bind(files);
+    files.save = async (path, ...rest) => {
+      const saved = await save(path, ...rest);
+      chmodSync(path, 0o755);
+      return saved;
+    };
+    expect(await type(["open", (await sendFile("reçu", "a.txt")).link, "-o", folder], { files })).toMatchObject({ exit: EXIT.done, said: texts.open.exposed });
+  });
+
+  it("n'essaie pas de changer les droits sous Windows, où Node ne le sait pas, et n'en dit rien", async () => {
+    const path = join(folder, ".env");
+    writeFileSync(path, "avant");
+    chmodSync(path, 0o666);
+    const chmod = await chmodOn(path);
+    const { geteuid } = process;
+    onTestFinished(() => {
+      Object.assign(process, { geteuid });
+    });
+    delete process.geteuid;
+    expect(await type(["open", (await sendFile("reçu", "a.txt")).link, "-o", path, "--force"])).toMatchObject({ exit: EXIT.done, said: "" });
+    expect(readFileSync(path, "utf8")).toBe("reçu");
+    expect(chmod).not.toHaveBeenCalled();
   });
 
   it("écrit dans un tube sans l'essayer d'abord : qui le lit prendrait l'essai pour la fin", async () => {

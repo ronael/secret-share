@@ -154,7 +154,7 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
   - I43 Les arguments, donc un lien et sa clé, quittent la liste des programmes dès le démarrage. Enforced: `src/cli/main.ts` `process.title`.
   - I44 L'outil ne parle qu'à l'instance choisie, en HTTPS vérifié, sans suivre de redirection, et dit quand un lien mène ailleurs. Enforced: `src/cli/adapters/http.ts` `httpsRequest`.
   - I45 `READONCE_PASSPHRASE` ne part que vers l'instance attendue, comparée par son origine entière. Enforced: `src/cli/commands/shared.ts` `origin`.
-  - I46 Un fichier reçu n'écrit que dans le dossier voulu, ne remplace rien sans accord, et n'est lisible que par la personne, même à la place d'un ancien ; rien ne s'écrit dans un fichier ou un tube d'un autre compte. Sous Windows, les droits sont ceux du dossier. Enforced: `src/cli/adapters/node-files.ts` `0o600`.
+  - I46 Un fichier reçu n'écrit que dans le dossier voulu, ne remplace rien sans accord, et n'est lisible que par la personne, même à la place d'un ancien ; rien ne s'écrit dans un fichier ou un tube d'un autre compte. Sous Windows, les droits sont ceux du dossier ; ailleurs, l'outil prévient quand le disque ne les garde pas. Enforced: `src/cli/adapters/node-files.ts` `0o600`.
   - I47 L'outil ne dit « reçu » qu'une fois le fichier sur le disque ; une perte ou une sortie cassée finit par un code d'erreur. Enforced: `src/cli/commands/opening.ts` `received`.
   - I48 Rien de reçu n'agit sur un terminal en UTF-8, et l'outil n'écrit rien d'autre que ce qu'on lui demande. Enforced: `src/cli/visible-text.ts` `visibleText`.
 - sinks: disque, terminal, réseau

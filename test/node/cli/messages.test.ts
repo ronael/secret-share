@@ -25,6 +25,9 @@ function called(value: unknown): unknown {
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, called(item)]));
 }
 
+/** La notice du paquet, dans cette langue. */
+const readme = (locale: Locale) => readFileSync(new URL(`../../../src/cli/README${locale === "fr" ? ".fr" : ""}.md`, import.meta.url), "utf8");
+
 const help = (locale: Locale) => terminalTexts(locale).find(([path]) => path === "terminal.help")?.[1] ?? "";
 
 describe("textes du terminal", () => {
@@ -41,6 +44,13 @@ describe("textes du terminal", () => {
   it("gardent, en français, la ponctuation avec le mot qu'elle suit", () => {
     expect(terminalTexts("fr").filter(([, text]) => / [:;!?»]|« /.test(text))).toEqual([]);
   });
+});
+
+it("ne conseille jamais d'envoyer la sortie droit dans un fichier, que le terminal viderait avant de savoir si le lien s'ouvre", () => {
+  for (const locale of projectConfig.locales) {
+    const said = [...terminalTexts(locale).map(([, text]) => text), readme(locale)];
+    expect(said.filter((text) => /(?:-o|--output) - *>(?!>)/.test(text)), locale).toEqual([]);
+  }
 });
 
 describe.each(projectConfig.locales)("aide (%s)", (locale) => {
@@ -63,7 +73,6 @@ describe.each(projectConfig.locales)("aide (%s)", (locale) => {
     const [, codes = ""] = help(locale).split(/\n(?:Codes de sortie|Exit codes)\n/);
     const given = [...codes.matchAll(/(?:^| {2,})(\d+) {2}(?=\S)/gm)].map(([, code]) => Number(code));
     expect(given.toSorted((a, b) => a - b)).toEqual(Object.values(EXIT));
-    const readme = readFileSync(new URL(`../../../src/cli/README${locale === "fr" ? ".fr" : ""}.md`, import.meta.url), "utf8");
-    expect([...readme.matchAll(/^\| (\d+) \|/gm)].map(([, code]) => Number(code))).toEqual(Object.values(EXIT));
+    expect([...readme(locale).matchAll(/^\| (\d+) \|/gm)].map(([, code]) => Number(code))).toEqual(Object.values(EXIT));
   });
 });

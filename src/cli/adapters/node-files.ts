@@ -21,29 +21,35 @@ async function tryFolder(folder: string): Promise<void> {
   await rm(trial).catch(() => {});
 }
 
+/** Le numéro de ce compte. Absent sous Windows, où Node ne sait ni à qui est un fichier, ni en changer les droits. */
+const accountId = (): number | undefined => process.geteuid?.();
+
 /**
  * Ce qui est là est-il à un autre compte, qui y lirait ce qu'on écrit ? Un appareil du système convient,
  * comme /dev/null. Un de ses fichiers, non : on ne pourrait pas en changer les droits.
  */
 function isForeign(found: Stats): boolean {
-  // Sous Windows, Node ne sait pas à qui est un fichier, et répond 0 pour tous.
-  const me = process.geteuid?.() ?? 0;
-  return found.uid !== me && (found.uid !== 0 || found.isFile());
+  const me = accountId();
+  return me !== undefined && found.uid !== me && (found.uid !== 0 || found.isFile());
 }
 
 /** D'autres comptes que le sien peuvent-ils lire ce fichier, ou y écrire ? */
-const isShared = (found: Stats): boolean => found.isFile() && (found.mode & 0o077) !== 0;
+const isShared = (found: Stats): boolean => accountId() !== undefined && found.isFile() && (found.mode & 0o077) !== 0;
 
 /**
  * Ouvre ce fichier pour y écrire, sans rien y changer. Le système peut l'accepter, et refuser pourtant d'en changer les
  * droits, sur un partage en réseau par exemple : `makePrivate` ne le découvrirait qu'une fois le secret ouvert, donc
- * perdu. Remettre les mêmes droits le dit d'avance.
+ * perdu. Remettre les mêmes droits le dit d'avance : faux s'il le refuse.
  */
-async function tryFile(path: string): Promise<void> {
+async function tryFile(path: string): Promise<boolean> {
   const file = await open(path, constants.O_WRONLY);
   try {
     const found = await file.stat();
-    if (isShared(found)) await file.chmod(found.mode & 0o7777);
+    if (!isShared(found)) return true;
+    return await file.chmod(found.mode & 0o7777).then(
+      () => true,
+      () => false,
+    );
   } finally {
     await file.close();
   }
@@ -82,7 +88,7 @@ export class NodeFiles implements Files {
       else if (isForeign(found)) return "foreign";
       // Un tube ne s'essaie pas : qui le lit prendrait l'essai pour la fin.
       else if (!found.isFile()) return null;
-      else await tryFile(path);
+      else if (!(await tryFile(path))) return "shared";
     } catch (error) {
       const code = systemCode(error) ?? "";
       if (FULL.has(code)) return "full";
@@ -118,6 +124,11 @@ export class NodeFiles implements Files {
       await file.close();
     }
     return true;
+  }
+
+  async exposed(path: string): Promise<boolean> {
+    // Le secret est déjà enregistré : ne pas savoir répondre ne doit pas passer pour une perte.
+    return stat(path).then(isShared, () => false);
   }
 
   typed(path: string): string {

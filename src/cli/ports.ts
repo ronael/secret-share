@@ -35,8 +35,11 @@ export interface Terminal {
   askHidden(question: string): Promise<string | null>;
 }
 
-/** Pourquoi on ne pourrait pas écrire quelque part. « foreign » : c'est à un autre compte, qui y lirait le secret. */
-export type NoRoom = "missing" | "protected" | "foreign" | "full";
+/**
+ * Pourquoi on ne pourrait pas écrire quelque part. « foreign » : c'est à un autre compte, qui y lirait le secret.
+ * « shared » : d'autres comptes lisent ce fichier, et le système refuse d'en changer les droits.
+ */
+export type NoRoom = "missing" | "protected" | "foreign" | "shared" | "full";
 
 export interface Files {
   /** Ce qu'il y a à cet endroit ; « other » : un tube, un périphérique. */
@@ -51,6 +54,8 @@ export interface Files {
    * Un échec ne laisse pas derrière lui un fichier à moitié écrit.
    */
   save(path: string, content: Blob, replace: boolean): Promise<boolean>;
+  /** D'autres comptes peuvent-ils lire ce fichier-ci, une fois écrit ? Oui si son disque ne garde pas les droits. */
+  exposed(path: string): Promise<boolean>;
   /** Un dossier tapé à la main : « ~ » y veut dire le sien, que le terminal n'a pas remplacé. */
   typed(path: string): string;
 }

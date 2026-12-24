@@ -180,12 +180,13 @@ async function showText(text: string, { terminal, texts }: Tools): Promise<void>
 class SavedFailure extends Failure {}
 
 async function announceFile(path: string, bytes: number, tools: Tools): Promise<void> {
-  const { terminal, texts } = tools;
+  const { files, terminal, texts } = tools;
   if (terminal.showsResult) terminal.note(texts.open.saved(bytes));
   await terminal.result(`${path}\n`).catch((error: unknown) => {
     const { exit, message } = explain(error, tools);
     throw new SavedFailure(exit, `${message}\n${texts.open.kept(path)}`);
   });
+  if (await files.exposed(path)) terminal.say(texts.open.exposed);
 }
 
 /** Rend le secret à la personne ; vrai si le serveur a confirmé avoir effacé sa copie. */
