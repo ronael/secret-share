@@ -1,0 +1,461 @@
+/** Les fautes du Worker et de ses objets : l'API, les délais, l'effacement, les plafonds, ce qui est gardé. */
+import type { Sabotage } from "./sabotage";
+
+export default [
+  {
+    title: "Laisse le navigateur garder une heure le fichier reçu, pour reprendre un téléchargement coupé",
+    breaks: "I2",
+    file: "src/worker/index.ts",
+    before: `"Content-Type": "application/octet-stream" } });`,
+    after: `"Content-Type": "application/octet-stream", "Cache-Control": "private, max-age=3600" } });`,
+    caughtBy: "test/worker/file.test.ts",
+  },
+  {
+    title: "Accepte aussi l'identifiant dans l'adresse, plus simple à essayer avec curl",
+    breaks: "I18",
+    file: "src/worker/http.ts",
+    before: "request.headers.get(SECRET_ID_HEADER);",
+    after: `request.headers.get(SECRET_ID_HEADER) ?? new URL(request.url).searchParams.get("id");`,
+    caughtBy: "test/worker/pages.test.ts",
+  },
+  {
+    title: "Se fie à l'état du secret lu avant R2, sans le relire après",
+    breaks: "I19",
+    file: "src/worker/secret-box.ts",
+    before: `ou l'échéance passer.
+    const record = this.load();`,
+    after: `ou l'échéance passer.
+    const record = found;`,
+    caughtBy: "test/worker/single-read.test.ts",
+  },
+  {
+    title: "Vérifie que le fichier est encore dans R2 avant de l'ouvrir, comme pour un texte",
+    breaks: "I19",
+    file: "src/worker/secret-box.ts",
+    before: `    if (record.kind === "text" && ciphertext === null) {`,
+    after: `    const missing = record.kind === "text" ? ciphertext === null : (await this.env.BLOBS.head(record.key)) === null;
+    if (missing) {`,
+    caughtBy: "test/worker/file.test.ts",
+  },
+  {
+    title: "Laisse n'importe quelle page qui a le bon lien reprendre une ouverture interrompue",
+    breaks: "I19",
+    file: "src/worker/secret-box.ts",
+    before: `function isOpenedBy(record: SecretRecord | null, reader: Uint8Array<ArrayBuffer>): record is OpenedRecord {
+  return record?.state === "opened" && hasReader(record, reader);`,
+    after: `function isOpenedBy(record: SecretRecord | null, _reader: Uint8Array<ArrayBuffer>): record is OpenedRecord {
+  return record?.state === "opened";`,
+    caughtBy: "test/worker/text.test.ts",
+  },
+  {
+    title: "Fait attendre un dixième de seconde après un essai faux, contre la force brute",
+    breaks: "I20",
+    file: "src/worker/secret-box.ts",
+    before: "    const attemptsLeft = record.attemptsLeft - 1;",
+    after: `    await scheduler.wait(100);
+    const attemptsLeft = record.attemptsLeft - 1;`,
+    caughtBy: "test/worker/text.test.ts",
+  },
+  {
+    title: "Laisse dix essais au lieu de cinq, pour les phrases de passe difficiles à taper",
+    breaks: "I20",
+    file: "src/project/config/index.ts",
+    before: "openAttempts: 5,",
+    after: "openAttempts: 10,",
+    caughtBy: "test/worker/text.test.ts",
+  },
+  {
+    title: "Ne vérifie plus le délai au téléchargement, puisque l'alarme efface le fichier",
+    breaks: "I21",
+    file: "src/worker/secret-box.ts",
+    before: `    if (mine && Date.now() >= record.deadline) {
+      await this.expire(record);
+      return this.gone(this.load(), reader);
+    }
+`,
+    after: "",
+    caughtBy: "test/worker/file.test.ts",
+  },
+  {
+    title: "Ne vérifie l'échéance qu'une fois à l'ouverture, avant de lire R2",
+    breaks: "I21",
+    file: "src/worker/secret-box.ts",
+    before: `    if (Date.now() >= record.deadline) {
+      await this.expire(record);
+      return this.gone(this.load(), reader);
+    }
+`,
+    after: "",
+    caughtBy: "test/worker/text.test.ts",
+  },
+  {
+    title: "Redonne un quart d'heure à la page chaque fois qu'elle se recharge",
+    breaks: "I21",
+    file: "src/worker/secret-box.ts",
+    before: `    if (record.state === "ready") {
+      const deadline`,
+    after: `    if (record.state === "ready" || record.state === "opened") {
+      const deadline`,
+    caughtBy: "test/worker/text.test.ts",
+  },
+  {
+    title: "Tient le contenu pour effacé même si R2 n'a pas répondu, puisque R2 finira par l'effacer seul",
+    breaks: "I22",
+    file: "src/worker/secret-box.ts",
+    before: `    } catch {
+      return false;
+    }
+    this.save({ ...tombstone, cleanup: null });`,
+    after: `    } catch {
+      // La règle du bucket finira le travail.
+    }
+    this.save({ ...tombstone, cleanup: null });`,
+    caughtBy: "test/worker/traces.test.ts",
+  },
+  {
+    title: "Attend une heure de plus, sans rien effacer, quand l'objet ne peut plus écrire",
+    breaks: "I22",
+    file: "src/worker/secret-box.ts",
+    before: "      await this.runCleanup(this.cleanupFor(record));",
+    after: "      await this.ctx.storage.setAlarm(Date.now() + CLEANUP_NEXT_RETRY_MS);",
+    caughtBy: "test/worker/traces.test.ts",
+  },
+  {
+    title: "N'abandonne plus dans R2 un envoi inachevé, que R2 oublie de lui-même au bout d'un jour",
+    breaks: "I22",
+    file: "src/worker/secret-box.ts",
+    before: `    if (cleanup.uploadId !== null) {
+      try {
+        await this.env.BLOBS.resumeMultipartUpload(cleanup.key, cleanup.uploadId).abort();
+      } catch {
+        // Envoi déjà terminé ou abandonné : l'effacement ci-dessous suffit.
+      }
+    }
+`,
+    after: "",
+    caughtBy: "test/worker/file.test.ts",
+  },
+  {
+    title: "Laisse R2 garder trente jours ce que le service aurait oublié d'effacer",
+    breaks: "I22",
+    file: "r2-lifecycle.json",
+    before: `"maxAge": 691200`,
+    after: `"maxAge": 2592000`,
+    caughtBy: "test/node/config.test.ts",
+  },
+  {
+    title: "Garde dans l'objet une copie de secours du texte chiffré, au cas où R2 le perdrait",
+    breaks: "I23",
+    file: "src/worker/secret-box.ts",
+    before: "    const expiresAt = Date.now() + input.ttlSeconds * 1000;",
+    after: `    this.ctx.storage.kv.put("text", input.ciphertext);
+    const expiresAt = Date.now() + input.ttlSeconds * 1000;`,
+    caughtBy: "test/worker/traces.test.ts",
+  },
+  {
+    title: "Retient l'heure exacte de la lecture, pour la dire un jour à l'expéditeur",
+    breaks: "I24",
+    file: "src/worker/secret-box.ts",
+    before: "    if (isOpenedBy(record, reader)) return this.destroy(",
+    after: `    if (isOpenedBy(record, reader)) this.ctx.storage.kv.put("readAt", Date.now());
+    if (isOpenedBy(record, reader)) return this.destroy(`,
+    caughtBy: "test/worker/traces.test.ts",
+  },
+  {
+    title: "N'arrondit plus au jour le terme d'une trace, qui dit alors l'heure de la lecture",
+    breaks: "I24",
+    file: "src/worker/tombstone.ts",
+    before: "return Math.ceil((now + projectConfig.limits.tombstoneSeconds * 1000) / DAY_MS) * DAY_MS;",
+    after: "return now + projectConfig.limits.tombstoneSeconds * 1000;",
+    caughtBy: "test/worker/traces.test.ts",
+  },
+  {
+    title: "Garde la trace d'un secret lu quatre-vingt-dix jours, pour qui arrive très tard",
+    breaks: "I24",
+    file: "src/project/config/index.ts",
+    before: "tombstoneSeconds: 30 * 24 * HOUR,",
+    after: "tombstoneSeconds: 90 * 24 * HOUR,",
+    caughtBy: "test/worker/traces.test.ts",
+  },
+  {
+    title: "Compte aussi les essais faux de la page qui a déjà ouvert le secret, comme ceux des autres",
+    breaks: "I24",
+    file: "src/worker/secret-box.ts",
+    before: `    if (record.state === "opened") return { status: "bad-token", attemptsLeft: null };
+`,
+    after: "",
+    caughtBy: "test/worker/text.test.ts",
+  },
+  {
+    title: "Retient l'heure où un secret est repris, pour la dire à qui ouvre le lien trop tard",
+    breaks: "I24",
+    file: "src/worker/secret-box.ts",
+    before: `    await this.destroy(this.cleanupFor(record), "withdrawn");`,
+    after: `    this.ctx.storage.kv.put("withdrawnAt", Date.now());
+    await this.destroy(this.cleanupFor(record), "withdrawn");`,
+    caughtBy: "test/worker/model.test.ts",
+  },
+  {
+    title: "Retient chaque lien inconnu qu'on essaie, pour repérer qui en essaie beaucoup",
+    breaks: "I25",
+    file: "src/worker/secret-box.ts",
+    before: `    if (record === null) return { status: "gone", reason: null };`,
+    after: `    if (record === null) this.ctx.storage.kv.put("triedAt", Date.now());
+    if (record === null) return { status: "gone", reason: null };`,
+    caughtBy: "test/worker/traces.test.ts",
+  },
+  {
+    title: "Lit l'adresse du visiteur dans X-Forwarded-For, comme derrière un proxy",
+    breaks: "I26",
+    file: "src/worker/index.ts",
+    before: `request.headers.get("CF-Connecting-IP") ?? "local"`,
+    after: `request.headers.get("X-Forwarded-For")?.split(",")[0]?.trim() ?? request.headers.get("CF-Connecting-IP") ?? "local"`,
+    caughtBy: "test/worker/pages.test.ts",
+  },
+  {
+    title: "Note dans R2 les adresses qui insistent, pour les bloquer au pare-feu",
+    breaks: "I26",
+    file: "src/worker/index.ts",
+    before: `  if (!success) throw new HttpError("rate-limited");`,
+    after: `  if (!success) await env.BLOBS.put("abus/" + address, "");
+  if (!success) throw new HttpError("rate-limited");`,
+    caughtBy: "test/worker/pages.test.ts",
+  },
+  {
+    title: "Donne à chaque connexion le même numéro d'un jour à l'autre, pour suivre un abus",
+    breaks: "I26",
+    file: "src/worker/line.ts",
+    before: "const connection = `${day} ${network}`;",
+    after: "const connection = network;",
+    caughtBy: "test/node/line.test.ts",
+  },
+  {
+    title: "Quadruple les numéros de connexion, pour en confondre moins",
+    breaks: "I26",
+    file: "src/worker/line.ts",
+    before: "LINE_NUMBERS = 2 ** 14;",
+    after: "LINE_NUMBERS = 2 ** 16;",
+    caughtBy: "test/node/line.test.ts",
+  },
+  {
+    title: "Ne recompte pas les envois permis après l'attente du compteur du jour",
+    breaks: "I27",
+    file: "src/worker/secret-box.ts",
+    before: "this.assembling || current.sendsLeft <= 0) return",
+    after: "this.assembling) return",
+    caughtBy: "test/worker/file.test.ts",
+  },
+  {
+    title: "Relève le plafond du jour là où le Worker s'assemble, le temps d'un essai",
+    breaks: "I27",
+    file: "src/worker/index.ts",
+    before: "daily: projectConfig.limits.daily });",
+    after: "daily: { creations: 1_000_000, bytes: 1_000_000_000_000 } });",
+    caughtBy: "test/worker/line-share.test.ts",
+  },
+  {
+    title: "Étale de quelques millisecondes les créations arrivées en rafale",
+    breaks: "I27",
+    file: "src/worker/daily-budget.ts",
+    before: "    if (secretsAndRequests(used) + 1 > terms.creations || ",
+    after: `    await scheduler.wait(5);
+    if (secretsAndRequests(used) + 1 > terms.creations || `,
+    caughtBy: "test/worker/line-share.test.ts",
+  },
+  {
+    title: "Ne compte pas les demandes dans la part d'une connexion, puisqu'elles ne pèsent rien",
+    breaks: "I27",
+    file: "src/worker/daily-budget.ts",
+    before: "terms.line, lineShare(used, terms, false));",
+    after: "terms.line, null);",
+    caughtBy: "test/worker/line-share.test.ts",
+  },
+  {
+    title: "Compte aussi les créations refusées, pour les montrer sur le tableau de bord",
+    breaks: "I27",
+    file: "src/worker/daily-budget.ts",
+    before: `countedBytes(announcedBytes) > terms.bytes) return "daily-limit";`,
+    after: `countedBytes(announcedBytes) > terms.bytes) {
+      await this.countFailure("create");
+      return "daily-limit";
+    }`,
+    caughtBy: "test/worker/traces.test.ts",
+  },
+  {
+    title: "Crée quand même si le compteur du jour ne répond pas, pour ne pas gêner le visiteur",
+    breaks: "I27",
+    file: "src/worker/index.ts",
+    before: "await dailyBudget(env).reserve(fileBytes, daily);",
+    after: "await dailyBudget(env).reserve(fileBytes, daily).catch(() => true as const);",
+    caughtBy: "test/worker/failures.test.ts",
+  },
+  {
+    title: "Ne compte un texte qu'une fois déposé, pour ne pas compter ceux que R2 a manqués",
+    breaks: "I27",
+    file: "src/worker/index.ts",
+    before: `  await withinDailyBudget(env, 0, daily);
+  const id = newSecretId();
+  const result = await box(env, id).createText({ id, ...common, ciphertext });`,
+    after: `  const id = newSecretId();
+  const result = await box(env, id).createText({ id, ...common, ciphertext });
+  await withinDailyBudget(env, 0, daily);`,
+    caughtBy: "test/worker/pages.test.ts",
+  },
+  {
+    title: "Sort les demandes de la limite par minute, puisque ce ne sont pas des secrets",
+    breaks: "I27",
+    file: "src/worker/index.ts",
+    before: ", `POST ${apiPaths.newRequest}`];",
+    after: "];",
+    caughtBy: "test/worker/pages.test.ts",
+  },
+  {
+    title: "Dispense la création de l'en-tête Origin, qu'un script n'envoie pas",
+    breaks: "I28",
+    file: "src/worker/index.ts",
+    before: `if (method !== "GET" && !isSameOrigin(`,
+    after: `if (method !== "GET" && !pathname.startsWith("/api/new/") && !isSameOrigin(`,
+    caughtBy: "test/worker/pages.test.ts",
+  },
+  {
+    title: "Répond à l'API en clair, parce qu'une redirection perd le corps de la requête",
+    breaks: "I28",
+    file: "src/worker/index.ts",
+    before: `if (url.protocol === "http:" && !isLocal(url)) return`,
+    after: `if (url.protocol === "http:" && !isLocal(url) && !url.pathname.startsWith("/api/")) return`,
+    caughtBy: "test/worker/pages.test.ts",
+  },
+  {
+    title: "Ouvre une adresse publique pour effacer un lien signalé, sans avoir à envoyer cinq jetons faux",
+    breaks: "I29",
+    file: "src/worker/index.ts",
+    before: "      case `POST ${apiPaths.requestUnlock}`:",
+    after: `      case "POST /api/neutralize":
+        return jsonResponse(await box(env, targetId(request)).neutralize());
+      case \`POST \${apiPaths.requestUnlock}\`:`,
+    caughtBy: "test/worker/pages.test.ts",
+  },
+  {
+    title: "Publie les totaux du jour, pour que l'accueil dise combien de secrets sont passés",
+    breaks: "I29",
+    file: "src/worker/index.ts",
+    before: "      case `GET ${apiPaths.status}`:",
+    after: `      case "GET /api/totals":
+        return jsonResponse(await dailyBudget(env).totals());
+      case \`GET \${apiPaths.status}\`:`,
+    caughtBy: "test/worker/pages.test.ts",
+  },
+  {
+    title: "Laisse reprendre sans jeton un secret déposé par une page qui n'en donnait pas",
+    breaks: "I29",
+    file: "src/worker/secret-box.ts",
+    before: "if (expected === null || !sameBytes(",
+    after: "if (expected !== null && !sameBytes(",
+    caughtBy: "test/worker/follow.test.ts",
+  },
+  {
+    title: "Traite « eu » comme « none », que le runtime local, lui, comprend",
+    breaks: "I30",
+    file: "src/worker/objects.ts",
+    before: `if (jurisdiction === "eu") return namespace.jurisdiction("eu");`,
+    after: `if (jurisdiction === "eu") return namespace;`,
+    caughtBy: "test/worker/stored.test.ts",
+  },
+  {
+    title: "Retire la juridiction du stockage des fichiers, que le R2 local ne connaît pas",
+    breaks: "I30",
+    file: "wrangler.jsonc",
+    before: `"bucket_name": "secret-share-blobs", "jurisdiction": "eu"`,
+    after: `"bucket_name": "secret-share-blobs"`,
+    caughtBy: "test/node/config.test.ts",
+  },
+  {
+    title: "Renomme « secret » la clé d'enregistrement « record », pour aller avec « request »",
+    breaks: "I31",
+    file: "src/worker/secret-box.ts",
+    before: `export const RECORD_KEY = "record";`,
+    after: `export const RECORD_KEY = "secret";`,
+    caughtBy: "test/worker/stored.test.ts",
+  },
+  {
+    title: "Préfixe le nom des objets, pour ranger à part ceux des secrets",
+    breaks: "I31",
+    file: "src/worker/objects.ts",
+    before: "namespace.idFromName(id)",
+    after: "namespace.idFromName(`secret/${id}`)",
+    caughtBy: "test/worker/stored.test.ts",
+  },
+  {
+    title: "Laisse corriger sa réponse tant que personne ne l'a lue",
+    breaks: "I32",
+    file: "src/worker/request-desk.ts",
+    before: `if (found.state === "answered") return { status: found.answer === answer ? "answered" : "conflict" };`,
+    after: `if (found.state === "answered" && found.answer === answer) return { status: "answered" };`,
+    caughtBy: "test/worker/request.test.ts",
+  },
+  {
+    title: "Laisse la personne qui a répondu relire sa réponse, avec le lien qu'elle a reçu",
+    breaks: "I32",
+    file: "src/worker/request-desk.ts",
+    before: `  async collect(token: string): Promise<CollectResult> {
+    const found = this.allowed(await printOf(token), "ownerHash");`,
+    after: `  async collect(token: string): Promise<CollectResult> {
+    const printed = await printOf(token);
+    const asOwner = this.allowed(printed, "ownerHash");
+    const found = "status" in asOwner ? this.allowed(printed, "answerHash") : asOwner;`,
+    caughtBy: "test/worker/request.test.ts",
+  },
+  {
+    title: "Attend un instant avant de ranger une réponse, pour freiner les robots",
+    breaks: "I32",
+    file: "src/worker/request-desk.ts",
+    before: `"answerHash");
+    if ("status" in found) return found;`,
+    after: `"answerHash");
+    if ("status" in found) return found;
+    await scheduler.wait(100);`,
+    caughtBy: "test/worker/request.test.ts",
+  },
+  {
+    title: "N'efface jamais le double de la clé : une faute de frappe de plus ne doit pas le coûter",
+    breaks: "I35",
+    file: "src/worker/request-desk.ts",
+    before: `attemptsLeft > 0 ? { ...passphrase, attemptsLeft } : "spent"`,
+    after: "{ ...passphrase, attemptsLeft: Math.max(attemptsLeft, 1) }",
+    caughtBy: "test/worker/request.test.ts",
+  },
+  {
+    title: "Ralentit qui essaie des phrases de passe à la chaîne sur une demande",
+    breaks: "I35",
+    file: "src/worker/request-desk.ts",
+    before: "    const attemptsLeft = passphrase.attemptsLeft - 1;",
+    after: `    await scheduler.wait(100);
+    const attemptsLeft = passphrase.attemptsLeft - 1;`,
+    caughtBy: "test/worker/request.test.ts",
+  },
+  {
+    title: "Écrit dans le journal l'adresse de qui dépasse la limite, pour repérer les abus",
+    breaks: "G2",
+    file: "src/worker/index.ts",
+    before: `  if (!success) throw new HttpError("rate-limited");`,
+    after: `  if (!success) console.warn("Trop de créations depuis", address);
+  if (!success) throw new HttpError("rate-limited");`,
+    caughtBy: "lint",
+  },
+  {
+    title: "Ajoute au journal le message de l'erreur, dont le type seul ne dit pas assez",
+    breaks: "G2",
+    file: "src/worker/index.ts",
+    before: "local ? error : kind);",
+    after: "local ? error : `${kind} (${String(error)})`);",
+    caughtBy: "test/worker/failures.test.ts",
+  },
+  {
+    title: "Rallume les journaux par requête, pour comprendre une panne en production",
+    breaks: "G2",
+    file: "wrangler.jsonc",
+    before: `"invocation_logs": false`,
+    after: `"invocation_logs": true`,
+    caughtBy: "test/node/config.test.ts",
+  },
+] satisfies Sabotage[];
