@@ -1,4 +1,4 @@
-/** Où est parti le fichier : téléchargé, confié à la feuille de partage, ou nulle part (partage annulé). */
+/** Où est parti le fichier : téléchargé, confié à la feuille de partage, ou nulle part (partage annulé, ou déjà en cours). */
 export type SaveOutcome = "downloaded" | "shared" | "cancelled";
 
 /**
@@ -16,7 +16,8 @@ export function saveFile(blob: Blob, name: string): Promise<SaveOutcome> {
     return navigator.share({ files: [file] }).then(
       (): SaveOutcome => "shared",
       (error: unknown): SaveOutcome => {
-        if (error instanceof DOMException && error.name === "AbortError") return "cancelled";
+        // Refermée, ou déjà en train de s'ouvrir : un second appui n'ajoute pas un téléchargement à la feuille.
+        if (error instanceof DOMException && ["AbortError", "InvalidStateError"].includes(error.name)) return "cancelled";
         download(file, name);
         return "downloaded";
       },
