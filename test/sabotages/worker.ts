@@ -138,17 +138,33 @@ export default [
     title: "Attend une heure de plus, sans rien effacer, quand l'objet ne peut plus écrire",
     breaks: "I22",
     file: "src/worker/secret-box.ts",
-    before: "      await this.runCleanup(this.cleanupFor(record));",
+    before: "      await this.runCleanup(cleanup);",
     after: "      await this.ctx.storage.setAlarm(Date.now() + CLEANUP_NEXT_RETRY_MS);",
+    caughtBy: "test/worker/traces.test.ts",
+  },
+  {
+    title: "N'efface sans pouvoir écrire qu'un secret échu : un secret déjà lu ne s'ouvre plus, l'alarme y reviendra",
+    breaks: "I22",
+    file: "src/worker/secret-box.ts",
+    before: "      await this.runCleanup(cleanup);",
+    after: `      if (record.state !== "gone") await this.runCleanup(cleanup);`,
     caughtBy: "test/worker/traces.test.ts",
   },
   {
     title: "Laisse l'alarme seule effacer un secret échu, puisque Cloudflare la rejoue si elle échoue",
     breaks: "I22",
     file: "src/worker/secret-box.ts",
-    before: `    if (Date.now() >= record.deadline) await this.alarm().catch(() => undefined);
+    before: `    if (isDue(record)) await this.erase(record, CLEANUP_FIRST_RETRY_MS).catch(() => undefined);
 `,
     after: "",
+    caughtBy: "test/worker/traces.test.ts",
+  },
+  {
+    title: "N'efface au premier appel que ce qui est échu : d'un secret déjà lu, il ne reste rien à protéger",
+    breaks: "I24",
+    file: "src/worker/secret-box.ts",
+    before: "    if (isDue(record)) await this.erase(record, CLEANUP_FIRST_RETRY_MS)",
+    after: "    if (Date.now() >= record.deadline) await this.erase(record, CLEANUP_FIRST_RETRY_MS)",
     caughtBy: "test/worker/traces.test.ts",
   },
   {

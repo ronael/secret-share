@@ -49,7 +49,7 @@ const RULES: Readonly<Record<string, Rule>> = {
   r2: (world) => only("", world),
 };
 
-/** Ce qui est échu s'efface dès qu'on demande ce qu'il devient, comme l'alarme l'aurait fait. La réponse n'en dit rien. */
+/** Ce qui est échu, ou resté dans R2, s'efface dès qu'on demande ce qu'il devient, comme l'alarme l'aurait fait. La réponse n'en dit rien. */
 function askedLate(reply: string, world: World, around: Around): Outcome[] {
   const { box } = world;
   // Si une autre action finissait d'effacer le contenu au même moment, la pierre tombale attend l'alarme, déjà remise.
@@ -64,7 +64,7 @@ export function outcomes(world: World, action: Action, around: Around): Outcome[
   if (rule === undefined) throw new Error(`action inconnue : ${action}`);
   const found = rule(world, around, ...words);
   if (!ASKING.split(" ").includes(verb)) return found;
-  return found.flatMap(([reply, next]) => (isLate(next) ? askedLate(reply, next, around) : only(reply, next)));
+  return found.flatMap(([reply, next]) => (isLate(next) || contentStored(next) === null ? askedLate(reply, next, around) : only(reply, next)));
 }
 
 /** Le contenu est-il dans R2 ? Null : l'un et l'autre se défendent, tant que R2 n'a pas confirmé l'avoir effacé. */

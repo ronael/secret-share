@@ -163,6 +163,11 @@ function fromR2<T>(answer: Promise<T>): Promise<T> {
   });
 }
 
+/** Il est temps d'effacer : l'échéance est passée, ou R2 a gardé le contenu d'un secret déjà détruit. */
+function isDue(record: SecretRecord): boolean {
+  return Date.now() >= record.deadline || (record.state === "gone" && record.cleanup !== null);
+}
+
 /** À l'échéance : expiré s'il attendait encore, ouvert s'il l'était déjà ; rien à dire d'un envoi inachevé. */
 function reasonAtDeadline(record: LiveRecord): Ending | null {
   if (record.state === "ready") return "expired";
@@ -512,25 +517,8 @@ export class SecretBox extends DurableObject<Env> {
     if (await this.desk.alarm()) return;
     const record = this.load();
     if (record === null) return;
-    // R2 n'avait pas répondu : on recommence.
-    if (record.state === "gone" && record.cleanup !== null) {
-      await this.clearContent(record, CLEANUP_NEXT_RETRY_MS);
-      return;
-    }
-    if (Date.now() < record.deadline) {
-      await this.ctx.storage.setAlarm(record.deadline);
-      return;
-    }
-    // Fin de la pierre tombale : l'objet n'a plus rien en stockage, il cesse d'exister.
-    if (record.state === "gone") return this.ctx.storage.deleteAll();
-    try {
-      await this.expire(record);
-    } catch (error) {
-      // L'objet ne peut plus écrire, quota du jour épuisé par exemple. Le contenu part quand
-      // même : l'échéance suffit à fermer l'accès, et la pierre tombale attendra.
-      await this.runCleanup(this.cleanupFor(record));
-      throw error;
-    }
+    if (isDue(record)) await this.erase(record, CLEANUP_NEXT_RETRY_MS);
+    else await this.ctx.storage.setAlarm(record.deadline);
   }
 
   // --- Interne -------------------------------------------------------------
@@ -539,13 +527,13 @@ export class SecretBox extends DurableObject<Env> {
    * Pourquoi le secret n'est plus là. La page qui l'avait ouvert sans tout recevoir l'apprend :
    * elle croirait sinon que quelqu'un d'autre l'a lu.
    *
-   * Échu, il s'efface d'abord, si l'alarme ne l'a pas fait. Elle tarde, ou elle a renoncé : quand
-   * l'objet ne peut plus écrire, Cloudflare ne la rejoue que quelques minutes, puis plus jamais. Si
-   * c'est encore impossible, la réponse n'en dit rien, et l'appel suivant recommence.
+   * Échu, ou resté dans R2, il s'efface d'abord, si l'alarme ne l'a pas fait. Elle tarde, ou elle a
+   * renoncé : quand l'objet ne peut plus écrire, Cloudflare ne la rejoue que quelques minutes, puis plus
+   * jamais. Si c'est encore impossible, la réponse n'en dit rien, et l'appel suivant recommence.
    */
   private async gone(record: SecretRecord | null, reader: Uint8Array<ArrayBuffer> | null = null): Promise<Gone> {
     if (record === null) return { status: "gone", reason: null };
-    if (Date.now() >= record.deadline) await this.alarm().catch(() => undefined);
+    if (isDue(record)) await this.erase(record, CLEANUP_FIRST_RETRY_MS).catch(() => undefined);
     if (reader !== null && hasReader(record, reader)) return { status: "gone", reason: "unreceived" };
     return { status: "gone", reason: record.state === "gone" ? record.reason : reasonAtDeadline(record) };
   }
@@ -554,9 +542,23 @@ export class SecretBox extends DurableObject<Env> {
     return { key: record.key, uploadId: record.state === "uploading" ? record.uploadId : null };
   }
 
-  /** L'échéance est passée : tout s'efface, et la pierre tombale dit pourquoi. */
-  private expire(record: LiveRecord): Promise<boolean> {
-    return this.destroy(this.cleanupFor(record), reasonAtDeadline(record), readerHashOf(record));
+  /**
+   * Efface ce dont l'heure est venue (`isDue`) : un secret échu, dont la pierre tombale dira pourquoi, un contenu
+   * que R2 avait gardé, à reprendre dans `retryMs` s'il ne répond toujours pas, ou une pierre tombale à son terme.
+   */
+  private async erase(record: SecretRecord, retryMs: number): Promise<void> {
+    const cleanup = record.state === "gone" ? record.cleanup : this.cleanupFor(record);
+    // Fin de la pierre tombale : l'objet n'a plus rien en stockage, il cesse d'exister.
+    if (cleanup === null) return this.ctx.storage.deleteAll();
+    try {
+      if (record.state === "gone") await this.clearContent(record, retryMs);
+      else await this.destroy(cleanup, reasonAtDeadline(record), readerHashOf(record));
+    } catch (error) {
+      // L'objet ne peut plus écrire, quota du jour épuisé par exemple. Le contenu part quand
+      // même : l'accès est déjà fermé, et la pierre tombale attendra.
+      await this.runCleanup(cleanup);
+      throw error;
+    }
   }
 
   /**

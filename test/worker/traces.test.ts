@@ -31,6 +31,24 @@ import {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** Une page lit le secret et le confirme pendant que R2 n'efface rien, puis R2 se remet à répondre. */
+async function readWhileStorageFails({ id, token }: StoredSecret): Promise<void> {
+  const page = randomToken();
+  await openSecret(id, token, page);
+  await breakStorage(id, "delete");
+  expect((await confirmReceived(id, page)).json()).toEqual({ erased: false });
+  await breakStorage(id);
+}
+
+/** Tout ce qui demande où en est un secret, et ce qu'il répond d'un secret fini pour cette raison. */
+const asksAbout = (reason: string): [ask: (secret: StoredSecret) => Promise<unknown>, answer: object][] => [
+  [async ({ id }) => (await call("/api/status", { id, origin: null })).json(), { state: "gone", reason }],
+  [async ({ id, token }) => (await openSecret(id, token)).json(), { error: "gone", reason }],
+  [async ({ id }) => (await call("/api/download", { id, headers: { Authorization: `Bearer ${randomToken()}` } })).json(), { error: "gone", reason }],
+  [async ({ id, followToken }) => (await withdraw(id, followToken)).json(), { state: "gone", reason }],
+  [({ id }) => new Operations(createExecutionContext(), env).neutralize(id), { erased: false, reason }],
+];
+
 describe("traces laissées dans le stockage", () => {
   it("ne range dans l'objet que des empreintes, une taille et une échéance : le contenu, même chiffré, n'y entre jamais", async () => {
     // Cloudflare garde trente jours l'historique d'un objet : ce qui y entre y reste, même effacé aussitôt.
@@ -99,6 +117,9 @@ describe("traces laissées dans le stockage", () => {
     // La page ne dira pas « effacé » : ce n'est pas encore vrai.
     expect((await confirmReceived(secret.id, page)).json()).toEqual({ erased: false });
 
+    // Qui demande pendant la panne où en est le secret ne repousse pas l'essai suivant d'une heure.
+    expect((await call("/api/status", { id: secret.id, origin: null })).json()).toEqual({ state: "gone", reason: "opened" });
+
     // Fermé à la lecture, mais encore dans R2 : un essai après une minute, puis un par
     // heure, autant qu'il en faut. Plus souvent, une panne épuiserait le quota d'écritures.
     for (const minutes of [1, ...Array<number>(9).fill(60)]) {
@@ -132,16 +153,16 @@ describe("traces laissées dans le stockage", () => {
     expect((await call("/api/status", { id: secret.id, origin: null })).json()).toEqual({ state: "gone", reason: "expired" });
   });
 
+  it("efface de même, sans rien pouvoir écrire, un contenu lu que R2 avait gardé", async () => {
+    const secret = await createTextSecret("lu pendant une panne de R2");
+    await readWhileStorageFails(secret);
+    await refuseWrites(secret.id);
+    await expect(runDurableObjectAlarm(stubFor(secret.id))).rejects.toThrow("quota épuisé");
+    expect(await env.BLOBS.head(projectConfig.storage.textPrefix + secret.id)).toBeNull();
+  });
+
   it("efface un secret échu au premier appel, quel qu'il soit, si l'alarme y a renoncé, et répond la même chose", async () => {
-    const operations = new Operations(createExecutionContext(), env);
-    const asks: [ask: (secret: StoredSecret) => Promise<unknown>, answer: object][] = [
-      [async ({ id }) => (await call("/api/status", { id, origin: null })).json(), { state: "gone", reason: "expired" }],
-      [async ({ id, token }) => (await openSecret(id, token)).json(), { error: "gone", reason: "expired" }],
-      [async ({ id }) => (await call("/api/download", { id, headers: { Authorization: `Bearer ${randomToken()}` } })).json(), { error: "gone", reason: "expired" }],
-      [async ({ id, followToken }) => (await withdraw(id, followToken)).json(), { state: "gone", reason: "expired" }],
-      [({ id }) => operations.neutralize(id), { erased: false, reason: "expired" }],
-    ];
-    for (const [index, [ask, answer]] of asks.entries()) {
+    for (const [index, [ask, answer]] of asksAbout("expired").entries()) {
       const secret = await createTextSecret("jamais lu");
       await expireUnnoticed(secret.id);
       // Si rien ne peut encore s'écrire, il reste là, et ce n'est pas une panne à annoncer.
@@ -153,6 +174,18 @@ describe("traces laissées dans le stockage", () => {
       const { records, alarm } = await contents(secret.id);
       expect(records, `appel ${index}`).toEqual([["record", { state: "gone", cleanup: null, reason: "expired", readerHash: null, deadline: alarm }]]);
       expect(await env.BLOBS.head(projectConfig.storage.textPrefix + secret.id), `appel ${index}`).toBeNull();
+    }
+  });
+
+  it("reprend au premier appel, quel qu'il soit, l'effacement d'un contenu lu que R2 avait gardé, si l'alarme y a renoncé", async () => {
+    for (const [index, [ask, answer]] of asksAbout("opened").entries()) {
+      const secret = await createTextSecret("lu pendant une panne de R2");
+      await readWhileStorageFails(secret);
+      await runInDurableObject(stubFor(secret.id), (_instance, { storage }) => storage.deleteAlarm());
+      expect(await ask(secret), `appel ${index}`).toEqual(answer);
+      expect(await env.BLOBS.head(projectConfig.storage.textPrefix + secret.id), `appel ${index}`).toBeNull();
+      const { records, alarm } = await contents(secret.id);
+      expect(records, `appel ${index}`).toEqual([["record", { state: "gone", cleanup: null, reason: "opened", readerHash: null, deadline: alarm }]]);
     }
   });
 
