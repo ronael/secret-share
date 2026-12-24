@@ -10,6 +10,9 @@
  */
 export const LINE_NUMBERS = 2 ** 14;
 
+/** Tor donne une autre adresse à qui la demande, gratuitement : tous ses visiteurs se partagent ces quelques numéros. */
+export const TOR_NUMBERS = 16;
+
 /** Les groupes d'une adresse IPv6, sans zéro en tête ; null pour une adresse IPv4, même écrite en IPv6 (::ffff:203.0.113.7). */
 function ipv6Groups(address: string): string[] | null {
   if (!address.includes(":") || address.includes(".")) return null;
@@ -33,12 +36,17 @@ export function creationLimitKey(address: string): string {
   return `${[...groups.slice(0, 3), fourth].join(":")}::/56`;
 }
 
+async function drawnFrom(text: string, count: number): Promise<number> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return new DataView(digest).getUint16(0) % count;
+}
+
 /**
  * Le numéro d'une connexion ce jour-là, qui n'a rien à voir avec celui de la veille. En IPv6, tout un
  * bloc /48 a le même : un tunnel gratuit en donne un entier, de quoi se faire passer pour 256 abonnés.
  */
-export async function lineNumber(address: string, day: string): Promise<number> {
+export async function lineNumber(address: string, day: string, viaTor = false): Promise<number> {
   const network = ipv6Groups(address)?.slice(0, 3).join(":") ?? address.slice(address.lastIndexOf(":") + 1);
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${day} ${network}`));
-  return new DataView(digest).getUint16(0) % LINE_NUMBERS;
+  const connection = `${day} ${network}`;
+  return drawnFrom(viaTor ? `${day} Tor ${await drawnFrom(connection, TOR_NUMBERS)}` : connection, LINE_NUMBERS);
 }

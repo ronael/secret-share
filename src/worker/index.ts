@@ -237,6 +237,9 @@ async function newRequest(request: Request, env: Env, daily: DailyTerms): Promis
   return createRequest(env, input);
 }
 
+/** Le « pays » que donne Cloudflare à une visite qui passe par Tor. */
+const TOR_COUNTRY = "T1";
+
 /** Ce qui commence une création, et compte dans la limite par adresse. */
 const CREATIONS: readonly string[] = [`POST ${apiPaths.newText}`, `POST ${apiPaths.newFile}`, `POST ${apiPaths.newRequest}`];
 
@@ -249,7 +252,7 @@ async function create(request: Request, url: URL, env: WorkerEnv, options: Worke
     const address = request.headers.get("CF-Connecting-IP") ?? "local";
     // Dans la minute, seul le début d'une création compte : les morceaux d'un fichier suivent.
     if (CREATIONS.includes(asked)) await withinCreationLimit(address, env);
-    daily = { ...daily, line: await lineNumber(address, utcDay(Date.now())) };
+    daily = { ...daily, line: await lineNumber(address, utcDay(Date.now()), request.cf?.country === TOR_COUNTRY) };
   }
   switch (asked) {
     case `POST ${apiPaths.newText}`:

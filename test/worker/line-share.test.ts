@@ -12,9 +12,9 @@ import { DAY_MS, nextUtcDay, utcDay } from "../../src/shared/day";
 import { ENCRYPTED_RECORD_BYTES, expectedPartBytes, FILE_CIPHERTEXT_MAX_BYTES, partCountFor } from "../../src/shared/layout";
 import { countedBytes, type DailyBudget, type DailyRefusal, type DailyUsage, USAGE_KEY } from "../../src/worker/daily-budget";
 import { createWorker } from "../../src/worker/index";
-import { LINE_NUMBERS, lineNumber } from "../../src/worker/line";
+import { LINE_NUMBERS, lineNumber, TOR_NUMBERS } from "../../src/worker/line";
 import { dailyBudget } from "../../src/worker/objects";
-import { call, footprint, LOCAL, NOTHING, postJson, REMOTE, storedRecord } from "./support";
+import { call, type CallInit, footprint, LOCAL, NOTHING, postJson, REMOTE, storedRecord } from "./support";
 
 const { daily, lineShares, linePartsBeyondShare, totalsDays } = projectConfig.limits;
 const last = lineShares.at(-1)?.share ?? 0;
@@ -117,17 +117,17 @@ describe("création depuis une connexion qui a déjà sa part", () => {
   const address = "203.0.113.50";
   const from = (ip: string) => ({ "Content-Type": "application/json", "CF-Connecting-IP": ip });
 
-  /** Aujourd'hui, la journée est presque pleine, et cette adresse y a pris tant de places. */
-  async function taken(places: number) {
+  /** Aujourd'hui, la journée est presque pleine, et ces numéros y ont pris tant de places chacun. */
+  async function taken(places: number, numbers?: readonly number[]) {
     const lines = new Uint16Array(LINE_NUMBERS);
-    lines[await lineNumber(address, utcDay(Date.now()))] = places;
+    for (const number of numbers ?? [await lineNumber(address, utcDay(Date.now()))]) lines[number] = places;
     await fill(dailyBudget(env), { creations: daily.creations * 0.9, lines });
   }
 
-  async function createText(ip: string, base = REMOTE, worker = open) {
+  async function createText(ip: string, init: CallInit = {}) {
     const keys = await deriveSecretKeys(newMasterSecret());
     const payload = { tokenHash: keys.tokenHash, ttlSeconds: 3600, ciphertext: toBase64Url(await encryptText(keys, "4821B")) };
-    return postJson("/api/new/text", payload, { base, worker, headers: from(ip) });
+    return postJson("/api/new/text", payload, { base: REMOTE, worker: open, headers: from(ip), ...init });
   }
 
   it("est refusée jusqu'à minuit UTC, avec un code à elle ; une autre adresse crée encore", async () => {
@@ -140,7 +140,18 @@ describe("création depuis une connexion qui a déjà sa part", () => {
     expect(retryAfter).toBeLessThanOrEqual(24 * 3600);
     expect((await createText("198.51.100.4")).response.status).toBe(201);
     // Création réservée : on sait qui crée, et tout un bureau peut partager une adresse.
-    expect((await createText(address, LOCAL, createWorker({ creation: "private", daily }))).response.status).toBe(201);
+    expect((await createText(address, { base: LOCAL, worker: createWorker({ creation: "private", daily }) })).response.status).toBe(201);
+  });
+
+  it("ne donne aux visiteurs de Tor que quelques parts en tout : changer d'adresse n'en rend pas une autre", async () => {
+    const exits = Array.from({ length: 40 * TOR_NUMBERS }, (_, index) => `192.0.${index >> 8}.${index & 255}`);
+    const numbersOf = (viaTor: boolean) => Promise.all(exits.map((exit) => lineNumber(exit, utcDay(Date.now()), viaTor)));
+    const [shared, own] = await Promise.all([numbersOf(true), numbersOf(false)]);
+    await taken(last, shared);
+    // Une adresse sur mille a, ce jour-là, un numéro que Tor a déjà pris : ce n'est pas elle qu'on essaie.
+    const exit = exits.find((_, index) => !shared.includes(own[index] ?? 0)) ?? "";
+    expect((await createText(exit, { cf: { country: "T1" } })).json()).toEqual({ error: "line-limit" });
+    expect((await createText(exit)).response.status).toBe(201);
   });
 
   it("n'envoie plus un morceau de fichier une fois sa part bien dépassée, et rien ne s'écrit", async () => {
