@@ -76,7 +76,7 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
 - invariants:
   - I1 Un lien qui permet de lire quitte la barre d'adresse et l'historique de l'onglet dès le chargement. Enforced: `src/client/app/arrival.ts` `readArrival`.
   - I2 Le navigateur ne garde que la langue choisie et le fait qu'une passkey a déjà servi : jamais un secret, un lien, une phrase ni la valeur d'une passkey. Enforced: `src/client/main.tsx` `localStorage`.
-  - I3 L'onglet oublie le lien et le jeton de lecture dès que tout est arrivé ; revenu par le lien envoyé, il ne retient que lui, sauf le temps que la réponse arrive. Enforced: `src/client/main.tsx` `forget`.
+  - I3 L'onglet oublie le lien et le jeton de lecture dès que tout est arrivé ; revenu par le lien envoyé, il ne retient que lui et, le temps que la réponse arrive, ce jeton, qui seul n'ouvre rien. Enforced: `src/client/main.tsx` `forget`.
   - I4 Un texte ouvert se masque dès que la page n'est plus à l'écran ou, sur un téléphone, dès qu'elle perd le focus, même s'il n'était pas encore arrivé ; il sort alors de la page. Enforced: `src/client/core/use-leaving.ts` `useLeaving`.
   - I5 La page se vide quand on la quitte : « Retour » ne remontre rien. Enforced: `src/client/app/mount.tsx` `pagehide`.
   - I6 Un champ où l'on écrit un secret refuse correction, suggestion, traduction et mémorisation ; un secret ou un lien affiché ne se traduit pas. Enforced: `src/client/design-system/Field.tsx` `SECRET_FIELD`.

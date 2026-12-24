@@ -73,7 +73,7 @@ export function answerFr(f: Format) {
       /** Tant que personne n'a répondu : la page sert d'abord à qui l'on demande. */
       waiting: {
         question: "C'est vous qui avez fait cette demande\u00a0?",
-        body: "Personne n'a encore répondu. Retrouvez votre demande avec votre passkey ou votre phrase de passe.",
+        body: "Personne n'a encore répondu. Retrouvez votre demande avec votre passkey, ou avec la phrase de passe que vous avez choisie.",
       },
       answered: {
         question: "C'est vous qui avez fait cette demande\u00a0?",

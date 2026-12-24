@@ -61,7 +61,7 @@ export function answerEn(f: Format): AnswerMessages {
     own: {
       waiting: {
         question: "Is this your request?",
-        body: "Nobody has answered yet. Get back to your request with your passkey or your passphrase.",
+        body: "Nobody has answered yet. Get back to your request with your passkey, or with the passphrase you chose.",
       },
       answered: {
         question: "Is this your request?",
