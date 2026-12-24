@@ -156,6 +156,16 @@ export async function replaceStorage(id: string, storage: object): Promise<void>
   });
 }
 
+/** Tout ce que garde l'objet d'un secret ou d'une demande : ses enregistrements, et son alarme. */
+export function contents(id: string) {
+  return runInDurableObject(stubFor(id), async (_instance, { storage }) => ({ records: [...storage.kv.list()], alarm: await storage.getAlarm() }));
+}
+
+/** Plusieurs appels dans le même tour de l'objet : le plus serré qu'ils puissent être. */
+export function inside<T>(id: string, work: (box: SecretBox) => Promise<T>): Promise<T> {
+  return runInDurableObject(stubFor(id), work);
+}
+
 /** Les tables et l'alarme d'un objet : ni l'une ni l'autre, s'il ne contient rien. */
 export function footprint(stub: DurableObjectStub<Rpc.DurableObjectBranded>) {
   return runInDurableObject(stub, async (_instance, state) => ({

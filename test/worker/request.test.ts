@@ -13,7 +13,7 @@ import { type CollectResponse, newSecretId, type RequestStatusResponse } from ".
 import { Operations } from "../../src/worker/operations";
 import { REQUEST_KEY } from "../../src/worker/request-desk";
 import type { SecretBox } from "../../src/worker/secret-box";
-import { call, createRequest, createTextSecret, expireNow, footprint, NOTHING, openSecret, postJson, randomToken, type StoredRequest, stubFor } from "./support";
+import { call, contents, createRequest, createTextSecret, expireNow, footprint, inside, NOTHING, openSecret, postJson, randomToken, type StoredRequest, stubFor } from "./support";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const LIFE_MS = projectConfig.limits.requestSeconds * 1000;
@@ -29,12 +29,6 @@ const answer = async (request: StoredRequest, sealed: string) =>
   postJson("/api/request/answer", { token: (await answerToken(request.requestKey)).token, answer: sealed }, { id: request.id });
 
 const hashOf = async (token: string) => toBase64Url(new Uint8Array(await crypto.subtle.digest("SHA-256", fromBase64Url(token))));
-
-/** Tout ce que garde l'objet : ses enregistrements, et son alarme. */
-const contents = (id: string) =>
-  runInDurableObject(stubFor(id), async (_instance, { storage }) => ({ records: [...storage.kv.list()], alarm: await storage.getAlarm() }));
-/** Plusieurs appels dans le même tour de l'objet : le plus serré qu'ils puissent être. */
-const inside = <T>(id: string, work: (box: SecretBox) => Promise<T>) => runInDurableObject(stubFor(id), (box: SecretBox) => work(box));
 
 /** Ce que fait la page de qui répond : lire l'invitation, puis y chiffrer le lien de son secret. */
 async function sealedFor(request: StoredRequest, secret: SecretLink): Promise<string> {

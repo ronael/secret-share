@@ -6,12 +6,13 @@ import { projectConfig } from "../../src/project/config";
 import { ENCRYPTED_RECORD_BYTES, FILE_CIPHERTEXT_MAX_BYTES, PART_BYTES, partCountFor } from "../../src/shared/layout";
 import { type CreatedResponse, newSecretId, type StartedFileResponse, type StatusResponse } from "../../src/shared/protocol";
 import { receiveWindowSeconds } from "../../src/shared/receive-window";
-import { RECORD_KEY } from "../../src/worker/secret-box";
+import { RECORD_KEY, type SecretBox } from "../../src/worker/secret-box";
 import {
   breakStorage,
   call,
   confirmReceived,
   expireNow,
+  inside,
   openSecret,
   postJson,
   randomToken,
@@ -197,6 +198,15 @@ describe("secret fichier", () => {
     expect(await storedState(id)).toBe("gone");
     expect((await completeFile(id)).response.status).toBe(404);
     expect((await openSecret(id, keys.token)).json()).toEqual({ error: "gone" });
+  });
+
+  it("compte un à un des envois arrivés ensemble : pas un de plus que permis", async () => {
+    const id = await startFile(await deriveSecretKeys(newMasterSecret()), ENCRYPTED_RECORD_BYTES);
+    // Un morceau et l'assemblage, à cinq envois chacun : dix en tout. Chacun attend le compteur du jour, et les autres arrivent pendant ce temps.
+    const send = (box: SecretBox) => box.beginPart(1, ENCRYPTED_RECORD_BYTES, projectConfig.limits.daily);
+    const replies = await inside(id, (box) => Promise.all(Array.from({ length: 14 }, () => send(box))));
+    expect(replies.filter(({ status }) => status === "ok")).toHaveLength(10);
+    expect(replies.filter(({ status }) => status === "gone")).toHaveLength(4);
   });
 
   it("reprend un assemblage que R2 a manqué, pas sans fin", async () => {
