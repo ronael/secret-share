@@ -40,7 +40,7 @@ export default defineConfig({
   // Les règles de SonarQube pour JavaScript et TypeScript, dont celles de sécurité : secret écrit
   // en dur, hasard prévisible, chiffrement ou hachage faibles, code évalué, adresse en clair…
   // oxlint les fait tourner lui-même : ESLint ne lit pas encore le TypeScript 7 du projet.
-  jsPlugins: ["eslint-plugin-sonarjs"],
+  jsPlugins: ["./scripts/sonarjs-for-oxlint.mjs"],
   rules: {
     ...sonarjs.configs.recommended.rules,
     "react/rules-of-hooks": "error",

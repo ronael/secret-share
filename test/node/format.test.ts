@@ -112,7 +112,7 @@ describe("format v1", () => {
 
     const sealed = await encryptText(keys, "clé du local : 4721");
     const plain = decrypt(derive(ikm, "text-key", 32), sealed.subarray(0, 12), "secret-share/v1/text", sealed.subarray(12));
-    expect(plain.length).toBe(65_536);
+    expect(plain).toHaveLength(65_536);
     const end = 4 + plain.readUInt32BE(0);
     expect(plain.subarray(4, end).toString("utf8")).toBe("clé du local : 4721");
     expect(plain.subarray(end).every((byte) => byte === 0)).toBe(true);
@@ -123,7 +123,7 @@ describe("format v1", () => {
     const content = Buffer.alloc(100_000, "relevé ");
     const encryptor = new FileEncryptor(keys, new Blob([content]), { name: "relevé.txt", type: "text/plain", size: content.length });
     const sealed = await encryptor.encryptPart(1);
-    expect(sealed.length).toBe(2 * 65_552);
+    expect(sealed).toHaveLength(2 * 65_552);
 
     const key = derive(MASTER, "file-key", 32);
     const first = decrypt(key, Buffer.from("000000000000000000000000", "hex"), "secret-share/v1/file", sealed.subarray(0, 65_552));

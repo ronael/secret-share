@@ -58,7 +58,7 @@ describe("fichier chiffré", () => {
       const content = sampleBytes(size);
       const { encryptor, parts } = await encryptAll(keys, content, "Été 2026 — photos.zip");
       const data = concat(parts);
-      expect(data.length).toBe(encryptor.ciphertextBytes);
+      expect(data).toHaveLength(encryptor.ciphertextBytes);
       expect(data.length % ENCRYPTED_RECORD_BYTES).toBe(0);
 
       const result = await decryptAll(keys, data, 12_345);
@@ -172,7 +172,7 @@ describe("fichier chiffré", () => {
   });
 
   it("raccourcit un nom trop long sans couper un caractère", () => {
-    expect(Array.from(clampFileName("é".repeat(300))).length).toBe(255);
+    expect(Array.from(clampFileName("é".repeat(300)))).toHaveLength(255);
     expect(clampFileName("🔑".repeat(300)).endsWith("🔑")).toBe(true);
     expect(clampFileName("court.txt")).toBe("court.txt");
   });
