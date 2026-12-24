@@ -302,6 +302,40 @@ describe("secret fichier", () => {
     expect(await BLOBS.head(key(id))).toBeNull();
   });
 
+  it("n'oublie pas non plus un fichier signalé pendant l'assemblage, si R2 manque son effacement", async () => {
+    const id = await startFile(await deriveSecretKeys(newMasterSecret()), ENCRYPTED_RECORD_BYTES);
+    await putPart(id, 1, opaque(ENCRYPTED_RECORD_BYTES));
+    const { BLOBS } = env;
+    const seen = { tooEarly: false, reported: false, missed: false };
+    await replaceStorage(id, {
+      async delete(name: string) {
+        if ((await BLOBS.head(name)) !== null) {
+          seen.missed = true;
+          throw new Error("R2 ne répond pas");
+        }
+        // Parti avant que le fichier arrive, il n'a rien à effacer. Sa réponse, la dernière, ne doit pas faire oublier le fichier.
+        seen.tooEarly = true;
+        while (!seen.missed) await scheduler.wait(1);
+      },
+      resumeMultipartUpload: (name: string, uploadId: string) => ({
+        abort: () => Promise.reject(new Error("assemblage en cours")),
+        async complete(parts: R2UploadedPart[]) {
+          void stubFor(id).neutralize().then(() => (seen.reported = true));
+          while (!seen.tooEarly && !seen.reported) await scheduler.wait(1);
+          return BLOBS.resumeMultipartUpload(name, uploadId).complete(parts);
+        },
+      }),
+    });
+    expect((await completeFile(id)).response.status).toBe(404);
+    while (!seen.reported) await scheduler.wait(1);
+    expect(await BLOBS.head(key(id))).not.toBeNull();
+
+    await breakStorage(id);
+    expect((await call("/api/status", { id, origin: null })).json()).toEqual({ state: "gone", reason: "attempts" });
+    await afterAnswers.done();
+    expect(await BLOBS.head(key(id))).toBeNull();
+  });
+
   it("refuse une taille invalide ou trop grande et un nombre de morceaux faux", async () => {
     const keys = await deriveSecretKeys(newMasterSecret());
     expect((await announceFile(keys, ENCRYPTED_RECORD_BYTES + 1)).response.status).toBe(400);

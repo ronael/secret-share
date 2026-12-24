@@ -604,6 +604,8 @@ export class SecretBox extends DurableObject<Env> {
    */
   private async clearContent(tombstone: Tombstone, retryMs: number): Promise<boolean> {
     await this.ctx.storage.setAlarm(Date.now() + retryMs);
+    // R2 assemble encore ce fichier : parti trop tôt, l'effacement le manquerait. `completeFile` s'en charge à la fin.
+    if (this.assembling) return false;
     try {
       if (tombstone.cleanup !== null) await this.runCleanup(tombstone.cleanup);
     } catch {

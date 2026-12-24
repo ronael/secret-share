@@ -168,6 +168,15 @@ export default [
     caughtBy: "test/worker/traces.test.ts",
   },
   {
+    title: "Efface un fichier signalé sans attendre que R2 ait fini de l'assembler, pour ne pas le laisser traîner",
+    breaks: "I22",
+    file: "src/worker/secret-box.ts",
+    before: `    if (this.assembling) return false;
+`,
+    after: "",
+    caughtBy: "test/worker/file.test.ts",
+  },
+  {
     title: "N'abandonne plus dans R2 un envoi inachevé, que R2 oublie de lui-même au bout d'un jour",
     breaks: "I22",
     file: "src/worker/secret-box.ts",
