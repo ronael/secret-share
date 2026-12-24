@@ -53,11 +53,10 @@ function PassphraseForm({ store, state, id }: { store: OpenStore; state: OpenSta
     if (window.matchMedia("(pointer: fine)").matches) input.current?.focus({ preventScroll: true });
   }, []);
 
-  // Une phrase oubliée ramène au champ ; une phrase refusée le fait trembler, prête à être retapée.
+  // Une phrase refusée fait trembler le champ, prête à être retapée.
   useEffect(() => {
-    if (problem === null) return;
-    input.current?.focus();
     if (problem !== "bad-passphrase") return;
+    input.current?.focus();
     input.current?.select();
     if (!reduce) field.current?.animate(SHAKE, { duration: 420, easing: "ease-out" });
   }, [problem, attemptsLeft, reduce]);
@@ -69,6 +68,8 @@ function PassphraseForm({ store, state, id }: { store: OpenStore; state: OpenSta
       onSubmit={(event) => {
         event.preventDefault();
         void store.open();
+        // Refusée sans rien demander au serveur : la phrase manque. On revient au champ, à chaque essai.
+        if (store.get().phase.name === "sealed") input.current?.focus();
       }}
       className="w-full max-w-[26rem] px-5"
     >

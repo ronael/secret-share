@@ -32,7 +32,8 @@ export function ServerUnreachable({ id, lead, soft, problem, retry, checking, bu
   return (
     <section aria-labelledby={id}>
       <Heading id={id} lead={lead} soft={soft} focusOnMount={announce} />
-      <ActionBar note="" error={problem} className="mt-8 sm:mt-10">
+      {/* Pendant un nouvel essai, la phrase reste, sans plus alerter ; s'il échoue aussi, elle s'annonce de nouveau. */}
+      <ActionBar note={problem} noteIcon="alert" error={busy ? null : problem} className="mt-8 sm:mt-10">
         <Button size="lg" icon="retry" onClick={onRetry} busy={busy} busyLabel={checking} className={BAR_ACTION}>
           {retry}
         </Button>

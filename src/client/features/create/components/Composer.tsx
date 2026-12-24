@@ -98,13 +98,14 @@ export function Composer({ handle, variant, store, state: latest, sealingText, o
   const passphraseHintId = `${ids}-phrase-aide`;
   const passphraseRef = useRef<HTMLInputElement>(null);
 
-  // Un oubli signalé ramène dans le champ à corriger, prêt à être repris.
+  // Un oubli signalé ramène dans le champ à corriger, prêt à être repris. Chaque refus apporte une
+  // nouvelle `phase` : le même oubli, une seconde fois, y ramène aussi.
   const textRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (place === "content") (mode === "text" ? textRef.current : fileRef.current)?.focus();
     else if (place === "passphrase") passphraseRef.current?.focus();
-  }, [problem, place, mode]);
+  }, [phase, place, mode]);
 
   const focusField = () => (store.get().mode === "text" ? textRef.current : fileRef.current)?.focus({ preventScroll: true });
   useImperativeHandle(handle, () => ({ focus: focusField }));

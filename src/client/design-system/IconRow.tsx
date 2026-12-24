@@ -5,6 +5,7 @@ import { Crossfade } from "./Crossfade";
 import { DrawnCheck } from "./DrawnCheck";
 import { Icon, type IconName } from "./Icon";
 import { Swap } from "./Swap";
+import { useArrivals } from "./use-arrivals";
 
 /** Ce qui change sur une ligne où l'on peut faire quelque chose. */
 export interface RowProgress {
@@ -62,9 +63,10 @@ function Mark({ icon, done }: { icon: IconName; done: boolean }) {
 }
 
 function Outcome({ text, error }: { text: string; error: string | null }) {
+  const arrivals = useArrivals(error !== null);
   return (
     <AutoHeight>
-      <Crossfade id={error ?? "texte"} className="pt-1">
+      <Crossfade id={error === null ? "texte" : `${arrivals} ${error}`} className="pt-1">
         {error === null ? (
           <p className="text-muted-foreground">{text}</p>
         ) : (
