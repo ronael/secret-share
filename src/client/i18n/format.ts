@@ -24,6 +24,8 @@ export interface Format {
   duration(seconds: number): string;
   /** La même, en abrégé, là où la place manque : « 1 h », « 24 h », « 7 j ». */
   shortDuration(seconds: number): string;
+  /** Une liste, dite comme dans une phrase : « Send, Cryptgeon et PrivSend ». */
+  list(items: readonly string[]): string;
 }
 
 interface Words {
@@ -88,6 +90,7 @@ export function createFormat(locale: Locale, tag: string): Format {
   const shortDate = new Intl.DateTimeFormat(tag, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const time = new Intl.DateTimeFormat(tag, { hour: "2-digit", minute: "2-digit" });
   const fullDate = new Intl.DateTimeFormat(tag, { dateStyle: "long" });
+  const list = new Intl.ListFormat(tag);
   const bytes = (value: number) => `${count.format(value)}\u00a0${words.byte(value)}`;
   const near = (timestamp: number, now: number, further: Intl.DateTimeFormat) => {
     const target = new Date(timestamp);
@@ -123,5 +126,6 @@ export function createFormat(locale: Locale, tag: string): Format {
       const { value, unit } = measure(seconds);
       return `${decimal.format(value)}\u00a0${words.short[["minutes", "hours", "days"].indexOf(unit)] ?? ""}`;
     },
+    list: (items) => list.format(items),
   };
 }

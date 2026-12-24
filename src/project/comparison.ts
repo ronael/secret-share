@@ -162,8 +162,8 @@ export const SERVICES: readonly Service[] = [
         source: "https://1time.io/",
       },
       check: {
-        fr: "Aucune méthode trouvée, mais la version mise en ligne se télécharge",
-        en: "No method found, but the version put online can be downloaded",
+        fr: "Nous n'avons pas trouvé de méthode, mais la version mise en ligne se télécharge",
+        en: "We didn't find a method, but the version put online can be downloaded",
         source: "https://github.com/shingrus/1time.io/releases/tag/deploy",
       },
       lifetime: {
@@ -177,10 +177,10 @@ export const SERVICES: readonly Service[] = [
         source: "https://1time.io/request-password-securely/",
       },
       record: {
-        fr: "Code public depuis 2018, aucun audit indépendant trouvé",
-        en: "Public code since 2018, no independent audit found",
+        fr: "Son code est public depuis 2018, sans audit indépendant à notre connaissance",
+        en: "Its code has been public since 2018, with no independent audit that we know of",
         source: `${ONE_TIME_IO_CODE}/LICENSE#L3`,
-        short: { fr: "Code public depuis 2018", en: "Public code since 2018" },
+        short: { fr: "Son code est public depuis 2018", en: "Its code has been public since 2018" },
       },
     },
   },
@@ -216,8 +216,8 @@ export const SERVICES: readonly Service[] = [
         source: "https://docs.onetimesecret.com/en/share/what-recipients-see",
       },
       check: {
-        fr: "Aucune méthode trouvée",
-        en: "No method found",
+        fr: "Nous n'avons pas trouvé de méthode",
+        en: "We didn't find a method",
         source: "https://github.com/onetimesecret/onetimesecret/tree/1e3b38ae5947eed97c1e450dccf8fc5c7eeb4828",
       },
       lifetime: {
@@ -232,8 +232,8 @@ export const SERVICES: readonly Service[] = [
         source: "https://docs.onetimesecret.com/en/custom-domains/homepage-and-incoming",
       },
       record: {
-        fr: "Depuis 2011, aucun audit indépendant trouvé",
-        en: "Since 2011, no independent audit found",
+        fr: "Depuis 2011, sans audit indépendant à notre connaissance",
+        en: "Since 2011, with no independent audit that we know of",
         source: "https://onetimesecret.com/en/about",
         short: { fr: "Depuis 2011", en: "Since 2011" },
       },
@@ -272,8 +272,8 @@ export const SERVICES: readonly Service[] = [
         source: "https://docs.pwpush.com/docs/faq/pushes/",
       },
       check: {
-        fr: "Aucune méthode trouvée",
-        en: "No method found",
+        fr: "Nous n'avons pas trouvé de méthode",
+        en: "We didn't find a method",
         source: "https://docs.pwpush.com/docs/faq/trust-security/",
       },
       lifetime: {
@@ -287,8 +287,8 @@ export const SERVICES: readonly Service[] = [
         source: "https://docs.pwpush.com/docs/hosted-free/",
       },
       record: {
-        fr: "Depuis 2011, avec des audits cités par l'éditeur mais aucun rapport trouvé",
-        en: "Since 2011, with audits the publisher mentions but no report found",
+        fr: "Depuis 2011, et l'éditeur cite des audits dont nous n'avons pas trouvé le rapport",
+        en: "Since 2011, and the publisher mentions audits whose report we didn't find",
         source: "https://docs.pwpush.com/docs/faq/trust-security/",
         short: { fr: "Depuis 2011", en: "Since 2011" },
       },
@@ -325,8 +325,8 @@ export const SERVICES: readonly Service[] = [
         source: "https://password.link/en/p/docs/api#create-secret",
       },
       check: {
-        fr: "Aucun code public trouvé",
-        en: "No public code found",
+        fr: "Nous n'avons pas trouvé de code public",
+        en: "We didn't find any public code",
         source: "https://password.link/en/p/self-hosted-secure-one-time-link-service",
       },
       lifetime: {
@@ -340,8 +340,8 @@ export const SERVICES: readonly Service[] = [
         source: "https://password.link/en/p/plans",
       },
       record: {
-        fr: "Depuis 2016, aucun audit indépendant trouvé",
-        en: "Since 2016, no independent audit found",
+        fr: "Depuis 2016, sans audit indépendant à notre connaissance",
+        en: "Since 2016, with no independent audit that we know of",
         source: "https://password.link/en/p/about",
       },
     },
@@ -377,8 +377,8 @@ export const SERVICES: readonly Service[] = [
         source: "https://scrt.link/blog/how-secret-links-work",
       },
       check: {
-        fr: "Aucune méthode trouvée",
-        en: "No method found",
+        fr: "Nous n'avons pas trouvé de méthode",
+        en: "We didn't find a method",
         source: "https://scrt.link/blog/how-secret-links-work",
       },
       lifetime: {
@@ -392,8 +392,8 @@ export const SERVICES: readonly Service[] = [
         source: "https://scrt.link/pricing",
       },
       record: {
-        fr: "Depuis 2021, aucun rapport d'audit trouvé",
-        en: "Since 2021, no audit report found",
+        fr: "Depuis 2021, sans rapport d'audit à notre connaissance",
+        en: "Since 2021, with no audit report that we know of",
         source: "https://scrt.link/blog/scrt-link-version-2",
       },
     },
@@ -602,8 +602,8 @@ export const SERVICES: readonly Service[] = [
         source: "https://yopass.se/docs/secret-requests",
       },
       record: {
-        fr: "Depuis 2014, aucun audit indépendant trouvé",
-        en: "Since 2014, no independent audit found",
+        fr: "Depuis 2014, sans audit indépendant à notre connaissance",
+        en: "Since 2014, with no independent audit that we know of",
         source: "https://yopass.se/",
       },
     },
