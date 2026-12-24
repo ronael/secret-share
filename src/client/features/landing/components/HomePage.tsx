@@ -28,6 +28,8 @@ export function HomePage({ start, trial, origin }: HomePageProps) {
         start={start}
         onLearnMore={() => {
           const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          // Le focus suit : sinon, au clavier, la touche Tab ramènerait aussitôt en haut de la page.
+          steps.current?.focus({ preventScroll: true });
           steps.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
         }}
       />
