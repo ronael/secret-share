@@ -50,12 +50,16 @@ jobs:
           # apporter la sienne. Une personne que l'environnement « production » demandait doit avoir
           # approuvé la mise en ligne de ce commit (deploy.yml).
           sha=$(git rev-parse "refs/tags/$tag^{commit}")
-          approved=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/runs?head_sha=$sha&event=workflow_dispatch&per_page=100" \
-              --jq '.workflow_runs[] | select(.head_branch == "main") | .id' \
-            | while read -r id; do
-                gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/approvals" \
-                  --jq '.[] | select(.state == "approved" and any(.environments[]; .name == "production")) | .user.login'
-              done | head -n 1)
+          # Une question à la fois, jamais dans un tube : quand GitHub refuse, `gh api` écrit son erreur à la place
+          # de la réponse, et elle passerait pour un nom. Ici, `bash -e` s'arrête à la première.
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/runs?head_sha=$sha&event=workflow_dispatch&per_page=100" \
+            --jq '.workflow_runs[] | select(.head_branch == "main") | .id')
+          approved=
+          for id in $runs; do
+            who=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/approvals" \
+              --jq '[.[] | select(.state == "approved" and any(.environments[]; .name == "production")) | .user.login][0] // empty')
+            approved=${approved:-$who}
+          done
           if [ -z "$approved" ]; then
             echo "::error::$tag n'a pas été approuvée sur GitHub : quelqu'un d'autre l'a posée, ou GitHub a effacé l'approbation, au bout de 90 jours (docs/deploy.fr.md)."
             exit 1

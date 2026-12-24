@@ -361,6 +361,14 @@ if (env[cliConfig.env.site] !== undefined) env["NODE_TLS_REJECT_UNAUTHORIZED"] =
     caughtBy: WORKFLOWS,
   },
   {
+    title: "Lire les approbations dans un tube, où l'erreur de GitHub passe pour le nom d'une personne",
+    breaks: "I51",
+    file: ".github/workflows/integrity.yml",
+    before: `              --jq '[.[] | select(.state == "approved" and any(.environments[]; .name == "production")) | .user.login][0] // empty')`,
+    after: `              --jq '[.[] | select(.state == "approved" and any(.environments[]; .name == "production")) | .user.login][0] // empty' | cat)`,
+    caughtBy: WORKFLOWS,
+  },
+  {
     title: "Attendre que GitHub ait effacé l'approbation pour dire de la renouveler",
     breaks: "I51",
     file: ".github/workflows/protections.yml",

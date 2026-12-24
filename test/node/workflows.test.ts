@@ -86,14 +86,15 @@ function play(script: string, answers: Record<string, unknown> = {}, env: Record
 }
 
 beforeAll(() => {
-  // `gh api <adresse> --jq <filtre>` et `gh run list … --jq <filtre>` : la réponse écrite pour cette adresse, filtrée.
+  // `gh api <adresse> --jq <filtre>` : la réponse écrite pour cette adresse, filtrée. Quand GitHub refuse, le vrai
+  // `gh` écrit l'erreur à la place de la réponse, sans la filtrer : elle passerait pour un résultat.
   write(
     "bin/gh",
     `#!/bin/sh
-address=$2; [ "$1" = run ] && address="run $2"
+address=$2
 while [ $# -gt 0 ]; do [ "$1" = --jq ] && filter=$2; shift; done
 file="$ANSWERS/$(printf '%s' "$address" | jq -sRr @uri)"
-[ -e "$file" ] || { echo "HTTP 404 : $address" >&2; exit 1; }
+[ -e "$file" ] || { echo '{"message":"API rate limit exceeded","status":"403"}'; echo "gh: HTTP 403 : $address" >&2; exit 1; }
 if [ -n "$filter" ]; then jq -r "$filter" "$file"; else cat "$file"; fi
 `,
     0o755,
@@ -142,6 +143,17 @@ describe("contrôle quotidien : la dernière mise en ligne a été approuvée", 
   ])("échoue sur une étiquette %s", (_, approvals, branch) => {
     const sha = deployed();
     expect(play(script, github(sha, approvals, branch))).toMatchObject({ status: 1, said: expect.stringContaining("::error::deploy-20261224-1500 n'a pas été approuvée") });
+  });
+
+  it.each([
+    ["ses lancements", "/workflows/deploy.yml/runs"],
+    ["les approbations", "/approvals"],
+  ])("échoue quand GitHub ne donne pas %s : une erreur n'est pas une approbation", (_, missing) => {
+    const sha = deployed();
+    const answers = Object.entries(github(sha, [approval()])).filter(([address]) => !address.includes(missing));
+    const { status, said } = play(script, Object.fromEntries(answers));
+    expect(status).not.toBe(0);
+    expect(said).not.toContain("approuvé sur GitHub");
   });
 
   it("échoue si les étiquettes ont disparu, sauf avant la toute première mise en ligne", () => {
