@@ -1,5 +1,6 @@
 import { AnimatePresence, m } from "motion/react";
 import { type RefObject, useEffect, useId, useImperativeHandle, useRef } from "react";
+import { flushSync } from "react-dom";
 import { projectConfig } from "../../../../project/config/index";
 import { useLast } from "../../../core/use-last";
 import { ActionBar, BAR_ACTION } from "../../../design-system/ActionBar";
@@ -116,6 +117,15 @@ export function Composer({ handle, variant, store, state: latest, sealingText, o
     // oxlint-disable-next-line react/exhaustive-deps -- à l'arrivée seulement : focusField lit le store et les refs, rien qui vieillisse.
   }, []);
 
+  // « Annuler » s'en va avec l'envoi : le focus revient au bouton qui l'avait lancé.
+  const submitRef = useRef<HTMLButtonElement>(null);
+  const cancelled = useRef(false);
+  useEffect(() => {
+    if (working || !cancelled.current) return;
+    cancelled.current = false;
+    submitRef.current?.focus();
+  }, [working]);
+
   // Activer la phrase de passe amène tout de suite dans son champ.
   const passphraseWasOn = useRef(state.passphraseOn);
   useEffect(() => {
@@ -216,7 +226,16 @@ export function Composer({ handle, variant, store, state: latest, sealingText, o
           message={place === "content" ? message : null}
           action={
             problem === "text-too-long" ? (
-              <Button variant="secondary" size="sm" icon="paperclip" onClick={() => store.sendTextAsFile(c.asFileName)}>
+              <Button
+                variant="secondary"
+                size="sm"
+                icon="paperclip"
+                onClick={() => {
+                  // Le bouton s'en va avec le texte : le focus passe à la zone du fichier.
+                  flushSync(() => store.sendTextAsFile(c.asFileName));
+                  focusField();
+                }}
+              >
                 {c.asFile}
               </Button>
             ) : null
@@ -280,7 +299,14 @@ export function Composer({ handle, variant, store, state: latest, sealingText, o
         error={place === "general" ? message : null}
         aside={
           mode === "file" && phase.name === "working" ? (
-            <Button variant="ghost" onClick={() => store.cancel()} className="-my-2.5 justify-self-center sm:-ml-4 sm:justify-self-start">
+            <Button
+              variant="ghost"
+              onClick={() => {
+                cancelled.current = true;
+                store.cancel();
+              }}
+              className="-my-2.5 justify-self-center sm:-ml-4 sm:justify-self-start"
+            >
               {c.cancel}
             </Button>
           ) : null
@@ -288,6 +314,7 @@ export function Composer({ handle, variant, store, state: latest, sealingText, o
         className="border-t border-border p-4 sm:px-5"
       >
         <ProgressButton
+          ref={submitRef}
           type="submit"
           icon="lock"
           busy={working}
