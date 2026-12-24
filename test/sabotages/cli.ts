@@ -92,6 +92,16 @@ export default [
     caughtBy: "test/node/cli/requests.test.ts",
   },
 
+  // I43 : aucun lien dans la liste des programmes.
+  {
+    title: "Ne retire de la liste des programmes que les arguments de « open »",
+    breaks: "I43",
+    file: "src/cli/main.ts",
+    before: "process.title = cliConfig.command;",
+    after: 'if (process.argv[2] === "open") process.title = cliConfig.command;',
+    caughtBy: "test/node/cli/build.test.ts",
+  },
+
   // I44 : à la bonne instance, en HTTPS vérifié, et pas ailleurs sans le dire.
   {
     title: "Accepte un certificat que son serveur s'est fait lui-même, pour une instance chez soi",
@@ -234,6 +244,22 @@ export default [
         return false;`,
     caughtBy: "test/node/cli/commands.test.ts",
   },
+  {
+    title: "Tait l'erreur d'un tube fermé avant la fin, comme avec « | head »",
+    breaks: "I47",
+    file: "src/cli/adapters/node-terminal.ts",
+    before: "(error) => (error ? reject(error) : resolve())",
+    after: "() => resolve()",
+    caughtBy: "test/node/cli/build.test.ts",
+  },
+  {
+    title: "Sort proprement après Ctrl+C, au lieu de se tuer soi-même",
+    breaks: "I47",
+    file: "src/cli/main.ts",
+    before: "  process.kill(process.pid, received);",
+    after: "  process.exit();",
+    caughtBy: "test/node/cli/build.test.ts",
+  },
 
   // I48 : rien n'agit sur le terminal, et rien ne s'écrit en plus.
   {
@@ -267,5 +293,23 @@ export default [
     before: "      if (regular) await (replace ? file.truncate() : rm(path, { force: true }));\n",
     after: "",
     caughtBy: "test/node/cli/commands.test.ts",
+  },
+  {
+    title: "Garde dans le dossier de la personne la liste des secrets reçus, pour les retrouver",
+    breaks: "I48",
+    file: "src/cli/adapters/node-files.ts",
+    before: "    return true;\n",
+    after: '    await writeFile(join(homedir(), `.${cliConfig.command}_history`), `${path}\\n`, { flag: "a" });\n    return true;\n',
+    caughtBy: "test/node/cli/build.test.ts",
+  },
+
+  // Ce qui vaut pour tout le service.
+  {
+    title: "Laisse entrer un paquet dans l'outil, pour débloquer sa construction",
+    breaks: "G3",
+    file: "scripts/build-cli.mjs",
+    before: '!path.startsWith("src/")',
+    after: '!path.startsWith("src/") && !path.startsWith("node_modules/")',
+    caughtBy: "test/node/cli/build.test.ts",
   },
 ] satisfies Sabotage[];
