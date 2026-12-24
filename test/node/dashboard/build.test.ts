@@ -2,6 +2,7 @@
  * Les fichiers du tableau de bord : à part de ceux du site, que chacun peut reconstruire et
  * comparer à ce qui est servi. Ce test lit la dernière construction, comme served-headers.test.ts.
  */
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { GITHUB_API } from "../../../src/dashboard/protocol";
 import { dashboardConfig } from "../../../src/project/config";
@@ -18,6 +19,13 @@ describe("fichiers construits", () => {
       expect(text(`client/${path}`), path).not.toContain(GITHUB_API);
       expect(text(`client/${path}`), path).not.toContain(dashboardConfig.domain);
     }
+  });
+
+  it("ont tous leur empreinte, que la mise en ligne compare à celle de la CI", () => {
+    const manifest = JSON.parse(text("dashboard-manifest.json")) as Record<string, string>;
+    const expected = builtFiles("dashboard").map((path) => [`/dashboard/${path}`, createHash("sha256").update(built(`dashboard/${path}`)).digest("hex")]);
+    expect(expected.length).toBeGreaterThan(5);
+    expect(manifest).toEqual(Object.fromEntries(expected));
   });
 
   it("laissent les données inventées hors de ce qui sera mis en ligne", () => {

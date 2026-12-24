@@ -212,7 +212,10 @@ function describeChanges(tag) {
   console.log(`\n  ${say("Le détail :", "In detail:")} git diff ${range}`);
 }
 
-/** La CI de ce commit, qui doit être verte : rend l'identifiant de son lancement. */
+/** Ce que la CI doit avoir joué : un job vidé de ses étapes, ou sauté, serait vert lui aussi. */
+const TESTING_STEPS = ["Run pnpm install --frozen-lockfile", "Run pnpm check", "Run pnpm e2e"];
+
+/** La CI de ce commit, qui doit être verte et avoir tout joué : rend l'identifiant de son lancement. */
 function greenCi(head) {
   const runs = JSON.parse(gh(["run", "list", "--repo", repo, "--workflow", "ci.yml", "--commit", head, "--event", "push", "--json", "databaseId,status,conclusion", "--limit", "1"]));
   const latest = runs[0];
@@ -221,8 +224,17 @@ function greenCi(head) {
     const state = latest.conclusion ? `${latest.status}, ${latest.conclusion}` : latest.status;
     throw new Refusal(say(`la CI de ce commit n'est pas verte (${state})`, `this commit's CI is not green (${state})`));
   }
+  const { jobs } = JSON.parse(gh(["run", "view", String(latest.databaseId), "--repo", repo, "--json", "jobs"]));
+  const played = jobs.filter(({ name }) => name === "check").flatMap(({ steps }) => steps.filter(({ conclusion }) => conclusion === "success").map(({ name }) => name));
+  const missing = TESTING_STEPS.filter((name) => !played.includes(name));
+  if (missing.length > 0) {
+    throw new Refusal(say(`la CI de ce commit est verte sans avoir joué : ${missing.join(", ")}`, `this commit's CI is green without having run: ${missing.join(", ")}`));
+  }
   return latest.databaseId;
 }
+
+/** Les listes d'empreintes de ce qui part en ligne (scripts/build.mjs) : le site, et le tableau de bord. */
+const MANIFESTS = ["manifest.json", "dashboard-manifest.json"];
 
 /** Ce qui part est construit ici : ce doit être exactement ce que la CI a construit et testé. */
 async function checkSameFiles(ciRun) {
@@ -230,9 +242,11 @@ async function checkSameFiles(ciRun) {
   const directory = await mkdtemp(join(tmpdir(), "secret-share-ci-"));
   try {
     gh(["run", "download", String(ciRun), "--repo", repo, "--name", "manifest", "--dir", directory]);
-    const fromCi = await readFile(join(directory, "manifest.json"), "utf8");
-    const built = await readFile(join(root, "dist", "manifest.json"), "utf8");
-    if (fromCi !== built) throw new Refusal(say("les fichiers construits ici diffèrent de ceux de la CI", "the files built here differ from the CI's"));
+    for (const manifest of MANIFESTS) {
+      const fromCi = await readFile(join(directory, manifest), "utf8");
+      const built = await readFile(join(root, "dist", manifest), "utf8");
+      if (fromCi !== built) throw new Refusal(say(`les fichiers construits ici diffèrent de ceux de la CI (${manifest})`, `the files built here differ from the CI's (${manifest})`));
+    }
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -341,7 +355,9 @@ async function deploy(wrangler, head, last) {
   // Le dernier filet d'abord : R2 efface de lui-même ce que le service aurait oublié.
   const [bucket] = wrangler.r2_buckets;
   wranglerDoes(["r2", "bucket", "lifecycle", "set", bucket.bucket_name, "--file", "r2-lifecycle.json", "--jurisdiction", bucket.jurisdiction, "--force"]);
-  wranglerDoes(["deploy"]);
+  // Le fichier nommé, toujours : sans lui, wrangler suit .wrangler/deploy/config.json s'il existe, un dossier que
+  // git ignore, et mettrait en ligne une configuration que personne n'a relue.
+  wranglerDoes(["deploy", "--config", SITE_FILE]);
 
   step(say("7. Vérification en ligne", "7. Live check"));
   // Chargé ici seulement : il apporte Playwright, que le poste n'a pas à faire tourner pour lancer la mise en ligne.

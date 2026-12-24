@@ -54,6 +54,18 @@ jobs:
               echo
               git diff --shortstat "$last..HEAD"
               echo '```'
+              # Ce qui décide de ce qui est testé, installé, chiffré, gardé ou mis en ligne : à lire avant
+              # d'approuver, même depuis un téléphone.
+              sensitive=$(git diff --name-only "$last..HEAD" -- .github .githooks .claude .codex AGENTS.md CLAUDE.md THREAT-MODEL.md \
+                package.json pnpm-lock.yaml pnpm-workspace.yaml oxlint.config.ts vitest.node.config.ts vitest.worker.config.ts \
+                scripts src/crypto src/shared src/worker src/dashboard/worker src/cli src/project/config \
+                wrangler.jsonc wrangler.dashboard.jsonc r2-lifecycle.json test/node/guards.test.ts test/sabotages)
+              if [ -n "$sensitive" ]; then
+                echo
+                echo "À relire avant d'approuver ([voir les différences]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$last...$GITHUB_SHA)) :"
+                echo
+                printf '%s\n' "$sensitive" | sed 's/.*/- `&`/'
+              fi
             fi
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "$ci" != success ]; then

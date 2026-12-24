@@ -29,9 +29,26 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Tout l'historique : les commits d'une pull request se relisent un par un.
+          fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+      # Ce que disent et touchent les commits (scripts/review-commits.mjs), avec les règles de la base :
+      # une pull request ne peut pas changer une règle et l'enfreindre du même geste. Ce qu'une personne
+      # doit relire avant la fusion s'affiche dans le résumé du lancement.
+      - name: Review the commits with the rules of the base
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          mkdir "$RUNNER_TEMP/review"
+          for script in review-commits language; do
+            git show "$BASE:scripts/$script.mjs" > "$RUNNER_TEMP/review/$script.mjs" 2> /dev/null \
+              || cp "scripts/$script.mjs" "$RUNNER_TEMP/review/$script.mjs"
+          done
+          node "$RUNNER_TEMP/review/review-commits.mjs" "$BASE..$HEAD_SHA"
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
@@ -40,6 +57,7 @@ jobs:
           name: manifest
           path: |
             dist/manifest.json
+            dist/dashboard-manifest.json
             dist/cli-manifest.json
           if-no-files-found: error
           retention-days: 90
@@ -66,7 +84,7 @@ jobs:
         with:
           name: manifest
       # Une ligne par fichier, au format de sha256sum : une seule signature les couvre tous.
-      - run: jq -r 'to_entries[] | "\(.value)  \(.key[1:])"' manifest.json cli-manifest.json > files.sha256
+      - run: jq -r 'to_entries[] | "\(.value)  \(.key[1:])"' manifest.json dashboard-manifest.json cli-manifest.json > files.sha256
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-checksums: files.sha256

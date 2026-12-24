@@ -168,7 +168,7 @@ describe("garde-fous : la CI", () => {
     // Ses étapes, toutes : récupérer les listes d'empreintes, les réunir, les signer.
     expect([...attest.matchAll(/^ {6}- (\w+): (?:actions\/([\w-]+)@|(.+)$)/gm)].map(([, kind, action, command]) => `${kind} ${action ?? command}`)).toEqual([
       "uses download-artifact",
-      String.raw`run jq -r 'to_entries[] | "\(.value)  \(.key[1:])"' manifest.json cli-manifest.json > files.sha256`,
+      String.raw`run jq -r 'to_entries[] | "\(.value)  \(.key[1:])"' manifest.json dashboard-manifest.json cli-manifest.json > files.sha256`,
       "uses attest",
     ]);
   });

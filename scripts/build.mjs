@@ -5,7 +5,7 @@
 //
 // Construit aussi le tableau de bord privé (dist/dashboard), que sert un autre Worker, et l'outil
 // en ligne de commande (dist/cli, par build-cli.mjs) : rien d'eux n'entre dans les fichiers du
-// site, ni dans leur liste d'empreintes.
+// site, ni dans leur liste d'empreintes. Chacun a la sienne, que la mise en ligne compare aussi.
 //
 // `--watch` reconstruit le site à chaque modification, pour le développement ; avec
 // `--dashboard`, le tableau de bord aussi, et sa page d'exemple (src/dashboard/client/example).
@@ -244,10 +244,17 @@ async function writeHeaders() {
   await writeFile(join(site.out, "_headers"), `${rules.map((lines) => lines.join("\n")).join("\n\n")}\n`);
 }
 
-async function writeManifest() {
+/** Chaque fichier du tableau de bord, rangé sous « /dashboard/ » : la CI signe sa liste avec celle du site. */
+async function dashboardFiles() {
+  const files = await listFiles(dashboard.out);
+  return files.map((file) => ({ file, path: `/dashboard/${relative(dashboard.out, file).split(sep).join("/")}` }));
+}
+
+/** Écrit la liste d'empreintes `name` ; rend le nombre de fichiers. */
+async function writeManifest(name, files) {
   const manifest = {};
-  for (const { file, path } of await servedFiles()) manifest[path] = await sha256(file);
-  await writeFile(join(dist, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+  for (const { file, path } of files) manifest[path] = await sha256(file);
+  await writeFile(join(dist, name), `${JSON.stringify(manifest, null, 2)}\n`);
   return Object.keys(manifest).length;
 }
 
@@ -321,9 +328,10 @@ if (watch) {
 } else {
   await Promise.all([buildSite(), buildDashboard()]);
   await writeHeaders();
-  const count = await writeManifest();
+  const count = await writeManifest("manifest.json", await servedFiles());
+  await writeManifest("dashboard-manifest.json", await dashboardFiles());
   console.log(say(`dist/client : ${count} fichiers, empreintes dans dist/manifest.json`, `dist/client: ${count} files, hashes in dist/manifest.json`));
-  console.log(say("dist/dashboard : le tableau de bord privé", "dist/dashboard: the private dashboard"));
+  console.log(say("dist/dashboard : le tableau de bord privé, empreintes dans dist/dashboard-manifest.json", "dist/dashboard: the private dashboard, hashes in dist/dashboard-manifest.json"));
   await buildCli(root);
   console.log(say("dist/cli : l'outil en ligne de commande, prêt pour npm", "dist/cli: the command line tool, ready for npm"));
 }

@@ -1,0 +1,40 @@
+# Essaie le filet : introduit une à une les fautes de test/sabotages/, et échoue si un contrôle en laisse
+# passer une. Un test affaibli dans une pull request se voit donc dans la même pull request. Chaque semaine
+# aussi, parce que le code change sous les tests. Linux seulement.
+name: Sabotage
+
+on:
+  pull_request:
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sabotage-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  faults:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        faults: [crypto, worker, client, dashboard, cli, chain, client --e2e]
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - env:
+          FAULTS: ${{ matrix.faults }}
+        run: pnpm sabotage $FAULTS
