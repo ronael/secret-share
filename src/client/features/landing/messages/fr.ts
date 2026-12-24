@@ -139,7 +139,7 @@ export function landingFr(f: Format) {
     openSource: {
       lead: "Libre, et vérifiable.",
       soft: "Le code est public, la version en ligne aussi.",
-      body: "Le code est publié sous licence MIT. Chaque version se reconstruit à l'identique\u00a0: n'importe qui peut vérifier la signature du dernier déploiement, le reconstruire et le comparer, fichier par fichier, au site en ligne. Une vérification automatique le fait chaque jour.",
+      body: "Le code est publié sous licence MIT. Chaque version se reconstruit à l'identique\u00a0: n'importe qui peut voir sur GitHub qui a approuvé le dernier déploiement, le reconstruire et le comparer, fichier par fichier, au site en ligne. Une vérification automatique le fait chaque jour.",
       private: "Sur ce site, la création de secrets est réservée. Le code permet d'installer le vôtre, sur votre propre compte Cloudflare.",
       viewSource: "Voir le code source",
       terminal: "Vérifier la version en ligne",

@@ -132,7 +132,7 @@ export function landingEn(f: Format): LandingMessages {
     openSource: {
       lead: "Open, and verifiable.",
       soft: "The code is public, and so is the live version.",
-      body: "The code is published under the MIT license. Every version rebuilds identically: anyone can verify the latest deployment's signature, rebuild it and compare it, file by file, with the live site. An automatic check does it every day.",
+      body: "The code is published under the MIT license. Every version rebuilds identically: anyone can see on GitHub who approved the latest deployment, rebuild it and compare it, file by file, with the live site. An automatic check does it every day.",
       private: "On this site, creating secrets is restricted. The code lets you install your own, on your own Cloudflare account.",
       viewSource: "View the source code",
       terminal: "Check the live version",
