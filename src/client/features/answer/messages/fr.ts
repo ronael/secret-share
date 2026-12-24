@@ -79,7 +79,7 @@ export function answerFr(f: Format) {
         question: "C'est vous qui avez fait cette demande\u00a0?",
         body: "Ouvrez la réponse avec votre passkey ou votre phrase de passe.",
       },
-      /** À la place de `body` : quelqu'un qui a ce lien s'est trompé de phrase trop de fois. */
+      /** À la place de `body` : la phrase n'ouvre plus rien. */
       spent,
       /** De même : l'appli où l'on a rouvert ce lien l'affiche dans son propre navigateur, qui ne connaît pas les passkeys. */
       elsewhere: "Ce navigateur ne sait pas se servir de votre passkey. Ouvrez ce lien dans un autre, comme Safari ou Chrome.",

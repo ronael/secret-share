@@ -279,6 +279,18 @@ describe("dictionnaires", () => {
     expect(quota("en", null)).toContain("unless it expires before then");
   });
 
+  it("disent d'un moyen refusé, ou d'une phrase qui n'ouvre plus rien, qu'il reste le lien privé", () => {
+    // Le serveur ne dit pas si la phrase a usé ses essais, ou si la demande n'accepte plus rien : la page ne parle
+    // donc ni d'erreurs, ni d'une autre phrase, qui serait peut-être refusée aussi.
+    for (const [locale, way, untrue] of [["fr", "lien privé", /erreur|autre/i], ["en", "private link", /mistake|another/i]] as const) {
+      const { problem, passphrase } = build(askMessages, locale).ways;
+      for (const text of [problem("used-up"), passphrase.spent]) {
+        expect(text).toContain(way);
+        expect(text).not.toMatch(untrue);
+      }
+    }
+  });
+
   it("ne mettent en cause la connexion que si rien n'est revenu du serveur", () => {
     for (const problem of ["server", "quota"] as const) {
       const said = projectConfig.locales.flatMap((locale) => [

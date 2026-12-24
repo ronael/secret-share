@@ -1,5 +1,6 @@
 /** Retrouver sa demande par le lien qu'on a envoyé, avec une passkey ou une phrase de passe : des deux pages au serveur en mémoire. */
 import { describe, expect, it, vi } from "vitest";
+import { ApiError } from "../../src/client/core/http";
 import { type AnswerStore, isClaimable } from "../../src/client/features/answer/store";
 import { hasWayBack } from "../../src/client/features/ask/store";
 import { parseOwnerFragment, parseRequestFragment } from "../../src/crypto";
@@ -163,7 +164,7 @@ describe("revenir avec une phrase de passe", () => {
     // Un onglet rechargé ne retient pas que tout était prêt : il le redemande.
     expect(hasWayBack((await askPage(privateLink, false)).get())).toBe(false);
 
-    // La même ne regagne pas ses essais : la page dit d'en choisir une autre, et non que le service a un problème.
+    // La même ne regagne pas ses essais : la page dit qu'elle est refusée, et non que le service a un problème.
     expect(await store.addPassphrase(PHRASE)).toBe(false);
     expect(store.get().adding).toEqual({ spare: "passphrase", busy: false, problem: "used-up" });
     expect(hasWayBack(store.get())).toBe(false);
@@ -218,6 +219,16 @@ describe("pendant qu'on revient, ou qu'on s'y prépare", () => {
     expect(page.get()).toMatchObject({ phase: { name: "closed", reason: "expired", lost: false }, claim: null });
     expect(await store.addPasskey()).toBe(false);
     expect(store.get()).toMatchObject({ phase: { name: "gone", reason: "expired" }, adding: null });
+  });
+
+  it("dit la même chose d'une passkey et d'une phrase quand la demande n'en accepte plus aucune, sans en accuser le service", async () => {
+    const { store, requests } = await asked();
+    vi.spyOn(requests, "keepSpareKey").mockRejectedValue(new ApiError("conflict", 409));
+    expect(await store.addPasskey()).toBe(false);
+    expect(store.get().adding).toEqual({ spare: "passkey", busy: false, problem: "used-up" });
+    expect(await store.addPassphrase(PHRASE)).toBe(false);
+    expect(store.get().adding).toEqual({ spare: "passphrase", busy: false, problem: "used-up" });
+    expect(hasWayBack(store.get())).toBe(false);
   });
 
   it("laisse réessayer quand la connexion lâche", async () => {

@@ -104,8 +104,11 @@ export function askFr(f: Format) {
         text: "Rouvrez le lien que vous avez envoyé, puis tapez-\u2060la.",
         action: "Choisir",
         change: "Changer",
-        /** À la place de `text`, quand quelqu'un qui a le lien envoyé s'est trompé trop de fois. */
-        spent: "Votre phrase est bloquée après trop d'erreurs. Choisissez-\u2060en une autre.",
+        /**
+         * À la place de `text`. Trop d'erreurs, ou trop d'essais en tout, justes compris : le serveur ne dit pas
+         * lequel des deux, et la demande refuserait peut-être aussi une autre phrase.
+         */
+        spent: "Votre phrase de passe ne marche plus. Copiez plutôt votre lien privé.",
         doneAnnouncement: "Phrase de passe enregistrée.",
         /** Le nom sous lequel le gestionnaire de mots de passe la retient : chaque demande a la sienne. */
         name: (expiry: string) => `Demande qui expire ${expiry}`,
@@ -141,7 +144,8 @@ export function askFr(f: Format) {
           case "too-short":
             return `Elle est trop courte et se devinerait vite. Mettez au moins ${crypto.passphraseAdvisedLength}\u00a0caractères.`;
           case "used-up":
-            return "Cette phrase ne peut plus servir. Choisissez-\u2060en une autre.";
+            // Dit d'une passkey comme d'une phrase, sans promettre qu'une autre serait acceptée.
+            return "Nous ne pouvons pas l'ajouter à cette demande. Copiez plutôt votre lien privé.";
           default:
             return watched(problem);
         }

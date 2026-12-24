@@ -38,7 +38,7 @@ export type AskPhase = WatchPhase<OpenRequest, Start | Answered | AskEnd>;
 
 /** Un moyen de retrouver la demande par le lien envoyé, sans avoir gardé le lien privé. */
 export type Spare = keyof Spares;
-/** « used-up » : cette phrase a usé ses essais, et le serveur ne lui en rend pas. */
+/** « used-up » : cette phrase a usé ses essais, ou cette demande n'accepte plus aucun moyen. Le serveur ne dit pas lequel des deux. */
 export type SpareProblem = WatchProblem | PasskeyRefusal | "too-short" | "used-up";
 
 /** Le moyen qu'on ajoute ; `problem` : pourquoi le dernier essai n'a pas abouti. */
@@ -190,8 +190,7 @@ export function createAskStore({ asking, returning }: AskActions, arrival: "star
       return true;
     } catch (error) {
       if (error instanceof PasskeyError) return say(error.refusal);
-      const refused = spare === "passphrase" && error instanceof ApiError && error.code === "conflict";
-      return say(refused ? "used-up" : watchProblem(error));
+      return say(error instanceof ApiError && error.code === "conflict" ? "used-up" : watchProblem(error));
     }
   }
 

@@ -95,7 +95,7 @@ export function askEn(f: Format): AskMessages {
         text: "Reopen the link you sent, then type it.",
         action: "Choose",
         change: "Change",
-        spent: "Your passphrase is blocked after too many mistakes. Choose another one.",
+        spent: "Your passphrase no longer works. Copy your private link instead.",
         doneAnnouncement: "Passphrase saved.",
         name: (expiry) => `Request expiring ${expiry}`,
         label: "Your passphrase",
@@ -129,7 +129,7 @@ export function askEn(f: Format): AskMessages {
           case "too-short":
             return `It's too short and easy to guess. Use at least ${crypto.passphraseAdvisedLength} characters.`;
           case "used-up":
-            return "This passphrase can no longer be used. Choose another one.";
+            return "We can't add it to this request. Copy your private link instead.";
           default:
             return watched(problem);
         }
