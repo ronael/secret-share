@@ -19,7 +19,7 @@ export function ProofSection({ trial }: { trial: DemoStore }) {
       {/* Sur téléphone : l'affirmation, l'essai, puis les preuves. Sur grand écran, l'essai passe à droite. */}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.08fr)] lg:grid-rows-[auto_1fr] lg:gap-x-20 lg:gap-y-12">
         <Reveal>
-          <Heading id="preuve-titre" level={2} size="heading" lead={proof.lead} soft={proof.soft} />
+          <Heading id="preuve-titre" level={2} size="heading" lead={proof.title} />
           <p className="mt-6 max-w-[30rem] text-lead text-muted-foreground">{proof.body}</p>
         </Reveal>
         <Reveal delay={0.1} className="lg:col-start-2 lg:row-span-2 lg:row-start-1">

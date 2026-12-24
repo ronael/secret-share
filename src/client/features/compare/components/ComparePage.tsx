@@ -44,7 +44,7 @@ export function ComparePage() {
   return (
     <>
       <div className={`${WIDTH} pt-8 sm:pt-[clamp(1.5rem,9svh,5rem)]`}>
-        <Heading lead={t.lead} soft={t.soft} />
+        <Heading lead={t.title} />
         <p className="mt-6 max-w-[44rem] text-lead text-muted-foreground">{t.intro}</p>
       </div>
 

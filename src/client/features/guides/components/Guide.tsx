@@ -11,12 +11,12 @@ import { guidesMessages } from "../messages";
 const TITLE_AND_TEXT = "grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,40rem)]";
 
 /** Une page à lire : une question, sa réponse tout de suite, ses parties, et un seul bouton, vers l'accueil. */
-export function Guide({ lead, soft, intro, children }: { lead: string; soft: string; intro: string; children: ReactNode }) {
+export function Guide({ title, answer, intro, children }: { title: string; answer?: string; intro: string; children: ReactNode }) {
   const locale = useLocale();
   const { create } = useMessages(guidesMessages);
   return (
     <article className="gutter mx-auto w-full max-w-[76rem] pt-8 pb-24 sm:pt-[clamp(1.5rem,9svh,5rem)]">
-      <Heading lead={lead} soft={soft} className="max-w-[54rem]" />
+      <Heading lead={title} soft={answer} className="max-w-[54rem]" />
       <p className="mt-6 max-w-[42rem] text-lead text-muted-foreground sm:mt-8">{intro}</p>
       {children}
       {projectConfig.creation === "public" ? (

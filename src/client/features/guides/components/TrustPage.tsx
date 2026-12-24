@@ -1,7 +1,9 @@
 import { projectConfig } from "../../../../project/config/index";
 import { apiPaths } from "../../../../shared/protocol";
+import { IN_PLACE } from "../../../core/links";
 import { Slab } from "../../../design-system/Slab";
 import { Template } from "../../../design-system/Template";
+import { TEXT_LINK } from "../../../design-system/text-link";
 import { useLocale, useMessages } from "../../../i18n/context";
 import { guidesMessages } from "../messages";
 import { Cases, Guide, GuideSection, Source, Steps } from "./Guide";
@@ -11,9 +13,10 @@ const SENT_ROW = apiPaths.newText.slice(apiPaths.newText.lastIndexOf("/") + 1);
 
 /** « Peut-on faire confiance à un site de liens à usage unique ? » : quoi regarder soi-même, et ce que personne ne peut vérifier. */
 export function TrustPage() {
-  const { lead, soft, intro, address, network, code, limits, promises, otherwise } = useMessages(guidesMessages).trust;
+  const locale = useLocale();
+  const { title, answer, intro, address, network, code, limits, promises, keeper, otherwise } = useMessages(guidesMessages).trust;
   return (
-    <Guide lead={lead} soft={soft} intro={intro}>
+    <Guide title={title} answer={answer} intro={intro}>
       <GuideSection id="diese" title={address.title}>
         <LinkParts {...address.parts} />
         {address.body.map((paragraph) => (
@@ -44,6 +47,20 @@ export function TrustPage() {
             <Template key={each} text={each} slots={{ requests: <Source {...promises.requests} /> }} />
           ))}
         </Cases>
+      </GuideSection>
+      <GuideSection id="editeur" title={keeper.title}>
+        <p>
+          <Template
+            text={keeper.body}
+            slots={{
+              legal: (
+                <a href={projectConfig.pages.legal[locale].path} {...IN_PLACE} className={TEXT_LINK}>
+                  {keeper.legal}
+                </a>
+              ),
+            }}
+          />
+        </p>
       </GuideSection>
       <GuideSection id="autrement" title={otherwise.title}>
         <p>{otherwise.body}</p>

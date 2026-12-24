@@ -73,7 +73,7 @@ describe.each(publicPages())("page $path, sans script", ({ name, locale, path, d
 const NEEDS_SCRIPT = ["demo", "scene", "closing", "hero.learnMore", "hero.receive", "proof.label", "proof.placeholder", "proof.examples", "proof.code", "proof.message", "proof.page", "received.trial", "ask.sample", "files.rounded"];
 /** Ce qui dépend de qui peut créer un secret, de ce que cette instance publie, ou d'un commit connu. */
 const ELSEWHERE = [
-  ...(creation === "private" ? ["ask", "footer.create", "footer.request"] : ["footer.createPrivate", "openSource.private"]),
+  ...(creation === "private" ? ["ask", "footer.create", "footer.request", "hero.facts.free"] : ["footer.createPrivate", "openSource.private", "hero.facts.source"]),
   ...(isPublished("compare") ? [] : ["compare"]),
   ...(commitOf(fileURLToPath(new URL("../..", import.meta.url))) === null ? ["footer.checked", "footer.version"] : []),
 ];

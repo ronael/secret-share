@@ -26,12 +26,12 @@ export function askEn(f: Format): AskMessages {
   };
   return {
     start: {
-      lead: "Ask for a secret.",
-      soft: "For your eyes only.",
+      lead: "Ask for a password",
+      soft: "and keep it out of email.",
       steps: {
-        send: { title: "You send a link", text: "To a client, a colleague, a relative. It lets them answer you, not read the answer." },
-        answer: { title: "They put their secret in it", text: "A password, a text or a file. It is encrypted on their device, with no account to create." },
-        open: { title: "You open it, only once", text: "You are the only person who can read it. The server then erases it." },
+        send: { title: "You send a link", text: "To a client, a colleague or someone in your family. They can use it to answer you, not to read the answer." },
+        answer: { title: "They answer on the page", text: "They type a password or drop a file, and their device encrypts it before sending. They don't need an account." },
+        open: { title: "You open the answer, once", text: "Nobody but you can read it, not even us. After that, it's erased." },
       },
       note: `The request stays open for ${life}.`,
       create: "Create the request",
