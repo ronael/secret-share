@@ -130,8 +130,8 @@ export const received: Rule = (world, around, page) => {
   const { box } = world;
   if (box.is === "opened" && box.by === page) return finish(world, " opened", around).map((gone) => [`200 ${gone.box.is === "gone" && gone.box.erased}`, gone]);
   const erased = box.is === "gone" && box.missedBy === page && box.erased;
-  // « false » aussi tant qu'une autre action n'a pas fini d'effacer.
-  return [...only(`200 ${erased}`, world), ...amid(around, erasing("ring open download", world, around), () => only("200 false", world))];
+  // « false » aussi tant qu'une autre action n'a pas fini d'effacer : l'alarme, ou n'importe quelle question.
+  return [...only(`200 ${erased}`, world), ...amid(around, `ring ${ASKING}`, () => only("200 false", world))];
 };
 
 export const withdraw: Rule = (world, around, wrong) => {
