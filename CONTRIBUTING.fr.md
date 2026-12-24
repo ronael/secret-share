@@ -28,6 +28,14 @@ Le site tourne sur <http://localhost:8787> et se reconstruit à chaque modificat
 
 `pnpm check` doit passer avant toute proposition : il lance les types, le linter (oxlint, avec les règles de SonarQube pour JavaScript, sécurité comprise), les tests sous Node, les tests du Worker dans le runtime de Cloudflare et la construction, comme la CI. La CI lance aussi `pnpm e2e`, qui joue le parcours d'un secret dans Google Chrome : lancez-le si vous touchez à l'interface. Chaque bug corrigé arrive avec le test qui l'aurait attrapé. Une exception au linter tient sur une ligne, nomme sa règle et dit pourquoi après deux tirets.
 
+`test/worker/model.test.ts` tire au hasard des suites d'actions, les joue sur le Worker (ouvrir à plusieurs, répondre, reprendre, en pleine panne ou à l'instant de l'échéance) et compare chaque réponse à un modèle du service, écrit dans `test/worker/model/`. `pnpm check` rejoue toujours les mêmes ; un échec affiche sa graine, et la suite la plus courte qui le produit. Pour en essayer beaucoup d'autres, ou rejouer une seule graine avec `DRAWS=1` :
+
+```bash
+SEED=5000 DRAWS=2000 pnpm vitest run --config vitest.worker.config.ts test/worker/model.test.ts
+```
+
+Si vous changez ce que répond le Worker, changez aussi le modèle.
+
 ## Règles du code
 
 Chaque bibliothèque livrée au navigateur est du code qui voit les secrets en clair : n'en ajoutez pas sans une raison solide, à discuter dans l'issue. Les dépendances livrées sont épinglées à une version exacte, et Dependabot propose leurs mises à jour une fois par mois.

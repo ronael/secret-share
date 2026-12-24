@@ -116,6 +116,17 @@ describe("demande de secret", () => {
     expect(await inside(dropped.id, (box) => Promise.all([box.cancelRequest(toCancel), box.answerRequest(tooLate, first)]))).toEqual([gone, gone]);
   });
 
+  it("garde la réponse et le double de la clé arrivés dans le même tour, quel que soit le premier", async () => {
+    for (const answerFirst of [true, false]) {
+      const request = await createRequest();
+      const [{ token: answering }, { token: owning }] = [await answerToken(request.requestKey), await ownerToken(request.ownerKey)];
+      const spare = { kind: "passkey", spareKey: random(SPARE_KEY_BYTES) } as const;
+      const calls = [(box: SecretBox) => box.answerRequest(answering, random(ANSWER_BYTES)), (box: SecretBox) => box.keepSpareKey(owning, spare)];
+      await inside(request.id, (box) => Promise.all((answerFirst ? calls : calls.toReversed()).map((run) => run(box))));
+      expect(await status(request.id)).toEqual({ state: "answered", passkey: spare.spareKey });
+    }
+  });
+
   it("garde la réponse si l'alarme de l'ancienne échéance sonne juste après", async () => {
     const request = await createRequest();
     await answer(request, random(ANSWER_BYTES));
@@ -252,6 +263,7 @@ describe("demande de secret", () => {
     for (const body of [{}, { token }, { answer: random(ANSWER_BYTES) }, { token, answer: random(ANSWER_BYTES - 1) }, { token: 1, answer: random(ANSWER_BYTES) }]) {
       expect((await postJson("/api/request/answer", body, { id: request.id })).response.status).toBe(400);
     }
+    for (const path of ["collect", "cancel", "unlock"]) expect((await postJson(`/api/request/${path}`, { token: "court" }, { id: request.id })).response.status, path).toBe(400);
     // Sans dire laquelle, ou depuis un autre site : refusé aussi.
     expect((await call("/api/request/status")).response.status).toBe(400);
     expect((await postJson("/api/request/cancel", { token: randomToken() }, { id: request.id, origin: "https://ailleurs.example" })).response.status).toBe(403);
@@ -330,6 +342,7 @@ describe("demande de secret", () => {
     const { token: answering } = await answerToken(request.requestKey);
     expect((await postJson("/api/request/spare-key", { token: answering, ...spare }, { id: request.id })).json()).toEqual({ error: "bad-token" });
     const wrong = [
+      { ...spare, token: "court" },
       { ...spare, spareKey: random(SPARE_KEY_BYTES + 1) },
       { ...spare, kind: "autre" },
       { kind: "passphrase", spareKey: spare.spareKey },
