@@ -37,7 +37,7 @@ export const projectConfig = {
       fr: {
         path: "/fr",
         title: "Envoyer un mot de passe de façon sécurisée",
-        description: "Collez un mot de passe ou un fichier et envoyez le lien. Il ne s'ouvre qu'une fois, puis le contenu est effacé. Gratuit, sans compte, chiffré de bout en bout.",
+        description: "Collez un mot de passe ou un fichier et envoyez le lien. Il s'ouvre une seule fois, puis tout est effacé. Gratuit, sans compte, chiffré de bout en bout.",
       },
       en: {
         path: "/",
@@ -63,7 +63,7 @@ export const projectConfig = {
       fr: {
         path: "/fr/comparaison",
         title: "Quelle alternative à Onetime Secret choisir\u00a0?",
-        description: "Qui peut lire ce que vous envoyez\u00a0? Nous avons comparé notre service à Password Pusher, 1time.io, Bitwarden Send et d'autres, avec la source de chaque réponse.",
+        description: "Qui peut lire ce que vous envoyez\u00a0? Notre service comparé à Password Pusher, 1time.io, Bitwarden Send et d'autres, avec la source de chaque réponse.",
       },
       en: {
         path: "/compare",

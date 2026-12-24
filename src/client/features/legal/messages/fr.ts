@@ -63,7 +63,7 @@ export function legalFr() {
         },
         {
           term: "Rien d'autre",
-          text: "Il n'y a pas de compte, pas de cookie, pas de mesure d'audience ni de journal des visites. Dans votre navigateur, le site ne garde que la langue que vous avez choisie, le fait que vous y avez déjà utilisé une passkey (mais rien de la passkey elle-même) et, le temps d'ouvrir un secret ou d'attendre une réponse, le lien et ce qu'il faut pour reprendre dans le même onglet.",
+          text: "Il n'y a pas de compte, pas de cookie, pas de mesure d'audience ni de journal des visites. Dans votre navigateur, le site ne garde que la langue que vous avez choisie, le fait que vous y avez déjà utilisé une passkey (mais rien de la passkey elle-\u2060même) et, le temps d'ouvrir un secret ou d'attendre une réponse, le lien et ce qu'il faut pour reprendre dans le même onglet.",
         },
       ],
       host: "Comme tout hébergeur, Cloudflare voit les adresses qui se connectent, et les traite selon {policy}. Il garde aussi, pendant 30\u00a0jours, un historique technique qui permet de réparer le service après une panne. Ce que le service a effacé y reste donc pendant ce temps, sauf le contenu des secrets.",

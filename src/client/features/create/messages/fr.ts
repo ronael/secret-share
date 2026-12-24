@@ -94,7 +94,7 @@ export function createFr(f: Format) {
         case "file-changed":
           return `«\u00a0${fileName}\u00a0» a changé, ou n'est plus à sa place. Retirez-\u2060le, puis choisissez-\u2060le de nouveau.`;
         case "passphrase-empty":
-          return "Choisissez une phrase de passe, ou désactivez-la.";
+          return "Choisissez une phrase de passe, ou désactivez-\u2060la.";
         case "session-expired":
           return "Votre session a expiré. Rechargez la page pour vous reconnecter, puis recommencez.";
         case "blocked":

@@ -64,7 +64,7 @@ export function answerFr(f: Format) {
           case "quota":
             return `Le service a atteint sa limite du jour. Gardez cette page ouverte, et réessayez ${f.deadline(nextUtcDay(Date.now()))}.`;
           case "refused":
-            return "Le serveur ne reconnaît pas ce lien. Demandez-en un nouveau à la personne qui vous l'a envoyé.";
+            return "Le serveur ne reconnaît pas ce lien. Demandez-\u2060en un nouveau à la personne qui vous l'a envoyé.";
         }
       },
     },
@@ -130,7 +130,7 @@ export function answerFr(f: Format) {
           return {
             lead: "Ce lien a déjà servi",
             soft: "à envoyer une réponse.",
-            body: `${lost}Si cette réponse n'est pas de vous, prévenez la personne qui vous a envoyé ce lien, car elle a peut-être reçu un faux secret. Demandez-\u2060lui un nouveau lien.`,
+            body: `${lost}Si cette réponse n'est pas de vous, prévenez la personne qui vous a envoyé ce lien, car elle a peut-\u2060être reçu un faux secret. Demandez-\u2060lui un nouveau lien.`,
           };
         case "cancelled":
           return {

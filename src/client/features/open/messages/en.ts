@@ -16,8 +16,8 @@ export function openEn(f: Format): OpenMessages {
       downloading: { lead: "Decrypting the file", soft: "on your device." },
       failed: { lead: "The file didn't arrive.", soft: "You can try again." },
       ready: "The file is ready.",
-      erased: "We've erased it from the server.",
-      toErase: "We'll erase it from the server.",
+      erased: "We no longer have it.",
+      toErase: "We'll erase our copy.",
     },
     sealed: {
       content: "Encrypted content",

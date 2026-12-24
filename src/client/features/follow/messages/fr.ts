@@ -57,7 +57,7 @@ export function followFr(f: Format) {
       copy: "Copier le lien de suivi",
       copied: "Copié",
       copiedAnnouncement: "Lien de suivi copié.",
-      copyRefused: "Votre navigateur a refusé la copie. Le lien est sélectionné ci-dessous, copiez-\u2060le à la main.",
+      copyRefused: "Votre navigateur a refusé la copie. Le lien est sélectionné ci-\u2060dessous, copiez-\u2060le à la main.",
     },
     withdraw: {
       title: "Envoyé à la mauvaise personne\u00a0?",
@@ -111,7 +111,7 @@ export function followFr(f: Format) {
           return {
             lead: "Il ne reste aucune trace",
             soft: "de ce secret.",
-            body: `Nous gardons la trace d'un secret pendant ${f.duration(limits.tombstoneSeconds)} après sa fin. Celui-ci a été ouvert, a expiré ou a été effacé il y a plus longtemps.`,
+            body: `Nous gardons la trace d'un secret pendant ${f.duration(limits.tombstoneSeconds)} après sa fin. Celui-\u2060ci a été ouvert, a expiré ou a été effacé il y a plus longtemps.`,
           };
       }
     },

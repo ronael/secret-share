@@ -32,8 +32,8 @@ export function openFr(f: Format) {
       failed: { lead: "Le fichier n'est pas arrivé.", soft: "Vous pouvez réessayer." },
       ready: "Le fichier est prêt.",
       /** Dit seulement quand le serveur l'a confirmé. */
-      erased: "Nous l'avons effacé du serveur.",
-      toErase: "Nous allons l'effacer du serveur.",
+      erased: "Nous ne l'avons plus.",
+      toErase: "Nous allons l'effacer.",
     },
     sealed: {
       content: "Contenu chiffré",
@@ -47,8 +47,8 @@ export function openFr(f: Format) {
       passphrase: "Phrase de passe",
       passphraseHint: "La personne qui a envoyé le lien a dû vous la donner.",
       reveal: "Afficher la phrase de passe",
-      whereFile: "Ouvrez-le sur l'appareil où vous voulez l'enregistrer.",
-      whereText: "Ouvrez-le sur l'appareil où vous en avez besoin.",
+      whereFile: "Ouvrez-\u2060le sur l'appareil où vous voulez l'enregistrer.",
+      whereText: "Ouvrez-\u2060le sur l'appareil où vous en avez besoin.",
       /** Dans le navigateur intégré d'une application, qui peut perdre un fichier téléchargé. */
       inApp: (platform: "ios" | "android") =>
         `Cette appli risque de perdre le fichier. Ouvrez plutôt le lien dans ${platform === "ios" ? "Safari" : "Chrome"}.`,
@@ -88,7 +88,7 @@ export function openFr(f: Format) {
       points: [
         {
           term: "Nous ne savons pas qui l'a envoyé",
-          text: "N'importe qui peut créer un lien comme celui-ci. Si vous n'attendiez rien, appelez d'abord la personne pour savoir si c'est bien elle.",
+          text: "N'importe qui peut créer un lien comme celui-\u2060ci. Si vous n'attendiez rien, appelez d'abord la personne pour savoir si c'est bien elle.",
         },
         {
           term: "Il ne s'ouvre qu'une fois",
@@ -200,7 +200,7 @@ export function openFr(f: Format) {
           return {
             lead: "Ce lien a déjà servi",
             soft: "et ne marche plus.",
-            body: "Si ce n'est pas vous qui l'avez ouvert, prévenez la personne qui vous l'a envoyé, car quelqu'un d'autre a peut-être lu le secret.",
+            body: "Si ce n'est pas vous qui l'avez ouvert, prévenez la personne qui vous l'a envoyé, car quelqu'un d'autre a peut-\u2060être lu le secret.",
           };
         case "expired":
           return {
@@ -230,7 +230,7 @@ export function openFr(f: Format) {
           return {
             lead: "Ce lien ne mène à rien.",
             soft: "Il a pu être mal copié.",
-            body: "Nous ne trouvons aucun secret à cette adresse. Le lien est peut-être incomplet ou trop ancien. Vérifiez-\u2060le, ou demandez-\u2060en un nouveau.",
+            body: "Nous ne trouvons aucun secret à cette adresse. Le lien est peut-\u2060être incomplet ou trop ancien. Vérifiez-\u2060le, ou demandez-\u2060en un nouveau.",
           };
       }
     },

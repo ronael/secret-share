@@ -125,7 +125,7 @@ export function askFr(f: Format) {
         copy: "Copier",
         copied: "Copié",
         copiedAnnouncement: "Lien privé copié.",
-        copyRefused: "Votre navigateur a refusé la copie. Le lien est sélectionné ci-dessous, copiez-\u2060le à la main.",
+        copyRefused: "Votre navigateur a refusé la copie. Le lien est sélectionné ci-\u2060dessous, copiez-\u2060le à la main.",
       },
       problem(problem: SpareProblem): string {
         switch (problem) {
@@ -207,7 +207,7 @@ export function askFr(f: Format) {
           return {
             lead: "Il ne reste aucune trace",
             soft: "de cette demande.",
-            body: `Nous gardons la trace d'une demande pendant ${f.duration(limits.tombstoneSeconds)} après sa fin. Celle-ci a expiré ou a été annulée il y a plus longtemps.`,
+            body: `Nous gardons la trace d'une demande pendant ${f.duration(limits.tombstoneSeconds)} après sa fin. Celle-\u2060ci a expiré ou a été annulée il y a plus longtemps.`,
           };
       }
     },
