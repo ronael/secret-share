@@ -444,6 +444,10 @@
     linear-gradient(to right, transparent calc(var(--cleared) * 118% - 18%), #000 calc(var(--cleared) * 118%));
   mask-composite: intersect;
   transition: --cleared 400ms linear;
+  /* Un texte se lit par-dessus. Qui demande plus de contraste n'a pas ces faux mots derrière les vrais. */
+  @media (prefers-contrast: more), (forced-colors: active) {
+    visibility: hidden;
+  }
 }
 
 /* Marges de la page : celles du dessin, ou l'encoche d'un téléphone couché si elle est plus large. */

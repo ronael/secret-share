@@ -47,10 +47,13 @@ const FACE = {
   exit: { opacity: 0, scale: 0.97, filter: "blur(3px)", transition: { duration: 0.18, ease: EASE_EXIT } },
 };
 
-/** Le cadre, tracé par-dessus tout le reste : ni la liste qui défile ni le survol ne le couvrent. */
+/**
+ * Le cadre, tracé par-dessus tout le reste : ni la liste qui défile ni le survol ne le couvrent.
+ * C'est une ombre ; les couleurs forcées effacent les ombres, et c'est alors un trait.
+ */
 const FRAME =
   "relative rounded-field bg-muted/70 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-3 " +
-  "after:pointer-events-none after:absolute after:inset-0 after:rounded-field after:transition-shadow after:duration-200 after:ease-out";
+  "after:pointer-events-none after:absolute after:inset-0 after:rounded-field after:transition-shadow after:duration-200 after:ease-out forced-colors:after:border";
 const FRAME_EDGE = "after:shadow-[inset_0_0_0_1px_var(--control)] has-[label:hover]:after:shadow-[inset_0_0_0_1px_var(--control-hover)] has-[input:focus-visible]:outline-ring";
 const FRAME_INVALID = "after:shadow-[inset_0_0_0_1.5px_var(--danger)] has-[input:focus-visible]:outline-danger";
 
