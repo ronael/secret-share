@@ -1,7 +1,7 @@
 import type { RequestGoneReason } from "../../../shared/protocol";
 import { type CreationProblem, creationProblem } from "../../core/creation-problem";
 import { PasskeyError, type PasskeyRefusal } from "../../core/passkey";
-import { createStore, type Store } from "../../core/store";
+import { createStore, type Readable, type Store } from "../../core/store";
 import { CHECKING, type Waiting as WaitingFor, watch, type WatchPhase, type WatchProblem, watchProblem, type WatchReply } from "../../core/watch";
 import type { AskReply, Asking, OpenRequest, Spares } from "./usecases/ask-secret";
 import type { Prepared, Returning } from "./usecases/prepare-return";
@@ -67,6 +67,19 @@ function sparesIn(phase: AskPhase): Spares | null {
 export function hasWayBack({ phase, copied }: AskState): boolean {
   const spares = sparesIn(phase);
   return copied || (spares !== null && (spares.passkey || spares.passphrase === true));
+}
+
+/**
+ * Ouvre la réponse quand elle arrive, une seule fois : la demande peut encore changer ensuite, quand une
+ * passkey finit de s'ajouter par exemple, et l'ouvrir de nouveau remplacerait le secret lu par « déjà ouvert ».
+ * `alone` : on n'a rien d'autre que cet onglet pour la retrouver.
+ */
+export function whenAnswered(store: Readable<AskState>, open: (answer: { secret: string; alone: boolean }) => void): void {
+  const stop = store.subscribe((state) => {
+    if (state.phase.name !== "answered") return;
+    stop();
+    open({ secret: state.phase.secret, alone: !hasWayBack(state) });
+  });
 }
 
 export interface AskStore extends Store<AskState> {

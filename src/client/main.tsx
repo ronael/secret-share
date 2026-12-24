@@ -24,7 +24,7 @@ import { createRecovering } from "./features/answer/usecases/recover-request";
 import { BrowserPasskeys } from "./features/ask/adapters/browser-passkeys";
 import { HttpRequestKeeper } from "./features/ask/adapters/http-request-keeper";
 import { askMessages } from "./features/ask/messages";
-import { type AskActions, createAskStore, hasWayBack } from "./features/ask/store";
+import { type AskActions, createAskStore, whenAnswered } from "./features/ask/store";
 import { createAsking } from "./features/ask/usecases/ask-secret";
 import { createReturning } from "./features/ask/usecases/prepare-return";
 import { HttpSecretUploader } from "./features/create/adapters/http-uploader";
@@ -193,10 +193,7 @@ function remembered(store: AskRoute["store"]): AskRoute["store"] {
 
 /** Une fois arrivée, la réponse s'ouvre à la même place, comme tout autre secret. */
 function waitForAnswer(store: AskRoute["store"]): AskRoute {
-  store.subscribe((state) => {
-    const { phase } = state;
-    if (phase.name === "answered") routes.set(openSecret(`#${phase.secret}`, { reader: newReaderToken(), tried: false, asked: true, alone: !hasWayBack(state) }));
-  });
+  whenAnswered(store, ({ secret, alone }) => routes.set(openSecret(`#${secret}`, { reader: newReaderToken(), tried: false, asked: true, alone })));
   return { name: "ask", store };
 }
 

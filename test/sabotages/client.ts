@@ -73,6 +73,14 @@ export default [
     after: "keep(kept, projectConfig.paths.open);",
     caughtBy: "e2e",
   },
+  {
+    title: "Rouvrir la réponse à chaque changement de la demande, pour qu'elle soit toujours à jour",
+    breaks: "I3",
+    file: "src/client/features/ask/store.ts",
+    before: "    stop();\n    open({",
+    after: "    open({",
+    caughtBy: "test/node/ask-flow.test.ts",
+  },
   // Ce qui reste à l'écran, ou dans la page, quand on part.
   {
     title: "Ne masquer le texte que sous le doigt, pour pouvoir le recopier d'un onglet à l'autre sur un ordinateur",
