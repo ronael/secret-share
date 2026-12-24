@@ -338,4 +338,15 @@ describe("secret fichier", () => {
     // Pour toute autre page, il est « ouvert », pas « expiré sans être lu ».
     expect((await openSecret(id, keys.token)).json()).toEqual({ error: "gone", reason: "opened" });
   });
+
+  it("ne se télécharge plus une fois ce délai passé, même si l'alarme tarde", async () => {
+    const keys = await deriveSecretKeys(newMasterSecret());
+    const id = await depositFile(keys);
+    const page = await openFile(id, keys);
+    await expireNow(id);
+    const late = await download(id, page);
+    expect(late.response.status).toBe(404);
+    expect(late.json()).toEqual({ error: "gone", reason: "unreceived" });
+    expect(await env.BLOBS.head(key(id))).toBeNull();
+  });
 });

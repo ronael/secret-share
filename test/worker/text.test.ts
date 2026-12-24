@@ -10,6 +10,7 @@ import {
   breakStorage,
   call,
   confirmReceived,
+  contents,
   createTextSecret,
   expireNow,
   inside,
@@ -85,7 +86,18 @@ describe("secret texte", () => {
     const page = randomToken();
     await openSecret(secret.id, secret.token, page);
     const { alarm } = await runInDurableObject(stubFor(secret.id), async (_instance, { storage }) => ({ alarm: await storage.getAlarm() }));
-    expect(Math.round(((alarm ?? 0) - Date.now()) / 1000)).toBe(projectConfig.limits.receiveWindowSeconds);
+    expect(Math.round(((alarm ?? 0) - Date.now()) / 1000)).toBe(15 * 60);
+  });
+
+  it("ne gagne pas de temps quand la page le redemande : ce délai court depuis l'ouverture", async () => {
+    const secret = await createTextSecret("rechargé sans fin");
+    const page = randomToken();
+    await openSecret(secret.id, secret.token, page);
+    // Il reste une minute, la page se recharge : il en reste toujours une.
+    await expireNow(secret.id, Date.now() + 60_000);
+    const before = await contents(secret.id);
+    expect((await openSecret(secret.id, secret.token, page)).response.status).toBe(200);
+    expect(await contents(secret.id)).toEqual(before);
   });
 
   it("s'efface à la fin de ce délai, et ne dit qu'à cette page que personne d'autre ne l'a lu", async () => {
