@@ -163,6 +163,9 @@ describe("contrôle d'une visite, sur son export HAR", () => {
     headers?: Record<string, string>;
     text?: string;
     base64?: string;
+    /** Ce qui est venu du réseau : Chrome l'écrit à un endroit, Firefox à un autre. */
+    _transferSize?: number;
+    bodySize?: number;
   }
 
   /** Le contenu tel que l'export le garde : en base64 pour un binaire, rien pour une copie en cache. */
@@ -174,11 +177,11 @@ describe("contrôle d'une visite, sur son export HAR", () => {
   /** L'export qu'un navigateur aurait fait de ces réponses, dans l'ordre, puis de `later`, reçues ensuite aux mêmes adresses. */
   function har(responses: Record<string, Response>, pageTitle = `${ORIGIN}/`, later: Record<string, Response> = {}): string {
     const entries = [...Object.entries(responses), ...Object.entries(later)].map(([url, response]) => {
-      const { status = 200, headers = SECURE } = response;
+      const { status = 200, headers = SECURE, _transferSize, bodySize } = response;
       const named = Object.entries(headers).map(([name, value]) => ({ name: name.toLowerCase(), value }));
       return {
         request: { method: "GET", url },
-        response: { status, headers: [{ name: ":status", value: String(status) }, ...named], content: contentOf(response) },
+        response: { status, headers: [{ name: ":status", value: String(status) }, ...named], content: contentOf(response), _transferSize, bodySize },
       };
     });
     return JSON.stringify({ log: { version: "1.2", pages: [{ id: "page_1", title: pageTitle }], entries } });
@@ -234,7 +237,20 @@ describe("contrôle d'une visite, sur son export HAR", () => {
     for (const same of [{ status: 304 }, { text: PAGE }]) expect(await again({ [home]: same })).toEqual({ problems: [], checked: 2 });
     for (const address of [home, `${home}?x`]) expect((await again({ [address]: { text: TRAPPED } })).problems, address).toEqual([expect.stringMatching(/^\/ ?:.*(construction|build)/)]);
     // Un contenu que l'export a perdu peut être n'importe lequel.
-    expect((await again({ [home]: {} })).problems).toEqual([expect.stringMatching(/^\/ ?:.*(export)/)]);
+    for (const lost of [{ _transferSize: 5067 }, { bodySize: 5067, text: "" }]) {
+      expect((await again({ [home]: lost })).problems, JSON.stringify(lost)).toEqual([expect.stringMatching(/^\/ ?:.*(export)/)]);
+    }
+  });
+
+  it("laisse passer un fichier que la page suivante reprend du cache, sans contenu dans l'export", async () => {
+    const font = `${ORIGIN}/icon.png`;
+    const cached = [{ _transferSize: 0, bodySize: -825 }, { bodySize: 0, text: "" }, { bodySize: -1 }, {}];
+    for (const again of cached) {
+      const visit = har({ ...VISIT, [font]: { base64: Buffer.from(ICON).toString("base64") } }, font, { [font]: again });
+      expect(await checkHar(visit, WITH_ICON, ORIGIN), JSON.stringify(again)).toEqual({ problems: [], checked: 3 });
+      // Jamais vu son contenu : il faut une visite sans cache.
+      expect((await checkHar(har(VISIT, font, { [font]: again }), WITH_ICON, ORIGIN)).problems, JSON.stringify(again)).toEqual([expect.stringContaining("/icon.png")]);
+    }
   });
 
   it("lit les en-têtes qu'un export a joints d'un saut de ligne", async () => {

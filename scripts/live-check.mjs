@@ -181,10 +181,13 @@ function harResponses(har, origin) {
   return received;
 }
 
-/** Le corps d'une réponse de l'export : en base64 pour un fichier binaire, en texte sinon ; null s'il n'y est pas. */
+/**
+ * Le corps d'une réponse de l'export : en base64 pour un fichier binaire, en texte sinon ; null s'il n'y
+ * est pas. Quand Firefox ne l'a pas gardé, il écrit un texte vide.
+ */
 function harBody(entry) {
-  const content = entry.response.content;
-  if (typeof content?.text !== "string" || entry.response.status === 304) return null;
+  const { status, content } = entry.response;
+  if (typeof content?.text !== "string" || content.text === "" || status === 304) return null;
   return content.encoding === "base64" ? new Uint8Array(Buffer.from(content.text, "base64")) : new TextEncoder().encode(content.text);
 }
 
@@ -199,6 +202,15 @@ function harHeaders(entry) {
 }
 
 const isOk = (entry) => entry.response.status >= 200 && entry.response.status < 300;
+
+/**
+ * Quelque chose est venu du site : le navigateur n'a pas seulement repris sa copie. Chrome en écrit la
+ * taille dans `_transferSize`, Firefox dans `bodySize`.
+ */
+function hasArrived({ response }) {
+  const { status, bodySize, _transferSize: transferred = bodySize } = response;
+  return status !== 304 && transferred > 0;
+}
 
 /** Le navigateur sait afficher cette réponse, donc exécuter ce qu'elle contient. */
 const isPage = (entry) => /html|xml/i.test(entry.response.content?.mimeType ?? harHeaders(entry).get("Content-Type") ?? "");
@@ -215,15 +227,15 @@ function verdictOn(path, entry, manifest, seen) {
   const body = harBody(entry);
   if ((PAGE_FILES.get(path) ?? path) in manifest) {
     if (body !== null) return "compare";
-    // « Rien de neuf » : le navigateur a repris ce qu'il venait de recevoir, et qu'on a comparé.
-    return entry.response.status === 304 && seen.has(path) ? null : "missing";
+    // Une page reprend souvent les polices de la précédente : c'est la copie qu'on a déjà comparée.
+    return seen.has(path) && !hasArrived(entry) ? null : "missing";
   }
   // L'API répond par des données, jamais par une page.
   if (path.startsWith(API_PREFIX)) return isPage(entry) ? "foreign" : null;
   if (isOk(entry)) return "foreign";
   if (body === null) return entry.response.content?.size > 0 ? "missing" : null;
   // À une adresse inconnue, le site répond par une page de la construction.
-  return body.length === 0 || fingerprint(body) === manifest[UNKNOWN_PAGE_FILE] ? null : "foreign";
+  return fingerprint(body) === manifest[UNKNOWN_PAGE_FILE] ? null : "foreign";
 }
 
 /** Trie ce que le navigateur a reçu : les réponses à comparer à la construction, et les problèmes. */
