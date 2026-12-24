@@ -14,7 +14,7 @@ A security vulnerability is never reported in a public issue: see [SECURITY.md](
 
 ## Set up your machine
 
-You need Node 22.18 or later (`.nvmrc` gives the CI's version), and pnpm through Corepack (`corepack enable`).
+You need Node 22.18 or later (`.nvmrc` gives the CI's version), and pnpm through Corepack (`corepack enable`). Since version 25, Node no longer ships Corepack: install it first with `npm install -g corepack`.
 
 ```bash
 pnpm install

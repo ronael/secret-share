@@ -2,8 +2,9 @@
 //
 // Aucun déploiement ne part de GitHub : un accès volé au dépôt ne suffit pas à
 // changer le code servi. Le script refuse tant que la configuration contient des
-// valeurs à renseigner, que la clé publique publiée n'est pas celle qui signe,
-// ou que l'arbre n'est pas propre sur main à jour avec origin/main. Il montre
+// valeurs à renseigner (dans une copie, celles de l'instance d'origine aussi), qu'il
+// manque un outil, que la clé publique publiée n'est pas celle qui signe, ou que
+// l'arbre n'est pas propre sur main à jour avec origin/main. Il montre
 // ensuite ce qui change depuis le dernier déploiement signé et demande « oui »
 // (« yes » si le système est en anglais : le script parle la langue du système) :
 // rien de ce qui a été récupéré ne tourne sur ce Mac avant cette relecture, à part
@@ -18,7 +19,7 @@
 // absente de GitHub, elle est celle d'une mise en ligne arrêtée en route : relancé, le script la
 // reprend sans rien redemander, puisque ce commit est déjà relu et signé.
 //
-// Usage : pnpm deploy:dry-run   toutes les vérifications, rien n'est signé ni déployé
+// Usage : pnpm deploy:dry-run   toutes les vérifications faites avant de signer ; ni signature, ni jeton Cloudflare
 //         pnpm deploy:prod      la mise en ligne
 import { spawnSync } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -29,8 +30,9 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { dashboardConfig, deployConfig, projectConfig } from "../src/project/config/index.ts";
 import { capture, cloudflareEnv, DASHBOARD_FILE, readWranglerConfig, Refusal, root, SITE_FILE, wranglerSucceeds } from "./cloudflare.mjs";
 import { say } from "./language.mjs";
-import { checkLiveSite } from "./live-check.mjs";
+import { checkLiveSite, openChrome } from "./live-check.mjs";
 import { publishedAddress } from "./new-address.mjs";
+import { originalValues } from "./original.mjs";
 import { givePasskeyLink, hadPasskeyLink } from "./passkey.mjs";
 import { ensureAccountName } from "./workers-dev.mjs";
 
@@ -104,6 +106,7 @@ async function checkConfiguration() {
   if (deployConfig.githubRepo === null) {
     missing.push(say("githubRepo dans src/project/config/index.ts : le dépôt GitHub « propriétaire/nom »", 'githubRepo in src/project/config/index.ts: the GitHub repository, "owner/name"'));
   }
+  for (const place of originalValues()) missing.push(say(`${place} : encore la valeur de l'instance d'origine`, `${place}: still the original instance's value`));
   if (missing.length > 0) throw new Refusal(`${say("valeurs à renseigner :", "values to fill in:")}\n  ${missing.join("\n  ")}`);
   if (!["eu", "none"].includes(vars.DO_JURISDICTION)) throw new Refusal(say("DO_JURISDICTION doit valoir « eu » (ou « none »)", 'DO_JURISDICTION must be "eu" (or "none")'));
   if (vars.DO_JURISDICTION === "none") {
@@ -115,6 +118,20 @@ async function checkConfiguration() {
     );
   }
   return wrangler;
+}
+
+/**
+ * Deux outils ne servent que plus loin, gh après tous les tests et Chrome une fois le site en ligne :
+ * mieux vaut apprendre tout de suite qu'il en manque un. gpg, lui, sert juste après.
+ */
+async function checkTools() {
+  // La même demande qu'à l'étape 4 : gh doit être connectée, à un compte qui voit ce dépôt.
+  run("gh", ["run", "list", "--repo", deployConfig.githubRepo, "--limit", "1", "--json", "databaseId"]);
+  try {
+    await (await openChrome([])).close();
+  } catch (error) {
+    throw new Refusal(error.message);
+  }
 }
 
 /** La commande qui exporte la clé publique, avec sa seule identité sans adresse. */
@@ -139,6 +156,13 @@ async function checkPublishedKey() {
   const { signingKeyFingerprint: fingerprint, signingKeyIdentity: identity, publicKeyFile } = deployConfig;
   // Un filtre qui ne garde aucune identité exporterait quand même la clé, nue : on regarde d'abord si elle a la bonne.
   const listing = capture("gpg", ["--list-keys", "--with-colons", fingerprint]);
+  if (listing.status !== 0) {
+    throw new Refusal(
+      listing.status === -1
+        ? say("gpg introuvable : installez GnuPG", "gpg not found: install GnuPG")
+        : say(`la clé ${fingerprint} n'est pas dans le trousseau GPG de ce poste`, `key ${fingerprint} is not in this computer's GPG keyring`),
+    );
+  }
   const hasIdentity = listing.stdout.split("\n").some((line) => {
     const fields = line.split(":");
     return fields[0] === "uid" && fields[1] !== "r" && fields[9] === identity;
@@ -271,9 +295,12 @@ async function confirm() {
 function signTag(head) {
   const stamp = new Date().toISOString().slice(0, 16).replaceAll("-", "").replace(":", "").replace("T", "-");
   const tag = `deploy-${stamp}`;
+  // git garde pour lui l'entrée de gpg, qui ne sait alors plus dans quel terminal demander la phrase de passe.
+  const terminal = spawnSync("tty", { encoding: "utf8", stdio: ["inherit", "pipe", "ignore"] });
   const signed = spawnSync("git", ["tag", "--sign", "--local-user", deployConfig.signingKeyFingerprint, "--message", say(`Déploiement de ${head}`, `Deployment of ${head}`), tag], {
     cwd: root,
     stdio: "inherit",
+    env: terminal.status === 0 ? { GPG_TTY: terminal.stdout.trim(), ...process.env } : process.env,
   });
   if (signed.status !== 0) throw new Refusal(say("l'étiquette n'a pas été signée", "the tag was not signed"));
   if (!isSigned(tag)) {
@@ -345,6 +372,7 @@ async function deployDashboard(env) {
 async function main() {
   step("1. Configuration");
   const wrangler = await checkConfiguration();
+  await checkTools();
   await checkPublishedKey();
   step(say("2. Dépôt", "2. Repository"));
   const head = checkGit();
@@ -364,7 +392,12 @@ async function main() {
   checkClean();
   console.log(say("  CI verte, fichiers identiques à ceux de la CI.", "  CI green, files identical to the CI's."));
   if (dryRun) {
-    console.log(say("\nSimulation terminée : tout est prêt, rien n'a été signé ni déployé.", "\nDry run done: everything is ready, nothing was signed or deployed."));
+    console.log(
+      say(
+        "\nSimulation terminée : le dépôt, les tests et la CI sont bons, rien n'a été signé ni déployé. La signature et ce qui est chez Cloudflare (jeton, compte, domaine, stockage) n'ont pas été essayés.",
+        "\nDry run done: the repository, the tests and the CI are fine, nothing was signed or deployed. The signature and what lives at Cloudflare (token, account, domain, storage) were not tried.",
+      ),
+    );
     return;
   }
 
@@ -395,7 +428,11 @@ async function main() {
     await sleep(10_000);
   }
   if (problems.length > 0) await stopAfterFailedCheck(problems, tag, last, env);
-  console.log(say("  Chaque fichier servi a l'empreinte de la construction, et deux secrets de test, un texte et un fichier, s'ouvrent une fois.", "  Every file served carries the build's fingerprint, and two test secrets, a text and a file, open once."));
+  const tried =
+    projectConfig.creation === "private"
+      ? say("la page où l'on crée est fermée à qui n'est pas admis", "the page for creating secrets is closed to anyone not admitted")
+      : say("deux secrets de test, un texte et un fichier, s'ouvrent une fois", "two test secrets, a text and a file, open once");
+  console.log(say(`  Chaque fichier servi a l'empreinte de la construction, et ${tried}.`, `  Every file served carries the build's fingerprint, and ${tried}.`));
   if (spawnSync("git", ["push", "origin", tag], { cwd: root, stdio: "inherit" }).status !== 0) {
     throw new Incident(
       say(

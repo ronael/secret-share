@@ -18,7 +18,7 @@ import { GITHUB_API } from "../src/dashboard/protocol.ts";
 import { isPublished, pageTitle, projectConfig, publicPages } from "../src/project/config/index.ts";
 import { readZip } from "../test/node/support/zip-reader.ts";
 import { say } from "./language.mjs";
-import { checkHar, checkLiveSite, sendSecret, stage, UNKNOWN_ADDRESS, visitor } from "./live-check.mjs";
+import { checkHar, checkLiveSite, creationPage, sendSecret, stage, UNKNOWN_ADDRESS, visitor } from "./live-check.mjs";
 import { LOCAL, registry, startWorker } from "./local-worker.mjs";
 import { newPasskeyLink, SETTING } from "./passkey.mjs";
 
@@ -40,7 +40,7 @@ const NOWHERE = /^This link leads nowhere\./;
 const DOOR = { create: "Create my passkey", enter: "Open with my passkey", leave: "Sign out", left: /^Session closed\./, linkOver: /^This link has already been used/ };
 
 /** Ce que dit alors le tableau : trois secrets créés, deux ouverts, un effacé, aucune erreur, et un site que GitHub n'a jamais vu en ligne. */
-const BOARD = { today: "Today", created: "3 of 3,000", opened: "2 opened", errors: /^No errors today/, verdict: /^Not online yet\./ };
+const BOARD = { today: "Today", created: `3 of ${projectConfig.limits.daily.creations.toLocaleString("en-US")}`, opened: "2 opened", errors: /^No errors today/, verdict: /^Not online yet\./ };
 
 /** Ce que voit un visiteur anglophone quand il envoie des fichiers ensemble, puis quand le destinataire les reçoit. */
 const FILES = {
@@ -431,7 +431,7 @@ async function severalFilesProblem(origin) {
       // En mouvement réduit, sur un téléphone, le cadre se referme d'un coup quand il ne reste qu'un fichier.
       await sender.setViewportSize(PHONE);
       await sender.emulateMedia({ reducedMotion: "reduce" });
-      await sender.goto(new URL("/", origin).href);
+      await sender.goto(creationPage(origin));
       await sender.getByRole("group", { name: FILES.modes }).getByText(FILES.mode, { exact: true }).click();
       const input = sender.getByLabel(FILES.input);
       await input.setInputFiles([sent[0], file("notes.txt", 10)]);
@@ -464,6 +464,7 @@ async function severalFilesProblem(origin) {
  * plus. C'est peut-être l'ordinateur d'un autre, où un onglet fermé se rouvre.
  */
 async function requestProblem(origin) {
+  if (!isPublished("request")) return null;
   const secret = `e2e ${randomBytes(8).toString("hex")}`;
   const press = (page, name) => page.getByRole("button", { name, exact: true }).click();
   const browser = await chromium.launch({ channel: "chrome" });
@@ -530,7 +531,7 @@ if (problems.length > 0) {
 }
 console.log(
   say(
-    "Parcours réussi : fichiers conformes, un texte et un fichier ouverts une fois, puis refusés, un autre secret effacé avant d'être lu, pages lisibles sans JavaScript et muettes avant leur script, visite enregistrée conforme, tableau de bord juste, ouvert par sa seule passkey, trois fichiers arrivés tels quels dans une archive, et une réponse lue par la personne qui l'avait demandée.",
-    "Run passed: files match, a text and a file opened once, then were refused, another secret was erased before being read, pages read without JavaScript and stay blank until their script, the recorded visit matches, the dashboard, opened by its passkey alone, counted right, three files arrived intact in one archive, and an answer was read by the person who had asked for it.",
+    `Parcours réussi : fichiers conformes, un texte et un fichier ouverts une fois, puis refusés, un autre secret effacé avant d'être lu, pages lisibles sans JavaScript et muettes avant leur script, visite enregistrée conforme, tableau de bord juste, ouvert par sa seule passkey, trois fichiers arrivés tels quels dans une archive${isPublished("request") ? ", et une réponse lue par la personne qui l'avait demandée" : ""}.`,
+    `Run passed: files match, a text and a file opened once, then were refused, another secret was erased before being read, pages read without JavaScript and stay blank until their script, the recorded visit matches, the dashboard, opened by its passkey alone, counted right, three files arrived intact in one archive${isPublished("request") ? ", and an answer was read by the person who had asked for it" : ""}.`,
   ),
 );

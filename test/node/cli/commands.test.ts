@@ -10,7 +10,7 @@ import { EXIT } from "../../../src/cli/exit";
 import { ApiError } from "../../../src/client/core/http";
 import { createSecret } from "../../../src/client/features/create/usecases/create-secret";
 import { parseLinkFragment } from "../../../src/crypto";
-import { projectConfig } from "../../../src/project/config";
+import { cliConfig, projectConfig } from "../../../src/project/config";
 import { nextUtcDay } from "../../../src/shared/day";
 import { SITE, type Situation, texts, typeOn } from "../support/command-line";
 import { MemoryRequestServer } from "../support/memory-requests";
@@ -545,7 +545,7 @@ describe("commandes", () => {
   it("donne l'aide sur la sortie standard quand on la demande, à côté quand il manque une commande", async () => {
     expect((await type(["--help"])).terminal.output).toBe(`${texts.help}\n`);
     expect(await type([])).toMatchObject({ exit: EXIT.usage, link: "", said: texts.help });
-    expect((await type(["-V"])).terminal.output).toMatch(/^readonce \d+\.\d+\.\d+\n$/);
+    expect((await type(["-V"])).terminal.output).toBe(`${cliConfig.command} ${cliConfig.version}\n`);
   });
 
   it("ne répète pas une commande inconnue, et refuse une option d'une autre commande", async () => {

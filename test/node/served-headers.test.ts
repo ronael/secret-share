@@ -55,7 +55,7 @@ describe("après une intrusion", () => {
   });
 });
 
-describe("security.txt", () => {
+describe.skipIf(projectConfig.sourceUrl === null && projectConfig.contact.abuse === null)("security.txt", () => {
   const { domain, sourceUrl, contact } = projectConfig;
 
   it("dit où signaler une faille, comme SECURITY.md, à l'adresse que les chercheurs essaient d'abord", () => {

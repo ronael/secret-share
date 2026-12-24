@@ -269,7 +269,7 @@ describe("points mis en mots", () => {
     const line = (check: BoardCheck) => checkLine(check, words).link?.href;
     expect(line({ name: "site", state: "problem", status: 500 })).toBe(`https://${projectConfig.domain}/`);
     expect(line({ name: "tests", state: "problem", url: "https://example.test/1" })).toBe("https://example.test/1");
-    expect(line({ name: "integrity", state: "problem", kind: "late", at: null })).toBe(`${projectConfig.sourceUrl}/actions/workflows/${projectConfig.evidence.dailyCheck}`);
+    expect(line({ name: "integrity", state: "problem", kind: "late", at: null })).toBe(projectConfig.sourceUrl === null ? undefined : `${projectConfig.sourceUrl}/actions/workflows/${projectConfig.evidence.dailyCheck}`);
     expect(line({ name: "contact", state: "problem", expires: 0 })).toBeUndefined();
     expect(line({ name: "site", state: "fine" })).toBeUndefined();
   });

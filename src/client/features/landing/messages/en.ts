@@ -165,7 +165,7 @@ export function landingEn(f: Format): LandingMessages {
       private: "On this site, creating secrets is restricted. You can install your own, on your own Cloudflare account.",
       viewSource: "View the source code",
       terminal: "Check the live version",
-      expected: "If all is well, the answer says that the site matches: its files are the ones you have just built, and two test secrets open there only once.",
+      expected: `If all is well, the answer says that the site matches: its files are the ones you have just built, and ${projectConfig.creation === "public" ? "two test secrets open there only once" : "the page for creating secrets is closed to anyone not admitted"}.`,
     },
     compare: {
       title: "How is it different from Onetime Secret?",

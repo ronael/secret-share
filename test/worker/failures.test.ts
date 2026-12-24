@@ -114,6 +114,7 @@ describe("erreurs du service", () => {
 
   it("ne comprennent aucun refus : le service a fait ce qu'il devait", async () => {
     const secret = await createTextSecret("intact");
+    const open = createWorker({ creation: "public", daily });
     const full = createWorker({ creation: "public", daily: { creations: 0, bytes: daily.bytes } });
     const announce = { tokenHash: randomToken(), ttlSeconds: 3600, size: ENCRYPTED_RECORD_BYTES, partCount: 1 };
     const headers = { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.9" };
@@ -125,7 +126,7 @@ describe("erreurs du service", () => {
       () => call("/api/inconnu"),
       // Le plafond du jour, puis la limite par adresse, que le compteur de Cloudflare tient sans toucher à l'objet du jour.
       () => postJson("/api/new/file", announce, { base: REMOTE, worker: full }),
-      ...Array<() => Promise<CallResult>>(creationsPerMinute + 1).fill(() => postJson("/api/new/file", {}, { base: REMOTE, headers })),
+      ...Array<() => Promise<CallResult>>(creationsPerMinute + 1).fill(() => postJson("/api/new/file", {}, { base: REMOTE, headers, worker: open })),
     ];
     expect(await counted(async () => {
       for (const ask of refusals) statuses.push((await ask()).response.status);

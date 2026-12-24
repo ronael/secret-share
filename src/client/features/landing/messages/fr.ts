@@ -182,7 +182,8 @@ export function landingFr(f: Format) {
       private: "Sur ce site, la création de secrets est réservée. Vous pouvez installer le vôtre sur votre propre compte Cloudflare.",
       viewSource: "Voir le code source",
       terminal: "Vérifier la version en ligne",
-      expected: "Si tout va bien, la réponse dit que le site est conforme\u00a0: ses fichiers sont ceux que vous venez de construire, et deux secrets d'essai ne s'y ouvrent qu'une fois.",
+      /** Création réservée : le contrôle, qui n'a pas de compte, n'essaie aucun secret. */
+      expected: `Si tout va bien, la réponse dit que le site est conforme\u00a0: ses fichiers sont ceux que vous venez de construire, et ${projectConfig.creation === "public" ? "deux secrets d'essai ne s'y ouvrent qu'une fois" : "la page où l'on crée est fermée à qui n'est pas admis"}.`,
     },
     /** Le tableau court. Ses réponses sont dans src/project/comparison.ts. */
     compare: {

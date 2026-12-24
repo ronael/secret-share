@@ -24,7 +24,7 @@ const tool = join(root, "dist/cli", FILE);
 
 describe("paquet de l'outil", () => {
   it("tient en un fichier, qui ne dépend que de Node, avec sa licence et son mode d'emploi", () => {
-    expect(builtFiles("cli")).toEqual(["LICENSE", "README.fr.md", "README.md", "package.json", FILE]);
+    expect(builtFiles("cli")).toEqual(["LICENSE", "README.fr.md", "README.md", "package.json", FILE].toSorted());
     const code = text(`cli/${FILE}`);
     const wanted = [...code.matchAll(/^import\b[^;]*?"([^"]+)";$/gm)].map(([, name = ""]) => name);
     expect(wanted.length).toBeGreaterThan(5);

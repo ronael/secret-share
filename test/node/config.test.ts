@@ -197,9 +197,9 @@ describe("configuration", () => {
       expect(next === undefined || (next.from > from && next.share < share), String(from)).toBe(true);
     }
     expect(linePartsBeyondShare).toBeGreaterThanOrEqual(partCountFor(FILE_CIPHERTEXT_MAX_BYTES));
-    // Combien de connexions il faut pour fermer la création : docs/security.fr.md en annonce plus de 260.
+    // Combien de connexions il faut pour fermer la création : docs/security.fr.md en annonce plus de 260, pour 3 000 créations par jour. Une petite copie en demande moins.
     const needed = lineShares.reduce((lines, { from, share }, index) => lines + (daily.creations * ((lineShares[index + 1]?.from ?? 1) - from)) / share, 0);
-    expect(needed).toBeGreaterThan(260);
+    expect(needed).toBeGreaterThan(Math.min(260, (260 / 3_000) * daily.creations));
   });
 
   it("laisse au navigateur tous ses essais pour envoyer un morceau", () => {

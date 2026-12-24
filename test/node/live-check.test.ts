@@ -8,7 +8,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { afterEach, describe, expect, it } from "vitest";
-import { buildProblem, checkHar, compareToBuild, plainHttpProblem, UNKNOWN_ADDRESS } from "../../scripts/live-check.mjs";
+import { buildProblem, checkHar, compareToBuild, openDoorProblems, plainHttpProblem, UNKNOWN_ADDRESS } from "../../scripts/live-check.mjs";
 import { UNKNOWN_PAGE_FILE } from "../../scripts/pages.mjs";
 import { buildFollowLink, buildLink, buildOwnerLink, buildRequestLink, newMasterSecret } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
@@ -136,6 +136,19 @@ describe("contrôle du site en ligne", () => {
       server?.close();
       expect(await plainHttpProblem(await serve({ "/": "" }, { location }, 301), secure), location).not.toBeNull();
     }
+  });
+});
+
+describe("création réservée, sur le site en ligne", () => {
+  const answers = (status: number) => () => Promise.resolve({ status, headers: new Headers(), bytes: () => Promise.resolve(new Uint8Array()) });
+
+  it("signale une page de création ouverte à tout le monde", async () => {
+    expect(await openDoorProblems(answers(200))).toEqual([expect.stringContaining(projectConfig.paths.create)]);
+  });
+
+  it("ne dit rien quand le Worker la refuse, ni quand Cloudflare Access renvoie ailleurs, où la page ne peut pas aller", async () => {
+    expect(await openDoorProblems(answers(403))).toEqual([]);
+    expect(await openDoorProblems(() => Promise.reject(new TypeError("Failed to fetch")))).toEqual([]);
   });
 });
 

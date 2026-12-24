@@ -19,7 +19,7 @@ import { isPublished, pageTitle, projectConfig, publicPages } from "../../src/pr
 import { built, builtFiles } from "./support/built";
 import { strings, type Texts } from "./support/texts";
 
-const { domain, name: service, pages, locales, fallbackLocale, preview, creation } = projectConfig;
+const { domain, name: service, pages, locales, fallbackLocale, preview, creation, sourceUrl, contact } = projectConfig;
 const address = (path: string) => `https://${domain}${path}`;
 const formatFor = (locale: Locale) => createFormat(locale, regionalTag(locale, []));
 
@@ -71,11 +71,13 @@ describe.each(publicPages())("page $path, sans script", ({ name, locale, path, d
 
 /** Ce que l'accueil ne dit qu'avec son script : les essais, les scènes animées, et ce qui accompagne le formulaire. */
 const NEEDS_SCRIPT = ["demo", "scene", "closing", "hero.learnMore", "hero.receive", "proof.label", "proof.placeholder", "proof.examples", "proof.code", "proof.message", "proof.page", "received.trial", "ask.sample", "files.rounded"];
-/** Ce qui dépend de qui peut créer un secret, de ce que cette instance publie, ou d'un commit connu. */
+/** Ce qui dépend de qui peut créer un secret, de ce que cette instance publie, de son dépôt, de son adresse de signalement, ou d'un commit connu. */
 const ELSEWHERE = [
-  ...(creation === "private" ? ["ask", "footer.create", "footer.request", "hero.facts.free"] : ["footer.createPrivate", "openSource.private", "hero.facts.source"]),
+  ...(creation === "private" ? ["ask", "footer.create", "footer.request", "hero.facts.free", "sentPassword.create", "trust.create"] : ["footer.createPrivate", "openSource.private", "hero.facts.source"]),
   ...(isPublished("compare") ? [] : ["compare", "footer.compare"]),
-  ...(commitOf(fileURLToPath(new URL("../..", import.meta.url))) === null ? ["footer.checked", "footer.version"] : []),
+  ...(sourceUrl === null ? ["hero.viewSource", "proof.once", "proof.daily", "openSource.viewSource", "footer.source", "footer.security", "trust.own.code"] : []),
+  ...(contact.abuse === null ? ["footer.abuse", "legal.publisher.contact", "legal.report", "legal.data.rights", "compare.correction"] : []),
+  ...(sourceUrl === null || commitOf(fileURLToPath(new URL("../..", import.meta.url))) === null ? ["footer.checked", "footer.version"] : []),
 ];
 /** Un lien ou une date posés au milieu d'une phrase la coupent en morceaux. */
 const pieces = (texts: Texts): Texts => texts.flatMap(([path, text]) => text.split(/\{\w+\}/).map((part) => [path, part] as const));
@@ -94,7 +96,7 @@ describe("texte des pages sans script", () => {
     const dictionary = name === "legal" ? legalMessages : compareMessages;
     const texts = pieces(strings(dictionary[locale](formatFor(locale)), name));
     expect(texts.length).toBeGreaterThan(10);
-    expect(texts.filter(([, text]) => !read(path).includes(text))).toEqual([]);
+    expect(texts.filter(([part, text]) => !skipped(part) && !read(path).includes(text))).toEqual([]);
   });
 
   it.each(publicPages().filter(({ name }) => name === "request"))("dit comment se passe une demande ($path)", ({ locale, path }) => {
@@ -113,7 +115,7 @@ describe("texte des pages sans script", () => {
       // Le renvoi à la comparaison ne se lit que si elle est publiée.
       const texts = pieces(strings({ create, own }, name).filter(([part]) => isPublished("compare") || !part.includes("address.compare")));
       expect(texts.length).toBeGreaterThan(20);
-      expect(texts.filter(([, text]) => !article.includes(text))).toEqual([]);
+      expect(texts.filter(([part, text]) => !skipped(part) && !article.includes(text))).toEqual([]);
     },
   );
 
@@ -122,6 +124,12 @@ describe("texte des pages sans script", () => {
     expect(html).not.toMatch(/<\/(?:a|span)><(?:a|span)\b/);
     const text = html.replace(/<[^>]*>/g, " ");
     for (const { late } of Object.values(plainMessages)) expect(text).not.toContain(late.title);
+  });
+
+  it("fait entrer dans le dossier que crée le clone, quel que soit le nom du dépôt", () => {
+    const text = read(pages.home[fallbackLocale].path).replaceAll("</p>", "\n").replace(/<[^>]*>/g, "");
+    const [, source = "", folder] = /git clone (\S+) && cd (\S+)/.exec(text) ?? [];
+    expect(folder).toBe(source.split("/").at(-1));
   });
 
   it.each(publicPages().filter(({ name }) => name === "home" || name === "request"))("explique que la page a besoin de JavaScript, dans chaque langue à une adresse ouverte à toutes ($path)", ({ locale: own, path: here }) => {

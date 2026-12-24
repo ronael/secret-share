@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { cliConfig, projectConfig } from "../src/project/config/index.ts";
 import { say } from "./language.mjs";
-import { sendSecret, stage, visitor } from "./live-check.mjs";
+import { creationPage, sendSecret, stage, visitor } from "./live-check.mjs";
 import { LOCAL, registry, startWorker } from "./local-worker.mjs";
 
 const TOOL = fileURLToPath(new URL(`../dist/cli/${cliConfig.command}.mjs`, import.meta.url));
@@ -152,7 +152,7 @@ async function openOnSite(browser, link, passphrase = null) {
 /** Crée un fichier protégé dans le site ; rend son lien. */
 async function sendFileFromSite(browser, origin, path) {
   const page = await visitor(browser);
-  await page.goto(origin);
+  await page.goto(creationPage(origin));
   await page.getByRole("group", { name: SCREEN.modes }).getByText(SCREEN.file, { exact: true }).click();
   await page.getByLabel(SCREEN.fileLabel).setInputFiles(path);
   await page.getByRole("switch", { name: SCREEN.passphrase }).click();
@@ -193,7 +193,7 @@ async function textFromSite({ browser, origin }) {
 /** Un gros fichier part de l'outil, dont un morceau arrive sans que la réponse revienne ; il s'ouvre dans le site. */
 async function fileToSite({ browser, origin, relay, folder, file, expected }) {
   relay.cuts.push({ path: PATHS.thirdPart, after: 0 });
-  const { stdout } = await toolEnds(EXIT.done, ["send", file], { env: { READONCE_SITE: relay.origin, READONCE_PASSPHRASE: PASSPHRASE } });
+  const { stdout } = await toolEnds(EXIT.done, ["send", file], { env: { [cliConfig.env.site]: relay.origin, [cliConfig.env.passphrase]: PASSPHRASE } });
   check(relay.cuts.length === 0, "l'envoi n'a pas été coupé");
   const page = await openOnSite(browser, stdout.trim().replace(relay.origin, origin), PASSPHRASE);
   const save = page.getByRole("button", { name: SCREEN.save });
@@ -213,8 +213,8 @@ async function fileFromSite({ browser, origin, relay, folder, file, expected }) 
   const taken = join(here, "gros fichier.bin");
   await writeFile(taken, "avant");
   await toolEnds(EXIT.file, ["open", link, "-o", taken]);
-  const env = { READONCE_SITE: relay.origin, READONCE_PASSPHRASE: PASSPHRASE };
-  await toolEnds(EXIT.passphrase, ["open", link], { cwd: here, env: { ...env, READONCE_PASSPHRASE: "raté" } });
+  const env = { [cliConfig.env.site]: relay.origin, [cliConfig.env.passphrase]: PASSPHRASE };
+  await toolEnds(EXIT.passphrase, ["open", link], { cwd: here, env: { ...env, [cliConfig.env.passphrase]: "raté" } });
   check((await stateOf(link)) === "waiting", "status : « waiting » attendu");
 
   relay.cuts.push({ path: PATHS.open, after: 0 }, { path: PATHS.download, after: FILE_BYTES / 3 }, { path: PATHS.download, after: FILE_BYTES / 2 });
