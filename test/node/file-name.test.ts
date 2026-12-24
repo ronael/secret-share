@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { splitFileName } from "../../src/client/design-system/file-name";
 import { isRiskyFile } from "../../src/client/features/open/risky-file";
 import { cleanFileName } from "../../src/crypto";
+import { diskName } from "../../src/shared/disk-name";
 
 describe("nom d'un fichier reçu", () => {
   it("garde l'extension à part, même derrière une longue suite d'espaces", () => {
@@ -20,6 +21,18 @@ describe("nom d'un fichier reçu", () => {
       expect(isRiskyFile(`${hidden}.${extension}`), extension).toBe(true);
       expect(splitFileName(`${hidden}.${extension}`)).toEqual([hidden, `.${extension}`]);
     }
+  });
+
+  it("prend la forme que tout disque accepte : aucun navigateur n'a plus à l'arranger", () => {
+    for (const forbidden of '/\\:*?"<>|') expect(diskName(`facture.exe${forbidden}`), forbidden).toBe("facture.exe_");
+    expect(diskName("Facture.exe\ud800.pdf")).toBe("Facture.exe\ufffd.pdf");
+    for (const name of ["contrat signé (v2).pdf", "Rapport d'été.tar.gz", "plage \ud83c\udf34.jpg", ".bashrc", "日本語"]) expect(diskName(name)).toBe(name);
+  });
+
+  it("se raccourcit sans perdre son extension, ni en gagner une que son auteur n'a pas montrée", () => {
+    expect(diskName(`${"é".repeat(200)}.pdf`)).toBe(`${"é".repeat(118)}.pdf`);
+    expect(diskName(`${"é".repeat(200)}.tar.gz`)).toBe(`${"é".repeat(116)}.tar.gz`);
+    for (const type of [".command", ".zip"]) expect(diskName(`${"a".repeat(240 - type.length)}${type}${"x".repeat(130)}`)).not.toContain(".");
   });
 
   it("prévient d'un fichier qui agit à l'ouverture, quelle que soit la casse, et de rien d'autre", () => {

@@ -552,6 +552,39 @@ describe("écran d'ouverture (store)", () => {
     expect(await send("facture.pdf", "photo.jpg")).toMatchObject({ name: "file-ready", file: { inside: { found: "nothing" } } });
   });
 
+  it("donne à un fichier reçu, dès que son nom arrive, celui que le disque gardera", async () => {
+    // Le navigateur l'arrangerait seul en l'enregistrant : la page aurait jugé et montré un autre nom que le sien.
+    const received: [written: string, kept: string][] = [
+      ["facture.exe?", "facture.exe_"],
+      ["Facture.exe\ud800.pdf", "Facture.exe\ufffd.pdf"],
+      [`${"é".repeat(200)}.pdf`, `${"é".repeat(118)}.pdf`],
+      ["contrat signé (v2).pdf", "contrat signé (v2).pdf"],
+    ];
+    for (const [written, kept] of received) {
+      const header = { name: written, type: "application/pdf", size: 1 };
+      const store = createOpenStore(
+        async () => ({
+          kind: "file",
+          size: 100,
+          download: async (onProgress) => {
+            onProgress(100, header);
+            return { header, blob: new Blob(["x"]), inside: { found: "nothing" } };
+          },
+          received: async () => true,
+        }),
+        false,
+      );
+      const shown = new Set<string>();
+      store.subscribe(({ phase }) => {
+        if (phase.name === "file-downloading" && phase.header !== null) shown.add(phase.header.name);
+        if (phase.name === "file-ready") shown.add(phase.file.header.name);
+      });
+      await store.open();
+      expect(store.get().phase.name).toBe("file-ready");
+      expect([...shown], written.slice(0, 20)).toEqual([kept]);
+    }
+  });
+
   it("livre quand même une archive dont la liste ne se lit pas : la prévenance ne doit rien faire perdre", async () => {
     const server = new MemorySecretServer();
     const files = [sampleFile(100, "facture.pdf"), sampleFile(100, "photo.jpg")];
