@@ -85,7 +85,7 @@ export function answerEn(f: Format): AnswerMessages {
             return "This passkey doesn't belong to this request. Try another one.";
           case "wrong-passphrase":
             if (problem.attemptsLeft === 0) return spent;
-            return `That's not the right passphrase. You have ${problem.attemptsLeft}\u00a0${problem.attemptsLeft > 1 ? "attempts" : "attempt"} left before yours stops working.`;
+            return `That's not the right passphrase. You have ${problem.attemptsLeft}\u00a0${problem.attemptsLeft > 1 ? "attempts" : "attempt"} left before your passphrase stops working.`;
           default:
             return watched(problem.name);
         }

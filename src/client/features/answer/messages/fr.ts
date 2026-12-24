@@ -99,7 +99,7 @@ export function answerFr(f: Format) {
             return "Cette passkey n'est pas celle de cette demande. Essayez avec une autre.";
           case "wrong-passphrase":
             if (problem.attemptsLeft === 0) return spent;
-            return `Ce n'est pas la bonne phrase de passe. Il vous reste ${problem.attemptsLeft}\u00a0${problem.attemptsLeft > 1 ? "essais" : "essai"}, puis la vôtre ne marchera plus.`;
+            return `Ce n'est pas la bonne phrase de passe. Il vous reste ${problem.attemptsLeft}\u00a0${problem.attemptsLeft > 1 ? "essais" : "essai"}, puis votre phrase de passe ne marchera plus.`;
           default:
             return watched(problem.name);
         }

@@ -17,7 +17,7 @@ export function compareEn(): CompareMessages {
       title: "How we did it",
       body: [
         "We read each service's website, documentation and public code. We didn't test any of them, open an account or create a secret.",
-        "When a cell says “Not found,” we looked that day and didn't find it. The messaging app you send a link through has that link too.",
+        "When a cell says “Not found,” we looked that day and didn't find it. “Only people with the link” includes the messaging app you send it through.",
       ],
     },
     correction: {

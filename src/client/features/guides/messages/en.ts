@@ -11,7 +11,7 @@ export function guidesEn(): GuidesMessages {
     sentPassword: {
       title: "Is it safe to send a password by email, text or WhatsApp?",
       intro:
-        "Not really. You both keep a copy of the message, the provider often keeps one too, and some end up in backups. They usually stay until someone deletes them, and deleting yours often leaves theirs in place.",
+        "Not really. You both keep a copy of the message, the provider often keeps one too, and some end up in backups. They usually stay until someone deletes them, and deleting your copy often doesn't delete the other person's.",
       table: {
         caption: "According to each service's official pages",
         corner: "Sent by",
@@ -52,7 +52,7 @@ export function guidesEn(): GuidesMessages {
             channel: "iMessage",
             where: "On each person's Apple devices. With iCloud Backup, Apple can also read it, unless Advanced Data Protection is on.",
             howLong: "No limit. Once deleted, it stays 30\u00a0days in Recently Deleted.",
-            erase: "Unsend it within two minutes. It disappears for them too, if their device runs iOS\u00a016 or later. After that, you only delete your own copy.",
+            erase: "Unsend it within two minutes. It disappears for them too, if their device runs iOS\u00a016 or later. After that, you can only delete your own copy.",
             sources: [
               { label: "Deleting", href: "https://support.apple.com/guide/iphone/iph2c9c4bfcb/ios" },
               { label: "Unsending", href: "https://support.apple.com/guide/iphone/iphe67195653/ios" },
@@ -107,7 +107,7 @@ export function guidesEn(): GuidesMessages {
         steps: [
           "Say it over the phone or in person. Nothing is left in writing. If the password is for a file you emailed, {authority} also advises sharing it another way, such as by phone.",
           "If several of you need it, or need it for a long time, it's best to give everyone their own account, as the {ncsc} advises. If you can't, put it in the shared vault of a password manager app. When you change it, everyone gets the new one. Change it when someone leaves, too.",
-          "In any other case, send a link that opens only once, like the ones from this site or {others}. After it's been read, all that's left in the conversation is a link that no longer works. Choose the shortest duration, and if you add a passphrase, give it over the phone.",
+          "In any other case, send a link that opens only once, like the ones from this site or {others}. After it's been read, all that's left in the conversation is a link that no longer works. Choose the shortest time that works for them, and if you add a passphrase, give it to them over the phone.",
         ],
         others: "another service",
         authority: { label: "Ireland's data protection authority", href: "https://dataprotection.ie/en/dpc-guidance/case-studies/data-breach-notification/disclosure-due-misdirected-email-0" },
@@ -157,7 +157,7 @@ export function guidesEn(): GuidesMessages {
           "Click each row that has just appeared, and read what is sent. It's under “Payload” in Chrome and under “Request” in Firefox.",
         ],
         expected: "You should find neither your text nor the link's key.",
-        ours: "On this site, you'll only see one row, {row}. It contains your encrypted text, the duration you chose and two fingerprints that don't give the key away. The encrypted text is the same size for a word and for a page. The response gives the secret's identifier, which you'll find in the link after “#v1.”. The key comes right after it, and isn't in anything that is sent.",
+        ours: "On this site, you'll see only one row, named {row}. It contains your encrypted text, the duration you chose and two hashes that don't give the key away. The encrypted text is the same size for a word and for a page. The response gives the secret's identifier, which you'll find in the link after “#v1.”. The key comes right after it, and isn't in anything that is sent.",
       },
       code: {
         title: "Compare the site with its published code",
@@ -191,7 +191,7 @@ export function guidesEn(): GuidesMessages {
       },
       keeper: {
         title: "Who runs this site",
-        body: "Behind this “we” is one person, who pays for the site out of their own pocket. They sell nothing, and the site has no ads and no analytics. The {legal} says how to reach them.",
+        body: "Behind this “we” is one person, who pays for the site out of their own pocket. They sell nothing, and the site has no ads and no visitor analytics. The {legal} says how to reach them.",
         legal: "legal notice",
       },
       otherwise: {

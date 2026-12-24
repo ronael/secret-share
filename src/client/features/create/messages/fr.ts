@@ -107,7 +107,7 @@ export function createFr(f: Format) {
           const reopens = f.deadline(nextUtcDay(Date.now()));
           return mode === "text"
             ? `Le service a reçu trop de secrets aujourd'hui. Réessayez ${reopens}.`
-            : `Le service ne prend plus de fichiers aujourd'hui. Réessayez ${reopens}.`;
+            : `Le service ne prend plus de fichiers pour l'instant. Réessayez ${reopens}.`;
         }
         case "line-limit":
           return `Trop de secrets créés aujourd'hui depuis cette connexion. Réessayez ${f.deadline(nextUtcDay(Date.now()))}, ou depuis une autre.`;

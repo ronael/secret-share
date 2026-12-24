@@ -96,7 +96,7 @@ export function followEn(f: Format): FollowMessages {
           return {
             lead: "There's no record left",
             soft: "of this secret.",
-            body: `We keep a record of a secret for ${f.duration(limits.tombstoneSeconds)} after it ends. This one was opened, expired or was erased longer ago than that.`,
+            body: `We keep a note of what happened to a secret, without its content, for ${f.duration(limits.tombstoneSeconds)}. This one was opened, expired or was erased longer ago than that.`,
           };
       }
     },

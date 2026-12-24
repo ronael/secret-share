@@ -42,7 +42,7 @@ export function landingFr(f: Format) {
         },
         {
           title: "Vous envoyez un lien temporaire",
-          body: "Votre destinataire reçoit la clé avec le lien, après le #. Les navigateurs n'envoient jamais cette partie aux sites, donc nous ne la voyons pas. Vous gardez aussi un lien de suivi, pour savoir si l'autre a été ouvert, ou pour tout effacer avant si vous vous êtes trompé de personne.",
+          body: "Votre destinataire reçoit la clé avec le lien, après le #. Les navigateurs n'envoient jamais cette partie aux sites, donc nous ne la voyons pas. Vous gardez aussi un lien de suivi, qui dit si l'autre a été ouvert. Tant qu'il ne l'a pas été, vous pouvez tout effacer si vous vous êtes trompé de personne.",
         },
         {
           title: "Il s'ouvre une seule fois",
@@ -66,7 +66,7 @@ export function landingFr(f: Format) {
     /** Ce que voit la personne qui reçoit le lien. */
     received: {
       title: "Votre destinataire n'a rien à installer",
-      body: "Dites-\u2060lui que le lien vient de vous. Il clique sur un bouton, sans compte, et copie le mot de passe avant de fermer la page. Si elle dit que le lien a déjà servi, changez le mot de passe.",
+      body: "Dites-\u2060lui que le lien vient de vous. Il clique sur un bouton, sans compte, et copie le mot de passe avant de fermer la page. Si la page annonce que le lien a déjà servi, changez le mot de passe.",
       /** L'essai à deux : les mots sont ceux de la vraie page, test/node/i18n.test.ts vérifie l'accord. */
       trial: {
         visitors: { recipient: "Votre destinataire", stranger: "Quelqu'un d'autre qui a le lien" },
@@ -96,7 +96,7 @@ export function landingFr(f: Format) {
       sampleSize: f.size(2_600_000),
       rounded: "taille arrondie à 64\u00a0Ko près",
       chunks: (count: number) =>
-        `Le fichier part en ${count} morceaux de 64\u00a0Ko, chiffrés un par un, et arrive entier. S'il en manque un, ou si quelqu'un en a modifié un, la personne qui l'ouvre en est avertie.`,
+        `Le fichier part en ${count} morceaux de 64\u00a0Ko, chiffrés un par un. S'il en manque un, ou si l'un d'eux a été modifié, la personne qui ouvre le fichier en est avertie.`,
     },
     /** Demander un secret, au lieu de l'envoyer. */
     ask: {
@@ -117,7 +117,7 @@ export function landingFr(f: Format) {
         hash: { label: "empreinte", note: "Sert à vérifier que la personne a bien le lien." },
         follow: { label: "suivi", note: "La même chose pour votre lien de suivi, qui permet d'effacer, pas de lire." },
         content: { label: "contenu", note: "Votre texte chiffré, illisible sans la clé." },
-        attempts: { label: "essais", note: "Le nombre d'erreurs permises sur la phrase de passe." },
+        attempts: { label: "essais", note: "Après ce nombre d'erreurs sur la phrase de passe, le contenu est effacé." },
         expiry: { label: "expiration", note: "Passé ce délai, le contenu est effacé." },
       },
       neverTitle: "Ce qu'il n'aurait pas",
@@ -140,11 +140,11 @@ export function landingFr(f: Format) {
         },
         code: {
           title: "Un pirate modifie ce site",
-          body: "À chaque visite, ce site envoie à votre navigateur le programme qui chiffre. Un pirate qui le modifierait pourrait lire ce que vous envoyez. Un contrôle automatique compare chaque jour ce programme au code public, mais ne verrait pas un piège réservé à quelques visiteurs.",
+          body: "À chaque visite, ce site envoie à votre navigateur le programme qui chiffre. Un pirate qui le modifierait pourrait lire ce que vous envoyez. Un contrôle automatique compare chaque jour ce programme au code public, mais un pirate prudent pourrait lui montrer le bon et vous en envoyer un autre.",
         },
         traces: {
           title: "Notre hébergeur voit votre adresse IP",
-          body: "Cloudflare, qui est américain, voit l'adresse IP et l'heure de chaque visite, comme tout hébergeur. Nous ne les enregistrons pas, et ni lui ni nous ne pouvons lire ce que vous envoyez.",
+          body: "Cloudflare, qui est américain, voit l'adresse IP et l'heure de chaque visite, comme tout hébergeur. Nous ne les enregistrons pas, et ce que vous envoyez est chiffré avant d'arriver chez lui.",
         },
       },
       /** Le chemin vers la page qui en dit plus (`pages.trust`). */
@@ -183,7 +183,7 @@ export function landingFr(f: Format) {
       viewSource: "Voir le code source",
       terminal: "Vérifier la version en ligne",
       /** Création réservée : le contrôle, qui n'a pas de compte, n'essaie aucun secret. */
-      expected: `Si tout va bien, la réponse dit que le site est conforme. Ses fichiers sont ceux que vous venez de construire, et ${projectConfig.creation === "public" ? "deux secrets d'essai ne s'y sont ouverts qu'une fois" : "la page où l'on crée est fermée à qui n'est pas admis"}.`,
+      expected: `Si tout va bien, la réponse dit que le site est conforme. Cela veut dire que ses fichiers sont les mêmes que ceux que vous venez de construire, et que ${projectConfig.creation === "public" ? "deux secrets d'essai ne se sont ouverts qu'une fois chacun" : "la page où l'on crée est fermée à qui n'est pas admis"}.`,
     },
     /** Le tableau court. Ses réponses sont dans src/project/comparison.ts. */
     compare: {

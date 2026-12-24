@@ -110,7 +110,7 @@ export function guidesFr() {
         steps: [
           "Dites-\u2060le au téléphone ou de vive voix. Rien ne reste écrit. Pour le mot de passe d'un fichier envoyé par mail, la {authority} conseille elle aussi de passer par un autre moyen, comme le téléphone.",
           "Si vous êtes plusieurs à vous en servir, ou si c'est pour longtemps, le mieux est un compte par personne, comme le conseille le {ncsc}. Sinon, mettez-\u2060le dans le coffre partagé d'un gestionnaire de mots de passe, une application faite pour ça. Quand vous le changez, tout le monde a le nouveau. Changez-\u2060le aussi quand quelqu'un s'en va.",
-          "Dans les autres cas, envoyez un lien qui ne s'ouvre qu'une fois, comme ceux de ce site ou d'{others}. Après la lecture, il ne reste dans la messagerie qu'un lien qui ne marche plus. Choisissez la durée la plus courte, et si vous ajoutez une phrase de passe, donnez-\u2060la par téléphone.",
+          "Dans les autres cas, envoyez un lien qui ne s'ouvre qu'une fois, comme ceux de ce site ou d'{others}. Après la lecture, il ne reste dans la messagerie qu'un lien qui ne marche plus. Choisissez la durée la plus courte qui laisse à la personne le temps de l'ouvrir, et si vous ajoutez une phrase de passe, donnez-\u2060la par téléphone.",
         ],
         /** `{others}` : le lien vers la comparaison, ou ces mots seuls si elle n'est pas publiée. */
         others: "un autre service",

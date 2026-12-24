@@ -40,8 +40,8 @@ export function createEn(f: Format): CreateMessages {
       asFileName: "secret.txt",
       ttl: "Link lasts",
       passphrase: "Passphrase",
-      passphraseHint: "Optional. It's needed to open the link.",
-      passphraseApart: "Give it over the phone, and don't send it with the link.",
+      passphraseHint: "Optional. Your recipient will need it to open the link.",
+      passphraseApart: "Give it to them over the phone, and don't send it with the link.",
       passphraseShort: `A short passphrase is easy to guess. Use at least ${projectConfig.crypto.passphraseAdvisedLength} characters.`,
       passphrasePlaceholder: "Pick one",
       passphraseSuggest: "Suggest",
@@ -73,7 +73,7 @@ export function createEn(f: Format): CreateMessages {
         case "too-many-files":
           return `A link can hold up to ${limits.archiveMaxFiles} files. If you have more, put them in a .zip file first.`;
         case "folder":
-          return "You can't send a whole folder. Drop the files inside it, or zip the folder first.";
+          return "You can't send a whole folder. Open it and drop its files here, or zip the folder first.";
         case "file-changed":
           return `“${fileName}” has changed, or is no longer where it was. Remove it, then choose it again.`;
         case "passphrase-empty":
@@ -90,7 +90,7 @@ export function createEn(f: Format): CreateMessages {
           const reopens = f.deadline(nextUtcDay(Date.now()));
           return mode === "text"
             ? `The service has received too many secrets today. Try again ${reopens}.`
-            : `The service can't take any more files today. Try again ${reopens}.`;
+            : `The service can't take any more files right now. Try again ${reopens}.`;
         }
         case "line-limit":
           return `Too many secrets created from this connection today. Try again ${f.deadline(nextUtcDay(Date.now()))}, or from another one.`;
@@ -127,7 +127,7 @@ export function createEn(f: Format): CreateMessages {
       file: "File",
       expires: "Expires",
       passphrase: "Passphrase",
-      passphraseApart: "Give it over the phone",
+      passphraseApart: "Give it to them over the phone",
       follow: "Status",
       followAction: "See if it was opened, or erase it",
       shownOnce: "The link is shown only here. Copy it before leaving the page.",

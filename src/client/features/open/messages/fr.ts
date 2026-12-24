@@ -137,7 +137,7 @@ export function openFr(f: Format) {
       copyRefused: "Votre navigateur a refusé la copie. Le texte est sélectionné, copiez-\u2060le à la main.",
     },
     file: {
-      encrypted: "Nom et taille chiffrés",
+      encrypted: "Nom et taille exacte chiffrés",
       /** `size` : la taille chiffrée du fichier, qui allonge le délai. */
       failed: (size: number) =>
         `Le téléchargement s'est arrêté en route. Gardez cette page ouverte et réessayez. Vous avez ${f.duration(receiveWindowSeconds(size))} à partir de l'ouverture du secret.`,

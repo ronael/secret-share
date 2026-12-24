@@ -35,7 +35,7 @@ export function legalFr() {
         "Écrivez à {email}, en français ou en anglais. Donnez le lien entier, ce qui vous semble illégal et pourquoi, votre nom (sauf pour un contenu pédocriminel), et dites que vous le signalez de bonne foi.",
       how: "Une personne lit chaque signalement. Elle détruit le lien sans l'ouvrir, avec son identifiant et sans se servir de sa clé. Vous recevez une réponse quand c'est fait. L'éditeur ne sait pas qui a créé ce lien, et ne peut donc pas prévenir cette personne.",
       answered:
-        "Si vous avez déjà répondu à la demande que vous signalez, l'éditeur ne peut pas retrouver votre secret. Effacez-\u2060le avec votre lien de suivi, et changez ce qu'il contenait.",
+        "Si vous avez déjà répondu à la demande que vous signalez, l'éditeur ne peut pas retrouver votre secret. Effacez-\u2060le avec votre lien de suivi, et changez les mots de passe qu'il contenait.",
       authorities: "Les autorités écrivent à la même adresse.",
     },
     data: {
@@ -43,7 +43,7 @@ export function legalFr() {
       items: [
         {
           term: "Votre secret",
-          text: `Il est chiffré dans votre navigateur. Le serveur ne reçoit jamais la clé, et ne peut donc pas le lire. Il est effacé une fois lu, à son échéance (${Math.max(...ttl.optionsSeconds) / DAY}\u00a0jours au plus), après ${limits.openAttempts}\u00a0phrases de passe fausses, ou quand la personne qui l'a envoyé l'efface.`,
+          text: `Il est chiffré dans votre navigateur, qui n'envoie pas la clé au serveur. Le serveur ne peut donc pas le lire. Il est effacé une fois lu, à son échéance (${Math.max(...ttl.optionsSeconds) / DAY}\u00a0jours au plus), après ${limits.openAttempts}\u00a0phrases de passe fausses, quand la personne qui l'a envoyé l'efface, ou quand l'éditeur l'efface après un signalement.`,
         },
         {
           term: "Votre demande de secret",
@@ -51,7 +51,7 @@ export function legalFr() {
         },
         {
           term: `Une trace de ${limits.tombstoneSeconds / DAY}\u00a0jours`,
-          text: "Pendant ce temps, le serveur retient pourquoi un lien ne marche plus (déjà ouvert, expiré, effacé, annulé, trop d'essais), pour pouvoir l'expliquer à la personne qui l'ouvre. Ensuite, il l'oublie.",
+          text: "Pendant ce temps, le serveur retient pourquoi un lien ne marche plus (déjà ouvert, expiré, effacé, annulé, trop d'essais), pour pouvoir l'expliquer à la personne qui l'ouvre. Ensuite, cette raison est effacée aussi.",
         },
         {
           term: "Des totaux par jour",
@@ -59,7 +59,7 @@ export function legalFr() {
         },
         {
           term: "Votre adresse IP",
-          text: `Elle ne sert que quand vous créez un secret ou une demande, pour limiter chacun à ${limits.creationsPerMinute}\u00a0créations par minute. Cloudflare garde ce décompte une minute, et le service n'écrit votre adresse nulle part. Les jours où il est très utilisé, il garde jusqu'à minuit (UTC) un numéro calculé à partir d'elle, pour qu'une seule connexion ne prenne pas toute la place. Des milliers d'adresses ont le même numéro, et il change chaque jour.`,
+          text: `Elle ne sert que quand vous créez un secret ou une demande, pour limiter chacun à ${limits.creationsPerMinute}\u00a0créations par minute. Cloudflare garde ce décompte une minute, et le service n'écrit votre adresse nulle part. Les jours où il est très utilisé, il garde jusqu'à minuit (UTC) un numéro calculé à partir d'elle, pour qu'une seule connexion n'épuise pas la limite du jour. Des milliers d'adresses ont le même numéro, et il change chaque jour.`,
         },
         {
           term: "Rien d'autre",

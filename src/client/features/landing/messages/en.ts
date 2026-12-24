@@ -36,7 +36,7 @@ export function landingEn(f: Format): LandingMessages {
         },
         {
           title: "You send a one-\u2060time link",
-          body: "Your recipient gets the key with the link, after the #. Browsers never send that part to a site, so we never see it. You also get a status link, where you can see if the first one has been opened, or erase everything before that if you picked the wrong person.",
+          body: "Your recipient gets the key with the link, after the #. Browsers never send that part to a site, so we don't see it. You also get a status link, where you can see if the first one has been opened. Until it has, you can erase everything if you picked the wrong person.",
         },
         {
           title: "It opens only once",
@@ -87,7 +87,7 @@ export function landingEn(f: Format): LandingMessages {
       sampleSize: f.size(2_600_000),
       rounded: "size rounded up to the next 64\u00a0KB",
       chunks: (count: number) =>
-        `The file leaves in ${count} pieces of 64\u00a0KB, encrypted one by one, and arrives whole. If one is missing, or if someone has changed one, the person opening it is told.`,
+        `The file is sent in ${count} pieces of 64\u00a0KB, each encrypted separately. If one is missing or has been changed, the person opening the file is told.`,
     },
     ask: {
       title: "Waiting for someone to send you a password?",
@@ -101,14 +101,14 @@ export function landingEn(f: Format): LandingMessages {
     },
     server: {
       title: "What a hacker would find on our server",
-      record: "They couldn't read any secrets. This is all we store for an unread text",
+      record: "They couldn't read any secrets. This is all we store for a password nobody has read yet",
       rows: {
         id: { label: "identifier", note: "Picked at random, it says nothing about the content." },
-        hash: { label: "fingerprint", note: "Used to check that the person really has the link." },
+        hash: { label: "hash", note: "Used to check that the person really has the link." },
         follow: { label: "status", note: "The same for your status link, which can erase but not read." },
         content: { label: "content", note: "Your encrypted text, unreadable without the key." },
-        attempts: { label: "attempts", note: "How many wrong passphrases are allowed." },
-        expiry: { label: "expiry", note: "After this time, the content is erased." },
+        attempts: { label: "attempts", note: "After that many wrong passphrases, the content is erased." },
+        expiry: { label: "expiration", note: "After this time, the content is erased." },
       },
       neverTitle: "What they wouldn't get",
       never: ["Your text in readable form", "The name, type and exact size of a file", "The key, since it's in the link", "The passphrase, if you set one"],
@@ -125,11 +125,11 @@ export function landingEn(f: Format): LandingMessages {
         },
         code: {
           title: "A hacker changes this site",
-          body: "On every visit, this site sends your browser the code that does the encrypting. A hacker who changed it could read what you send. An automated check compares it with the public code every day, but wouldn't catch a version sent to just a few visitors.",
+          body: "On every visit, this site sends your browser the code that does the encrypting. A hacker who changed it could read what you send. An automated check compares it with the public code every day, but a careful hacker could show it the right version and send you a different one.",
         },
         traces: {
           title: "Our host sees your IP address",
-          body: "Cloudflare, an American company, sees the IP address and time of every visit, as any host does. We don't record them, and neither of us can read what you send.",
+          body: "Cloudflare, an American company, sees the IP address and time of every visit, as any host does. We don't record them, and what you send is encrypted before it reaches either of us.",
         },
       },
       trust: "Who runs this site, and how to check it",
@@ -144,7 +144,7 @@ export function landingEn(f: Format): LandingMessages {
       message: {
         label: "A message",
         short: "Message",
-        text: "The door code is 4821B. The garage keys are with the neighbor, ring before eight.",
+        text: "The door code is 4821B. The garage keys are with the neighbor, stop by before eight.",
       },
       page: { label: "A page", short: "Page" },
       unpadded: (size: string) => `If we didn't pad your text, it would receive ${size} and know exactly how long it is.`,
@@ -165,7 +165,7 @@ export function landingEn(f: Format): LandingMessages {
       private: "On this site, creating secrets is restricted. You can install your own, on your own Cloudflare account.",
       viewSource: "View the source code",
       terminal: "Check the live version",
-      expected: `If all goes well, the output says the site matches. Its files are the ones you just built, and ${projectConfig.creation === "public" ? "two test secrets opened there only once" : "the page for creating secrets is closed to anyone not admitted"}.`,
+      expected: `If all goes well, the output says the site matches. That means its files are the same as the ones you just built, and that ${projectConfig.creation === "public" ? "two test secrets each opened only once" : "the page for creating secrets is closed to anyone not admitted"}.`,
     },
     compare: {
       title: "How is it different from Onetime Secret?",

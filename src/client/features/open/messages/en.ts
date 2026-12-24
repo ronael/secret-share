@@ -107,7 +107,7 @@ export function openEn(f: Format): OpenMessages {
       copyRefused: "Couldn't copy the text. It's selected, so you can copy it yourself.",
     },
     file: {
-      encrypted: "Name and size encrypted",
+      encrypted: "Name and exact size encrypted",
       failed: (size: number) =>
         `The download stopped partway through. Keep this page open and try again. You have ${f.duration(receiveWindowSeconds(size))} from the moment you opened the secret.`,
       risky: "This type of file can be dangerous. Only open it if you were expecting it.",

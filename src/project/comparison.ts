@@ -98,8 +98,8 @@ export const SERVICES: readonly Service[] = [
         source: `${OUR_CODE}/src/worker/secret-box.ts#L346-L382`,
       },
       drop: {
-        fr: "La même page peut réessayer pendant 15\u00a0minutes",
-        en: "The same page can try again for 15\u00a0minutes",
+        fr: "La même page peut réessayer pendant au moins 15\u00a0minutes",
+        en: "The same page can try again for at least 15\u00a0minutes",
         source: `${OUR_CODE}/docs/security.md?plain=1#L9`,
       },
       preview: {
@@ -288,7 +288,7 @@ export const SERVICES: readonly Service[] = [
       },
       record: {
         fr: "Depuis 2011, et l'éditeur cite des audits dont nous n'avons pas trouvé le rapport",
-        en: "Since 2011, and the publisher mentions audits whose report we didn't find",
+        en: "Since 2011, and the publisher mentions audits, but we didn't find the reports",
         source: "https://docs.pwpush.com/docs/faq/trust-security/",
         short: { fr: "Depuis 2011", en: "Since 2011" },
       },
@@ -628,7 +628,7 @@ export const ELSEWHERE: readonly { name: string; url: string; facts: readonly Fa
       },
       {
         fr: "Un téléchargement n'est compté que si le fichier est parti en entier",
-        en: "A download counts only once the whole file has been sent",
+        en: "A download doesn't count until the whole file has been sent",
         source: `${SEND_CODE}/server/routes/download.js#L22-L38`,
       },
     ],

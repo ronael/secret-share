@@ -111,7 +111,7 @@ export function followFr(f: Format) {
           return {
             lead: "Il ne reste aucune trace",
             soft: "de ce secret.",
-            body: `Nous gardons la trace d'un secret pendant ${f.duration(limits.tombstoneSeconds)} après sa fin. Celui-\u2060ci a été ouvert, a expiré ou a été effacé il y a plus longtemps.`,
+            body: `Pendant ${f.duration(limits.tombstoneSeconds)}, nous gardons une trace de ce qui est arrivé à un secret, sans son contenu. Celui-\u2060ci a été ouvert, a expiré ou a été effacé il y a plus longtemps.`,
           };
       }
     },
