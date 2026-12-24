@@ -46,8 +46,8 @@ export interface Files {
   /** Peut-on écrire `bytes` octets dans ce dossier ou ce tube, ou à la place de ce fichier ? Null si oui. */
   noRoom(path: string, bytes: number): Promise<NoRoom | null>;
   /**
-   * Écrit un fichier, que seule la personne peut lire ; sous Windows, il prend les droits de son
-   * dossier. Faux si la place est prise ; avec `replace`, seulement si elle l'est par un autre compte.
+   * Écrit un fichier, que seule la personne peut lire (sous Windows, Node ne sait pas en changer les
+   * droits). Faux si la place est prise ; avec `replace`, seulement si elle l'est par un autre compte.
    * Un échec ne laisse pas derrière lui un fichier à moitié écrit.
    */
   save(path: string, content: Blob, replace: boolean): Promise<boolean>;

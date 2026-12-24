@@ -28,7 +28,7 @@ readonce open 'https://readoncesecret.com/#v1…' -o .env    # writes it to that
 
 Before opening anything, the tool checks that the secret is still waiting and that there is room to write it. It never replaces a file unless you agree, or add `--force`. It names a received file after the name it was sent with, minus anything that could make it leave the folder. The server erases its copy of a file only once it is on your disk. If the connection drops in the middle, the tool waits and resumes.
 
-Only your account can read the file the tool writes, even when it replaces one that other accounts could read. The tool also refuses to write into a file or a pipe that belongs to another account.
+Only your account can read the file the tool writes, even when it replaces one that other accounts could read. The tool also refuses to write into a file or a pipe that belongs to another account. With `> file`, however, the terminal creates the file, and other accounts can sometimes read it: prefer `-o`. On Windows, the tool can neither tell who owns a file nor change its permissions: a new file has those of its folder, and a replaced file keeps its own. There, choose a folder that only you can read, such as your user folder.
 
 ## Ask for a secret
 
@@ -55,7 +55,7 @@ key=$(readonce request --wait -o -) &&
 
 ## Give a key to an agent
 
-An AI agent working in your terminal sometimes needs an API key or a password. If you paste the key into the conversation, it stays there, and goes with it to the company that runs the agent. Have it run `readonce request --wait -o key.txt` instead, and pass on to you the link that appears. You open it in your browser and paste the key there: it arrives encrypted and is written to `key.txt`, which only your account can read, without being shown in the terminal. In a git repository, pick a file that git ignores.
+An AI agent working in your terminal sometimes needs an API key or a password. If you paste the key into the conversation, it stays there, and goes with it to the company that runs the agent. Have it run `readonce request --wait -o key.txt` instead, and pass on to you the link that appears. You open it in your browser and paste the key there: it arrives encrypted and is written to `key.txt`, which only your account can read (on Windows, that depends on the folder), without being shown in the terminal. In a git repository, pick a file that git ignores.
 
 The key is then not in the conversation, but the agent can still read it in that file, because it has the same rights as you on this computer. Without `-o`, the key goes to standard output, and so into the conversation. Give it a key limited to what it has to do, and revoke it when it is done.
 
