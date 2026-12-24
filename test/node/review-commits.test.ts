@@ -52,9 +52,15 @@ function branch(name: string, from = "main") {
 }
 
 /** La copie que lancent les hooks : elle ne dépend pas de la branche extraite, qui peut ne pas l'avoir. */
-function review(args: string[], { input = "", approved = "" } = {}) {
+function review(args: string[], { input = "", approved = "", node = process.versions.node } = {}) {
   const script = join(folder, ".git/hooks/review-commits.mjs");
-  const { status, stdout, stderr } = spawnSync(process.execPath, [script, ...args], { cwd: folder, encoding: "utf8", input, env: { ...ENV, OWNER_APPROVED: approved } });
+  const version = `Object.defineProperty(process, "versions", { value: { ...process.versions, node: "${node}" } });`;
+  const { status, stdout, stderr } = spawnSync(process.execPath, [`--import=data:text/javascript,${encodeURIComponent(version)}`, script, ...args], {
+    cwd: folder,
+    encoding: "utf8",
+    input,
+    env: { ...ENV, OWNER_APPROVED: approved },
+  });
   return { status, said: stdout + stderr };
 }
 
@@ -322,6 +328,16 @@ describe("commits", () => {
   });
 });
 
+describe("un Node qui ne sait pas dire à un script qu'on le lance", () => {
+  it.each(["20.19.0", "22.17.1", "23.11.1", "24.1.0"])("ne passe pas pour une relecture sans défaut : %s", (node) => {
+    expect(review(["--staged"], { node })).toMatchObject({ status: 1, said: expect.stringContaining(`Node ${node} ne convient pas`) });
+  });
+
+  it.each(["22.18.0", "24.2.0", "25.0.0"])("laisse relire tous les autres : %s", (node) => {
+    expect(review(["--staged"], { node })).toEqual({ status: 0, said: "" });
+  });
+});
+
 describe("push", () => {
   /** Ce que git donne au hook : la référence d'ici, son commit, celle de GitHub, et ce qu'elle vaut. */
   const line = (sha: string, ref: string, before = NOBODY) => `refs/heads/x ${sha} ${ref} ${before}\n`;
@@ -343,6 +359,13 @@ describe("push", () => {
     expect(review(["--push"], { input: refused[0] ?? "", approved: "oui, pousse" })).toMatchObject({ status: 0 });
     // Un effacement permis : il n'y a rien à contrôler.
     expect(review(["--push"], { input: refused[1] ?? "", approved: "oui, efface-la" })).toMatchObject({ status: 3 });
+  });
+
+  it("ne laisse pas main reculer, quoi qu'on dise : une vieille version passerait pour la dernière", () => {
+    const [head, older] = [git("rev-parse", "HEAD"), git("rev-parse", "main")];
+    expect(review(["--push"], { input: line(older, "refs/heads/main", head), approved: "oui, pousse" })).toMatchObject({ status: 1, said: expect.stringContaining("main reculerait") });
+    // Ailleurs, chacun récrit sa propre branche.
+    expect(review(["--push"], { input: line(older, "refs/heads/pousse", head) }).said).not.toContain("reculerait");
   });
 
   it("ne laisse partir ni s'effacer aucune étiquette deploy-…, quoi qu'on dise : GitHub les pose", () => {

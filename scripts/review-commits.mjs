@@ -408,6 +408,14 @@ function reviewPush(input) {
     const refused = ownerProblem({ localSha, remoteRef });
     if (refused !== null) result.problems.push(refused);
     if (NOBODY.test(localSha)) continue;
+    if (remoteRef === PROTECTED && !NOBODY.test(remoteSha) && git("merge-base", "--is-ancestor", remoteSha, localSha) === null) {
+      result.problems.push(
+        say(
+          "main reculerait : des commits déjà publiés en sortiraient, et une vieille version repasserait pour la dernière. Défaites plutôt un commit avec « git revert »",
+          "main would go backwards: commits already published would leave it, and an old version would pass for the latest. Undo a commit with `git revert` instead",
+        ),
+      );
+    }
     result.problems.push(...tagProblems(localSha, remoteRef, privateWords()));
     const range = publishedBy(localSha, remoteSha);
     if (lines(git("rev-list", "--max-count=1", ...range)).length === 0) continue;
