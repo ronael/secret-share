@@ -23,8 +23,8 @@ describe("dérivation des clés", () => {
   it("donne toujours les mêmes valeurs pour un même secret maître (vecteur figé)", async () => {
     const keys = await deriveSecretKeys(MASTER);
     // Valeurs figées : si elles changent, les liens déjà envoyés ne s'ouvrent plus.
-    expect(keys.token).toMatchInlineSnapshot(`"ss5XQV5_uAncErrpTEHQY-AweEqH0k8FRn4fra20CqY"`);
-    expect(keys.tokenHash).toMatchInlineSnapshot(`"G2-6cYrEdwxx0QzzXa8mxZenLom5T9_oK_ESdJoBIKM"`);
+    expect(keys.token).toBe("ss5XQV5_uAncErrpTEHQY-AweEqH0k8FRn4fra20CqY");
+    expect(keys.tokenHash).toBe("G2-6cYrEdwxx0QzzXa8mxZenLom5T9_oK_ESdJoBIKM");
     expect(isToken(keys.token)).toBe(true);
     expect(isToken(keys.tokenHash)).toBe(true);
   });

@@ -30,7 +30,7 @@ describe("texte chiffré", () => {
   it("donne la même taille chiffrée à tous les textes, du plus court au plus long", async () => {
     const keys = await freshKeys();
     for (const text of ["", "4821", "x".repeat(1021), "é".repeat(20_000)]) {
-      expect(await encryptText(keys, text)).toHaveLength(TEXT_CIPHERTEXT_BYTES);
+      expect(await encryptText(keys, text)).toHaveLength(65_564);
     }
   });
 

@@ -263,12 +263,8 @@ describe("liens d'une demande", () => {
     const toSend = new URL(buildRequestLink(ORIGIN, request)).hash;
     const toKeep = new URL(buildOwnerLink(ORIGIN, owner)).hash;
     // Valeurs figées : si elles changent, les liens déjà envoyés ne marchent plus.
-    expect([toSend, toKeep]).toMatchInlineSnapshot(`
-      [
-        "#d1.4DMitiiOCu-ef8XwyqDKQw.AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8.GFv6",
-        "#r1.4DMitiiOCu-ef8XwyqDKQw.AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8.KbBj",
-      ]
-    `);
+    expect(toSend).toBe("#d1.4DMitiiOCu-ef8XwyqDKQw.AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8.GFv6");
+    expect(toKeep).toBe("#r1.4DMitiiOCu-ef8XwyqDKQw.AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8.KbBj");
     expect(parseRequestFragment(toSend)).toEqual(request);
     expect(parseOwnerFragment(toKeep.slice(1))).toEqual(owner);
     expect(parseOwnerFragment(toSend)).toBeNull();
