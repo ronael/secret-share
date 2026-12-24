@@ -16,12 +16,12 @@ import { WaitingCard } from "./WaitingCard";
 
 type RequestPhase = Start | Waiting | AskEnd;
 
-export function headingFor(phase: RequestPhase, fresh: boolean, t: AskMessages): { step: string; lead: string; soft: string } {
+export function headingFor(phase: RequestPhase, fresh: boolean, t: AskMessages): { step: string; quiet?: true; lead: string; soft: string } {
   switch (phase.name) {
     case "start":
       return { step: "start", lead: t.start.lead, soft: t.start.soft };
     case "waiting":
-      return fresh ? { step: "ready", ...t.ready } : { step: "waiting", ...t.waiting };
+      return fresh ? { step: "ready", ...t.ready } : { step: "waiting", quiet: true, ...t.waiting };
     default: {
       const { lead, soft } = t.end(phase);
       return { step: phase.name === "gone" ? phase.reason : phase.name, lead, soft };
@@ -44,12 +44,11 @@ export interface RequestScreenProps {
 /** Une demande, de sa création à sa fin : la même carte dit d'abord ce qui va se passer, puis porte le lien. */
 export function RequestScreen({ store, phase, fresh, kept, adding, announce }: RequestScreenProps) {
   const t = useMessages(askMessages);
-  const { step, lead, soft } = headingFor(phase, fresh, t);
   const live = phase.name === "start" || phase.name === "waiting";
   const card = live ? "demande" : "fin";
   return (
     <section aria-labelledby="demande-titre">
-      <StepHeading step={step} id="demande-titre" lead={lead} soft={soft} focusOnMount={announce} />
+      <StepHeading {...headingFor(phase, fresh, t)} id="demande-titre" focusOnMount={announce} />
       <div className="mt-8 sm:mt-10">
         {/* De la création à l'attente, la carte suit elle-même sa hauteur : deux mouvements l'un sur l'autre couperaient son ombre. */}
         <AutoHeight step={card}>
