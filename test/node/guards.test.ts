@@ -320,9 +320,11 @@ describe("garde-fous : le linter, les types et les tests", () => {
   });
 
   describe("le linter mord", () => {
-    // Un fichier sans rien d'abord : SonarJS ne lisait que les imports du premier (scripts/sonarjs-for-oxlint.mjs).
+    // SonarJS gardait les imports du premier fichier lu pour tous les autres (scripts/sonarjs-for-oxlint.mjs), et
+    // l'ordre de lecture change d'une fois à l'autre. « a » et « e » font donc le même tirage : dans un fichier qui
+    // importe du chiffrement, c'est une faute, et sinon, non. Que l'un ou l'autre soit lu d'abord, un mélange se voit.
     const files = {
-      "a.ts": "export const a = 1;\n",
+      "a.ts": "export const roll = Math.random();\n",
       "b.test.ts": `import { expect, it } from "vitest";
 it("ne vérifie rien", () => {});
 it.only("isole", () => { expect([1].length).toBe(1); });
@@ -339,6 +341,7 @@ export const tell = (link: string) => { console.log(link); };
 request({ hostname: "x.example", rejectUnauthorized: false });
 `,
       "d.tsx": "export const Page = ({ html }: { html: string }) => <div dangerouslySetInnerHTML={{ __html: html }} />;\n",
+      "e.ts": 'import "node:crypto";\nexport const roll = Math.random();\n',
     };
     const folder = mkdtempSync(join(tmpdir(), "linter-"));
     let said = "";
@@ -361,8 +364,13 @@ request({ hostname: "x.example", rejectUnauthorized: false });
       ["c.ts", "sonarjs(unverified-certificate)"],
       ["c.ts", "eslint(no-console)"],
       ["d.tsx", "react(no-danger)"],
+      ["e.ts", "sonarjs(pseudo-random)"],
     ])("dans %s : %s", (file, rule) => {
       expect(said.split("\n").filter((line) => line.includes(file) && line.includes(rule))).not.toEqual([]);
+    });
+
+    it("ne prête pas à un fichier les imports d'un autre", () => {
+      expect(said.split("\n").filter((line) => line.includes("a.ts"))).toEqual([]);
     });
   });
 

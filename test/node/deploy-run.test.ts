@@ -34,7 +34,7 @@ case "$*" in
   # Quelqu'un d'autre a lancé le même workflow au même moment : le sien est le plus récent.
   "run list"*passkey.yml*) [ -e "$BENCH/lance" ] && echo '[{"databaseId":8,"url":"https://github.example/autre","displayTitle":"Passkey link autre"},{"databaseId":9,"url":"https://github.example/9","displayTitle":"Passkey link '"$(cat "$BENCH/lance")"'"}]' || echo '[]' ;;
   "run list"*) [ -e "$BENCH/lance" ] && echo '[{"databaseId":9,"url":"https://github.example/9","displayTitle":"Deploy"}]' || echo '[]' ;;
-  "run view 9 "*) echo '{"status":"completed","conclusion":"success"}' ;;
+  "run view "[89]" "*) echo '{"status":"completed","conclusion":"success"}' ;;
   "run view"*) printf '%s' "$CI_JOBS" ;;
   "run download"*) while [ $# -gt 0 ]; do [ "$1" = --dir ] && cp "$BENCH"/ci/*.json "$2"; shift; done ;;
   "workflow run"*) printf '%s' "$*" | sed 's/.*setting=//' > "$BENCH/lance" ;;
@@ -131,6 +131,8 @@ function deploy(args: string[] = ["--ci"], changed: Record<string, string> = {},
   const { status, stdout, stderr } = spawnSync(process.execPath, [script, ...args], {
     cwd: copy,
     encoding: "utf8",
+    // Un script qui attend une approbation l'attendrait une heure : ici, une faute doit se voir tout de suite.
+    timeout: 60_000,
     env: {
       ...QUIET,
       PATH,
