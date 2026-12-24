@@ -233,21 +233,25 @@ export const dashboardConfig = {
 } as const;
 
 /**
- * Mise en production (scripts/deploy.mjs). Le navigateur n'importe pas cet
- * objet : il reste hors du code servi.
+ * Mise en production (scripts/deploy.mjs, .github/workflows/deploy.yml). Le navigateur
+ * n'importe pas cet objet : il reste hors du code servi.
  */
 export const deployConfig = {
-  /** Dépôt GitHub « propriétaire/nom » dont la CI doit être verte. */
+  /** Dépôt GitHub « propriétaire/nom » d'où part la mise en ligne, et dont la CI doit être verte. */
   githubRepo: "ronael/secret-share" as string | null,
-  /** Empreinte complète de la clé GPG qui signe chaque étiquette deploy-… (publique par nature). */
-  signingKeyFingerprint: "00551BF996DFC328C84943D7DFB25E0E323255A3",
+  /** Le workflow qui met en ligne, et celui qui donne au tableau de bord le lien d'une passkey. */
+  workflow: "deploy.yml",
+  passkeyWorkflow: "passkey.yml",
   /**
-   * Identité sans adresse de cette clé, la seule publiée dans `publicKeyFile` : le
-   * contrôle quotidien vérifie la signature des étiquettes sans rien publier de qui
-   * la détient. Une clé réservée aux mises en ligne n'en porte pas d'autre.
+   * L'environnement GitHub qui garde le jeton Cloudflare. Il ne le donne qu'à ces deux workflows,
+   * sur main, après l'approbation de la personne qui tient le service.
    */
-  signingKeyIdentity: "secret-share deploy",
+  environment: "production",
+  /**
+   * Jusqu'au 24 décembre 2026, la mise en ligne partait d'un Mac et signait son étiquette deploy-…
+   * avec cette clé GPG, dont la clé publique est dans `publicKeyFile`. Le script de mise en ligne
+   * et le contrôle quotidien reconnaissent encore ces étiquettes-là.
+   */
+  signingKeyFingerprint: "00551BF996DFC328C84943D7DFB25E0E323255A3",
   publicKeyFile: ".github/deploy-key.asc",
-  /** Entrée du trousseau macOS qui contient le jeton Cloudflare de déploiement. */
-  keychainService: "secret-share-deploy",
 } as const;

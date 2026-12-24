@@ -1,7 +1,7 @@
 # Contrôles de chaque commit : types, linter, tests (Node et runtime Cloudflare), construction,
 # puis le parcours d'un secret dans Chrome. Sur main, GitHub signe ensuite l'empreinte de
 # chaque fichier construit.
-# La CI ne déploie rien : la mise en ligne part du Mac (scripts/deploy.mjs), qui
+# La CI ne déploie rien : la mise en ligne (deploy.yml, lancée à la main puis approuvée)
 # vérifie qu'elle est verte et que ses fichiers construits sont identiques.
 # Linux seulement : aucun job macOS ou Windows.
 name: Checks

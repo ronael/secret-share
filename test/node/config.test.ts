@@ -22,6 +22,11 @@ function readWranglerConfig(file = "wrangler.jsonc"): Record<string, unknown> {
   return JSON.parse(withoutComments) as Record<string, unknown>;
 }
 
+/** Un workflow de GitHub, tel qu'il est écrit. */
+function readWorkflow(file: string): string {
+  return readFileSync(new URL(`../../.github/workflows/${file}`, import.meta.url), "utf8");
+}
+
 const MIB = 1024 * 1024;
 
 describe("configuration", () => {
@@ -144,18 +149,32 @@ describe("configuration", () => {
     expect(projectConfig.limits.sendsPerPart).toBeGreaterThan(SEND_ATTEMPTS);
   });
 
-  it("épingle une clé de signature complète pour les déploiements", () => {
+  it("épingle la clé complète des mises en ligne signées d'avant GitHub", () => {
     // Une empreinte complète (40 caractères), jamais un identifiant court qu'on peut contrefaire.
     expect(deployConfig.signingKeyFingerprint).toMatch(/^[0-9A-F]{40}$/);
-    expect(deployConfig.keychainService).not.toBe("");
-    // L'identité publiée avec la clé ne porte aucune adresse.
-    expect(deployConfig.signingKeyIdentity).not.toContain("@");
   });
 
-  it("vérifie chaque jour les étiquettes avec la même clé que le déploiement", () => {
-    const workflow = readFileSync(new URL("../../.github/workflows/integrity.yml", import.meta.url), "utf8");
+  it("vérifie chaque jour les étiquettes avec la même clé et le même workflow que la mise en ligne", () => {
+    const workflow = readWorkflow("integrity.yml");
     expect(workflow).toContain(`SIGNING_KEY: ${deployConfig.signingKeyFingerprint}`);
     expect(workflow).toContain(`gpg --batch --quiet --import ${deployConfig.publicKeyFile}`);
+    expect(workflow).toContain(`actions/workflows/${deployConfig.workflow}/runs`);
+    expect(workflow).toContain(`.name == "${deployConfig.environment}"`);
+  });
+
+  it("ne donne le jeton Cloudflare qu'à une seule étape, lancée à la main, sur main, après approbation", () => {
+    for (const file of [deployConfig.workflow, deployConfig.passkeyWorkflow]) {
+      const workflow = readWorkflow(file);
+      // Lancé à la main seulement : ni par un commit, ni par une demande de fusion, ni par l'horloge.
+      expect(workflow, file).toMatch(/^on:\n {2}workflow_dispatch:/m);
+      expect(workflow, file).not.toMatch(/^ {2}(push|pull_request\w*|schedule|workflow_run):/m);
+      expect(workflow, file).toContain(`environment: ${deployConfig.environment}`);
+      expect(workflow, file).toContain("if: github.ref == 'refs/heads/main'");
+      // Le jeton n'entre que dans une étape, et aucun clone ne garde d'accès au dépôt.
+      expect(workflow.match(/secrets\.CLOUDFLARE_API_TOKEN/g), file).toHaveLength(1);
+      expect(workflow, file).toContain("\npermissions:\n  contents: read\n");
+      expect(workflow.match(/persist-credentials: false/g)?.length, file).toBe(workflow.match(/uses: actions\/checkout@/g)?.length);
+    }
   });
 
   it("ne donne le droit de signer qu'au job qui ne lance ni le code du dépôt, ni ses dépendances", () => {

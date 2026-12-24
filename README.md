@@ -52,11 +52,10 @@ The site opens at <http://localhost:8787>, with the creation form at the top of 
 
 The build is reproducible: from the same commit, anyone gets exactly the same bytes. The footer shows that commit; so start from a clone of the repository, not from a ZIP archive, which does not know it. `dist/manifest.json` lists the hash of every file served, the CI publishes its own on every commit, and `pnpm live-check https://<domain>` compares a live site with your build in Google Chrome, file by file, security headers included, then creates a test secret there, opens it and checks its status. `pnpm e2e` runs the same check on a local Worker; the CI runs it on every commit. This check sees a mistake or a crude change, not a careful attacker: [docs/security.md](docs/security.md#the-limits) explains why. To check what your own browser received, on a visit nothing tells apart from any other, `pnpm live-check --har export.har` compares the Network tab's HAR export with the build, offline; [docs/security.md](docs/security.md#check-your-own-visit) explains how to make the export.
 
-To verify the live version, build the latest deployment, not `main`, which may have moved on since. Every deployment carries a signed `deploy-…` tag; the public key that verifies it is in `.github/deploy-key.asc`:
+To verify the live version, build the latest deployment, not `main`, which may have moved on since. Every deployment leaves a `deploy-…` tag, created once the live site is checked, and its run of the “Deploy” workflow, in the Actions tab, says who approved it. The tags from before 24 December 2026 are signed, with the public key in `.github/deploy-key.asc`. To compare the site with the latest deployment:
 
 ```bash
 tag=$(git describe --tags --match 'deploy-*' --abbrev=0)
-gpg --import .github/deploy-key.asc && git verify-tag "$tag"
 git checkout "$tag" && pnpm install --frozen-lockfile && pnpm live-check https://<domain>
 ```
 
@@ -84,43 +83,19 @@ Everything that defines the application (name, languages, durations, limits, enc
 
 ## Host your own instance
 
-Deployment starts from your own machine, and its script speaks your system's language, English or French. No secret is in the repository: the Cloudflare token lives in the macOS keychain. On another platform, adapt `cloudflareEnv` in `scripts/cloudflare.mjs` to your secret manager.
+Deployment runs on GitHub, after your approval, which you can give from your phone. No secret is in the repository: the Cloudflare token lives only in the repository's `production` environment, which gives it only to a workflow started on `main`, once you have approved it. The scripts speak your system's language, English or French.
 
 1. Create a Cloudflare account dedicated to the service, with an email address used only for it, a passkey and two-factor authentication. The free plan is enough to start: [docs/security.md](docs/security.md#open-to-everyone) says what it allows.
 2. Buy the domain in that account, or add its zone. In the zone's settings, turn off everything that rewrites pages or adds something to them: Email Address Obfuscation, Automatic HTTPS Rewrites, Rocket Loader, Web Analytics, Zaraz, Bot Fight Mode, Speed Brain, and Network Error Logging, which makes the visitors' browser send reports to Cloudflare. The integrity check would fail otherwise, and that is on purpose. Turn on Always Use HTTPS: Cloudflare serves the page without going through the Worker, and this option is what redirects it when it is requested in plain HTTP. Require at least TLS 1.2, turn on DNSSEC and, since the domain sends no email, publish a DMARC policy of `p=reject`: nobody will be able to write in its name. So that `www.<domain>` leads to the site, add a proxied `www` DNS record (an AAAA to `100::` is enough) and a 301 redirect rule to `https://<domain>` (template “Redirect from WWW to root”). Finally, turn on Certificate Transparency Monitoring: Cloudflare then warns you of every certificate issued for the domain, and a fake certificate would allow a perfect copy of the site.
 3. Choose who can create secrets, with `projectConfig.creation` in `src/project/config/index.ts`.
    - `"public"`, the shipped setting: anyone, from the home page, at most 10 secrets per minute per IP address, and 3,000 secrets per day for the whole service, including 20 GB of files. The numbers are set in `limits.creationsPerMinute` (and `ratelimits` in `wrangler.jsonc`; a test checks that they agree) and in `limits.daily`. You then need an address for reporting an abusive link, in `contact.abuse`: Cloudflare Email Routing can forward `abuse@<domain>` to your inbox, and `pnpm neutralize` erases a reported link without opening it. The legal notice, at `/legal`, says who publishes and hosts the site, what is forbidden and what is kept: the shipped text is that of a private individual who stays anonymous, hosted by Cloudflare. Adapt it to your case, in `projectConfig.legal` and `src/client/features/legal/messages`. First read what this commits you to, in [docs/security.md](docs/security.md#open-to-everyone).
    - `"private"`: only the people Cloudflare Access lets in, on `/new`; the home page then offers a demo that sends nothing. In Zero Trust, create the team, then a “Self-hosted” application on the paths `<domain>/new` and `<domain>/api/new`, with a rule that admits only the people allowed to create secrets. Note the “Application Audience (AUD) Tag”. The Worker checks the Access token itself: a configuration mistake blocks creation, it does not open it.
-4. Create an API token from the “Edit Cloudflare Workers” template, limited to the account and to the domain's zone, with an expiry date. Store it in the keychain (the command asks for the value without showing it):
+4. Create the storage in the European Union: in the Cloudflare dashboard, R2 Object Storage, a bucket named `secret-share-blobs`, as in `wrangler.jsonc`, with the “European Union (EU)” jurisdiction. Every deployment applies the rule in `r2-lifecycle.json` to it: the storage itself deletes anything older than 8 days. It is only a safety net, since the Worker erases each secret much earlier.
+5. Fork this repository on GitHub. On a fork, GitHub leaves workflows off: open the Actions tab and enable them, otherwise neither the CI nor the daily check runs. The CI then runs on every commit to `main`. If your fork copied this repository's `deploy-…` tags, delete them: they record its deployments, not yours.
+6. In the fork's settings, Environments, create the `production` environment. Tick “Required reviewers” and add your account. Leave two boxes unticked: “Prevent self-review”, or you could not approve what you start yourself, and “Allow administrators to bypass configured protection rules”. Under “Deployment branches and tags”, allow `main` only. Required reviewers need a public repository, unless you have GitHub Enterprise.
 
-   ```bash
-   security add-generic-password -a "$USER" -s secret-share-deploy -w
-   ```
-
-5. Create the storage in the European Union:
-
-   ```bash
-   CLOUDFLARE_API_TOKEN="$(security find-generic-password -s secret-share-deploy -w)" pnpm exec wrangler r2 bucket create secret-share-blobs --jurisdiction eu
-   ```
-
-   Every deployment applies the rule in `r2-lifecycle.json` to it: the storage itself deletes anything older than 8 days. It is only a safety net, since the Worker erases each secret much earlier.
-
-6. Fork this repository on GitHub. On a fork, GitHub leaves workflows off: open the Actions tab and enable them, otherwise neither the CI nor the daily check runs. The CI then runs on every commit to `main`.
-7. Fill in the values the deployment script asks for: `account_id`, the domain (in `wrangler.jsonc` and in `projectConfig.domain`), `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` in `wrangler.jsonc` if creation is restricted, then, in `src/project/config/index.ts`, `deployConfig.githubRepo`, `deployConfig.signingKeyFingerprint` (the signing key's fingerprint, see below) and `projectConfig.sourceUrl`.
-
-   The daily check verifies deployment signatures with the repository's public key. Create a key used only for deployments, with no name or address: its fingerprint is public, and it leads to none of your identities. gpg asks for a passphrase; keep it in your password manager.
-
-   ```bash
-   gpg --quick-generate-key "secret-share deploy" ed25519 sign 2y
-   ```
-
-   Put its fingerprint in `deployConfig.signingKeyFingerprint` and in `SIGNING_KEY` in `.github/workflows/integrity.yml` (a test checks that they agree), then export its public key:
-
-   ```bash
-   gpg --armor --export-options export-minimal --export-filter "keep-uid=uid = secret-share deploy" --export <fingerprint> > .github/deploy-key.asc
-   ```
-
-   Before it expires, extend it (`gpg --quick-set-expire <fingerprint> 2y`) and export it again. Commit, push, wait for a green CI.
+   Then create a Cloudflare API token from the “Edit Cloudflare Workers” template, limited to the account and to the domain's zone, with an expiry date. Paste it straight into this environment's secrets, named `CLOUDFLARE_API_TOKEN`, and keep it nowhere else. Whoever controls your GitHub account can approve a deployment: protect it with a passkey too.
+7. Fill in the values the deployment script asks for: `account_id`, the domain (in `wrangler.jsonc` and in `projectConfig.domain`), `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` in `wrangler.jsonc` if creation is restricted, then, in `src/project/config/index.ts`, `deployConfig.githubRepo` and `projectConfig.sourceUrl`. Commit, push, wait for a green CI.
 8. Run the dry run, then the deployment:
 
    ```bash
@@ -131,7 +106,7 @@ Deployment starts from your own machine, and its script speaks your system's lan
    pnpm deploy:prod
    ```
 
-   The first time, the script also asks for a `workers.dev` name, which is public: Cloudflare requires one from every account before any upload, even if the site never uses it. Wait for the end before opening the site: looked up too early, a brand-new address stays unreachable from your network for half an hour.
+   The script checks what it can without building anything, starts the “Deploy” workflow on GitHub and gives the address where you approve it; on a phone, that page is enough. Without a computer at hand, the workflow's “Run workflow” button, in the Actions tab, does the same. The first time, the deployment also reserves a `workers.dev` name, drawn from the domain and public: Cloudflare requires one from every account before any upload, even if the site never uses it. Wait for the end before opening the site: looked up too early, a brand-new address stays unreachable from your network for half an hour.
 
 9. The site answers only over HTTPS and asks browsers never to call it any other way. To make that true from the very first visit, submit the domain to <https://hstspreload.org>. Do it only if all its subdomains will stay on HTTPS: getting out takes months.
 10. On launch day, set `projectConfig.preview.indexed` to `true`: the page stops asking search engines to ignore it. The title, description and image a messaging app shows when a link is pasted come from the same config; after changing that title or the site's colours, redraw the image with `pnpm preview-image`.
@@ -145,18 +120,18 @@ If Cloudflare refuses the European jurisdiction for Durable Objects on your plan
 It opens with a passkey and nothing else: no password, no email, no account to create. You create it once, and your password manager or your device keeps it.
 
 1. In `wrangler.dashboard.jsonc`, fill in `account_id` and the address, the same as `dashboardConfig.domain` in `src/project/config/index.ts`.
-2. Commit, push, wait for a green CI, then run `pnpm deploy:prod`: the dashboard goes last, once the site is live and checked.
-3. The first time, the script then prints a link. Open it in the browser where you want to create the passkey: it works once, within the hour.
+2. Commit, push, wait for a green CI, then run the deployment: the dashboard goes last, once the site is live and checked.
+3. From your machine, run `pnpm passkey`, then approve the “Passkey link” workflow as you would a deployment, without waiting: the link works once, within the hour after the command. The script then prints it; open it in the browser where you want to create the passkey. Its code never leaves your machine: GitHub, whose log is public, sees only its hash.
 
-If you lose the passkey, or want to change it, `pnpm passkey` gives a new link, using the Cloudflare token in the keychain. The new one replaces the old one and closes the open sessions.
+If you lose the passkey, or want to change it, do step 3 again. The new one replaces the old one and closes the open sessions.
 
 ### Later versions
 
-Commit, push to `main`, wait for a green CI, then run `pnpm deploy:prod`. The script refuses if the tree is not clean or if `main` is not up to date with GitHub. It shows the commits since the last deployment, whose signature it verifies, and waits for you to type “yes”. Only then does it run the tests, refuse if the CI is not green or if your built files differ from the CI's, sign a `deploy-…` tag with your GPG key, deploy, check the live site and push the tag. If it stops along the way after signing, run the same command again: it resumes that deployment, without asking you to review or sign it again.
+Commit, push to `main`, wait for a green CI, then run `pnpm deploy:prod`, or the “Run workflow” button of the “Deploy” workflow, from any device. Before your approval, the run's page shows the commits since the last deployment and the state of the CI. Once approved, the deployment checks that `main` has not moved, that the previous one was approved too, and that the files it builds are exactly the CI's. Then it deploys, checks the live site, goes back by itself to the previous version if the check fails, and creates the `deploy-…` tag. If it stops along the way, run it again: the same version goes out.
 
-The script itself comes from the repository. If someone else may have pushed code to it, look at what is coming before you pull it: `git fetch`, then `git diff HEAD origin/main`.
+`pnpm deploy:prod` runs the script of your copy of the repository. If someone else may have pushed code to it, look at what is coming before you pull it (`git fetch`, then `git diff HEAD origin/main`), or start the deployment from the Actions tab: nothing then runs on your machine.
 
-Every day, `.github/workflows/integrity.yml` verifies the signature of the latest deployment, rebuilds it and compares it with the live site. If they differ, GitHub warns you by email.
+Every day, `.github/workflows/integrity.yml` checks that the latest deployment was approved, rebuilds it and compares it with the live site. If they differ, GitHub warns you by email.
 
 ## Contributing
 

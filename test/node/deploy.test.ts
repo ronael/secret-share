@@ -48,7 +48,7 @@ describe("nom workers.dev du compte", () => {
     expect(question).toHaveBeenCalledTimes(3);
   });
 
-  it("arrête tout avant la signature si Cloudflare ne le réserve pas", async () => {
+  it("arrête tout avant le premier envoi si Cloudflare ne le réserve pas", async () => {
     cloudflare(10007, 10000);
     await expect(ensureAccountName(env, () => Promise.resolve(""))).rejects.toBeInstanceOf(Refusal);
   });

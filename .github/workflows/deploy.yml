@@ -1,0 +1,95 @@
+# La mise en ligne. Lancée à la main, par `pnpm deploy:prod` ou le bouton « Run workflow », jamais
+# par un commit, elle attend l'approbation de la personne qui tient le service, depuis son
+# téléphone ou un ordinateur. Seul l'environnement « production » connaît le jeton Cloudflare, et
+# il ne le donne qu'à ce workflow et à passkey.yml, sur main, après cette approbation
+# (scripts/deploy.mjs dit le reste). Linux seulement, une fois par mise en ligne.
+name: Deploy
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  # Ce que l'approbation mettrait en ligne, sur la page du lancement, avant qu'on la donne.
+  # Ni jeton Cloudflare, ni code du dépôt, ni dépendance.
+  changes:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Show what goes live
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(git describe --tags --match 'deploy-*' --abbrev=0 HEAD 2>/dev/null || true)
+          ci=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$GITHUB_SHA" --event push --limit 1 \
+            --json status,conclusion --jq '.[0] | if . == null then "absente" elif .status != "completed" then "en cours" else .conclusion end')
+          {
+            echo "## Mise en ligne de \`${GITHUB_SHA::7}\`"
+            echo
+            echo "CI de ce commit : $ci."
+            echo
+            if [ -z "$last" ]; then
+              echo "Première mise en ligne : relisez tout le dépôt avant de l'approuver."
+            elif [ "$(git rev-list --count "$last..HEAD")" = 0 ]; then
+              echo "Rien de nouveau depuis \`$last\` : la même version repart."
+            else
+              echo "Depuis \`$last\` :"
+              echo
+              echo '```'
+              git log --oneline --no-decorate "$last..HEAD"
+              echo
+              git diff --shortstat "$last..HEAD"
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$ci" != success ]; then
+            echo "::error::La CI de ce commit n'est pas verte ($ci) : rien ne part."
+            exit 1
+          fi
+
+  deploy:
+    needs: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: production
+    permissions:
+      # L'étiquette deploy-…, posée une fois le site contrôlé.
+      contents: write
+      # La CI de ce commit, ses empreintes, et les approbations des mises en ligne passées.
+      actions: read
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - name: Deploy
+        env:
+          # Le script les retire de son environnement, puis ne les donne qu'à wrangler et à gh.
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Pour reconnaître les étiquettes signées d'avant le 24 décembre 2026.
+          export GNUPGHOME="$(mktemp -d)"
+          gpg --batch --quiet --import .github/deploy-key.asc
+          node scripts/deploy.mjs --ci

@@ -2,9 +2,10 @@
 //
 // Sans lui, Cloudflare refuse le premier envoi d'un compte neuf (erreur 10063), même celui d'un
 // Worker qui, comme ici, ne répond qu'à son propre domaine. wrangler ne propose d'en réserver un
-// qu'aux Workers servis en workers.dev : la mise en ligne s'en charge donc, avant de signer
-// (scripts/deploy.mjs). Elle demande lequel, parce que celui que le tableau de bord de Cloudflare
-// donne de lui-même vient du nom du compte, qui porte par défaut l'adresse e-mail.
+// qu'aux Workers servis en workers.dev : la mise en ligne s'en charge donc, avant d'envoyer quoi
+// que ce soit (scripts/deploy.mjs). Elle prend celui que tire ce fichier du domaine, parce que
+// celui que le tableau de bord de Cloudflare donne de lui-même vient du nom du compte, qui porte
+// par défaut l'adresse e-mail.
 import { projectConfig } from "../src/project/config/index.ts";
 import { Refusal } from "./cloudflare.mjs";
 import { say } from "./language.mjs";
