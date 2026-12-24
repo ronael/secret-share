@@ -77,10 +77,10 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
   - I1 Un lien qui permet de lire quitte la barre d'adresse et l'historique de l'onglet dès le chargement. Enforced: `src/client/app/arrival.ts` `readArrival`.
   - I2 Le navigateur ne garde que la langue choisie et le fait qu'une passkey a déjà servi : jamais un secret, un lien, une phrase ni la valeur d'une passkey. Enforced: `src/client/main.tsx` `localStorage`.
   - I3 L'onglet oublie le lien et le jeton de lecture dès que tout est arrivé ; revenu par le lien envoyé, il ne retient que lui, sauf le temps que la réponse arrive. Enforced: `src/client/main.tsx` `forget`.
-  - I4 Un texte ouvert se masque dès que la page n'est plus à l'écran, et sort alors de la page. Enforced: `src/client/core/use-leaving.ts` `useLeaving`.
+  - I4 Un texte ouvert se masque dès que la page n'est plus à l'écran ou, sur un téléphone, dès qu'elle perd le focus, même s'il n'était pas encore arrivé ; il sort alors de la page. Enforced: `src/client/core/use-leaving.ts` `useLeaving`.
   - I5 La page se vide quand on la quitte : « Retour » ne remontre rien. Enforced: `src/client/app/mount.tsx` `pagehide`.
   - I6 Un champ où l'on écrit un secret refuse correction, suggestion, traduction et mémorisation ; un secret ou un lien affiché ne se traduit pas. Enforced: `src/client/design-system/Field.tsx` `SECRET_FIELD`.
-  - I7 Un fichier reçu perd les caractères qui déguisent son nom, s'enregistre toujours sous un type neutre, et la page prévient s'il est dangereux. Enforced: `src/client/core/save-file.ts` `application/octet-stream`.
+  - I7 Un fichier reçu perd les caractères qui déguisent son nom, et prend une forme que tous les disques acceptent avant d'être jugé et montré ; il s'enregistre toujours sous un type neutre, et la page prévient s'il est dangereux, ou si elle ne voit pas tout d'une archive. Enforced: `src/client/core/save-file.ts` `application/octet-stream`.
   - I8 Rien n'est reçu, donc effacé du serveur, avant d'avoir été déchiffré ; la page ne dit « effacé » que si le serveur l'a confirmé. Enforced: `src/client/features/open/usecases/open-secret.ts` `received`.
   - I9 La politique de sécurité n'admet ni autre origine, ni code en ligne, ni politique Trusted Types, ni base, ni formulaire, ni cadre. Enforced: `src/shared/security-headers.ts` `contentSecurityPolicy`.
   - I10 Avant de laisser répondre à une demande, la page dit qu'elle ne sait pas qui demande ; ouverte par un lien privé, elle dit que la personne qui l'a donné lira aussi la réponse. Enforced: `src/client/features/answer/components/Writing.tsx` `t.caution`.
@@ -96,7 +96,7 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
   - I13 Chaque usage a sa clé, tirée par HKDF sous sa propre étiquette ; les clés AES ne se relisent pas. Enforced: `src/crypto/hkdf.ts` `hkdfAesKey`.
   - I14 Une phrase de passe s'étire par PBKDF2-SHA-256, 600 000 itérations, avec un sel propre au lien, partout pareil. Enforced: `src/crypto/keys.ts` `stretchPassphrase`.
   - I15 Un contenu altéré, tronqué ou réordonné est refusé en entier. Enforced: `src/crypto/file.ts` `finish`.
-  - I16 Tous les textes chiffrés ont la même taille, et un fichier ne montre la sienne qu'à 64 Kio près. Enforced: `src/crypto/text.ts` `TEXT_PADDED_BYTES`.
+  - I16 Tous les textes chiffrés ont la même taille, un fichier ne montre la sienne qu'à 64 Kio près, et une archive ne date ses fichiers que du jour de l'envoi, en UTC. Enforced: `src/crypto/text.ts` `TEXT_PADDED_BYTES`.
   - I17 Un lien abîmé se reconnaît sur place, sans rien demander au serveur. Enforced: `src/crypto/link.ts` `checkCode`.
   - I18 L'identifiant d'un secret est tiré par le serveur, 16 octets au hasard qui ne disent rien, et voyage dans un en-tête, jamais dans une adresse. Enforced: `src/shared/protocol.ts` `newSecretId`.
 - sinks: `crypto.subtle`
