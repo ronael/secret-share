@@ -6,13 +6,12 @@ const READ = "Read on 24\u00a0December 2026";
 /** The pages to read, in English. What they say about a service comes from its official pages in English. */
 export function guidesEn(): GuidesMessages {
   return {
-    create: "Create a secret",
+    create: "Create a link",
 
     sentPassword: {
-      lead: "Where does a password sent by email, SMS, WhatsApp, Slack or Teams stay?",
-      soft: "And for how long?",
+      title: "Is it safe to send a password by email, text or WhatsApp?",
       intro:
-        "On your side, on theirs, often on the service's servers, and sometimes in backups. It usually stays there until someone deletes it. And deleting it on your side does not always delete it on theirs.",
+        "The message stays with you and with the other person, often on the service's servers too, and sometimes in backups. It's usually there until someone deletes it, and deleting it on your side doesn't always delete it on theirs.",
       table: {
         caption: "According to each service's official pages",
         corner: "Sent by",
@@ -21,7 +20,7 @@ export function guidesEn(): GuidesMessages {
           {
             channel: "Gmail",
             where: "In your sent mail and in their mailbox, then in Google's backups.",
-            howLong: "No limit. Once deleted: 30\u00a0days in the trash, about two months in all at Google, up to six months in its backups.",
+            howLong: "No limit. Once deleted, it stays 30\u00a0days in the trash, about two months in all at Google, and up to six months in its backups.",
             erase: "Delete it, then empty the trash. Nothing changes on their side.",
             sources: [
               { label: "Trash", href: "https://support.google.com/mail/answer/7401?hl=en" },
@@ -32,16 +31,16 @@ export function guidesEn(): GuidesMessages {
           {
             channel: "Outlook.com",
             where: "In your sent items and in their mailbox.",
-            howLong: "No limit. Once deleted: 30\u00a0days in deleted items, then 30\u00a0more days when it can still be recovered. At work, the administrator chooses these periods.",
+            howLong: "No limit. Once deleted, it stays 30\u00a0days in deleted items, and can still be recovered for 30\u00a0more days. At work, the administrator chooses these periods.",
             erase: "Delete it, then empty deleted items. Nothing changes on their side.",
             sources: [{ label: "Deleted items", href: "https://support.microsoft.com/en-us/outlook/mail/recover-and-restore-deleted-items-in-outlook" }],
             read: READ,
           },
           {
             channel: "SMS",
-            where: "On both phones. On its way, it is not end-\u2060to-\u2060end encrypted: a third party can read it.",
-            howLong: "No limit. Once deleted: 30\u00a0days in Recently Deleted on an iPhone, or in the trash of Google\u00a0Messages.",
-            erase: "Delete it, then empty that folder. Nothing changes on their side: a text message cannot be taken back.",
+            where: "On both phones. It isn't end-\u2060to-\u2060end encrypted, and a third party can read it on the way.",
+            howLong: "No limit. Once deleted, it stays 30\u00a0days in Recently Deleted on an iPhone, or in the trash of Google\u00a0Messages.",
+            erase: "Delete it, then empty that folder. Nothing changes on their side, because a text message can't be taken back.",
             sources: [
               { label: "Encryption", href: "https://support.apple.com/en-us/104972" },
               { label: "iPhone", href: "https://support.apple.com/guide/iphone/iph2c9c4bfcb/ios" },
@@ -52,8 +51,8 @@ export function guidesEn(): GuidesMessages {
           {
             channel: "iMessage",
             where: "On each person's Apple devices. With iCloud Backup, Apple can also read it, unless Advanced Data Protection is on.",
-            howLong: "No limit. Once deleted: 30\u00a0days in Recently Deleted.",
-            erase: "Unsend it within two minutes: it also disappears on their side, with iOS\u00a016 or later. After that, you only delete your own copy.",
+            howLong: "No limit. Once deleted, it stays 30\u00a0days in Recently Deleted.",
+            erase: "Unsend it within two minutes. It also disappears on their side, if their device has iOS\u00a016 or later. After that, you only delete your own copy.",
             sources: [
               { label: "Deleting", href: "https://support.apple.com/guide/iphone/iph2c9c4bfcb/ios" },
               { label: "Unsending", href: "https://support.apple.com/guide/iphone/iphe67195653/ios" },
@@ -63,7 +62,7 @@ export function guidesEn(): GuidesMessages {
           },
           {
             channel: "WhatsApp",
-            where: "On both phones, and in their backups. With Apple or Google, these are end-\u2060to-\u2060end encrypted only if someone turned that on.",
+            where: "On both phones and in their backups. With Apple or Google, a backup is end-\u2060to-\u2060end encrypted only if someone turned that on.",
             howLong: "No limit. A disappearing message goes after 24\u00a0hours, 7\u00a0days or 90\u00a0days, unless it was kept, forwarded or backed up.",
             erase: "Choose “Delete for everyone” within two days. They may have already read it, or backed it up.",
             sources: [
@@ -76,7 +75,7 @@ export function guidesEn(): GuidesMessages {
           {
             channel: "Slack",
             where: "On Slack's servers, for everyone in the conversation.",
-            howLong: "Paid plan: no limit, unless set otherwise. Free plan: visible for 90\u00a0days, kept for a year at most.",
+            howLong: "No limit on a paid plan, unless set otherwise. On the free plan, it's visible for 90\u00a0days and kept for a year at most.",
             erase: "Delete the message, if the company allows it. It may have chosen to keep a trace.",
             sources: [
               { label: "Retention", href: "https://slack.com/intl/en-gb/help/articles/203457187" },
@@ -100,27 +99,27 @@ export function guidesEn(): GuidesMessages {
         ],
       },
       already: {
-        title: "Already sent?",
-        body: "Change the password first: the old one no longer opens anything, wherever it is. Then delete the message, and do not send the new one the same way.",
+        title: "Already sent it?",
+        body: "Change the password first. The old one is then no use to anyone, even if it's still lying around somewhere. Then delete the message, and send the new one another way.",
       },
       instead: {
-        title: "What to do instead",
+        title: "Better ways to send it",
         steps: [
-          "Call, or say it in person: nothing is written down. For the password of a file sent by email, {authority} also advises another way, such as the phone.",
-          "If the access has to last, or several people need it, use a shared vault in a password manager: a change reaches everyone. When someone leaves, change the password. Better still, when possible: give access to each person's own account, without sharing anything. The {ncsc} gives the same advice.",
-          "Otherwise, send a link that opens only once, like the ones from this site: once read, only a dead link is left in the conversation. Choose the shortest duration. If you add a passphrase, give it by phone.",
+          "Say it over the phone or in person. Nothing is left in writing. For the password of a file sent by email, {authority} also advises using another channel, such as the phone.",
+          "If several people need the access, or for a long time, put it in the shared vault of a password manager. When you change it, everyone gets the new one. Change it when someone leaves, too. Best of all, when you can, let each person sign in with their own account. That's what the {ncsc} advises.",
+          "Otherwise, send a link that opens only once, like the ones from this site. After it's been read, all that's left in the conversation is a link that goes nowhere. Choose the shortest duration, and if you add a passphrase, give it over the phone.",
         ],
         authority: { label: "Ireland's data protection authority", href: "https://dataprotection.ie/en/dpc-guidance/case-studies/data-breach-notification/disclosure-due-misdirected-email-0" },
         ncsc: { label: "UK's National Cyber Security Centre", href: "https://www.ncsc.gov.uk/collection/passwords/updating-your-approach" },
       },
       useless: {
-        title: "When a one-\u2060time link is no use",
+        title: "When a one-\u2060time link doesn't help",
         cases: [
-          "The password will be needed again: they will copy it somewhere else, often into a message. A shared vault suits better.",
-          "You are both already on Signal, with {signal}: a message is enough.",
-          "Someone else reads the conversation the link goes into: they can open it first. You will know, but too late. Only a passphrase, given by phone, stops them.",
-          "One of the two devices is infected: spyware sees what is on the screen.",
-          "Someone asks you for a password when you did not expect it: send nothing, by any means. No official source will ask you for personal information by email, says the {scams}.",
+          "The other person will need the password again later. They'll copy it somewhere else, often into a message, and a shared vault works better.",
+          "You're both already on Signal, with {signal}. A message is enough.",
+          "Someone else reads the conversation you send the link to. They can open it first, and you'll find out too late. Only a passphrase given over the phone stops them.",
+          "One of the two devices is infected. Spyware sees what's on the screen.",
+          "Someone asks you for a password out of the blue. Don't send anything, by any means. No official source will ask you for personal information by email, says the {scams}.",
         ],
         signal: { label: "messages that disappear on their own", href: "https://support.signal.org/hc/en-us/articles/360007320771" },
         scams: { label: "UK's National Cyber Security Centre", href: "https://www.ncsc.gov.uk/collection/phishing-scams/spot-scams" },
@@ -128,64 +127,69 @@ export function guidesEn(): GuidesMessages {
     },
 
     trust: {
-      lead: "Can you trust a one-\u2060time link site?",
-      soft: "Partly, and you can check.",
+      title: "Can you trust a one-\u2060time link site?",
+      answer: "Partly, and you can check.",
       intro:
-        "You can check for yourself that it does not receive what it needs to read your secret and, sometimes, that its code is the code it publishes. But nothing tells you what it will send on your next visit. Here is how to look, on this site or on any other.",
+        "You can see for yourself that it doesn't receive what it needs to read your secret and, sometimes, that it runs the code it publishes. But nothing guarantees what it will send on your next visit. Here's how to look, on this site or on any other.",
       address: {
-        title: "What comes after the “#”",
+        title: "Look for a “#” in the link",
         parts: { sent: "Received by the site", kept: "Kept by your browser" },
         body: [
-          "Many one-\u2060time links contain a “#”. Your browser sends the site what comes before it, {rule}. If the key that decrypts the secret is there, the site stores a text it cannot read.",
-          "Without a “#”, the whole link reaches the site. If that link is enough to open the secret, the site has what it needs to read it too.",
-          "A “#” does not prove everything, though: the page's program can read what comes after it, and send it. So you have to look at what leaves.",
+          "Many one-\u2060time links contain one. Your browser sends the site what comes before it, {rule}. If the key that decrypts the secret comes after it, the site stores a text it can't read.",
+          "When there isn't one, the site receives the whole link. And if that link is enough to open the secret, the site has what it needs to read it too.",
+          "A “#” doesn't prove everything, though, because the page's program can read what comes after it and send it. So you also have to look at what goes out.",
         ],
         rule: { label: "never what comes after", href: "https://developer.mozilla.org/en-US/docs/Web/URI/Reference/Fragment" },
       },
       network: {
-        title: "What really leaves",
-        intro: "Your browser can show you what a page sends. Try it on a computer, in Chrome or Firefox, with a made-\u2060up password.",
+        title: "Look at what the page sends",
+        intro: "Your browser can show you. Try it on a computer, in Chrome or Firefox, with a made-\u2060up password.",
         steps: [
-          "Open the site, then the developer tools: the F12 key on Windows, Option, Command and I on a Mac. Choose the “Network” tab.",
+          "Open the site, then the developer tools, with the F12 key on Windows, or Option, Command and I on a Mac. Choose the “Network” tab.",
           "Create a secret.",
-          "Click each row that has just appeared, and read what is sent: “Payload” in Chrome, “Request” in Firefox.",
+          "Click each row that has just appeared, and read what is sent. It's under “Payload” in Chrome and under “Request” in Firefox.",
         ],
         expected: "You should find neither your text nor the link's key.",
-        ours: "On this site, a single row appears, {row}. It sends your encrypted text, as long for a word as for a page, the duration you chose, and two fingerprints that do not give the key away. The response gives the secret's identifier: in the link, it follows “#v1.”. The key comes right after it, and is in nothing that is sent.",
+        ours: "On this site, you'll only see one row, {row}. It contains your encrypted text, which has the same size for a word and for a page, the duration you chose, and two fingerprints that don't give the key away. The response gives the secret's identifier, which you'll find in the link after “#v1.”. The key comes right after it, and isn't in anything that is sent.",
       },
       code: {
-        title: "The published code",
+        title: "Compare the site with its published code",
         body: [
-          "When a site publishes its code, anyone can read what it does. One question remains: is it the code you receive?",
+          "When a site publishes its code, anyone can read what it does. It still has to be the code it sends you.",
           "Ours is {source}. Every day, a GitHub machine rebuilds the live version and {daily}, file by file.",
-          "You can also {visit}: your browser records what it received, and a command compares it with the published code, without asking the site for anything. You need a computer, and to be at ease in a terminal.",
+          "You can also {visit}. Your browser records what it received, then a command compares it with the published code without asking the site for anything. You need a computer, and to be comfortable in a terminal.",
         ],
         source: "on GitHub",
         daily: "compares it with this site",
         visit: "check your own visit",
       },
       limits: {
-        title: "What this does not prove",
+        title: "What these checks don't show",
         body: [
-          "All this is about a past visit. On the next one, a site can send different code. A careful attacker could even recognize the machine that checks, give it the right version, and a tampered one to everyone else.",
-          "Nor can you see what the server does. If it only receives encrypted text, it cannot read the secret. But it could keep a copy, or hand it over twice.",
-          "At the end of 2026, your browser does not check a site's code for you. Mozilla {mozilla}, and an experimental extension, {webcat}, does it for enrolled sites. Ours is not one of them.",
+          "They're about a past visit. On the next one, a site can send different code. A careful hacker could even recognize the machine that checks, give it the right version and keep the tampered one for everyone else.",
+          "You can't see what the server does either. If it only receives encrypted text, it can't read the secret, but it could keep a copy or hand it over twice.",
+          "At the end of 2026, your browser doesn't check a site's code for you. Mozilla {mozilla}, and an experimental extension, {webcat}, does it for the sites that enrolled. Ours isn't one of them.",
         ],
         mozilla: { label: "is trying it in a test version of Firefox", href: "https://hacks.mozilla.org/2026/05/trustworthy-javascript-for-the-open-web/" },
         webcat: { label: "WEBCAT", href: "https://addons.mozilla.org/firefox/addon/webcat/" },
       },
       promises: {
-        title: "What we cannot promise",
+        title: "What we can't promise you",
         items: [
-          "That our code will always be the right one. It is sent to you on every visit: we, the host or an intruder could send another one, and read the secrets that go through it.",
-          "That experts have checked everything. No independent party has audited this site.",
-          "That the host sees nothing. Cloudflare sees IP addresses and connection times, and stores the encrypted secrets in the European Union. It is an American company, which {requests}. It could hand over all of that, but not the key: it does not have it.",
+          "That our code will always be the right one. It's sent to you on every visit. We, our host or a hacker could send different code, and read the secrets that go through it.",
+          "That experts have checked everything. Nobody independent has audited this site yet.",
+          "That our host sees nothing. Cloudflare sees IP addresses and connection times, and stores the encrypted secrets in the European Union. It's an American company, which {requests}. It could hand over all of that, but not the key, since it doesn't have it.",
         ],
         requests: { label: "receives requests from governments and courts", href: "https://www.cloudflare.com/transparency/" },
       },
+      keeper: {
+        title: "Who runs this site",
+        body: "One person, who covers the costs. They sell nothing, and the site has no ads, no subscription and no analytics. The {legal} says how to reach them.",
+        legal: "legal notice",
+      },
       otherwise: {
         title: "If these limits bother you",
-        body: "Give your secret in person, or through an application already installed on both sides: it is not downloaded again each time you use it.",
+        body: "Give your secret in person, or through an app that's already installed on both sides. Unlike a website, it isn't downloaded again every time you use it.",
       },
     },
   };

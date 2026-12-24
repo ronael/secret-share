@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { CHECKED_ON, ELSEWHERE, type Fact, QUESTIONS, type QuestionId, SERVICES } from "../../../../project/comparison";
+import { CHECKED_ON, ELSEWHERE, type Fact, QUESTIONS, type QuestionId, SERVICES, UNREAD } from "../../../../project/comparison";
 import { projectConfig } from "../../../../project/config/index";
 import { NEW_TAB } from "../../../core/links";
 import { AnswerTable } from "../../../design-system/AnswerTable";
@@ -44,7 +44,7 @@ export function ComparePage() {
   return (
     <>
       <div className={`${WIDTH} pt-8 sm:pt-[clamp(1.5rem,9svh,5rem)]`}>
-        <Heading lead={t.lead} soft={t.soft} />
+        <Heading lead={t.title} />
         <p className="mt-6 max-w-[44rem] text-lead text-muted-foreground">{t.intro}</p>
       </div>
 
@@ -75,6 +75,7 @@ export function ComparePage() {
                   </a>
                 </dt>
                 <dd className="grid gap-1.5">
+                  {facts.length === 0 ? <p>{UNREAD[locale]}</p> : null}
                   {facts.map((fact) => (
                     <p key={fact.source}>
                       <Sourced fact={fact} />

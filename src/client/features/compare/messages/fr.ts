@@ -5,28 +5,27 @@
  */
 export function compareFr() {
   return {
-    lead: "Les mêmes questions pour tous.",
-    soft: "Même là où nous perdons.",
+    title: "Quel service choisir pour envoyer un mot de passe\u00a0?",
     intro:
-      "Ce service sait reprendre une ouverture coupée, et chacun peut comparer le site à son code. D'autres acceptent de plus gros fichiers, gardent un lien plus longtemps, l'ouvrent plusieurs fois, ou publient des audits indépendants.",
+      "Nous tenons l'un de ces services. Pour que vous puissiez vérifier ce que nous en disons, chaque réponse mène à la page où nous l'avons lue. Si vous devez envoyer de très gros fichiers, garder un lien plusieurs semaines, l'ouvrir plusieurs fois ou vous appuyer sur un audit indépendant, prenez-\u2060en un autre que le nôtre. Le nôtre sait reprendre une ouverture coupée, et chacun peut comparer le site à son code.",
     table: {
       /** `{date}` : le jour de la lecture. */
-      caption: "C'est nous qui comparons. Chaque réponse mène donc à la page où nous l'avons lue, le {date}.",
+      caption: "Réponses lues le {date}",
       corner: "Question",
       kind: "Ce que c'est",
     },
-    elsewhere: { title: "À connaître aussi", body: "Des services proches, que le tableau ne détaille pas." },
+    elsewhere: { title: "À connaître aussi", body: "Ces services ne sont pas dans le tableau, mais l'un d'eux peut vous convenir." },
     method: {
-      title: "Comment nous avons lu",
+      title: "Comment nous avons fait",
       body: [
-        "Sur les sites, dans les documentations et dans le code public des services. Nous n'avons ouvert aucun compte ni créé aucun secret chez eux\u00a0: rien n'y a été essayé.",
-        "«\u00a0Non trouvé\u00a0» veut dire cherché ce jour-là, sans résultat. Et «\u00a0ceux qui ont le lien\u00a0» comprend la messagerie par laquelle vous l'envoyez.",
+        "Nous avons lu les sites, les documentations et le code public de ces services. Nous n'avons rien essayé chez eux, ni ouvert de compte, ni créé de secret.",
+        "Quand une case dit «\u00a0Non trouvé\u00a0», nous avons cherché ce jour-\u2060là sans trouver. «\u00a0Ceux qui ont le lien\u00a0» comprend la messagerie par laquelle vous l'envoyez.",
       ],
     },
     correction: {
-      title: "Une erreur\u00a0?",
+      title: "Vous voyez une erreur\u00a0?",
       /** `{email}` : l'adresse de contact. */
-      body: "Un service a changé, ou nous avons mal lu\u00a0? Écrivez à {email}\u00a0: nous rouvrirons la source et corrigerons la réponse.",
+      body: "Si un service a changé, ou si nous avons mal lu, écrivez à {email}. Nous rouvrirons la page et corrigerons la réponse.",
     },
   };
 }

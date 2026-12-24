@@ -71,14 +71,15 @@ describe("configuration", () => {
   it("ne sert ni la comparaison ni les demandes là où elles diraient faux", () => {
     const settings = projectConfig as { creation: string; comparison: boolean };
     const { creation, comparison } = settings;
-    const served = (own: Partial<typeof settings>) => {
+    const withdrawn = (own: Partial<typeof settings>) => {
       Object.assign(settings, { creation: "public", comparison: true, ...own });
-      return [...new Set(publicPages().map(({ name }) => name))].toSorted();
+      const served = new Set<string>(publicPages().map(({ name }) => name));
+      return Object.keys(projectConfig.pages).filter((name) => !served.has(name)).toSorted();
     };
     try {
-      expect(served({})).toEqual(["compare", "home", "legal", "request", "sentPassword", "trust"]);
-      expect(served({ comparison: false })).toEqual(["home", "legal", "request", "sentPassword", "trust"]);
-      expect(served({ creation: "private" })).toEqual(["home", "legal", "sentPassword", "trust"]);
+      expect(withdrawn({})).toEqual([]);
+      expect(withdrawn({ comparison: false })).toEqual(["compare"]);
+      expect(withdrawn({ creation: "private" })).toEqual(["compare", "request"]);
     } finally {
       Object.assign(settings, { creation, comparison });
     }

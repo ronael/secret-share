@@ -3,10 +3,10 @@ import { bringIntoView } from "./bring-into-view";
 import { cn } from "./cn";
 
 export interface HeadingProps {
-  /** Première phrase, en encre. */
+  /** Le titre, en encre. */
   lead: ReactNode;
-  /** Seconde phrase, plus claire, qui prolonge la première. */
-  soft: ReactNode;
+  /** Sa suite, plus claire, sur sa propre ligne : la fin de la phrase, ou ce que l'état change pour la personne. */
+  soft?: ReactNode;
   level?: 1 | 2;
   size?: "display" | "title" | "heading" | "card";
   /** Prendre le focus à l'apparition : un lecteur d'écran annonce alors le nouvel état. */
@@ -20,8 +20,8 @@ export interface HeadingProps {
 const SIZES = { display: "text-display", title: "text-title", heading: "text-heading", card: "text-card-title" } as const;
 
 /**
- * Titre en deux tons : une phrase qui affirme, une seconde qui nuance. Chacune
- * commence sa propre ligne, ce qui évite de laisser un article en fin de ligne.
+ * Un titre, et sa suite en plus clair quand il en a une. Une page n'en aligne pas plusieurs à deux
+ * tons : répété de section en section, ce rythme sonne comme une réclame.
  */
 export function Heading({ lead, soft, level = 1, size = "title", focusOnMount = false, tone = "paper", id, className }: HeadingProps) {
   const ref = useRef<HTMLHeadingElement>(null);
@@ -37,8 +37,13 @@ export function Heading({ lead, soft, level = 1, size = "title", focusOnMount = 
   const part = "block text-balance";
   return (
     <Tag ref={ref} id={id} tabIndex={-1} className={cn(SIZES[size], "scroll-mt-8 outline-none", className)}>
-      <span className={cn(part, tone === "ink" ? "text-ink-foreground" : "text-foreground")}>{lead}</span>{" "}
-      <span className={cn(part, tone === "ink" ? "text-ink-muted" : "text-soft")}>{soft}</span>
+      <span className={cn(part, tone === "ink" ? "text-ink-foreground" : "text-foreground")}>{lead}</span>
+      {soft === undefined ? null : (
+        <>
+          {" "}
+          <span className={cn(part, tone === "ink" ? "text-ink-muted" : "text-soft")}>{soft}</span>
+        </>
+      )}
     </Tag>
   );
 }

@@ -7,6 +7,12 @@ const PER_LINE = 5;
 /** La même grille pour l'en-tête et pour chaque question : les colonnes restent alignées d'une ligne à l'autre. */
 const COLUMNS = "xl:grid-cols-[minmax(0,1.35fr)_repeat(5,minmax(0,1fr))]";
 
+/** Le fond de la première colonne : un voile d'encre, qui se voit autant sur le papier clair que sur le sombre. */
+const OWN = "bg-foreground/5";
+
+/** Une question ne passe jamais à la ligne sur un trait d'union : « existe- / t-il » se lirait mal. La police n'a pas de trait d'union insécable. */
+const unbroken = (question: string) => question.replaceAll("-", "-\u2060");
+
 export interface AnswerTableProps {
   caption: ReactNode;
   /** Le titre de la colonne des questions. */
@@ -37,7 +43,7 @@ export function AnswerTable({ caption, corner, columns, rows }: AnswerTableProps
             <span className="sr-only">{corner}</span>
           </th>
           {columns.map((name, index) => (
-            <th key={name} role="columnheader" scope="col" className={cn("px-3 py-4 text-[0.9375rem] font-medium", index === 0 && "bg-muted")}>
+            <th key={name} role="columnheader" scope="col" className={cn("px-3 py-4 text-[0.9375rem] font-medium", index === 0 && OWN)}>
               {name}
             </th>
           ))}
@@ -59,11 +65,11 @@ export function AnswerTable({ caption, corner, columns, rows }: AnswerTableProps
               role="rowheader"
               scope="row"
               className={cn(
-                "sticky top-0 z-10 block self-start bg-card px-3 py-3 leading-snug font-medium text-balance sm:col-span-full xl:col-span-1 xl:pr-6",
+                "sticky top-0 z-10 block self-start bg-card px-3 py-3 leading-snug font-medium text-balance sm:col-span-full xl:col-span-1 xl:bg-transparent xl:pr-6",
                 oneLine ? "xl:py-7" : "xl:row-span-2",
               )}
             >
-              {question}
+              {unbroken(question)}
             </th>
             {answers.map((answer, index) => (
               <td
@@ -74,7 +80,7 @@ export function AnswerTable({ caption, corner, columns, rows }: AnswerTableProps
                   oneLine ? "xl:rounded-none xl:py-7" : "xl:py-3",
                   // Au clavier, un lien qu'on rejoint en remontant ne se cache pas sous la question.
                   "[&_a]:scroll-mt-28",
-                  index === 0 && "bg-muted",
+                  index === 0 && OWN,
                 )}
               >
                 {/* Qui entend le tableau a déjà le nom de la colonne avec chaque case. */}

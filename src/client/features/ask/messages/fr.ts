@@ -26,13 +26,13 @@ export function askFr(f: Format) {
   };
   return {
     start: {
-      lead: "Demandez un secret.",
-      soft: "Rien que pour vous.",
+      lead: "Demandez un mot de passe",
+      soft: "sans qu'il passe par mail.",
       /** Ce qui va se passer, dans l'ordre. */
       steps: {
-        send: { title: "Vous envoyez un lien", text: "À un client, à un collègue, à un proche. Il permet de vous répondre, pas de lire la réponse." },
-        answer: { title: "La personne y met son secret", text: "Un mot de passe, un texte ou un fichier. Il est chiffré sur son appareil, sans compte à créer." },
-        open: { title: "Vous l'ouvrez, une seule fois", text: "Vous êtes la seule personne à pouvoir le lire. Le serveur l'efface ensuite." },
+        send: { title: "Vous envoyez un lien", text: "À un client, un collègue ou un proche. Il sert à vous répondre, pas à lire la réponse." },
+        answer: { title: "La personne répond sur la page", text: "Elle écrit un mot de passe ou dépose un fichier, que son appareil chiffre avant l'envoi. Elle n'a pas de compte à créer." },
+        open: { title: "Vous ouvrez la réponse, une fois", text: "Personne d'autre que vous ne peut la lire, nous compris. Ensuite, elle est effacée." },
       },
       note: `La demande reste ouverte ${life}.`,
       create: "Créer la demande",

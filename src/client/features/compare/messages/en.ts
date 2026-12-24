@@ -3,26 +3,25 @@ import type { CompareMessages } from "./fr";
 /** Les textes de la comparaison, en anglais. */
 export function compareEn(): CompareMessages {
   return {
-    lead: "The same questions for everyone.",
-    soft: "Even where we lose.",
+    title: "Which service should you use to send a password?",
     intro:
-      "This service can resume an opening that was cut off, and anyone can compare the site with its code. Others take bigger files, keep a link longer, open it several times, or publish independent audits.",
+      "We run one of them. So that you can check what we say, every answer links to the page where we read it. If you need to send very large files, keep a link for weeks, open it several times or rely on an independent audit, pick another one than ours. Ours can resume an opening that was cut off, and anyone can compare the site with its code.",
     table: {
-      caption: "We are the ones comparing, so every answer links to the page where we read it, on {date}.",
+      caption: "Answers read on {date}",
       corner: "Question",
       kind: "What it is",
     },
-    elsewhere: { title: "Also worth knowing", body: "Similar services that the table does not cover in detail." },
+    elsewhere: { title: "Also worth knowing", body: "These services aren't in the table, but one of them may suit you." },
     method: {
-      title: "How we read them",
+      title: "How we did it",
       body: [
-        "On the services' websites, in their documentation and in their public code. We opened no account and created no secret there: nothing was tried on them.",
-        "“Not found” means looked for that day, without result. And “whoever has the link” includes the messaging app you send it through.",
+        "We read these services' websites, documentation and public code. We didn't try anything on them, open an account or create a secret.",
+        "When a cell says “Not found”, we looked that day and didn't find it. “Whoever has the link” includes the messaging app you send it through.",
       ],
     },
     correction: {
-      title: "A mistake?",
-      body: "Has a service changed, or did we misread something? Write to {email}: we will reopen the source and correct the answer.",
+      title: "See a mistake?",
+      body: "If a service has changed, or if we misread something, write to {email}. We'll reopen the page and correct the answer.",
     },
   };
 }

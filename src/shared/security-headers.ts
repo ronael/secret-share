@@ -65,11 +65,13 @@ export const PAGE_CACHE_CONTROL = "no-store, no-transform";
 /**
  * Combien de temps garder un fichier servi. Ceux dont le nom suit le contenu (voir
  * scripts/build.mjs) se gardent un an sans rien redemander ; les autres (polices, icônes)
- * sont revalidés à chaque visite. « no-transform » demande à Cloudflare de ne rien réécrire.
+ * sont revalidés à chaque visite. « no-transform » demande à Cloudflare de ne rien réécrire, mais
+ * lui interdit aussi de compresser. Le script et la feuille de style, qui pèsent trois fois moins
+ * une fois compressés, s'en passent : la page connaît leur empreinte et en refuse toute autre version.
  */
 export function assetCacheControl(path: string): string {
   const fingerprinted = /^\/assets\/app-[0-9a-f]{16}\.(?:js|css)$/.test(path);
-  return `${fingerprinted ? "max-age=31536000, immutable" : "no-cache"}, no-transform`;
+  return fingerprinted ? "max-age=31536000, immutable" : "no-cache, no-transform";
 }
 
 /** En HTTPS seulement : pendant deux ans, le navigateur ne demande plus jamais ce domaine en clair. */

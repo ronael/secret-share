@@ -29,31 +29,27 @@ export function HowItWorks({ ref }: { ref?: Ref<HTMLElement> }) {
   return (
     <section ref={ref} tabIndex={-1} aria-labelledby="etapes-titre" className="gutter mx-auto w-full max-w-[76rem] scroll-mt-6 py-24 outline-none lg:pt-32 lg:pb-20">
       <Reveal>
-        <Heading
-          id="etapes-titre"
-          level={2}
-          size="heading"
-          lead={steps.lead}
-          soft={steps.soft}
-          className="max-w-[44rem]"
-        />
+        <Heading id="etapes-titre" level={2} size="heading" lead={steps.title} />
       </Reveal>
       <div className="mt-14 grid gap-16 lg:mt-6 lg:grid-cols-[1fr_1.08fr] lg:gap-20">
         <ol ref={list} className="grid gap-20 lg:gap-0">
           {steps.items.map((step, index) => {
-            // Les étapes en retrait passent en gris, sans pâlir : leur texte reste lisible partout.
-            const emphasis = cn("transition-colors duration-500 ease-out", active === index ? "text-foreground" : "text-foreground lg:text-muted-foreground");
             return (
               <li key={step.title} className="lg:flex lg:min-h-[55vh] lg:flex-col lg:justify-center">
                 <StepScene step={index as Step} className="mb-8 lg:hidden" />
                 <p className={cn("font-mono text-sm transition-colors duration-500", active === index ? "text-seal-text" : "text-muted-foreground")}>
                   {String(index + 1).padStart(2, "0")}
                 </p>
-                <h3 className={cn("mt-3 text-[1.625rem] leading-tight font-medium tracking-[-0.03em] text-balance", emphasis)}>{step.title}</h3>
+                {/* Les étapes en retrait passent en gris, sans pâlir : leur texte reste lisible partout. */}
+                <h3
+                  className={cn(
+                    "mt-3 text-[1.625rem] leading-tight font-medium tracking-[-0.03em] text-balance text-foreground transition-colors duration-500 ease-out",
+                    active !== index && "lg:text-muted-foreground",
+                  )}
+                >
+                  {step.title}
+                </h3>
                 <p className="mt-4 max-w-[30rem] text-lead text-muted-foreground">{step.body}</p>
-                <p className="mt-5 max-w-[30rem] border-t border-border pt-4 text-base text-muted-foreground">
-                  <span className={cn("font-medium", emphasis)}>{steps.instead}</span> {step.instead}
-                </p>
               </li>
             );
           })}

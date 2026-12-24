@@ -2,16 +2,42 @@ import { useInView } from "motion/react";
 import { useRef, useState } from "react";
 import { projectConfig } from "../../../../project/config/index";
 import { TEXT_CIPHERTEXT_BYTES } from "../../../../shared/layout";
+import { IN_PLACE } from "../../../core/links";
 import { CipherText } from "../../../design-system/CipherText";
 import { randomGlyphs } from "../../../design-system/glyphs";
 import { Heading } from "../../../design-system/Heading";
 import { Icon, type IconName } from "../../../design-system/Icon";
-import { useFormat, useMessages } from "../../../i18n/context";
+import { useFormat, useLocale, useMessages } from "../../../i18n/context";
 import { landingMessages } from "../messages";
 import { Reveal } from "./Reveal";
 
 /** Ce que le chiffrement ne peut pas faire, dans cet ordre ; les textes viennent des messages. */
-export const LIMIT_ICONS = { device: "laptop", link: "link", code: "shield", traces: "server" } as const satisfies Record<string, IconName>;
+const LIMIT_ICONS = { device: "laptop", link: "link", code: "shield", traces: "server" } as const satisfies Record<string, IconName>;
+type LimitName = keyof typeof LIMIT_ICONS;
+export const LIMITS = Object.keys(LIMIT_ICONS) as LimitName[];
+
+/** Une chose que le chiffrement ne peut pas faire. Celle qui touche au code du site mène à la page qui explique comment le vérifier. */
+export function Limit({ limit }: { limit: LimitName }) {
+  const locale = useLocale();
+  const { server } = useMessages(landingMessages);
+  const { title, body } = server.limits[limit];
+  return (
+    <>
+      <Icon name={LIMIT_ICONS[limit]} className="size-5 text-ink-muted" />
+      <h4 className="mt-4 font-medium text-ink-foreground">{title}</h4>
+      <p className="mt-2 text-ink-muted">{body}</p>
+      {limit === "code" ? (
+        <a
+          href={projectConfig.pages.trust[locale].path}
+          {...IN_PLACE}
+          className="touch-target relative mt-3 inline-block rounded-sm text-ink-foreground underline decoration-ink-muted underline-offset-[0.2em] transition-colors duration-150 hover:decoration-ink-foreground"
+        >
+          {server.trust}
+        </a>
+      ) : null}
+    </>
+  );
+}
 
 /** Ce que garde le serveur, montré tel quel, puis ce que le chiffrement ne peut pas faire. */
 export function ServerSection() {
@@ -34,15 +60,7 @@ export function ServerSection() {
     <section aria-labelledby="serveur-titre" className="px-3 sm:px-4">
       <div className="ink-surface mx-auto w-full max-w-[82rem] rounded-[2rem] px-5 py-20 sm:rounded-[2.5rem] sm:px-10 lg:px-16 lg:py-28">
         <Reveal>
-          <Heading
-            id="serveur-titre"
-            level={2}
-            size="heading"
-            tone="ink"
-            lead={server.lead}
-            soft={server.soft}
-            className="max-w-[44rem]"
-          />
+          <Heading id="serveur-titre" level={2} size="heading" tone="ink" lead={server.title} className="max-w-[44rem]" />
         </Reveal>
 
         <div className="mt-14 grid gap-12 lg:grid-cols-[1.25fr_1fr] lg:gap-16">
@@ -86,16 +104,12 @@ export function ServerSection() {
 
         <div className="mt-24 border-t border-ink-border pt-14 lg:mt-28">
           <Reveal>
-            <h3 className="text-heading text-ink-foreground">
-              {server.limitsLead} <span className="text-ink-muted">{server.limitsSoft}</span>
-            </h3>
+            <h3 className="text-heading text-ink-foreground">{server.limitsTitle}</h3>
           </Reveal>
           <div className="mt-10 grid gap-x-12 gap-y-10 sm:grid-cols-2">
-            {(Object.keys(LIMIT_ICONS) as (keyof typeof LIMIT_ICONS)[]).map((key, index) => (
-              <Reveal key={key} delay={index * 0.06}>
-                <Icon name={LIMIT_ICONS[key]} className="size-5 text-ink-muted" />
-                <h4 className="mt-4 font-medium text-ink-foreground">{server.limits[key].title}</h4>
-                <p className="mt-2 text-ink-muted">{server.limits[key].body}</p>
+            {LIMITS.map((limit, index) => (
+              <Reveal key={limit} delay={index * 0.06}>
+                <Limit limit={limit} />
               </Reveal>
             ))}
           </div>

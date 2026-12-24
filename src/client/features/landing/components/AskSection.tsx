@@ -23,7 +23,7 @@ export function AskSection() {
     <section aria-labelledby="demander-titre" className="gutter mx-auto w-full max-w-[76rem] pt-6 pb-24 lg:pt-8 lg:pb-32">
       <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-14 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-20">
         <Reveal className="lg:order-last">
-          <Heading id="demander-titre" level={2} size="heading" lead={ask.lead} soft={ask.soft} />
+          <Heading id="demander-titre" level={2} size="heading" lead={ask.title} />
           <p className="mt-6 max-w-[30rem] text-lead text-muted-foreground">{ask.body}</p>
           <ButtonLink href={projectConfig.pages.request[locale].path} {...IN_PLACE} variant="secondary" size="lg" iconEnd="arrow-right" className="mt-8">
             {ask.action}
