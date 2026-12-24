@@ -105,6 +105,15 @@ describe("demandes au serveur", () => {
   });
 });
 
+describe("un serveur plus récent que l'outil", () => {
+  it("peut donner une raison que l'outil ne connaît pas : c'est comme s'il n'en disait aucune", async () => {
+    script = ["opened", "archived", "cancelled", "archived"].map((reason) => answers({ state: "gone", reason }));
+    const [secrets, requests] = [connect(), new HttpRequestServer(network())];
+    expect([await secrets.status(id), await secrets.status(id)]).toEqual([{ state: "gone", reason: "opened" }, { state: "gone" }]);
+    expect([await requests.status(id), await requests.status(id)]).toEqual([{ state: "gone", reason: "cancelled" }, { state: "gone" }]);
+  });
+});
+
 describe("connexion qui lâche", () => {
   it("ne crée jamais deux fois un secret", async () => {
     await expect(connect().createText({ tokenHash: "a", followHash: "b", ttlSeconds: 3600, ciphertext: "c" })).rejects.toMatchObject({ code: "network" });

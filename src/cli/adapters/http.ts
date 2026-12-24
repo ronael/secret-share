@@ -4,6 +4,7 @@ import { text } from "node:stream/consumers";
 import { setTimeout as delay } from "node:timers/promises";
 import { ApiError, type ApiErrorCode, errorFor, NETWORK_PROBE_PATH } from "../../client/core/http";
 import { cliConfig } from "../../project/config/index";
+import { GONE_REASONS, REQUEST_GONE_REASONS } from "../../shared/protocol";
 
 /** Le réseau coupé ne se dit pas toujours : sans un octet pendant ce temps, on le tient pour coupé. */
 const SILENCE_MS = 30_000;
@@ -15,6 +16,9 @@ const PROBE_PAUSE_MS = 5000;
 const RETRY_PAUSE_MS = 30_000;
 /** Un morceau part par tranches, pour que l'avancement se voie sur une connexion lente. */
 const SLICE_BYTES = 256 * 1024;
+
+/** Pourquoi un secret, ou une demande, n'est plus là : ce que cet outil sait en dire. */
+const REASONS: ReadonlySet<unknown> = new Set([...GONE_REASONS, ...REQUEST_GONE_REASONS]);
 
 const RETRYABLE: ReadonlySet<ApiErrorCode> = new Set<ApiErrorCode>(["network", "unavailable"]);
 
@@ -93,7 +97,8 @@ export class Http {
   async askJson<T>(demand: Demand): Promise<T> {
     const body = await this.askText(demand);
     try {
-      return JSON.parse(body) as T;
+      // Une raison inventée depuis, par un serveur plus récent que cet outil, est comme une raison absente.
+      return JSON.parse(body, (name, value: unknown) => (name === "reason" && !REASONS.has(value) ? undefined : value)) as T;
     } catch (error) {
       throw networkError(error);
     }
