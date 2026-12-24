@@ -48,5 +48,6 @@ describe("ligne de commande", () => {
     for (const args of [["send", "--hunter2"], ["send", "--passphrase=hunter2"], ["open", "--force=hunter2"]]) {
       expect(refusal(...args), args.join(" ")).not.toContain("hunter2");
     }
+    for (const secret of ["--cheval-agrafe-correct", "-motdepasse", "--Expire"]) expect(refusal("send", secret), secret).toBe(`Unknown option. ${texts.seeHelp}`);
   });
 });

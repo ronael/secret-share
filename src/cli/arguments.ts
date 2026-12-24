@@ -39,8 +39,13 @@ function isKnown(name: string): name is OptionName {
   return Object.hasOwn(OPTIONS, name);
 }
 
+/** Le début d'une option (« --expire »), le seul mot inconnu qui se répète : tout autre peut être un secret. */
+function isCutShort(rawName: string): boolean {
+  return Object.keys(OPTIONS).some((name) => `--${name}`.startsWith(rawName));
+}
+
 function readOption({ name, rawName, value, inlineValue }: OptionToken, texts: Messages): Options {
-  if (!isKnown(name)) throw mistyped(texts.unknownOption(/^--?[a-z-]+$/i.test(rawName) ? rawName : null), texts);
+  if (!isKnown(name)) throw mistyped(texts.unknownOption(isCutShort(rawName) ? rawName : null), texts);
   if (OPTIONS[name].type === "boolean") {
     if (value === undefined) return { [name]: true };
     throw new Failure(EXIT.usage, name === "passphrase" ? texts.passphrase.inArgument : texts.noValue(rawName));
