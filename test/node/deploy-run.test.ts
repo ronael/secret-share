@@ -12,6 +12,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { capture } from "../../scripts/cloudflare.mjs";
+import { MARKS } from "../../scripts/original.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const bench = mkdtempSync(join(tmpdir(), "mise-en-ligne-"));
@@ -71,6 +72,22 @@ globalThis.fetch = async (address) => {
 };
 `,
 };
+
+/**
+ * Les valeurs d'une instance d'exemple, à la place des nôtres. Une copie du projet, à moitié renseignée ou
+ * réservée à quelques personnes, joue ainsi les mêmes essais que l'original.
+ */
+const EXAMPLE: [RegExp, string][] = [
+  [/(\bdisplay: )"[^"]*"/g, '$1"Coffre"'],
+  [/(\bdomain: )"[^"]*"/g, '$1"coffre.example"'],
+  [/(\bcreation: )"[^"]*"/g, '$1"public"'],
+  [/(\babuse: )(?:null|"[^"]*")/g, '$1"abuse@coffre.example"'],
+  [/(\bgithubRepo: )(?:null|"[^"]*")/g, '$1"exemple/coffre"'],
+  [/("account_id": )"[^"]*"/g, `$1"${"0".repeat(32)}"`],
+  // Ce qui reste de l'original : un lien vers son dépôt, son domaine dans une route.
+  ...MARKS.map((mark): [RegExp, string] => [new RegExp(mark, "g"), "exemple"]),
+];
+const CONFIGURED = ["src/project/config/index.ts", "src/project/comparison.ts", "wrangler.jsonc", "wrangler.dashboard.jsonc"];
 
 function write(path: string, text: string, mode = 0o644) {
   mkdirSync(dirname(join(bench, path)), { recursive: true });
@@ -141,12 +158,12 @@ const published = () => capture("git", ["-C", origin, "tag", "--list", "deploy-*
 beforeAll(() => {
   const needed = ["scripts", "src/project", "src/shared", "src/dashboard/protocol.ts", "src/dashboard/setup-link.ts", "wrangler.jsonc", "wrangler.dashboard.jsonc", "r2-lifecycle.json", "package.json", ".gitignore"];
   for (const path of needed) cpSync(join(root, path), join(copy, path), { recursive: true });
+  for (const path of CONFIGURED) write(`copie/${path}`, EXAMPLE.reduce((text, [ours, theirs]) => text.replace(ours, theirs), readFileSync(join(root, path), "utf8")));
   for (const [path, text] of Object.entries(TOOLS)) write(path, text, /bin\//.test(path) ? 0o755 : 0o644);
   capture("git", ["init", "--quiet", "--bare", "--initial-branch", "main", origin]);
   git("init", "--quiet", "--initial-branch", "main");
   git("add", "--all");
   git("commit", "--quiet", "--message", "La version en ligne");
-  // Le dépôt d'origine, sinon le script prendrait nos réglages pour ceux qu'une copie a oublié de changer.
   git("remote", "add", "origin", origin);
   git("push", "--quiet", "origin", "main");
 });
