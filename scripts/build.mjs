@@ -167,7 +167,9 @@ const scriptOptions = ({ assets }, script, out) => ({
   bundle: true,
   format: "esm",
   platform: "browser",
-  target: ["es2022", "chrome111", "firefox114", "safari16.4"],
+  // La syntaxe seulement : une fonction que ces versions n'ont pas n'est ni remplacée ni signalée.
+  // Firefox s'arrête à la 115 sur Windows 7 et macOS 10.14.
+  target: ["es2022", "chrome111", "firefox115", "safari16.4"],
   jsx: "automatic",
   // Le commit est le seul fait extérieur au code : le même dépôt, au même commit, rend les mêmes octets.
   define: { "process.env.NODE_ENV": '"production"', BUILD_COMMIT: JSON.stringify(commitOf(root)) },
