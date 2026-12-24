@@ -13,7 +13,7 @@ export const plainMessages: Record<Locale, PlainMessages> = {
     needed: {
       title: "Cette page a besoin de JavaScript.",
       body: "Votre navigateur en a besoin pour chiffrer et déchiffrer. Activez JavaScript, puis rechargez la page.",
-      link: "Vous avez reçu un lien\u00a0? Il n'a pas été ouvert. Rouvrez-le une fois JavaScript activé, ou dans un autre navigateur.",
+      link: "Vous avez reçu un lien\u00a0? Il n'a pas été ouvert. Ouvrez-\u2060le quand JavaScript sera activé, ou dans un autre navigateur.",
     },
     late: {
       title: "La page tarde à s'ouvrir.",
@@ -24,7 +24,7 @@ export const plainMessages: Record<Locale, PlainMessages> = {
     needed: {
       title: "This page needs JavaScript.",
       body: "Your browser needs it to encrypt and decrypt. Turn JavaScript on, then reload the page.",
-      link: "Did someone send you a link? It hasn't been opened. Open it again once JavaScript is on, or in another browser.",
+      link: "Did someone send you a link? It hasn't been opened. Open it with JavaScript turned on, or in another browser.",
     },
     late: {
       title: "The page is slow to open.",

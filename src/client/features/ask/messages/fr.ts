@@ -82,11 +82,11 @@ export function askFr(f: Format) {
     /** Les moyens de rouvrir la demande, une fois cette page fermée. */
     ways: {
       title: "Pour retrouver la réponse",
-      needed: "Choisissez comment revenir ici avant de fermer cette page. Sinon, personne ne pourra lire la réponse.",
+      needed: "Avant de fermer cette page, choisissez comment y revenir. Sinon, personne ne pourra lire la réponse.",
       ready: "C'est fait, vous pouvez fermer cette page.",
       passkey: {
         title: "Passkey",
-        text: "Rouvrez le lien envoyé, puis utilisez votre visage ou votre empreinte.",
+        text: "Rouvrez le lien que vous avez envoyé, puis utilisez votre visage ou votre empreinte.",
         action: "Ajouter",
         busy: "En attente…",
         done: "Ajoutée",
@@ -96,7 +96,7 @@ export function askFr(f: Format) {
       },
       passphrase: {
         title: "Phrase de passe",
-        text: "Rouvrez le lien envoyé, puis tapez-\u2060la.",
+        text: "Rouvrez le lien que vous avez envoyé, puis tapez-\u2060la.",
         action: "Choisir",
         change: "Changer",
         /** À la place de `text`, quand quelqu'un qui a le lien envoyé s'est trompé trop de fois. */
@@ -145,7 +145,7 @@ export function askFr(f: Format) {
     expires: "Expire",
     answers: "Réponse",
     /** À côté de « Réponse » : la première qui arrive ferme la demande, d'où qu'elle vienne. */
-    onlyOne: "La première reçue, d'où qu'elle vienne",
+    onlyOne: "Seule la première est gardée",
     checked: (when: string) => `Vérifié ${when}.`,
     /** Après une vérification qui n'a pas abouti : ce qui est affiché date de la précédente. */
     lastChecked: (when: string) => `Dernière vérification\u00a0: ${when}.`,
@@ -195,7 +195,7 @@ export function askFr(f: Format) {
           return {
             lead: "Demande annulée.",
             soft: "Personne n'y répondra.",
-            body: "Le lien que vous avez envoyé ne sert plus à rien. Si quelqu'un l'ouvre, la page lui dit que la demande a été annulée.",
+            body: "Si quelqu'un ouvre votre lien, la page lui dit que la demande a été annulée. Si ce n'est pas par vous, c'est par nous, après un signalement.",
           };
         case "expired":
           return {

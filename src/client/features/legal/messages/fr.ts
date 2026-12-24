@@ -43,7 +43,7 @@ export function legalFr() {
       items: [
         {
           term: "Votre secret",
-          text: `Il est chiffré dans votre navigateur, qui n'envoie pas la clé au serveur. Le serveur ne peut donc pas le lire. Il est effacé une fois lu, à son échéance (${Math.max(...ttl.optionsSeconds) / DAY}\u00a0jours au plus), après ${limits.openAttempts}\u00a0phrases de passe fausses, quand la personne qui l'a envoyé l'efface, ou quand l'éditeur l'efface après un signalement.`,
+          text: `Il est chiffré dans votre navigateur, qui n'envoie pas la clé au serveur. Le serveur ne peut donc pas le lire. Il est effacé une fois lu, à son échéance (${Math.max(...ttl.optionsSeconds) / DAY}\u00a0jours au plus), après ${limits.openAttempts}\u00a0erreurs sur la phrase de passe, quand la personne qui l'a envoyé l'efface, ou quand l'éditeur l'efface après un signalement.`,
         },
         {
           term: "Votre demande de secret",

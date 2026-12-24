@@ -119,7 +119,7 @@ export function answerFr(f: Format) {
           return {
             lead: "Ce lien n'est pas sûr.",
             soft: "Rien n'a été envoyé.",
-            body: "Le serveur ne donne pas la même clé que le lien. Quelqu'un d'autre aurait pu lire votre réponse. Prévenez la personne qui vous a envoyé ce lien, et demandez-\u2060lui-en un nouveau.",
+            body: "Ce lien ne correspond pas à la demande enregistrée chez nous. Quelqu'un d'autre aurait pu lire votre réponse. Prévenez la personne qui vous l'a envoyé, et demandez-\u2060lui-\u2060en un nouveau.",
           };
         case "closed":
           break;
@@ -130,7 +130,7 @@ export function answerFr(f: Format) {
           return {
             lead: "Ce lien a déjà servi",
             soft: "à envoyer une réponse.",
-            body: `${lost}Si cette réponse n'est pas de vous, prévenez la personne qui vous a envoyé ce lien, car elle a peut-\u2060être reçu un faux secret. Demandez-\u2060lui un nouveau lien.`,
+            body: `${lost}Si cette réponse n'est pas de vous, quelqu'un a répondu à votre place. Prévenez la personne qui vous a envoyé ce lien, et demandez-\u2060lui-\u2060en un nouveau.`,
           };
         case "cancelled":
           return {

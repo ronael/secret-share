@@ -24,7 +24,7 @@ export function openFr(f: Format) {
      * étapes se remplacent sur place sans que l'écran saute. Sur un téléphone, le pli glisse.
      */
     headings: {
-      sealed: { lead: "Vous avez reçu", soft: "un secret à lire une fois." },
+      sealed: { lead: "Vous avez reçu", soft: "un secret qui se lit une fois." },
       /** Le même pli, quand c'est la réponse à sa propre demande : « Pas encore de réponse. Elle arrivera ici. » vient de s'effacer. */
       answer: { lead: "La réponse est arrivée", soft: "et se lit une seule fois." },
       text: "Voici le secret.",
@@ -32,8 +32,8 @@ export function openFr(f: Format) {
       failed: { lead: "Le fichier n'est pas arrivé.", soft: "Vous pouvez réessayer." },
       ready: "Le fichier est prêt.",
       /** Dit seulement quand le serveur l'a confirmé. */
-      erased: "Nous ne l'avons plus.",
-      toErase: "Nous allons l'effacer.",
+      erased: "Notre copie est effacée.",
+      toErase: "Notre copie sera effacée.",
     },
     sealed: {
       content: "Contenu chiffré",
@@ -84,7 +84,7 @@ export function openFr(f: Format) {
     /** Sous le pli fermé, replié : pour qui ne connaît pas le service. « {address} » marque l'adresse du site. */
     help: {
       question: "C'est quoi ce lien\u00a0?",
-      intro: `Quelqu'un vous a envoyé un secret par ${name.display}. Il est chiffré, et nous ne pouvons pas le lire, parce que la clé est dans votre lien.`,
+      intro: `Quelqu'un vous a envoyé un texte ou un fichier par ${name.display}. Il est chiffré, et nous ne pouvons pas le lire, parce que la clé est dans votre lien.`,
       points: [
         {
           term: "Nous ne savons pas qui l'a envoyé",
@@ -92,7 +92,7 @@ export function openFr(f: Format) {
         },
         {
           term: "Il ne s'ouvre qu'une fois",
-          text: "Si quelqu'un l'a ouvert avant vous, cette page vous le dira. Prévenez alors la personne qui vous l'a envoyé, car elle voit que le secret a été ouvert, mais elle ne sait pas par qui.",
+          text: "Si quelqu'un l'a ouvert avant vous, cette page vous le dira. Prévenez alors la personne qui vous l'a envoyé. Elle peut voir que le secret a été ouvert, mais pas par qui.",
         },
         {
           term: "Vérifiez l'adresse",
@@ -107,7 +107,7 @@ export function openFr(f: Format) {
       points: [
         {
           term: "Si vous avez un doute, appelez",
-          text: "Demandez à la personne si c'est bien elle qui a répondu. Si elle vous donne un numéro de compte bancaire, appelez-\u2060la toujours, au numéro que vous aviez déjà.",
+          text: "Demandez à la personne si c'est bien elle qui a répondu. Si la réponse contient un numéro de compte bancaire, appelez toujours la personne, au numéro que vous aviez déjà.",
         },
         {
           term: "Si ce n'était pas elle",
@@ -191,7 +191,7 @@ export function openFr(f: Format) {
             return {
               lead: "Ce lien ne marche pas",
               soft: "et rien n'a été ouvert.",
-              body: "Nous ne le reconnaissons pas, sans doute parce qu'il a été modifié en route. Le secret est toujours là. Demandez à la personne qui vous l'a envoyé de vous le renvoyer tel quel.",
+              body: "Nous ne le reconnaissons pas, sans doute parce qu'il a été modifié en route. Le secret est toujours là. Demandez à la personne qui vous l'a envoyé de vous renvoyer le lien tel quel.",
             };
         }
       }
@@ -212,7 +212,7 @@ export function openFr(f: Format) {
           return {
             lead: "Ce secret a été effacé",
             soft: "sans avoir été lu.",
-            body: `Nous effaçons un secret après ${limits.openAttempts}\u00a0phrases de passe fausses, ou quand quelqu'un nous le signale. Si vous connaissez la personne qui vous l'a envoyé, demandez-\u2060lui un nouveau lien. Si ces essais ne venaient pas de vous, dites-\u2060le-\u2060lui aussi, car quelqu'un d'autre a eu le lien.`,
+            body: `Nous effaçons un secret après ${limits.openAttempts}\u00a0erreurs sur la phrase de passe, ou quand quelqu'un nous le signale. Si vous connaissez la personne qui vous l'a envoyé, demandez-\u2060lui un nouveau lien. Si ces erreurs ne venaient pas de vous, dites-\u2060le-\u2060lui aussi, car quelqu'un d'autre a peut-\u2060être eu le lien.`,
           };
         case "withdrawn":
           return {

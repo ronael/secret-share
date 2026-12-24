@@ -103,7 +103,7 @@ export function guidesFr() {
       },
       already: {
         title: "Vous l'avez déjà envoyé\u00a0?",
-        body: "Changez d'abord le mot de passe. L'ancien ne servira plus à personne, même s'il traîne quelque part. Effacez ensuite le message, et envoyez le nouveau par un autre chemin.",
+        body: "Changez d'abord le mot de passe, et envoyez le nouveau par un autre chemin. L'ancien ne servira plus à personne, même s'il traîne quelque part. Effacez ensuite le message.",
       },
       instead: {
         title: "Comment l'envoyer autrement",
@@ -124,7 +124,7 @@ export function guidesFr() {
           "Vous êtes déjà tous les deux sur Signal, avec des {signal}. Un message suffit.",
           "Quelqu'un d'autre lit la messagerie où part le lien. Il peut l'ouvrir le premier, et vous le saurez trop tard. Seule une phrase de passe donnée par téléphone l'en empêche.",
           "L'un des deux appareils est infecté. Un logiciel espion voit ce qui s'affiche.",
-          "On vous réclame un mot de passe sans prévenir. N'envoyez rien, et appelez la personne à son numéro habituel. Aucune organisation sérieuse ne vous le demandera, rappelle {scams}.",
+          "On vous réclame un mot de passe sans prévenir. N'envoyez rien, et appelez la personne à son numéro habituel. Aucune organisation sérieuse ne vous le demandera par messagerie ni par téléphone, rappelle {scams}.",
         ],
         signal: { label: "messages qui s'effacent tout seuls", href: "https://support.signal.org/hc/fr/articles/360007320771" },
         scams: { label: "Cybermalveillance.gouv.fr", href: "https://www.cybermalveillance.gouv.fr/tous-nos-contenus/bonnes-pratiques/mots-de-passe" },
@@ -133,7 +133,7 @@ export function guidesFr() {
 
     trust: {
       title: "Peut-\u2060on faire confiance à un site de liens à usage unique\u00a0?",
-      answer: "En partie, et vous pouvez le vérifier.",
+      answer: "En partie seulement.",
       intro:
         "Vous pouvez voir si un site reçoit votre secret ou sa clé et, parfois, s'il utilise bien le code qu'il publie. En revanche, rien ne garantit que ce code sera le même à votre prochaine visite. Voici comment regarder, et qui tient ce site.",
       imitators: {
@@ -169,7 +169,7 @@ export function guidesFr() {
       code: {
         title: "Comparez le site au code publié",
         body: [
-          "Quand un site publie son code, chacun peut lire ce qu'il fait. Encore faut-\u2060il que ce soit bien celui qu'il vous envoie.",
+          "Quand un site publie son code, chacun peut lire ce qu'il fait. Mais rien ne dit que c'est bien celui qu'il vous envoie.",
           "Le nôtre est {source}. Chaque jour, une machine de GitHub reconstruit la version en ligne et {daily}, fichier par fichier.",
           "Vous pouvez aussi {visit}. Votre navigateur enregistre ce qu'il a reçu, puis une commande le compare au code publié sans rien demander au site. Il faut un ordinateur, et l'habitude du terminal.",
         ],

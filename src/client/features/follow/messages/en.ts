@@ -72,7 +72,7 @@ export function followEn(f: Format): FollowMessages {
           return {
             lead: "Your secret was opened.",
             soft: "Its link no longer works.",
-            body: "We don't know who opened it. Ask the person you sent it to if it was them. If it wasn't, change the password, or whatever you sent, right away.",
+            body: "We don't know who opened it. Ask the person you sent it to if it was them. If it wasn't, change the password or code right away.",
           };
         case "expired":
           return {
@@ -84,7 +84,7 @@ export function followEn(f: Format): FollowMessages {
           return {
             lead: "Your secret was erased",
             soft: "before anyone read it.",
-            body: `We erase a secret after ${limits.openAttempts}\u00a0wrong passphrases, or when someone reports it to us. Ask the person you sent it to if those attempts were theirs. If not, someone else has had the link.`,
+            body: `We erase a secret after ${limits.openAttempts}\u00a0wrong passphrases, or when someone reports it to us. Ask the person you sent it to if those attempts were theirs. If not, someone else may have had the link.`,
           };
         case "withdrawn":
           return {

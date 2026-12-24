@@ -100,7 +100,7 @@ export function guidesEn(): GuidesMessages {
       },
       already: {
         title: "Already sent it?",
-        body: "Change the password first. That makes the old one useless, even if it's still lying around somewhere. Then delete the message, and send the new one another way.",
+        body: "Change the password first, and send the new one another way. That makes the old one useless, even if it's still lying around somewhere. Then delete the message.",
       },
       instead: {
         title: "Better ways to send it",
@@ -129,7 +129,7 @@ export function guidesEn(): GuidesMessages {
 
     trust: {
       title: "Can you trust a one-\u2060time link site?",
-      answer: "Partly, and you can check.",
+      answer: "Only partly.",
       intro:
         "You can see whether a site receives your secret or its key and, sometimes, whether it runs the code it publishes. But nothing guarantees that the code will be the same on your next visit. Here's how to look, and who runs this site.",
       imitators: {

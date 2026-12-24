@@ -16,8 +16,8 @@ export function openEn(f: Format): OpenMessages {
       downloading: { lead: "Decrypting the file", soft: "on your device." },
       failed: { lead: "The file didn't arrive.", soft: "You can try again." },
       ready: "The file is ready.",
-      erased: "We no longer have it.",
-      toErase: "We'll erase our copy.",
+      erased: "Our copy is erased.",
+      toErase: "Our copy will be erased.",
     },
     sealed: {
       content: "Encrypted content",
@@ -61,7 +61,7 @@ export function openEn(f: Format): OpenMessages {
     },
     help: {
       question: "What is this link?",
-      intro: `Someone sent you a secret through ${name.display}. It's encrypted, and we can't read it, because the key is in your link.`,
+      intro: `Someone sent you some text or a file through ${name.display}. It's encrypted, and we can't read it, because the key is in your link.`,
       points: [
         {
           term: "We don't know who sent it",
@@ -69,7 +69,7 @@ export function openEn(f: Format): OpenMessages {
         },
         {
           term: "It opens only once",
-          text: "If someone opened it before you, this page will say so. Let the sender know, because they can see that it was opened, but not by whom.",
+          text: "If someone opened it before you, this page will say so. Let the sender know. They can see that it was opened, but not by whom.",
         },
         {
           term: "Check the address",
@@ -155,7 +155,7 @@ export function openEn(f: Format): OpenMessages {
             return {
               lead: "This link doesn't work.",
               soft: "Nothing was opened.",
-              body: "We don't recognize it, probably because it was changed on the way. The secret is still there. Ask the person who sent it to you to send it again exactly as it was.",
+              body: "We don't recognize it, probably because it was changed on the way. The secret is still there. Ask the person who sent it to you to send the link again, exactly as it was.",
             };
         }
       }
@@ -176,7 +176,7 @@ export function openEn(f: Format): OpenMessages {
           return {
             lead: "This secret was erased",
             soft: "before anyone read it.",
-            body: `We erase a secret after ${limits.openAttempts}\u00a0wrong passphrases, or when someone reports it to us. If you know the person who sent it to you, ask them for a new link. If those attempts weren't yours, tell them, because someone else has had the link.`,
+            body: `We erase a secret after ${limits.openAttempts}\u00a0wrong passphrases, or when someone reports it to us. If you know the person who sent it to you, ask them for a new link. If those attempts weren't yours, tell them, because someone else may have had the link.`,
           };
         case "withdrawn":
           return {

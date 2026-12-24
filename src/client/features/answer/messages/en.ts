@@ -104,7 +104,7 @@ export function answerEn(f: Format): AnswerMessages {
           return {
             lead: "This link isn't safe.",
             soft: "Nothing was sent.",
-            body: "The server gave a different key from the one in the link, so someone else could have read your answer. Tell the person who sent you this link, and ask them for a new one.",
+            body: "This link doesn't match the request we have on record. Someone else could have read your answer. Tell the person who sent it to you, and ask them for a new one.",
           };
         case "closed":
           break;
@@ -115,7 +115,7 @@ export function answerEn(f: Format): AnswerMessages {
           return {
             lead: "This link has been used",
             soft: "to send an answer.",
-            body: `${lost}If that answer isn't yours, tell the person who sent you this link, because they may have received a fake secret. Ask them for a new link.`,
+            body: `${lost}If that answer isn't yours, someone answered in your place. Tell the person who sent you this link, and ask them for a new one.`,
           };
         case "cancelled":
           return {

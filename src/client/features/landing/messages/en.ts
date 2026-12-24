@@ -22,7 +22,7 @@ export function landingEn(f: Format): LandingMessages {
       label: "Your secret",
       placeholder: "Type something",
       sample: "Door code: 4821B",
-      kept: "What our server receives",
+      kept: "What our server would receive",
       link: "The link you would send",
       linkNote: "The key comes after the #. Browsers never send that part to the server.",
     },
@@ -101,7 +101,7 @@ export function landingEn(f: Format): LandingMessages {
     },
     server: {
       title: "What a hacker would find on our server",
-      record: "They couldn't read any secrets. This is all we store for a password nobody has read yet",
+      record: "They'd get encrypted secrets, but not the keys. This is all we store for a password nobody has read yet.",
       rows: {
         id: { label: "identifier", note: "Picked at random, it says nothing about the content." },
         hash: { label: "hash", note: "Used to check that the person really has the link." },
@@ -132,11 +132,11 @@ export function landingEn(f: Format): LandingMessages {
           body: "Cloudflare, an American company, sees the IP address and time of every visit, as any host does. We don't record them, and what you send is encrypted before it reaches either of us.",
         },
       },
-      trust: "Who runs this site, and how to check it",
+      trust: "How to check this site, and who runs it",
     },
     proof: {
       title: "Look at what we receive",
-      body: "Type a word or paste a whole page. Either way, our server receives the same number of bytes, all unreadable. It can't even tell whether your text is long or short.",
+      body: "Type a word or paste a whole page. Either way, our server would receive the same number of bytes, all unreadable. It couldn't even tell whether your text is long or short.",
       label: "Your text",
       placeholder: "Type or paste some text",
       examples: "Examples to try",

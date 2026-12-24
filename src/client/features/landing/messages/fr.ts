@@ -27,7 +27,7 @@ export function landingFr(f: Format) {
       placeholder: "Écrivez quelque chose",
       /** Le texte de départ de l'essai. */
       sample: "Code de la porte\u00a0: 4821B",
-      kept: "Ce que reçoit notre serveur",
+      kept: "Ce que recevrait notre serveur",
       link: "Le lien que vous enverriez",
       linkNote: "La clé est après le #. Les navigateurs n'envoient jamais cette partie au serveur.",
     },
@@ -111,7 +111,7 @@ export function landingFr(f: Format) {
     },
     server: {
       title: "Ce qu'un pirate trouverait chez nous",
-      record: "Il ne pourrait lire aucun secret. Voici tout ce que nous gardons d'un texte en attente",
+      record: "Il aurait des secrets chiffrés, mais pas leur clé. Voici tout ce que nous gardons d'un texte en attente.",
       rows: {
         id: { label: "identifiant", note: "Tiré au hasard, il ne dit rien du contenu." },
         hash: { label: "empreinte", note: "Sert à vérifier que la personne a bien le lien." },
@@ -148,11 +148,11 @@ export function landingFr(f: Format) {
         },
       },
       /** Le chemin vers la page qui en dit plus (`pages.trust`). */
-      trust: "Qui tient ce site, et comment le vérifier",
+      trust: "Comment vérifier ce site, et qui le tient",
     },
     proof: {
       title: "Regardez ce que nous recevons",
-      body: "Tapez un mot ou collez une page entière. Dans les deux cas, notre serveur reçoit le même nombre d'octets, tous illisibles. Il ne sait même pas si votre texte est long ou court.",
+      body: "Tapez un mot ou collez une page entière. Dans les deux cas, notre serveur recevrait le même nombre d'octets, tous illisibles. Il ne saurait même pas si votre texte est long ou court.",
       label: "Votre texte",
       placeholder: "Écrivez ou collez un texte",
       examples: "Exemples à essayer",

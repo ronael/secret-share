@@ -132,7 +132,7 @@ export function askEn(f: Format): AskMessages {
     arrived: "The answer is here.",
     expires: "Expires",
     answers: "Answer",
-    onlyOne: "The first one, whoever it comes from",
+    onlyOne: "Only the first one is kept",
     checked: (when) => `Checked ${when}.`,
     lastChecked: (when) => `Last checked ${when}.`,
     again: "Check again",
@@ -178,7 +178,7 @@ export function askEn(f: Format): AskMessages {
           return {
             lead: "The request is canceled.",
             soft: "Nobody can answer it.",
-            body: "The link you sent no longer works. If someone opens it, the page tells them the request was canceled.",
+            body: "If someone opens your link, the page tells them the request was canceled. If you didn't cancel it, we did, after a report.",
           };
         case "expired":
           return {
