@@ -59,7 +59,7 @@ export function legalFr() {
         },
         {
           term: "Votre adresse IP",
-          text: `À la création d'un secret ou d'une demande seulement, elle sert de clé au compteur qui limite chacun à ${limits.creationsPerMinute}\u00a0créations par minute. Cloudflare tient ce compteur une minute\u00a0; le service n'écrit cette adresse nulle part. Les jours chargés, il calcule à partir d'elle un numéro, pour qu'une seule connexion ne prenne pas toute la place. Des milliers d'adresses ont le même, il change chaque jour, et il est effacé à minuit (UTC).`,
+          text: `À la création d'un secret ou d'une demande seulement, elle sert de clé au compteur qui limite chacun à ${limits.creationsPerMinute}\u00a0créations par minute. Cloudflare tient ce compteur une minute\u00a0; le service n'écrit cette adresse nulle part. Les jours chargés, il garde jusqu'à minuit (UTC) un numéro calculé à partir d'elle, pour qu'une seule connexion ne prenne pas toute la place. Des milliers d'adresses ont le même, et il change chaque jour.`,
         },
         {
           term: "Rien d'autre",
