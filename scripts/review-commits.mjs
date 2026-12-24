@@ -401,6 +401,22 @@ function publishedBy(localSha, remoteSha) {
   return known ? [`${remoteSha}..${localSha}`] : [localSha, "--not", "--remotes"];
 }
 
+/** Ce qui ferait sortir de main des commits déjà publiés, même avec l'accord du propriétaire ; null si rien. */
+function backwards(localSha, remoteSha) {
+  if (NOBODY.test(remoteSha)) return null;
+  if (git("cat-file", "-e", remoteSha) === null) {
+    return say(
+      "main a sur GitHub un commit que ce poste n'a pas : récupérez-le d'abord (git fetch), et relisez-le avant de pousser",
+      "main has a commit on GitHub that this computer does not have: fetch it first (git fetch), and review it before pushing",
+    );
+  }
+  if (git("merge-base", "--is-ancestor", remoteSha, localSha) !== null) return null;
+  return say(
+    "main reculerait : des commits déjà publiés en sortiraient, et une vieille version repasserait pour la dernière. Défaites plutôt un commit avec « git revert »",
+    "main would go backwards: commits already published would leave it, and an old version would pass for the latest. Undo a commit with `git revert` instead",
+  );
+}
+
 /** Relit ce qui part. `commits` : il y en a de nouveaux, à contrôler, et pas seulement un nom ou un effacement. */
 function reviewPush(input) {
   const result = { problems: [], notices: [], read: 0, commits: false };
@@ -409,14 +425,8 @@ function reviewPush(input) {
     const refused = ownerProblem({ localSha, remoteRef });
     if (refused !== null) result.problems.push(refused);
     if (NOBODY.test(localSha)) continue;
-    if (remoteRef === PROTECTED && !NOBODY.test(remoteSha) && git("merge-base", "--is-ancestor", remoteSha, localSha) === null) {
-      result.problems.push(
-        say(
-          "main reculerait : des commits déjà publiés en sortiraient, et une vieille version repasserait pour la dernière. Défaites plutôt un commit avec « git revert »",
-          "main would go backwards: commits already published would leave it, and an old version would pass for the latest. Undo a commit with `git revert` instead",
-        ),
-      );
-    }
+    const lost = remoteRef === PROTECTED ? backwards(localSha, remoteSha) : null;
+    if (lost !== null) result.problems.push(lost);
     result.problems.push(...tagProblems(localSha, remoteRef, privateWords()));
     const range = publishedBy(localSha, remoteSha);
     if (lines(git("rev-list", "--max-count=1", ...range)).length === 0) continue;

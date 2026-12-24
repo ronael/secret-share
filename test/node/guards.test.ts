@@ -238,6 +238,12 @@ describe("garde-fous : la CI", () => {
     const [, matrix = ""] = /^ {8}faults: \[(.+)\]$/m.exec(settings(".github/workflows/sabotage.yml").join("\n")) ?? [];
     const lists = readdirSync(join(root, "test/sabotages")).map((file) => file.replace(/\.ts$/, "")).filter((name) => name !== "sabotage");
     expect(matrix.split(", ").toSorted()).toEqual([...lists, "--e2e --part 1/4", "--e2e --part 2/4", "--e2e --part 3/4", "--e2e --part 4/4"].toSorted());
+    const ready = ["checkout", "setup-node", "corepack enable", "pnpm install --frozen-lockfile"];
+    expect(jobsOf("sabotage.yml")).toEqual({
+      faults: [...ready, "pnpm sabotage $FAULTS"],
+      emergency: [...ready, "|", "pnpm check", "pnpm e2e"],
+      sabotage: ['test "$RESULTS" = "success success"'],
+    });
     // La répétition du nettoyage d'urgence compte autant : le seul job qu'exige GitHub attend les deux.
     expect(settings(".github/workflows/sabotage.yml").map((line) => line.trim())).toEqual(
       expect.arrayContaining(["needs: [faults, emergency]", "RESULTS: ${{ needs.faults.result }} ${{ needs.emergency.result }}", 'run: test "$RESULTS" = "success success"']),

@@ -42,6 +42,10 @@ for (const name of Object.keys(process.env)) if (name.startsWith("GIT_")) delete
 function copyTree(target) {
   const files = capture("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"]).stdout.split("\0").filter((file) => file !== "" && existsSync(join(root, file)));
   for (const file of files) cpSync(join(root, file), join(target, file), { recursive: true });
+  // Allumé après une intrusion, ce réglage vide le navigateur à chaque réponse, et cacherait ce qu'une faute y laisse :
+  // la CI serait rouge le jour où la réparation doit passer. Les fautes s'essaient donc toujours sans lui.
+  const config = join(target, "src/project/config/index.ts");
+  writeFileSync(config, readFileSync(config, "utf8").replace("clearSiteData: true", "clearSiteData: false"));
   symlinkSync(join(root, "node_modules"), join(target, "node_modules"), "dir");
   cpSync(join(target, ".dev.vars.example"), join(target, ".dev.vars"));
   if (GENERATED_TYPES.some((types) => !existsSync(join(root, types)))) capture("corepack", ["pnpm", "types"]);

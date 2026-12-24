@@ -169,33 +169,40 @@ function checkGit() {
   return head;
 }
 
-/** Le nom que pose `tagDeployment`, et rien d'autre : la page d'approbation l'affiche. */
-const TAG_PATTERN = `deploy-${"[0-9]".repeat(8)}-${"[0-9]".repeat(4)}`;
+/** Une étiquette de mise en ligne publiée, telle que git la liste : le nom que pose `tagDeployment`, et rien autour. */
+const PUBLISHED_TAG = /^[0-9a-f]+\trefs\/tags\/(deploy-\d{8}-\d{4})$/gm;
+
+/** La fin de la minute que dit le nom d'une étiquette : il ne va pas jusqu'aux secondes. */
+function endOf(tag) {
+  const [, year, month, day, hour, minute] = /^deploy-(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)$/.exec(tag).map(Number);
+  return Date.UTC(year, month - 1, day, hour, minute + 1);
+}
 
 /**
  * L'étiquette de la dernière mise en ligne publiée sur GitHub ; null s'il n'y en a pas. Qui peut écrire dans le
  * dépôt peut y poser une étiquette, ou ramener main en arrière. Une fausse, sur un commit piégé, le ferait
  * disparaître de ce qu'on relit avant d'approuver ; et un main revenu à une vieille version la ferait passer pour
- * celle qui est en ligne. Il faut donc que `head` en descende, et qu'elle ait été approuvée.
+ * celle qui est en ligne. Il faut donc qu'elle ait été approuvée, et que `head` en descende.
  */
 function lastDeployment(head) {
-  // Son nom dit sa date. Une étiquette restée sur ce poste, d'une mise en ligne arrêtée avant GitHub, ne compte pas.
-  const published = run("git", ["ls-remote", "--tags", "--refs", "origin", TAG_PATTERN]).split("\n").filter(Boolean);
-  const tag = published.map((line) => line.split("refs/tags/")[1]).toSorted().at(-1);
+  // Une étiquette restée sur ce poste, d'une mise en ligne arrêtée avant GitHub, ne compte pas. Datée de l'avenir, une
+  // fausse passerait longtemps pour la dernière.
+  const published = [...run("git", ["ls-remote", "--tags", "--refs", "origin"]).matchAll(PUBLISHED_TAG)].map(([, name]) => name);
+  const tag = published.filter((name) => endOf(name) <= Date.now() + 60_000).toSorted().at(-1);
   if (tag === undefined) return null;
-  if (capture("git", ["merge-base", "--is-ancestor", `refs/tags/${tag}`, head]).status !== 0) {
-    throw new Refusal(
-      say(
-        `main ne descend pas de ${tag}, la dernière mise en ligne : une version plus ancienne repartirait sans que rien ne le dise. Cherchez qui a ramené main en arrière, ou posé cette étiquette. Pour revenir sur un changement, défaites-le avec « git revert »`,
-        `main does not descend from ${tag}, the last deployment: an older version would go out without anything saying so. Find out who moved main back, or created this tag. To undo a change, use \`git revert\``,
-      ),
-    );
-  }
   if (!isApproved(run("git", ["rev-parse", `refs/tags/${tag}^{commit}`]))) {
     throw new Refusal(
       say(
         `aucune mise en ligne approuvée n'a posé l'étiquette ${tag}. Cherchez qui l'a posée avant de mettre quoi que ce soit en ligne. Si elle a plus de 90 jours, GitHub a effacé l'approbation : docs/deploy.fr.md dit comment repartir. Si vous rejouez un lancement arrêté en route, lancez-en plutôt un neuf (pnpm deploy:prod)`,
         `no approved deployment created tag ${tag}. Find out who created it before deploying anything. If it is over 90 days old, GitHub has erased the approval: docs/deploy.md says how to start over. If you are re-running a launch that stopped halfway, start a new one instead (pnpm deploy:prod)`,
+      ),
+    );
+  }
+  if (capture("git", ["merge-base", "--is-ancestor", `refs/tags/${tag}`, head]).status !== 0) {
+    throw new Refusal(
+      say(
+        `main ne descend pas de ${tag}, la dernière mise en ligne : une version plus ancienne repartirait sans que rien ne le dise. Cherchez qui a ramené main en arrière. Pour revenir sur un changement, défaites-le avec « git revert »`,
+        `main does not descend from ${tag}, the last deployment: an older version would go out without anything saying so. Find out who moved main back. To undo a change, use \`git revert\``,
       ),
     );
   }
@@ -267,19 +274,22 @@ async function checkSameFiles(ciRun) {
 }
 
 /**
- * L'identifiant de la version que servait Cloudflare quand l'étiquette `last` a été posée : celle qu'on a approuvée et
- * contrôlée. La version d'avant celle qu'on vient d'envoyer peut en être une autre, mise en ligne avec un jeton volé, et
- * c'est elle que « wrangler rollback » choisirait seul. Null si on ne la retrouve pas : Cloudflare ne montre que ses dix
- * derniers déploiements.
+ * L'identifiant de la version qu'on avait envoyée quand l'étiquette `last` a été posée : approuvée, puis contrôlée. La
+ * version d'avant celle qu'on vient d'envoyer peut en être une autre, mise en ligne avec un jeton volé, et c'est elle que
+ * « wrangler rollback » choisirait seul. Null si on ne la retrouve pas : Cloudflare ne montre que les plus récentes. Un
+ * retour en arrière n'en ajoute aucune, alors qu'il allonge la liste des déploiements.
  */
 function approvedVersion(last, env) {
-  const [, year, month, day, hour, minute] = /^deploy-(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)$/.exec(last).map(Number);
-  // L'étiquette ne dit que la minute, et suit le contrôle : le déploiement date au plus tard de la fin de celle-ci.
-  const checked = Date.UTC(year, month - 1, day, hour, minute + 1);
-  const deployments = JSON.parse(askWrangler(["deployments", "list", "--json", "--config", SITE_FILE], env) || "[]").map(({ created_on: date, versions }) => ({ date: Date.parse(date), versions }));
-  // Le dernier est celui qu'on vient d'envoyer.
-  const earlier = deployments.toSorted((a, b) => a.date - b.date).slice(0, -1);
-  return earlier.findLast(({ date }) => date < checked)?.versions.find(({ percentage }) => percentage === 100)?.version_id ?? null;
+  const answer = askWrangler(["versions", "list", "--json", "--config", SITE_FILE], env) ?? "";
+  try {
+    // wrangler écrit parfois une ligne de plus, pour annoncer une version de lui-même.
+    const versions = JSON.parse(answer.slice(answer.indexOf("["), answer.lastIndexOf("]") + 1)).map(({ id, metadata }) => ({ id, date: Date.parse(metadata.created_on) }));
+    // L'étiquette suit l'envoi et le contrôle.
+    return versions.toSorted((a, b) => a.date - b.date).findLast(({ date }) => date < endOf(last))?.id ?? null;
+  } catch {
+    // Une réponse illisible ne doit pas cacher le message qui suit : il dit comment revenir à la main.
+    return null;
+  }
 }
 
 /** Le site est en ligne mais ne passe pas le contrôle : revient de lui-même à la dernière version approuvée, s'il la retrouve. */

@@ -58,10 +58,14 @@ jobs:
           package-manager-cache: false
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
-      # Sans rien à changer, le commit échoue : le réglage aurait alors un autre nom ici.
-      - run: |
-          sed -i 's/clearSiteData: false/clearSiteData: true/' src/project/config/index.ts
-          git -c user.name=sabotage -c user.email=sabotage@coffre.example commit --quiet --all --message "Nettoie les navigateurs"
+      # Ce jour-là, il est déjà allumé, et il n'y a rien à changer. Éteint sous un autre nom, le commit échoue.
+      - name: Turn the emergency cleanup on
+        run: |
+          if ! grep -q 'clearSiteData: true' src/project/config/index.ts; then
+            sed -i.bak 's/clearSiteData: false/clearSiteData: true/' src/project/config/index.ts
+            rm src/project/config/index.ts.bak
+            git -c user.name=sabotage -c user.email=sabotage@coffre.example commit --quiet --all --message "Nettoie les navigateurs"
+          fi
       - run: pnpm check
       - run: pnpm e2e
 

@@ -224,6 +224,26 @@ describe("trace de l'approbation, que GitHub efface au bout de 90 jours", () => 
   });
 });
 
+describe("répétition du nettoyage d'urgence", () => {
+  const script = scriptOf("sabotage.yml", "Turn the emergency cleanup on");
+  const PATH = "src/project/config/index.ts";
+  const setting = (value: string) => `export const projectConfig = {\n  clearSiteData: ${value} as boolean,\n};\n`;
+  const played = () => ({ config: readFileSync(join(copy, PATH), "utf8"), left: git("status", "--short") });
+
+  it("allume le réglage, et le laisse tel quel le jour où il l'est déjà : la réparation doit pouvoir passer", () => {
+    for (const today of ["false", "true"]) {
+      commit("La configuration", { [PATH]: setting(today) });
+      expect(play(script), today).toMatchObject({ status: 0 });
+      expect(played(), today).toEqual({ config: setting("true"), left: "" });
+    }
+  });
+
+  it("échoue si le réglage porte un autre nom ici : elle ne répéterait rien", () => {
+    commit("Un autre nom", { [PATH]: "export const projectConfig = {};\n" });
+    expect(play(script).status).not.toBe(0);
+  });
+});
+
 describe("pull request : les commits relus avec les règles de la base", () => {
   const script = scriptOf("ci.yml", "Review the commits with the rules of the base");
   const reviewer = (name: string) => readFileSync(join(root, "scripts", name), "utf8");

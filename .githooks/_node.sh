@@ -3,5 +3,6 @@
 if [ -f .nvmrc ] && [ -d "$HOME/.nvm/versions/node" ]; then
   wanted=$(tr -d 'v \n' < .nvmrc | cut -d. -f1)
   found=$(ls -d "$HOME/.nvm/versions/node/v$wanted".* 2>/dev/null | sort -V | tail -1)
-  [ -n "$found" ] && PATH="$found/bin:$PATH"
+  # Un « if » : sans lui, « set -e » arrêterait là, sans un mot, un hook qui ne trouve pas ce Node.
+  if [ -n "$found" ]; then PATH="$found/bin:$PATH"; fi
 fi
