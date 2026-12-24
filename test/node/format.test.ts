@@ -44,7 +44,7 @@ import {
   SPARE_KEY_BYTES,
   TEXT_CIPHERTEXT_BYTES,
 } from "../../src/shared/layout";
-import { apiPaths, type ErrorCode, GONE_REASONS, REQUEST_GONE_REASONS } from "../../src/shared/protocol";
+import { apiPaths, type ErrorCode, GONE_REASONS, REQUEST_GONE_REASONS, secretHeader } from "../../src/shared/protocol";
 import { receiveWindowSeconds } from "../../src/shared/receive-window";
 import { errorResponse } from "../../src/worker/http";
 import vectors from "../../docs/format/vectors.json" with { type: "json" };
@@ -194,10 +194,40 @@ async function keysOf({ link, id, master, passphrase, normalizedPassphrase, open
   return keys;
 }
 
+/**
+ * Le début du SHA-256 de chaque exemple, et du fichier qu'il nomme. Un format qui change devient v2, à côté de
+ * v1 : on ajoute des exemples, avec leur empreinte ici, sans en refaire ni en retirer un seul.
+ */
+const PUBLISHED = {
+  text: "a76c1c71",
+  file: "d6c4e276",
+  follow: "45e81801",
+  request: "85688392",
+  refusedLinks: "5dce139d 9d65e433 52a24974 489b5493 d7ac9ea9",
+  emptyText: "1d21e228",
+  windowsText: "8622259f",
+  emptyFile: "abb000a5",
+  fullRecordFile: "4eb9162d",
+  names: "93ccf36e f1919e2f 6d40c1b0 169140d8 0bb7852b f1478d88 414d4e60 99251508",
+  refusedLinksWithGoodCheck: "28db0cbf 339cf9b1 f47b524b 9b4155cb ed871a9a bbc6c002 f7286a9c 085a0f86",
+  refusedRecords: "4ada0d2a 921132c7 da511b91 84b2493f",
+  refusedTexts: "c9142f13 3eac4e0c be2f250d",
+  refusedFiles: "a7289588 66964c75 0797341f 26e2554d 4f7673e5 c71a2dd1 5a08e1ac 473f213d b6b355b4",
+};
+
 /** Les exemples publiés ne se refabriquent pas : s'ils ne s'ouvrent plus, les liens déjà envoyés non plus. */
 describe("exemples publiés avec la documentation du format", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it("ne changent pas, et aucun ne se retire", () => {
+    const mark = (example: string | object) => {
+      const hash = createHash("sha256").update(JSON.stringify(example));
+      if (typeof example === "object" && "ciphertext" in example) hash.update(published(`format/${example.ciphertext}`));
+      return hash.digest("hex").slice(0, 8);
+    };
+    expect(Object.fromEntries(Object.entries(vectors).map(([kind, examples]) => [kind, [examples].flat().map(mark).join(" ")]))).toEqual(PUBLISHED);
   });
 
   it.each([vectors.text, vectors.emptyText, vectors.windowsText])("ouvrent un texte : $ciphertext", async (text) => {
@@ -286,6 +316,33 @@ describe("exemples publiés avec la documentation du format", () => {
   });
 });
 
+/** Ce que les formules ont de commun dans les deux langues. Les tests qui relisent avec Node les suivent, ici et à côté. */
+const FORMULAS = [
+  "iv ‖ AES-256-GCM(",
+  '= HKDF(M, "secret-share/v1/passphrase-salt", 16)',
+  "ikm = M ‖ ",
+  'openToken = HKDF(ikm, "secret-share/v1/open-token", 32)',
+  'textKey = HKDF(ikm, "secret-share/v1/text-key", 32)',
+  'fileKey = HKDF(ikm, "secret-share/v1/file-key", 32)',
+  'SEAL(textKey, "secret-share/v1/text", u32(',
+  "= AES-256-GCM(fileKey, nonce, ",
+  '"secret-share/v1/file"',
+  "nonce = 3 ",
+  " ‖ u64(i) ‖ 0x01 ",
+  'K = SHA-256("secret-share/request/v1/link-key" ‖ P)',
+  'invitation = SEAL(HKDF(K, "secret-share/request/v1/invitation-key", 32), "secret-share/request/v1/invitation", P)',
+  'keyring = SEAL(HKDF(S, "secret-share/request/v1/keyring-key", 32), "secret-share/request/v1/keyring", d ‖ P)',
+  'answerToken = HKDF(K, "secret-share/request/v1/answer-token", 32)',
+  'ownerToken = HKDF(S, "secret-share/request/v1/owner-token", 32)',
+  "mode PSK (0x01)",
+  "suite DHKEM(P-256, HKDF-SHA256) 0x0010, HKDF-SHA256 0x0001, AES-256-GCM 0x0002",
+  'info "secret-share/request/v1/answer"',
+  'spareKey = SEAL(HKDF(K ‖ V, "secret-share/request/v1/passkey-key", 32), "secret-share/request/v1/passkey-spare", S)',
+  '= HKDF(K, "secret-share/request/v1/passphrase-salt", 16)',
+  ', "secret-share/request/v1/passphrase-key", 32), "secret-share/request/v1/passphrase-spare", S)',
+  ', "secret-share/request/v1/passphrase-token", 32)',
+];
+
 /** Tous les codes d'erreur : le typage refuse d'en oublier un. */
 const ERROR_CODES = Object.keys({
   gone: true,
@@ -306,10 +363,14 @@ describe("documentation du format", () => {
   it.each([
     ["format.md", "en-US", "days"],
     ["format.fr.md", "fr-FR", "jours"],
-  ])("dit les mêmes chemins, les mêmes nombres et les mêmes erreurs que le code (%s)", (page, locale, days) => {
-    // Une page écrit ses milliers avec une espace ordinaire.
-    const text = new TextDecoder().decode(published(page)).replaceAll("\u00a0", " ");
+  ])("dit les mêmes formules, les mêmes chemins, les mêmes nombres et les mêmes erreurs que le code (%s)", (page, locale, days) => {
+    // Une page écrit ses milliers avec une espace ordinaire, et aligne ses formules.
+    const text = new TextDecoder().decode(published(page)).replace(/[ \u00a0]+/g, " ");
+    for (const formula of FORMULAS) expect(text).toContain(formula);
     for (const path of Object.values(apiPaths)) expect(text).toContain(typeof path === "string" ? `${path}\`` : `${path(1).slice(0, -1)}<n>\``);
+    // En toutes lettres : une page ouverte avant une mise en ligne envoie encore cet en-tête.
+    expect(secretHeader("<id>")).toEqual({ "Secret-Id": "<id>" });
+    expect(text).toContain("`Secret-Id: <id>`");
     const { limits, crypto, ttl } = projectConfig;
     const written = (value: number) => value.toLocaleString(locale).replaceAll("\u202f", " ");
     for (const value of [
