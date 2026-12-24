@@ -67,6 +67,14 @@ describe("créer puis ouvrir (cas d'usage)", () => {
     await expect(openLink(server, created.link)).rejects.toMatchObject({ code: "gone", reason: "opened" });
   });
 
+  it("tire une clé neuve pour chaque secret d'une même page, même texte et même phrase de passe compris", async () => {
+    const server = new MemorySecretServer();
+    const send = async () => toBase64Url(linkOf((await create(server, "coffre : 1234", "cheval agrafe")).link).master);
+    // Avec la même clé, le destinataire du premier ouvrirait aussi le second : il ne lui manquerait que l'identifiant.
+    const first = await send();
+    expect(await send()).not.toBe(first);
+  });
+
   it("demande la bonne phrase de passe et compte les essais", async () => {
     const server = new MemorySecretServer();
     const created = await create(server, "coffre : 1234", "cheval agrafe");
@@ -202,6 +210,22 @@ describe("écran de création (store)", () => {
       { progress: 0, waiting: false },
     ]);
     expect(store.get().phase.name).toBe("done");
+  });
+
+  it("tire une nouvelle clé quand on renvoie un fichier dont l'envoi avait échoué", async () => {
+    const server = new MemorySecretServer();
+    const store = storeWith(server);
+    store.setMode("file");
+    store.addFiles([sampleFile(1000)]);
+    vi.spyOn(server, "completeFile").mockRejectedValueOnce(new ApiError("network", 0));
+    await store.submit();
+    expect(store.get().phase).toEqual({ name: "editing", problem: "network" });
+    await store.submit();
+    expect(store.get().phase.name).toBe("done");
+    // Le serveur a gardé les deux envois. Les nonces d'un fichier ne sont que des numéros : la même clé les ferait
+    // resservir. Elle donnerait aussi le même jeton, donc la même empreinte.
+    const [failed, sent] = [...server.secrets.values()];
+    expect(sent?.tokenHash).not.toBe(failed?.tokenHash);
   });
 
   it("oublie le contenu et la phrase de passe une fois le lien créé", async () => {
