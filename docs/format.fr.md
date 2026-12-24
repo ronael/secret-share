@@ -193,7 +193,7 @@ Une demande attend une réponse pendant 7 jours, puis la réponse attend 7 jou
 
 Seule la première réponse est gardée. La même, renvoyée à l'octet près, est acceptée ; une autre reçoit `conflict`, et mieux vaut effacer avec `withdraw` le secret qu'elle annonçait, puisque personne ne le lira. `collect` s'appelle autant de fois qu'on veut, et n'efface rien. `cancel` met fin à une demande qui attend encore ; une réponse déjà là y reste.
 
-`spare-key` dépose un double, à tout moment ; un nouveau remplace celui de la même sorte. Tant que la demande est là, `status` et `collect` ont deux membres de plus s'il y en a : `passkey`, qui est ce double, et `passphrase`, qui vaut `true`. `unlock` rend l'autre. Chaque jeton faux y compte, comme pour `open` : `bad-token` vient avec `attemptsLeft`, et à 0 ce double est effacé, mais pas la demande. `passphrase` vaut alors `false`, jusqu'à ce qu'un nouveau soit déposé : dites à la personne que sa phrase n'ouvre plus rien.
+`spare-key` dépose un double, à tout moment ; un nouveau remplace celui de la même sorte, sauf pour la phrase déjà là, qui garde son double et les essais qui lui restent. Tant que la demande est là, `status` et `collect` ont deux membres de plus s'il y en a : `passkey`, qui est ce double, et `passphrase`, qui vaut `true`. `unlock` rend l'autre. Chaque jeton faux y compte, comme pour `open` : `bad-token` vient avec `attemptsLeft`, et à 0 ce double est effacé, mais pas la demande. `passphrase` vaut alors `false`, jusqu'à ce qu'un double soit déposé pour une autre phrase, la même recevant `conflict` : dites à la personne que la sienne n'ouvre plus rien. Une demande permet 60 dépôts et essais, bons compris. Quand il n'en reste pas assez pour une phrase, `spare-key` reçoit `conflict` ; après le dernier, `passphrase` vaut `false`.
 
 ### Erreurs
 
@@ -207,7 +207,7 @@ Une erreur a le corps `{error, attemptsLeft?, reason?}`. Fiez-vous à `error` :
 | `forbidden` | 403 | `Origin` manque, ou n'est pas l'adresse du site |
 | `gone` | 404 | le secret, ou l'envoi, n'est pas là ou n'y est plus |
 | `not-found` | 404 | l'API n'a pas cette adresse |
-| `conflict` | 409 | la demande a déjà une autre réponse, ou il manque un morceau du fichier |
+| `conflict` | 409 | la demande a déjà une autre réponse, ou n'accepte pas ce double ; ou il manque un morceau du fichier |
 | `too-large` | 413 | le fichier ou le corps est trop gros |
 | `rate-limited` | 429 | trop de créations en une minute depuis cette connexion internet ; attendez `Retry-After`, en secondes |
 | `line-limit` | 429 | trop de créations aujourd'hui depuis cette connexion internet, un jour où le site approche de ce qu'il accepte ; attendez `Retry-After`, en secondes, ou passez par une autre connexion |

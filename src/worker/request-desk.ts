@@ -209,8 +209,15 @@ export class RequestDesk {
     return { status: "gone", reason };
   }
 
+  /**
+   * L'enregistrement, ou null. La version du 24 décembre 2026 n'écrivait qu'un mot, « spent », d'une phrase
+   * épuisée : elle se lit comme une phrase que rien ne reconnaît. Une demande vit deux semaines au plus, ce cas
+   * peut donc partir deux semaines après la mise en ligne suivante.
+   */
   private load(): RequestRecord | null {
-    return this.storage.kv.get<RequestRecord>(REQUEST_KEY) ?? null;
+    const record = this.storage.kv.get<RequestRecord>(REQUEST_KEY) ?? null;
+    if (record === null || record.state === "gone" || (record.passphrase as unknown) !== "spent") return record;
+    return { ...record, passphrase: { tokenHash: "", attemptsLeft: 0 } };
   }
 
   /**

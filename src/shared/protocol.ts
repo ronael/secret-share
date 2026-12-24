@@ -206,7 +206,10 @@ export type CancelResponse = { state: "answered" } | RequestGoneState;
 /** Un double de la clé du lien privé, et ce qui l'ouvrira. `tokenHash` : l'empreinte du jeton tiré de la phrase de passe. */
 export type SpareKey = { kind: "passkey"; spareKey: string } | { kind: "passphrase"; spareKey: string; tokenHash: string };
 
-/** Dépose ce double, avec le jeton du lien privé. Un nouveau remplace l'ancien de la même sorte. */
+/**
+ * Dépose ce double, avec le jeton du lien privé. Un nouveau remplace l'ancien de la même sorte. Une phrase dont
+ * les essais sont épuisés, ou trop de dépôts et d'essais sur cette demande : l'erreur « conflict ».
+ */
 export type SpareKeyRequest = OwnerRequest & SpareKey;
 export type SpareKeyResponse = { state: "kept" } | RequestGoneState;
 

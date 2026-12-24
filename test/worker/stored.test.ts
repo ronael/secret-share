@@ -19,6 +19,7 @@ const HOUR = 60 * 60 * 1000;
 const FILE_BYTES = 65_552;
 const TEXT_BYTES = 65_564;
 const ANSWER_BYTES = 155;
+const SPARE_KEY_BYTES = 60;
 
 const status = async (id: string) => (await call("/api/status", { id, origin: null })).json();
 const hashOf = async (token: string) => toBase64Url(new Uint8Array(await crypto.subtle.digest("SHA-256", fromBase64Url(token))));
@@ -104,7 +105,7 @@ describe("secret déposé avant une mise en ligne", () => {
 
 describe("demande faite avant une mise en ligne", () => {
   it("reçoit sa réponse après elle, et rend toujours le double de sa clé", async () => {
-    // Le 24 décembre 2026, aucune version en ligne n'en garde encore : cette forme sera celle de la première.
+    // La forme de deploy-20261224-1707, la première version en ligne à en garder.
     const id = newSecretId();
     const [owner, guest, phrase, spareKey] = [randomToken(), randomToken(), randomToken(), "double de la clé, chiffré"];
     const passphrase = { spareKey, tokenHash: await hashOf(phrase), attemptsLeft: 5 };
@@ -115,6 +116,18 @@ describe("demande faite avant une mise en ligne", () => {
     const answer = toBase64Url(new Uint8Array(ANSWER_BYTES));
     expect((await postJson("/api/request/answer", { token: guest, answer }, { id })).json()).toEqual({ state: "answered" });
     expect((await postJson("/api/request/collect", { token: owner }, { id })).json()).toMatchObject({ state: "answered", keyring: "trousseau", answer });
+  });
+
+  it("reste bloquée pour une phrase épuisée avant elle, et en accepte une autre", async () => {
+    // deploy-20261224-1707 n'écrivait qu'un mot, sans l'empreinte de la phrase.
+    const [id, owner, phrase] = [newSecretId(), randomToken(), randomToken()];
+    const sealed = { ownerHash: await hashOf(owner), answerHash: await hashOf(randomToken()), invitation: "invitation", keyring: "trousseau" };
+    await store(id, { ...sealed, state: "waiting", passphrase: "spent", deadline: Date.now() + HOUR }, "request");
+    expect((await call("/api/request/status", { id, origin: null })).json()).toMatchObject({ state: "waiting", passphrase: false });
+    expect((await postJson("/api/request/unlock", { token: phrase }, { id })).json()).toEqual({ error: "bad-token", attemptsLeft: 0 });
+    const spare = { token: owner, kind: "passphrase", spareKey: toBase64Url(new Uint8Array(SPARE_KEY_BYTES)), tokenHash: await hashOf(phrase) };
+    expect((await postJson("/api/request/spare-key", spare, { id })).json()).toEqual({ state: "kept" });
+    expect((await postJson("/api/request/unlock", { token: phrase }, { id })).json()).toEqual({ state: "unlocked", spareKey: spare.spareKey });
   });
 
   it("se souvient des essais déjà comptés, et d'une phrase qui n'en a plus", async () => {

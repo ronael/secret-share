@@ -196,11 +196,11 @@ describe("frontières", () => {
   it("garde l'outil à un seul réseau, un certificat vérifié, et sa sortie à un seul endroit", () => {
     const tool = (paths: string[]) => paths.filter((path) => path.startsWith("cli/"));
     // Un vieux Node, un proxy ou un certificat fait maison : la tentation de ne plus vérifier commence par un de ces mots.
-    expect(tool(using(/NODE_TLS_REJECT_UNAUTHORIZED|rejectUnauthorized:\s*(?!true\b)|checkServerIdentity/))).toEqual([]);
+    expect(tool(using(/NODE_TLS_REJECT_UNAUTHORIZED|rejectUnauthorized:(?!\s*true\b)|checkServerIdentity/))).toEqual([]);
     expect(tool(using(/node:child_process|node:worker_threads|node:cluster|node:vm|node:inspector/))).toEqual([]);
     // Une demande écrite sur la sortie d'erreur échapperait à la règle « no-console ».
-    expect(tool(using(/\bprocess\b/))).toEqual(["cli/adapters/node-terminal.ts", "cli/main.ts"]);
-    expect(where((path) => path === "cli/adapters/node-terminal.ts").filter(({ code }) => /process\.env/.test(code))).toEqual([]);
+    expect(tool(using(/\bprocess\b/))).toEqual(["cli/adapters/node-files.ts", "cli/adapters/node-terminal.ts", "cli/main.ts"]);
+    expect(where((path) => path.startsWith("cli/adapters/")).filter(({ code }) => /process\.env/.test(code))).toEqual([]);
   });
 
   it("ne donne les totaux et l'effacement sans jeton qu'au tableau de bord", () => {

@@ -180,7 +180,7 @@ describe("configuration", () => {
   });
 
   it("tient dans l'offre gratuite des Durable Objects, même au plafond du jour", () => {
-    const { countedFailures, countedPartMinBytes, daily } = projectConfig.limits;
+    const { countedFailures, countedPartMinBytes, daily, lineShares, spareKeyUses } = projectConfig.limits;
     const { creations, bytes } = daily;
     // Au plus une vingtaine d'écritures par secret, de sa création à la fin de sa trace,
     // essais ratés compris, une pour compter cette fin dans les totaux du jour, 3 par morceau
@@ -190,6 +190,11 @@ describe("configuration", () => {
     // de chaque connexion n'en ajoute que 3 par jour, pour l'effacer à minuit.
     const parts = Math.ceil(bytes / countedPartMinBytes);
     expect(creations * 21 + parts * 3 + countedFailures + 3).toBeLessThan(100_000);
+    // Une demande n'écrit que 8 fois, mais chaque dépôt d'un double de sa clé et chaque essai de sa phrase écrit
+    // aussi. Une seule connexion, avec toutes les demandes qu'elle peut créer un jour calme et tout ce qu'elles
+    // permettent, prend moins du quart de ces écritures.
+    const [quiet] = lineShares;
+    expect((creations * quiet.from + quiet.share) * (8 + spareKeyUses)).toBeLessThan(25_000);
     // Environ 12 Ko pendant tout ce temps, un jour de plus pour l'arrondi, pour 5 Go en tout.
     const seconds = Math.max(...projectConfig.ttl.optionsSeconds) + projectConfig.limits.tombstoneSeconds + 24 * 3600;
     expect(creations * (seconds / (24 * 3600)) * 12 * 1024).toBeLessThan(5_000_000_000);
