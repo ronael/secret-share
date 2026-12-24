@@ -7,6 +7,7 @@ import { ENCRYPTED_RECORD_BYTES, FILE_CIPHERTEXT_MAX_BYTES, PART_BYTES, partCoun
 import { type CreatedResponse, newSecretId, type StartedFileResponse, type StatusResponse } from "../../src/shared/protocol";
 import { receiveWindowSeconds } from "../../src/shared/receive-window";
 import { RECORD_KEY, type SecretBox } from "../../src/worker/secret-box";
+import { afterAnswers } from "./after-answers";
 import {
   breakStorage,
   call,
@@ -368,6 +369,7 @@ describe("secret fichier", () => {
     const late = await download(id, page);
     expect(late.response.status).toBe(404);
     expect(late.json()).toEqual({ error: "gone", reason: "unreceived" });
+    await afterAnswers.done();
     expect(await env.BLOBS.head(key(id))).toBeNull();
   });
 });

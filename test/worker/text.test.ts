@@ -6,6 +6,7 @@ import { projectConfig } from "../../src/project/config";
 import { fromBase64Url, toBase64Url } from "../../src/shared/base64url";
 import { TEXT_CIPHERTEXT_BYTES } from "../../src/shared/layout";
 import { type CreatedResponse, isSecretId, newSecretId, type OpenResponse, type StatusResponse } from "../../src/shared/protocol";
+import { afterAnswers } from "./after-answers";
 import {
   breakStorage,
   call,
@@ -122,6 +123,7 @@ describe("secret texte", () => {
     await expireNow(secret.id);
     // Même si l'alarme tarde, il ne se lit plus.
     expect((await openSecret(secret.id, secret.token, page)).json()).toEqual({ error: "gone", reason: "unreceived" });
+    await afterAnswers.done();
     expect(await env.BLOBS.head(key(secret.id))).toBeNull();
     expect((await openSecret(secret.id, secret.token)).json()).toEqual({ error: "gone", reason: "opened" });
 
@@ -191,6 +193,7 @@ describe("secret texte", () => {
     });
     // Entre-temps, l'expéditeur a pu lire « expiré sans avoir été lu » : cela doit rester vrai.
     expect((await openSecret(secret.id, secret.token)).json()).toEqual({ error: "gone", reason: "expired" });
+    await afterAnswers.done();
     expect(await BLOBS.head(key(secret.id))).toBeNull();
   });
 

@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import { projectConfig } from "../../src/project/config";
 import { newSecretId } from "../../src/shared/protocol";
 import { Operations } from "../../src/worker/operations";
+import { afterAnswers } from "./after-answers";
 import {
   breakStorage,
   call,
@@ -23,6 +24,7 @@ import {
   randomToken,
   readOnce,
   refuseWrites,
+  replaceStorage,
   type StoredSecret,
   storedState,
   stubFor,
@@ -171,6 +173,7 @@ describe("traces laissées dans le stockage", () => {
       expect(await storedState(secret.id), `appel ${index}`).toBe("ready");
       allowWrites();
       for (let time = 0; time < 2; time++) expect(await ask(secret), `appel ${index}`).toEqual(answer);
+      await afterAnswers.done();
       const { records, alarm } = await contents(secret.id);
       expect(records, `appel ${index}`).toEqual([["record", { state: "gone", cleanup: null, reason: "expired", readerHash: null, deadline: alarm }]]);
       expect(await env.BLOBS.head(projectConfig.storage.textPrefix + secret.id), `appel ${index}`).toBeNull();
@@ -183,9 +186,38 @@ describe("traces laissées dans le stockage", () => {
       await readWhileStorageFails(secret);
       await runInDurableObject(stubFor(secret.id), (_instance, { storage }) => storage.deleteAlarm());
       expect(await ask(secret), `appel ${index}`).toEqual(answer);
+      await afterAnswers.done();
       expect(await env.BLOBS.head(projectConfig.storage.textPrefix + secret.id), `appel ${index}`).toBeNull();
       const { records, alarm } = await contents(secret.id);
       expect(records, `appel ${index}`).toEqual([["record", { state: "gone", cleanup: null, reason: "opened", readerHash: null, deadline: alarm }]]);
+    }
+  });
+
+  it("n'attend pas R2 pour dire qu'un secret n'est plus là : le contenu finit de partir après la réponse", async () => {
+    const { BLOBS } = env;
+    const fates = [["expired", ({ id }: StoredSecret) => expireUnnoticed(id)], ["opened", readWhileStorageFails]] as const;
+    for (const [reason, end] of fates) {
+      for (const [index, [ask, answer]] of asksAbout(reason).entries()) {
+        const secret = await createTextSecret("R2 se fait attendre");
+        await end(secret);
+        // Muet tant que la réponse n'est pas là. Au bout de dix secondes, il répond quand même : un appel qui l'attendrait finirait.
+        const storage = { mayAnswer: false, hasAnswered: false };
+        await replaceStorage(secret.id, {
+          async delete(key: string) {
+            const patience = performance.now() + 10_000;
+            while (!storage.mayAnswer && performance.now() < patience) await scheduler.wait(1);
+            await BLOBS.delete(key);
+            storage.hasAnswered = true;
+          },
+        });
+        expect(await ask(secret), `${reason}, appel ${index}`).toEqual(answer);
+        expect(storage.hasAnswered, `${reason}, appel ${index}`).toBe(false);
+        // Ce qui ferme l'accès, lui, est déjà écrit.
+        expect(await storedState(secret.id), `${reason}, appel ${index}`).toBe("gone");
+        storage.mayAnswer = true;
+        await afterAnswers.done();
+        expect(await BLOBS.head(projectConfig.storage.textPrefix + secret.id), `${reason}, appel ${index}`).toBeNull();
+      }
     }
   });
 
@@ -199,8 +231,10 @@ describe("traces laissées dans le stockage", () => {
     expect(await storedState(secret.id)).toBe("gone");
     expect((await openSecret(secret.id, secret.token, page)).json()).toEqual({ error: "gone", reason: "unreceived" });
 
+    await afterAnswers.done();
     await expireUnnoticed(secret.id);
     expect(await status()).toEqual({ state: "gone", reason: "opened" });
+    await afterAnswers.done();
     expect(await footprint(stubFor(secret.id))).toEqual(NOTHING);
     expect(await status()).toEqual({ state: "gone" });
   });

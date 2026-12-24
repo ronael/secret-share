@@ -506,7 +506,7 @@ export class SecretBox extends DurableObject<Env> {
     const request = await this.desk.neutralize();
     if (request !== null) return request;
     const record = this.load();
-    if (record === null || record.state === "gone" || record.state === "opened" || Date.now() >= record.deadline) return { erased: false, reason: (await this.gone(record)).reason };
+    if (record === null || record.state === "gone" || record.state === "opened" || Date.now() >= record.deadline) return { erased: false, reason: this.gone(record).reason };
     await this.destroy(this.cleanupFor(record), "attempts");
     return { erased: true, reason: "attempts" };
   }
@@ -527,13 +527,14 @@ export class SecretBox extends DurableObject<Env> {
    * Pourquoi le secret n'est plus là. La page qui l'avait ouvert sans tout recevoir l'apprend :
    * elle croirait sinon que quelqu'un d'autre l'a lu.
    *
-   * Échu, ou resté dans R2, il s'efface d'abord, si l'alarme ne l'a pas fait. Elle tarde, ou elle a
-   * renoncé : quand l'objet ne peut plus écrire, Cloudflare ne la rejoue que quelques minutes, puis plus
-   * jamais. Si c'est encore impossible, la réponse n'en dit rien, et l'appel suivant recommence.
+   * Échu, ou resté dans R2, il s'efface ici si l'alarme ne l'a pas fait. Elle tarde, ou elle a renoncé :
+   * quand l'objet ne peut plus écrire, Cloudflare ne la rejoue que quelques minutes, puis plus jamais. La
+   * pierre tombale s'écrit dans ce même tour, donc avant que la réponse parte. R2 finit après, sans faire
+   * attendre personne ; s'il n'y arrive pas, l'alarme ou l'appel suivant recommence.
    */
-  private async gone(record: SecretRecord | null, reader: Uint8Array<ArrayBuffer> | null = null): Promise<Gone> {
+  private gone(record: SecretRecord | null, reader: Uint8Array<ArrayBuffer> | null = null): Gone {
     if (record === null) return { status: "gone", reason: null };
-    if (isDue(record)) await this.erase(record, CLEANUP_FIRST_RETRY_MS).catch(() => undefined);
+    if (isDue(record)) this.ctx.waitUntil(this.erase(record, CLEANUP_FIRST_RETRY_MS).catch(() => undefined));
     if (reader !== null && hasReader(record, reader)) return { status: "gone", reason: "unreceived" };
     return { status: "gone", reason: record.state === "gone" ? record.reason : reasonAtDeadline(record) };
   }
@@ -545,6 +546,7 @@ export class SecretBox extends DurableObject<Env> {
   /**
    * Efface ce dont l'heure est venue (`isDue`) : un secret échu, dont la pierre tombale dira pourquoi, un contenu
    * que R2 avait gardé, à reprendre dans `retryMs` s'il ne répond toujours pas, ou une pierre tombale à son terme.
+   * Rien d'asynchrone ne précède l'écriture : `gone` répond sans attendre la suite.
    */
   private async erase(record: SecretRecord, retryMs: number): Promise<void> {
     const cleanup = record.state === "gone" ? record.cleanup : this.cleanupFor(record);

@@ -4,6 +4,7 @@ import { env } from "cloudflare:workers";
 import { vi } from "vitest";
 import { utcDay } from "../../../src/shared/day";
 import { dailyBudget } from "../../../src/worker/objects";
+import { afterAnswers } from "../after-answers";
 import { footprint, stubFor } from "../support";
 import { Dice } from "./dice";
 import { contentStored, outcomes } from "./rules";
@@ -84,6 +85,7 @@ class Game {
 
     bucket.broken = false;
     const replies = typeof step === "string" ? [await this.service.perform(step)] : await this.inTurns(new Dice(step[0]), actions);
+    await afterAnswers.done();
     const { broken } = bucket;
     const played = actions.map((action, index) => ({ action, reply: replies[index] ?? "", around: { broken, times, beside: verbs.toSpliced(index, 1) } }));
 
@@ -118,8 +120,8 @@ class Game {
     bucket.takesTurns = true;
     for (;;) {
       const patience = performance.now() + PATIENCE_MS;
-      // Chacune a fini, ou attend son tour devant R2.
-      while (finished + bucket.waiting.length < replies.length) {
+      // Chacune a fini, ou attend son tour devant R2, avec ce que l'objet finit après avoir répondu.
+      while (finished + bucket.waiting.length < replies.length + afterAnswers.running) {
         if (performance.now() > patience) throw new Mismatch("une action ne finit pas");
         await scheduler.wait(0);
       }
@@ -177,8 +179,9 @@ export async function play(steps: readonly Step[]): Promise<void> {
   } catch (error) {
     const when = index < steps.length ? `étape ${index + 1}` : "une fois tout terminé";
     if (error instanceof Mismatch) error.message = `${when}, ${error.message}`;
-    // Rien de cette suite ne doit gêner la suivante.
+    // Rien de cette suite ne doit gêner la suivante, pas même ce que ses objets n'ont pas fini.
     await reset();
+    afterAnswers.running = 0;
     throw error;
   }
 }
