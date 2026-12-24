@@ -1,7 +1,11 @@
 /** Ce que la page dit d'une archive reçue : elle en lit la liste, sans rien extraire. */
 import { describe, expect, it } from "vitest";
 import { zip } from "../../src/client/features/create/zip";
-import { riskyExtensionInside } from "../../src/client/features/open/risky-archive";
+import { insideArchive } from "../../src/client/features/open/risky-archive";
+
+const NOTHING = { found: "nothing" };
+const UNREADABLE = { found: "unreadable" };
+const risky = (extension: string) => ({ found: "risky", extension });
 
 /** Une archive de ces fichiers, faite par la page de création. */
 async function archiveOf(...names: string[]): Promise<Blob> {
@@ -22,48 +26,68 @@ function listed(name: string, extra = 0, comment = 0): Uint8Array<ArrayBuffer> {
   return record;
 }
 
-function archiveWith(records: Uint8Array<ArrayBuffer>[], comment = ""): Blob {
+/** `added` : des octets glissés devant la liste sans que l'archive le dise ; `after` : ce qui sépare la liste de la fin. */
+function archiveWith(records: Uint8Array<ArrayBuffer>[], { comment = "", added = 0, after = 0 } = {}): Blob {
   const before = new Uint8Array(1000);
   const end = new DataView(new ArrayBuffer(22));
   end.setUint32(0, 0x06054b50, true);
   end.setUint32(12, records.reduce((sum, record) => sum + record.length, 0), true);
   end.setUint32(16, before.length, true);
   end.setUint16(20, comment.length, true);
-  return new Blob([before, ...records, end.buffer, comment]);
+  return new Blob([new Uint8Array(added), before, ...records, new Uint8Array(after), end.buffer, comment]);
 }
 
 describe("archive reçue", () => {
   it("prévient d'un programme rangé parmi d'autres fichiers, et de rien d'autre", async () => {
-    expect(await riskyExtensionInside("2 fichiers.zip", await archiveOf("facture.pdf", "photo.jpg"))).toBeNull();
-    expect(await riskyExtensionInside("2 fichiers.zip", await archiveOf("facture.pdf", "Facture.PDF.EXE"))).toBe("exe");
-    expect(await riskyExtensionInside("ARCHIVE.ZIP", await archiveOf("facture.exe"))).toBe("exe");
+    expect(await insideArchive("2 fichiers.zip", await archiveOf("facture.pdf", "photo.jpg"))).toEqual(NOTHING);
+    expect(await insideArchive("2 fichiers.zip", await archiveOf("facture.pdf", "Facture.PDF.EXE"))).toEqual(risky("exe"));
+    expect(await insideArchive("ARCHIVE.ZIP", await archiveOf("facture.exe"))).toEqual(risky("exe"));
   });
 
   it("lit aussi les archives des autres outils : dossiers, applications de Mac, commentaires", async () => {
-    const page = archiveWith([listed("Vacances/", 32), listed("Vacances/plage.jpg", 36, 12), listed("Vacances\\menu.html")], "Bonnes vacances");
-    expect(await riskyExtensionInside("a.zip", page)).toBe("html");
+    const records = [listed("Vacances/", 32), listed("Vacances/plage.jpg", 36, 12)];
+    expect(await insideArchive("a.zip", archiveWith(records, { comment: "Bonnes vacances" }))).toEqual(NOTHING);
+    expect(await insideArchive("a.zip", archiveWith([...records, listed("Vacances\\menu.html")], { comment: "Bonnes vacances" }))).toEqual(risky("html"));
     // Une application de Mac est un dossier : aucun des fichiers qu'elle contient n'a l'air risqué.
-    expect(await riskyExtensionInside("a.zip", archiveWith([listed("Jeu.app/Contents/MacOS/Jeu")]))).toBe("app");
+    expect(await insideArchive("a.zip", archiveWith([listed("Jeu.app/Contents/MacOS/Jeu")]))).toEqual(risky("app"));
+    // Entre la liste et la fin, une très grosse archive range de quoi compter plus loin.
+    expect(await insideArchive("a.zip", archiveWith(records, { after: 76 }))).toEqual(NOTHING);
   });
 
-  it("ne regarde que les archives ZIP : un document Word en est une aussi, avec ses images à lui", async () => {
+  it("trouve la liste même quand des octets ajoutés devant l'archive la décalent : les outils l'ouvrent encore", async () => {
+    for (const added of [7, 5000]) {
+      expect(await insideArchive("a.zip", archiveWith([listed("facture.exe")], { added })), String(added)).toEqual(risky("exe"));
+      expect(await insideArchive("a.zip", archiveWith([listed("facture.pdf")], { added })), String(added)).toEqual(NOTHING);
+    }
+  });
+
+  it("ne regarde que les archives : un document Word en est une aussi, avec ses images à lui", async () => {
     const holding = archiveWith([listed("word/media/image1.svg")]);
-    expect(await riskyExtensionInside("lettre.docx", holding)).toBeNull();
-    expect(await riskyExtensionInside("lettre.zip", holding)).toBe("svg");
+    expect(await insideArchive("lettre.docx", holding)).toEqual(NOTHING);
+    expect(await insideArchive("lettre.zip", holding)).toEqual(risky("svg"));
+    // Un caractère invisible ne déguise pas l'extension.
+    expect(await insideArchive("lettre.z\u200Dip", holding)).toEqual(risky("svg"));
   });
 
-  it("ne dit rien, sans échouer ni figer, d'une archive abîmée ou piégée", async () => {
-    expect(await riskyExtensionInside("a.zip", new Blob([]))).toBeNull();
-    expect(await riskyExtensionInside("a.zip", new Blob([new Uint8Array(200_000)]))).toBeNull();
+  it("dit qu'il ne voit pas ce que contient une archive d'un autre format", async () => {
+    for (const name of ["a.rar", "a.7z", "A.TAR.GZ", "a.tgz"]) expect(await insideArchive(name, new Blob(["x"])), name).toEqual(UNREADABLE);
+  });
+
+  it("dit de même, sans échouer ni figer, d'une archive abîmée ou piégée", async () => {
+    expect(await insideArchive("a.zip", new Blob([]))).toEqual(UNREADABLE);
+    expect(await insideArchive("a.zip", new Blob([new Uint8Array(200_000)]))).toEqual(UNREADABLE);
     const cut = await archiveOf("a.exe", "b.exe");
-    expect(await riskyExtensionInside("a.zip", cut.slice(0, cut.size - 30))).toBeNull();
+    expect(await insideArchive("a.zip", cut.slice(0, cut.size - 30))).toEqual(UNREADABLE);
+    // Une fin qui annonce une liste vide, ou plus longue que toute l'archive.
+    expect(await insideArchive("a.zip", archiveWith([]))).toEqual(UNREADABLE);
+    expect(await insideArchive("a.zip", (await archiveOf("a.exe")).slice(-22))).toEqual(UNREADABLE);
     // Une fiche qui annonce un nom plus long que ce qui reste.
     const liar = listed("a.txt");
     new DataView(liar.buffer).setUint16(28, 0xffff, true);
-    expect(await riskyExtensionInside("a.zip", archiveWith([liar]))).toBeNull();
+    expect(await insideArchive("a.zip", archiveWith([liar]))).toEqual(UNREADABLE);
     // Une liste démesurée n'est pas lue, même juste.
     const endless = Array.from({ length: 140 }, () => listed("a.exe", 0xffff));
-    expect(await riskyExtensionInside("a.zip", archiveWith(endless.slice(0, 2)))).toBe("exe");
-    expect(await riskyExtensionInside("a.zip", archiveWith(endless))).toBeNull();
+    expect(await insideArchive("a.zip", archiveWith(endless.slice(0, 2)))).toEqual(risky("exe"));
+    expect(await insideArchive("a.zip", archiveWith(endless))).toEqual(UNREADABLE);
   });
 });

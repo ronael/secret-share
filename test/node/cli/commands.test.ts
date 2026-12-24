@@ -504,6 +504,7 @@ describe("ouvrir un fichier", () => {
     expect((await type(["open", (await sendFile("x", "facture.command")).link, "-o", folder])).said).toBe(texts.site.open.file.risky);
     const { link } = await sendFiles(new File(["x"], "a.txt"), new File(["x"], "facture.command"));
     expect((await type(["open", link, "-o", folder])).said).toBe(texts.site.open.file.riskyInside("command"));
+    expect((await type(["open", (await sendFile("x", "factures.rar")).link, "-o", folder])).said).toBe(texts.site.open.file.unreadable);
   });
 });
 

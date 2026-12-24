@@ -143,6 +143,7 @@ export function openFr(f: Format) {
         `Le téléchargement s'est arrêté en route. Gardez cette page ouverte et réessayez. Vous avez ${f.duration(receiveWindowSeconds(size))} à partir de l'ouverture du secret.`,
       risky: "Ce type de fichier peut être dangereux. Ne l'ouvrez que si vous l'attendiez.",
       riskyInside: (extension: string) => `Cette archive contient un type de fichier qui peut être dangereux (.${extension}). Ne l'ouvrez que si vous l'attendiez.`,
+      unreadable: "Nous ne pouvons pas voir ce que contient cette archive. Ne l'ouvrez que si vous l'attendiez.",
       onlyHere: "Il n'est plus lisible que sur cet appareil. Enregistrez-\u2060le avant de fermer la page.",
       notSaved: "Rien n'est enregistré tant que vous ne le demandez pas.",
       retry: "Réessayer",

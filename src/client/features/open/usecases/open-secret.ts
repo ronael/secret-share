@@ -15,7 +15,7 @@ import { fromBase64Url } from "../../../../shared/base64url";
 import { newReaderToken } from "../../../../shared/protocol";
 import { type SecretState, secretState } from "../../../../shared/secret-state";
 import type { SecretFetcher } from "../ports";
-import { riskyExtensionInside } from "../risky-archive";
+import { type Inside, insideArchive, UNREADABLE } from "../risky-archive";
 
 /** Regarder sans ouvrir : seul l'identifiant part au serveur, ni jeton ni clé. */
 export async function peekSecret(fetcher: SecretFetcher, link: SecretLink): Promise<SecretState> {
@@ -23,8 +23,8 @@ export async function peekSecret(fetcher: SecretFetcher, link: SecretLink): Prom
 }
 
 export interface ReceivedFile extends DecryptedFile {
-  /** Une archive ZIP contient un fichier de ce type, qui peut être dangereux ; null sinon. */
-  riskyInside: string | null;
+  /** Ce que contient de risqué une archive, si elle le dit. */
+  inside: Inside;
 }
 
 export type DownloadProgress = (receivedBytes: number, header: FileHeader | null) => void;
@@ -100,8 +100,7 @@ export function createUnsealer(fetcher: SecretFetcher, link: SecretLink, options
         });
         const file = await decryptor.finish();
         // Une archive dont la liste ne se lit pas reste un fichier bien reçu.
-        const riskyInside = await riskyExtensionInside(file.header.name, file.blob).catch(() => null);
-        return { ...file, riskyInside };
+        return { ...file, inside: await insideArchive(file.header.name, file.blob).catch(() => UNREADABLE) };
       },
       // Pas avant l'enregistrement : un fichier déchiffré mais perdu en route se télécharge encore.
       received: confirmReceived,

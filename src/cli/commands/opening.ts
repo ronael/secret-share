@@ -1,8 +1,8 @@
 /** Ouvrir un secret et le rendre à la personne : à l'écran, dans un tube, ou dans un fichier. */
 import { basename, dirname, join } from "node:path";
 import { ApiError } from "../../client/core/http";
-import { isRiskyFile } from "../../client/features/open/risky-file";
 import { createUnsealer, peekSecret, type UnsealedSecret, type UnsealFn } from "../../client/features/open/usecases/open-secret";
+import { warningFor } from "../../client/features/open/warning";
 import { CryptoError, normalizePassphrase, type SecretLink } from "../../crypto";
 import { projectConfig } from "../../project/config/index";
 import type { SecretInfo } from "../../shared/secret-state";
@@ -199,7 +199,7 @@ async function deliver({ secret, destination }: Opened, tools: Tools): Promise<b
     return secret.erased;
   }
 
-  const { header, blob, riskyInside } = await secret.download((received) => terminal.progress(texts.open.progress(received / secret.size)));
+  const { header, blob, inside } = await secret.download((received) => terminal.progress(texts.open.progress(received / secret.size)));
   if (destination.to === "output") {
     await terminal.result(blob);
     return secret.received();
@@ -210,8 +210,8 @@ async function deliver({ secret, destination }: Opened, tools: Tools): Promise<b
   const erased = await secret.received();
   await announceFile(path, header.size, tools);
   if (destination.to === "folder" && basename(path) !== header.name) terminal.say(texts.open.renamed(header.name));
-  if (isRiskyFile(header.name)) terminal.say(texts.site.open.file.risky);
-  else if (riskyInside !== null) terminal.say(texts.site.open.file.riskyInside(riskyInside));
+  const warning = warningFor(header.name, inside, texts.site.open.file);
+  if (warning !== null) terminal.say(warning);
   return erased;
 }
 

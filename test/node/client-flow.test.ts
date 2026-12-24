@@ -515,8 +515,8 @@ describe("écran d'ouverture (store)", () => {
       await store.open();
       return store.get().phase;
     };
-    expect(await send("facture.pdf", "facture.exe")).toMatchObject({ name: "file-ready", file: { riskyInside: "exe" } });
-    expect(await send("facture.pdf", "photo.jpg")).toMatchObject({ name: "file-ready", file: { riskyInside: null } });
+    expect(await send("facture.pdf", "facture.exe")).toMatchObject({ name: "file-ready", file: { inside: { found: "risky", extension: "exe" } } });
+    expect(await send("facture.pdf", "photo.jpg")).toMatchObject({ name: "file-ready", file: { inside: { found: "nothing" } } });
   });
 
   it("livre quand même une archive dont la liste ne se lit pas : la prévenance ne doit rien faire perdre", async () => {
@@ -529,7 +529,7 @@ describe("écran d'ouverture (store)", () => {
     });
     await store.open();
     unreadable.mockRestore();
-    expect(store.get().phase).toMatchObject({ name: "file-ready", file: { riskyInside: null } });
+    expect(store.get().phase).toMatchObject({ name: "file-ready", file: { inside: { found: "unreadable" } } });
   });
 
   it("reprend un téléchargement coupé", async () => {

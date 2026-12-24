@@ -112,6 +112,7 @@ export function openEn(f: Format): OpenMessages {
         `The download stopped partway through. Keep this page open and try again. You have ${f.duration(receiveWindowSeconds(size))} from the moment you opened the secret.`,
       risky: "This type of file can be dangerous. Only open it if you were expecting it.",
       riskyInside: (extension) => `This archive contains a type of file that can be dangerous (.${extension}). Only open it if you were expecting it.`,
+      unreadable: "We can't see what's inside this archive. Only open it if you were expecting it.",
       onlyHere: "You can only read it on this device now. Save it before you close the page.",
       notSaved: "Nothing is saved until you ask.",
       retry: "Try again",
