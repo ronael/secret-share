@@ -581,8 +581,8 @@ async function longTextProblem(origin) {
 }
 
 /**
- * Un texte et sa phrase de passe. Sur un téléphone, la page se méfie davantage : copier le texte le
- * masque, et toucher la barre d'adresse aussi.
+ * Un texte et sa phrase de passe. Sur un téléphone, même dézoomé, la page se méfie davantage : copier le
+ * texte le masque, et toucher la barre d'adresse aussi, avant comme après son arrivée.
  */
 async function readTextOnPhone(sender, reader, origin) {
   const [login, password, phrase] = ["marie", "sesame", "phrase"].map(secretWord);
@@ -605,8 +605,12 @@ async function readTextOnPhone(sender, reader, origin) {
   await expectTraces(reader, "history.state");
   // La confirmation du serveur se perd en route.
   await reader.route("**/api/received", (route) => route.abort());
+  await reader.evaluate(() => (document.hasFocus = () => false));
   await press(reader, FILES.open);
   await expectNotErased(reader, REQUEST.text);
+  await expectGone(reader);
+  await reader.evaluate(() => delete document.hasFocus);
+  await press(reader, READING.show);
   await reader.getByRole("button", { name: READING.line }).last().waitFor();
   await expectTraces(reader);
   for (const leave of [() => press(reader, READING.copy), () => reader.evaluate(() => window.dispatchEvent(new Event("blur")))]) {
@@ -641,6 +645,7 @@ async function readTrapOnPhone(sender, reader, folder) {
   await expectTraces(sender);
 
   // Collé dans le même onglet, un autre lien ne change que la fin de l'adresse : la page doit la relire, et l'en retirer.
+  await reader.setViewportSize(PHONE);
   await reader.goto(link);
   await press(reader, FILES.open);
   for (const warning of [reader.getByText(READING.risky), reader.getByText(extension, { exact: true })]) {
@@ -655,7 +660,8 @@ async function phoneProblem(origin) {
   const browser = await openBrowser();
   try {
     const sender = await visitor(browser);
-    const phone = await browser.newContext({ locale: "en-US", viewport: PHONE, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+    const zoomedOut = { width: 2 * PHONE.width, height: 2 * PHONE.height };
+    const phone = await browser.newContext({ locale: "en-US", viewport: zoomedOut, screen: PHONE, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
     await phone.grantPermissions(["clipboard-write"], { origin });
     const reader = await phone.newPage();
     return (
