@@ -136,10 +136,23 @@ describe("garde-fous : la CI", () => {
   const workflows = readdirSync(join(root, ".github/workflows")).map((file) => ({ file, lines: settings(`.github/workflows/${file}`) }));
   /** Les seuls droits d'écriture, par workflow : signer les empreintes, et poser l'étiquette d'une mise en ligne. */
   const WRITES: Record<string, string[]> = { "ci.yml": ["id-token", "attestations"], "deploy.yml": ["contents"] };
-  /** Les seules conditions : une étape sautée compte comme réussie. */
-  const CONDITIONS = ["github.event_name == 'push' && !github.event.repository.private", "steps.deployed.outputs.tag != ''", "github.ref == 'refs/heads/main'", "github.event_name == 'pull_request'"];
+  /** Les seules conditions : une étape sautée compte comme réussie, un contrôle exigé et sauté aussi. */
+  const CONDITIONS: Record<string, string[]> = {
+    "ci.yml": ["github.event_name == 'pull_request'", "github.event_name == 'push' && !github.event.repository.private"],
+    "deploy.yml": ["github.ref == 'refs/heads/main'", "github.ref == 'refs/heads/main'"],
+    "integrity.yml": ["steps.deployed.outputs.tag != ''", "steps.deployed.outputs.tag != ''"],
+    "passkey.yml": ["github.ref == 'refs/heads/main'"],
+    "sabotage.yml": ["always()"],
+  };
 
-  it.each(workflows)("ne donne à $file que les droits et les déclencheurs prévus", ({ file, lines }) => {
+  /** Ce que lance chaque job, dans l'ordre : ses commandes, et les actions qu'il emploie. */
+  function jobsOf(file: string): Record<string, string[]> {
+    const [, jobs = ""] = settings(`.github/workflows/${file}`).join("\n").split("\njobs:\n");
+    const steps = (job: string) => [...job.matchAll(/^ {6}(?:- | {2})(?:uses: actions\/([\w-]+)@.*|run: (.+))$/gm)].map(([, action, command = ""]) => action ?? command);
+    return Object.fromEntries(jobs.split(/^ {2}(?=[\w-]+:$)/m).filter(Boolean).map((job) => [job.slice(0, job.indexOf(":")), steps(job)]));
+  }
+
+  it.each(workflows)("ne donne à $file que les droits, les déclencheurs et les conditions prévus", ({ file, lines }) => {
     const text = lines.join("\n");
     const triggers = [.../^on:\n((?: {2}.*\n)+)/m.exec(text)?.[1]?.matchAll(/^ {2}(\w+):/gm) ?? []].map(([, name = ""]) => name);
     expect(triggers.length).toBeGreaterThan(0);
@@ -148,35 +161,69 @@ describe("garde-fous : la CI", () => {
     expect(text).toMatch(/^permissions:\n {2}contents: read\n(?: {2}actions: read\n)?(?! )/m);
     expect([...text.matchAll(/([\w-]+): write\b/g)].map(([, right = ""]) => right)).toEqual(WRITES[file] ?? []);
     expect(text).not.toMatch(/write-all|continue-on-error|pull_request_target/);
-    expect([...text.matchAll(/^\s*(?:- )?if: (.+)$/gm)].map(([, condition = ""]) => condition).filter((condition) => !CONDITIONS.includes(condition))).toEqual([]);
+    expect([...text.matchAll(/^\s*(?:- )?if: (.+)$/gm)].map(([, condition = ""]) => condition)).toEqual(CONDITIONS[file] ?? []);
   });
 
   it.each(workflows)("n'emploie dans $file que des actions de GitHub, épinglées par empreinte, et le verrou des paquets", ({ lines }) => {
     const uses = lines.filter((line) => /\buses:/.test(line));
     for (const line of uses) expect(line).toMatch(/uses: actions\/[\w-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/);
     expect(lines.filter((line) => line.includes("persist-credentials: false"))).toHaveLength(uses.filter((line) => line.includes("actions/checkout@")).length);
-    for (const line of lines.filter((each) => /\bpnpm (?:i|install|add|update|dlx)\b/.test(each))) expect(line).toMatch(/(?:run: |^ +)pnpm install --frozen-lockfile$/);
+    // Un cache rempli par un autre lancement entrerait ici sans passer par le verrou.
+    expect(lines.filter((line) => line.includes("package-manager-cache: false"))).toHaveLength(uses.filter((line) => line.includes("actions/setup-node@")).length);
+    expect(lines.filter((line) => /^\s*(?:- )?(?:uses: actions\/cache|cache:)/.test(line))).toEqual([]);
+    for (const line of lines.filter((each) => /\bpnpm (?:i|install|add|update|dlx)\b/.test(each))) expect(line).toMatch(/(?:run: |^ +)pnpm install --frozen-lockfile(?: --ignore-scripts)?$/);
     // Rien ne se télécharge en dehors du verrou, et rien d'extérieur n'entre dans une commande.
     for (const line of lines) expect(line).not.toMatch(/\b(?:npx|npm|yarn|curl|wget|pip|brew|apt-get)\b|\bsecrets\.(?!CLOUDFLARE_API_TOKEN\b)/);
-    for (const line of lines.filter((each) => each.includes("${{"))) expect(line).toMatch(/^\s*(?:- )?(?!run\b)[\w-]+: /);
+    for (const line of lines.filter((each) => each.includes("${{"))) expect(line).toMatch(/^\s*(?:- )?(?!run:)[\w-]+: /);
   });
 
-  it("joue tous les contrôles, et signe sans lancer le code du dépôt", () => {
-    const ci = settings(".github/workflows/ci.yml").join("\n");
-    const [check = "", attest = ""] = ci.split("\n  attest:\n");
-    for (const step of ["pnpm check", "pnpm e2e"]) expect(check.split("\n")).toContain(`      - run: ${step}`);
-    // Ses étapes, toutes : récupérer les listes d'empreintes, les réunir, les signer.
-    expect([...attest.matchAll(/^ {6}- (\w+): (?:actions\/([\w-]+)@|(.+)$)/gm)].map(([, kind, action, command]) => `${kind} ${action ?? command}`)).toEqual([
-      "uses download-artifact",
-      String.raw`run jq -r 'to_entries[] | "\(.value)  \(.key[1:])"' manifest.json dashboard-manifest.json cli-manifest.json > files.sha256`,
-      "uses attest",
-    ]);
+  it("joue tous les contrôles, puis construit et signe loin de leurs paquets", () => {
+    expect(jobsOf("ci.yml")).toEqual({
+      check: ["checkout", "setup-node", "|", "corepack enable", "pnpm install --frozen-lockfile", "pnpm check", "pnpm e2e"],
+      build: ["checkout", "setup-node", "corepack enable", "pnpm install --frozen-lockfile", "node scripts/build.mjs", "upload-artifact"],
+      // Ses étapes, toutes : récupérer les listes d'empreintes, les réunir, les signer. Rien du dépôt ne tourne ici.
+      attest: ["download-artifact", String.raw`jq -r 'to_entries[] | "\(.value)  \(.key[1:])"' manifest.json cli-manifest.json > files.sha256`, "attest"],
+    });
   });
 
-  it("compare le site chaque jour, et échoue s'il diffère", () => {
-    const integrity = settings(".github/workflows/integrity.yml");
-    expect(integrity.filter((line) => line.includes("cron:")).map((line) => line.trim())).toEqual([expect.stringMatching(/^- cron: "\d+ \d+ \* \* \*"$/)]);
-    expect(integrity.at(-1)?.trim()).toBe("pnpm live-check");
+  it("ne lance à côté du jeton Cloudflare que ce qui s'en sert : ni construction, ni script d'installation", () => {
+    const alone = ["checkout", "setup-node", "corepack enable", "pnpm install --frozen-lockfile --ignore-scripts"];
+    const page = ["checkout", "setup-node", "node scripts/deploy.mjs --summary"];
+    expect(jobsOf("deploy.yml")).toEqual({
+      changes: page,
+      build: ["checkout", "setup-node", "corepack enable", "pnpm install --frozen-lockfile", "node scripts/build.mjs", "upload-artifact"],
+      deploy: [...alone, "download-artifact", "node scripts/deploy.mjs --ci"],
+    });
+    expect(jobsOf("passkey.yml")).toEqual({ changes: page, save: [...alone, "node scripts/passkey.mjs --ci"] });
+    // Le jeton n'entre que dans la dernière étape de ces deux jobs, que GitHub fait approuver.
+    for (const [file, job, waits] of [["deploy.yml", "deploy", "[changes, build]"], ["passkey.yml", "save", "changes"]] as const) {
+      const [before = "", last = ""] = settings(`.github/workflows/${file}`).join("\n").split(`\n  ${job}:\n`);
+      expect(before).not.toMatch(/environment:|secrets\./);
+      expect(last.split("\n")).toEqual(expect.arrayContaining([`    needs: ${waits}`, "    environment: production"]));
+      expect(last.split("      - ").at(-1)).toContain("secrets.CLOUDFLARE_API_TOKEN");
+    }
+    // Un dossier caché resterait sinon en route, et la mise en ligne refuserait des fichiers justes.
+    expect(settings(".github/workflows/deploy.yml").map((line) => line.trim())).toContain("include-hidden-files: true");
+    // Ce que la personne compare avant d'approuver : le titre porte le réglage que son poste affiche.
+    expect(settings(".github/workflows/passkey.yml")).toContain("run-name: Passkey link ${{ inputs.setting }}");
+  });
+
+  it("exige sur main les contrôles que la CI joue vraiment, sans exception pour personne", () => {
+    const ruleset = json(".github/rulesets/main.json") as { bypass_actors: unknown[]; rules: { type: string; parameters?: { required_status_checks?: { context: string }[] } }[] };
+    expect(ruleset.bypass_actors).toEqual([]);
+    expect(ruleset.rules.map(({ type }) => type)).toEqual(["deletion", "non_fast_forward", "required_status_checks"]);
+    const wanted = ruleset.rules.flatMap(({ parameters }) => parameters?.required_status_checks ?? []).map(({ context }) => context);
+    expect(wanted).toEqual(["check", "build", "sabotage"]);
+    // Un nom que plus aucun job ne porte bloquerait toute fusion ; un job renommé ne serait plus exigé.
+    const jobs = [...Object.keys(jobsOf("ci.yml")), ...Object.keys(jobsOf("sabotage.yml"))];
+    expect(wanted.filter((name) => !jobs.includes(name))).toEqual([]);
+  });
+
+  it("compare le site et les protections chaque jour, et échoue au premier écart", () => {
+    for (const file of ["integrity.yml", "protections.yml"]) {
+      expect(settings(`.github/workflows/${file}`).filter((line) => line.includes("cron:")).map((line) => line.trim()), file).toEqual([expect.stringMatching(/^- cron: "\d+ \d+ \* \* \*"$/)]);
+    }
+    expect(settings(".github/workflows/integrity.yml").at(-1)?.trim()).toBe("pnpm live-check");
   });
 });
 

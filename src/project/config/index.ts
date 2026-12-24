@@ -439,11 +439,4 @@ export const deployConfig = {
    * sur main, après l'approbation de la personne qui tient le service.
    */
   environment: "production",
-  /**
-   * Jusqu'au 24 décembre 2026, la mise en ligne partait d'un Mac et signait son étiquette deploy-…
-   * avec cette clé GPG, dont la clé publique est dans `publicKeyFile`. Le script de mise en ligne
-   * et le contrôle quotidien reconnaissent encore ces étiquettes-là.
-   */
-  signingKeyFingerprint: "00551BF996DFC328C84943D7DFB25E0E323255A3",
-  publicKeyFile: ".github/deploy-key.asc",
 } as const;

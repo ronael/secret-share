@@ -16,8 +16,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Ce que l'approbation mettrait en ligne, sur la page du lancement, avant qu'on la donne.
-  # Ni jeton Cloudflare, ni code du dépôt, ni dépendance.
+  # Ce que l'approbation laisserait partir, sur la page du lancement, avant qu'on la donne. Rien ne se
+  # demande si la CI n'est pas verte. Ni jeton Cloudflare, ni dépendance.
   changes:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
@@ -30,51 +30,45 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
       - name: Show what goes live
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          last=$(git describe --tags --match 'deploy-*' --abbrev=0 HEAD 2>/dev/null || true)
-          ci=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$GITHUB_SHA" --event push --limit 1 \
-            --json status,conclusion --jq '.[0] | if . == null then "absente" elif .status != "completed" then "en cours" else .conclusion end')
-          {
-            echo "## Mise en ligne de \`${GITHUB_SHA::7}\`"
-            echo
-            echo "CI de ce commit : $ci."
-            echo
-            if [ -z "$last" ]; then
-              echo "Première mise en ligne : relisez tout le dépôt avant de l'approuver."
-            elif [ "$(git rev-list --count "$last..HEAD")" = 0 ]; then
-              echo "Rien de nouveau depuis \`$last\` : la même version repart."
-            else
-              echo "Depuis \`$last\` :"
-              echo
-              echo '```'
-              git log --oneline --no-decorate "$last..HEAD"
-              echo
-              git diff --shortstat "$last..HEAD"
-              echo '```'
-              # Ce qui décide de ce qui est testé, installé, chiffré, gardé ou mis en ligne : à lire avant
-              # d'approuver, même depuis un téléphone.
-              sensitive=$(git diff --name-only "$last..HEAD" -- .github .githooks .claude .codex AGENTS.md CLAUDE.md THREAT-MODEL.md \
-                package.json pnpm-lock.yaml pnpm-workspace.yaml oxlint.config.ts vitest.node.config.ts vitest.worker.config.ts \
-                scripts src/crypto src/shared src/worker src/dashboard/worker src/cli src/project/config \
-                wrangler.jsonc wrangler.dashboard.jsonc r2-lifecycle.json test/node/guards.test.ts test/sabotages)
-              if [ -n "$sensitive" ]; then
-                echo
-                echo "À relire avant d'approuver ([voir les différences]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$last...$GITHUB_SHA)) :"
-                echo
-                printf '%s\n' "$sensitive" | sed 's/.*/- `&`/'
-              fi
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
-          if [ "$ci" != success ]; then
-            echo "::error::La CI de ce commit n'est pas verte ($ci) : rien ne part."
-            exit 1
-          fi
+          # La langue de la personne qui lit la page.
+          LC_ALL: fr_FR.UTF-8
+        run: node scripts/deploy.mjs --summary
+
+  # Les fichiers du site, construits loin du jeton Cloudflare : un paquet piégé qui sert à construire ne
+  # l'approche pas. Le job suivant les compare, un à un, à ceux de la CI.
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: node scripts/build.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site
+          path: dist
+          # Sans cela, .well-known/security.txt resterait en route.
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
 
   deploy:
-    needs: changes
+    needs: [changes, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: production
@@ -93,15 +87,17 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+          package-manager-cache: false
       - run: corepack enable
-      - run: pnpm install --frozen-lockfile
+      # Aucun paquet ne lance rien en s'installant : ici ne tournent que wrangler et le contrôle en ligne.
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site
+          path: dist
       - name: Deploy
         env:
           # Le script les retire de son environnement, puis ne les donne qu'à wrangler et à gh.
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           GH_TOKEN: ${{ github.token }}
-        run: |
-          # Pour reconnaître les étiquettes signées d'avant le 24 décembre 2026.
-          export GNUPGHOME="$(mktemp -d)"
-          gpg --batch --quiet --import .github/deploy-key.asc
-          node scripts/deploy.mjs --ci
+        run: node scripts/deploy.mjs --ci

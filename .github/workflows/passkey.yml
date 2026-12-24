@@ -3,6 +3,8 @@
 # code, qui ne quitte pas ce poste. Comme pour une mise en ligne, il faut l'approbation de la
 # personne qui tient le service.
 name: Passkey link
+# Le réglage, dans le titre : `pnpm passkey` l'affiche aussi, et on n'approuve que s'ils sont les mêmes.
+run-name: Passkey link ${{ inputs.setting }}
 
 on:
   workflow_dispatch:
@@ -20,8 +22,33 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  save:
+  # Ce qui tournera avec le jeton Cloudflare, sur la page du lancement, avant qu'on l'approuve : le code
+  # de main, qui a pu changer depuis la dernière mise en ligne approuvée.
+  changes:
     if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Show what would run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # La langue de la personne qui lit la page.
+          LC_ALL: fr_FR.UTF-8
+        run: node scripts/deploy.mjs --summary
+
+  save:
+    needs: changes
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: production
@@ -34,10 +61,10 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+          package-manager-cache: false
       - run: corepack enable
-      - run: pnpm install --frozen-lockfile
-      # wrangler lit toute la configuration du tableau, dossier de ses fichiers compris.
-      - run: node scripts/build.mjs
+      # Aucun paquet ne lance rien en s'installant, et rien n'est construit : ici ne tourne que wrangler.
+      - run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Give the setting to the dashboard
         env:
           # Le script le retire de son environnement, puis ne le donne qu'à wrangler.

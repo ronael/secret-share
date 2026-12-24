@@ -21,11 +21,11 @@ describe("fichiers construits", () => {
     }
   });
 
-  it("ont tous leur empreinte, que la mise en ligne compare à celle de la CI", () => {
-    const manifest = JSON.parse(text("dashboard-manifest.json")) as Record<string, string>;
-    const expected = builtFiles("dashboard").map((path) => [`/dashboard/${path}`, createHash("sha256").update(built(`dashboard/${path}`)).digest("hex")]);
-    expect(expected.length).toBeGreaterThan(5);
-    expect(manifest).toEqual(Object.fromEntries(expected));
+  it("ont tous leur empreinte, en-têtes compris, dans la liste que la mise en ligne recompte", () => {
+    const list = JSON.parse(text("deployment.json")) as Record<string, string>;
+    const files = ["client", "dashboard"].flatMap((folder) => builtFiles(folder).map((path) => `${folder}/${path}`));
+    expect(files).toEqual(expect.arrayContaining(["client/_headers", "client/.well-known/security.txt", "client/index.html", "dashboard/index.html"]));
+    expect(list).toEqual(Object.fromEntries(files.map((path) => [path, createHash("sha256").update(built(path)).digest("hex")])));
   });
 
   it("laissent les données inventées hors de ce qui sera mis en ligne", () => {

@@ -5,13 +5,13 @@
 //
 // Construit aussi le tableau de bord privé (dist/dashboard), que sert un autre Worker, et l'outil
 // en ligne de commande (dist/cli, par build-cli.mjs) : rien d'eux n'entre dans les fichiers du
-// site, ni dans leur liste d'empreintes. Chacun a la sienne, que la mise en ligne compare aussi.
+// site, ni dans leur liste d'empreintes. Une autre liste, dist/deployment.json, donne tout ce qui part
+// en ligne, tableau et en-têtes compris : la mise en ligne la recompte (scripts/fingerprints.mjs).
 //
 // `--watch` reconstruit le site à chaque modification, pour le développement ; avec
 // `--dashboard`, le tableau de bord aussi, et sa page d'exemple (src/dashboard/client/example).
 import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
-import { appendFile, copyFile, cp, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { appendFile, copyFile, cp, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join, parse, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,6 +21,7 @@ import { projectConfig, publicPages } from "../src/project/config/index.ts";
 import { assetCacheControl, HTTPS_ONLY_HEADERS, PAGE_CACHE_CONTROL, SECURITY_HEADERS } from "../src/shared/security-headers.ts";
 import { buildCli } from "./build-cli.mjs";
 import { commitOf } from "./commit.mjs";
+import { listFiles, SENT_LIST, sentFiles, sha256 } from "./fingerprints.mjs";
 import { say } from "./language.mjs";
 import { fill, pageFields, pageFile, sitemap, sitemapLine, UNKNOWN_PAGE_FILE } from "./pages.mjs";
 
@@ -61,10 +62,6 @@ const FONTS = [
   ["@fontsource-variable/geist/files/geist-latin-wght-normal.woff2", "geist.woff2"],
   ["@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2", "geist-mono.woff2"],
 ];
-
-async function sha256(file) {
-  return createHash("sha256").update(await readFile(file)).digest("hex");
-}
 
 /** Le nom d'un fichier, suivi de l'empreinte de son contenu : le navigateur peut le garder sans plus rien redemander. */
 function uniqueName(file, hash) {
@@ -214,14 +211,6 @@ function waitFor(child) {
   });
 }
 
-async function listFiles(directory) {
-  const entries = await readdir(directory, { withFileTypes: true });
-  const nested = await Promise.all(
-    entries.map((entry) => (entry.isDirectory() ? listFiles(join(directory, entry.name)) : [join(directory, entry.name)])),
-  );
-  return nested.flat().toSorted();
-}
-
 /** Chaque fichier du site, avec son adresse. `_headers` est lu par Cloudflare, jamais servi. */
 async function servedFiles() {
   const files = await listFiles(site.out);
@@ -244,18 +233,16 @@ async function writeHeaders() {
   await writeFile(join(site.out, "_headers"), `${rules.map((lines) => lines.join("\n")).join("\n\n")}\n`);
 }
 
-/** Chaque fichier du tableau de bord, rangé sous « /dashboard/ » : la CI signe sa liste avec celle du site. */
-async function dashboardFiles() {
-  const files = await listFiles(dashboard.out);
-  return files.map((file) => ({ file, path: `/dashboard/${relative(dashboard.out, file).split(sep).join("/")}` }));
+/** Écrit une liste d'empreintes ; rend le nombre de fichiers. */
+async function writeList(name, list) {
+  await writeFile(join(dist, name), `${JSON.stringify(list, null, 2)}\n`);
+  return Object.keys(list).length;
 }
 
-/** Écrit la liste d'empreintes `name` ; rend le nombre de fichiers. */
-async function writeManifest(name, files) {
+async function writeManifest() {
   const manifest = {};
-  for (const { file, path } of files) manifest[path] = await sha256(file);
-  await writeFile(join(dist, name), `${JSON.stringify(manifest, null, 2)}\n`);
-  return Object.keys(manifest).length;
+  for (const { file, path } of await servedFiles()) manifest[path] = await sha256(file);
+  return writeList("manifest.json", manifest);
 }
 
 /** Construit le script et la feuille de style d'une page, une fois pour toutes, sous des noms qui portent l'empreinte de leur contenu. */
@@ -328,10 +315,10 @@ if (watch) {
 } else {
   await Promise.all([buildSite(), buildDashboard()]);
   await writeHeaders();
-  const count = await writeManifest("manifest.json", await servedFiles());
-  await writeManifest("dashboard-manifest.json", await dashboardFiles());
+  const count = await writeManifest();
+  await writeList(SENT_LIST, await sentFiles(dist));
   console.log(say(`dist/client : ${count} fichiers, empreintes dans dist/manifest.json`, `dist/client: ${count} files, hashes in dist/manifest.json`));
-  console.log(say("dist/dashboard : le tableau de bord privé, empreintes dans dist/dashboard-manifest.json", "dist/dashboard: the private dashboard, hashes in dist/dashboard-manifest.json"));
+  console.log(say("dist/dashboard : le tableau de bord privé", "dist/dashboard: the private dashboard"));
   await buildCli(root);
   console.log(say("dist/cli : l'outil en ligne de commande, prêt pour npm", "dist/cli: the command line tool, ready for npm"));
 }

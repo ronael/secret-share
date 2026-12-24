@@ -33,8 +33,21 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+          package-manager-cache: false
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - env:
           FAULTS: ${{ matrix.faults }}
         run: pnpm sabotage $FAULTS
+
+  # Un seul nom à exiger sur GitHub, quel que soit le nombre de listes. Sans « always() », ce job serait
+  # sauté après un échec, et GitHub compte comme réussi un contrôle sauté.
+  sabotage:
+    needs: faults
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULT: ${{ needs.faults.result }}
+        run: test "$RESULT" = success

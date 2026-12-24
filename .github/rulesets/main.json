@@ -27,6 +27,14 @@
           {
             "context": "check",
             "integration_id": 15368
+          },
+          {
+            "context": "build",
+            "integration_id": 15368
+          },
+          {
+            "context": "sabotage",
+            "integration_id": 15368
           }
         ]
       }

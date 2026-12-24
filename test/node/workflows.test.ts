@@ -1,8 +1,8 @@
 /**
- * Les scripts écrits dans les workflows de GitHub, joués ici sur un dépôt jetable : ce sont eux qui disent si
- * une mise en ligne a été approuvée, ce qu'on va approuver, et si les protections sont toujours là. Lus sans
- * être joués, une condition à l'envers ne se verrait que le jour où elle compte. Le faux `gh` rend des réponses
- * écrites ici, que le vrai `jq` filtre comme GitHub le ferait.
+ * Les scripts écrits dans les workflows de GitHub, joués ici sur un dépôt jetable : ce sont eux qui disent, chaque
+ * jour, si la version en ligne a été approuvée et si les protections sont toujours là, et qui relisent les
+ * commits d'une pull request. Lus sans être joués, une condition à l'envers ne se verrait que le jour où elle
+ * compte. Le faux `gh` rend des réponses écrites ici, que le vrai `jq` filtre comme GitHub le ferait.
  */
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -11,7 +11,6 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { capture } from "../../scripts/cloudflare.mjs";
-import { deployConfig } from "../../src/project/config";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const bench = mkdtempSync(join(tmpdir(), "workflows-"));
@@ -99,8 +98,6 @@ if [ -n "$filter" ]; then jq -r "$filter" "$file"; else cat "$file"; fi
 `,
     0o755,
   );
-  // Un vrai gpg demanderait une vraie clé : celui-ci rend la signature que décrit l'essai.
-  write("bin/gpg", `#!/bin/sh\ncase "$*" in *--import*) exit 0;; esac\n[ -n "$SIGNED_BY" ] || exit 1\ncat > /dev/null; echo "[GNUPG:] NEWSIG"; echo "[GNUPG:] GOODSIG X x"; echo "[GNUPG:] VALIDSIG X 2026-12-23 1 0 4 0 22 10 00 $SIGNED_BY"\n`, 0o755);
   mkdirSync(copy);
   git("init", "--quiet", "--initial-branch", "main");
 });
@@ -116,7 +113,6 @@ beforeEach(() => {
 
 describe("contrôle quotidien : la dernière mise en ligne a été approuvée", () => {
   const script = scriptOf("integrity.yml", "Verify that the latest deployment was approved, then check it out");
-  const KEY = deployConfig.signingKeyFingerprint;
   const approval = (changed = {}) => ({ state: "approved", environments: [{ name: "production" }], user: { login: "proprietaire" }, ...changed });
 
   /** Ce que GitHub sait d'une mise en ligne de ce commit : ses lancements, et leurs approbations. */
@@ -134,15 +130,8 @@ describe("contrôle quotidien : la dernière mise en ligne a été approuvée", 
 
   it("accepte une étiquette approuvée sur GitHub, et reprend ce commit", () => {
     const sha = deployed();
-    expect(play(script, github(sha, [approval()]), { SIGNING_KEY: KEY })).toMatchObject({ status: 0, said: expect.stringContaining("approuvé sur GitHub par proprietaire") });
+    expect(play(script, github(sha, [approval()]))).toMatchObject({ status: 0, said: expect.stringContaining("approuvé sur GitHub par proprietaire") });
     expect(git("rev-parse", "HEAD")).toBe(sha);
-  });
-
-  it("accepte une étiquette d'avant GitHub, signée par la clé de déploiement, et aucune autre clé", () => {
-    commit("La version en ligne", { "wrangler.jsonc": "{}" });
-    git("-c", "gpg.program=true", "tag", "--annotate", "--message", "Déploiement\n-----BEGIN PGP SIGNATURE-----\n\nx\n-----END PGP SIGNATURE-----", "deploy-20261223-1857");
-    expect(play(script, {}, { SIGNING_KEY: KEY, SIGNED_BY: KEY })).toMatchObject({ status: 0, said: expect.stringContaining("signé par la clé") });
-    expect(play(script, github(git("rev-parse", "HEAD"), []), { SIGNING_KEY: KEY, SIGNED_BY: "A".repeat(40) }).status).toBe(1);
   });
 
   it.each([
@@ -152,41 +141,16 @@ describe("contrôle quotidien : la dernière mise en ligne a été approuvée", 
     ["lancée d'une autre branche", [approval()], "une-branche"],
   ])("échoue sur une étiquette %s", (_, approvals, branch) => {
     const sha = deployed();
-    expect(play(script, github(sha, approvals, branch), { SIGNING_KEY: KEY })).toMatchObject({ status: 1, said: expect.stringContaining("::error::deploy-20261224-1500 n'a été ni approuvée") });
+    expect(play(script, github(sha, approvals, branch))).toMatchObject({ status: 1, said: expect.stringContaining("::error::deploy-20261224-1500 n'a pas été approuvée") });
   });
 
   it("échoue si les étiquettes ont disparu, sauf avant la toute première mise en ligne", () => {
     commit("Un site en ligne", { "wrangler.jsonc": '{ "pattern": "coffre.example" }' });
-    expect(play(script, {}, { SIGNING_KEY: KEY })).toMatchObject({ status: 1, said: expect.stringContaining("n'est plus comparé à rien") });
+    // Un nom que la mise en ligne ne pose jamais ne la remplace pas.
+    git("tag", "deploy-en-ligne");
+    expect(play(script)).toMatchObject({ status: 1, said: expect.stringContaining("n'est plus comparé à rien") });
     commit("Une copie neuve", { "wrangler.jsonc": '{ "pattern": "coffre.invalid" }' });
-    expect(play(script, {}, { SIGNING_KEY: KEY }).status).toBe(0);
-  });
-});
-
-describe("mise en ligne : ce qu'on lit avant d'approuver", () => {
-  const script = scriptOf("deploy.yml", "Show what goes live");
-  const ci = (conclusion: string | null, status = "completed") => ({ "run list": [{ status, conclusion }] });
-
-  it("nomme les fichiers qui décident de ce qui est testé, chiffré ou mis en ligne, avec leurs différences", () => {
-    commit("La version en ligne", { "src/crypto/keys.ts": "1", ".github/workflows/ci.yml": "1", "README.md": "1" });
-    git("tag", "deploy-20261224-1500");
-    commit("Change le chiffrement", { "src/crypto/keys.ts": "2", ".github/workflows/ci.yml": "2", "README.md": "2", "AGENTS.md": "1", "pnpm-lock.yaml": "1" });
-    const { status, summary } = play(script, ci("success"));
-    expect(status).toBe(0);
-    expect(summary).toContain("Change le chiffrement");
-    expect(summary).toContain(`compare/deploy-20261224-1500...${git("rev-parse", "HEAD")}`);
-    expect([...summary.matchAll(/^- `(.+)`$/gm)].map(([, file]) => file)).toEqual([".github/workflows/ci.yml", "AGENTS.md", "pnpm-lock.yaml", "src/crypto/keys.ts"]);
-  });
-
-  it.each([
-    ["rouge", ci("failure")],
-    ["en cours", ci(null, "in_progress")],
-    ["absente", { "run list": [] }],
-  ])("s'arrête avant de demander l'accord si la CI est %s", (_, answers) => {
-    commit("La version en ligne");
-    git("tag", "deploy-20261224-1500");
-    commit("La suite");
-    expect(play(script, answers)).toMatchObject({ status: 1, said: expect.stringContaining("rien ne part") });
+    expect(play(script).status).toBe(0);
   });
 });
 

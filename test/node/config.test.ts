@@ -211,15 +211,8 @@ describe("configuration", () => {
     expect(projectConfig.limits.sendsPerPart).toBeGreaterThan(SEND_ATTEMPTS);
   });
 
-  it("épingle la clé complète des mises en ligne signées d'avant GitHub", () => {
-    // Une empreinte complète (40 caractères), jamais un identifiant court qu'on peut contrefaire.
-    expect(deployConfig.signingKeyFingerprint).toMatch(/^[0-9A-F]{40}$/);
-  });
-
-  it("vérifie chaque jour les étiquettes avec la même clé et le même workflow que la mise en ligne", () => {
+  it("vérifie chaque jour l'étiquette auprès du même workflow et du même environnement que la mise en ligne", () => {
     const workflow = readWorkflow("integrity.yml");
-    expect(workflow).toContain(`SIGNING_KEY: ${deployConfig.signingKeyFingerprint}`);
-    expect(workflow).toContain(`gpg --batch --quiet --import ${deployConfig.publicKeyFile}`);
     expect(workflow).toContain(`actions/workflows/${deployConfig.workflow}/runs`);
     expect(workflow).toContain(`.name == "${deployConfig.environment}"`);
   });
@@ -251,8 +244,8 @@ describe("configuration", () => {
 
   it("fait signer les fichiers du site et ceux de l'outil en ligne de commande", () => {
     const workflow = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
-    for (const list of ["manifest.json", "dashboard-manifest.json", "cli-manifest.json"]) expect(workflow).toMatch(new RegExp(`^ +dist/${list}$`, "m"));
-    expect(workflow).toContain(" manifest.json dashboard-manifest.json cli-manifest.json > files.sha256\n");
+    for (const list of ["manifest.json", "cli-manifest.json"]) expect(workflow).toMatch(new RegExp(`^ +dist/${list}$`, "m"));
+    expect(workflow).toContain(" manifest.json cli-manifest.json > files.sha256\n");
   });
 
   it("garde de la place pour la longueur d'un texte une fois complété", () => {

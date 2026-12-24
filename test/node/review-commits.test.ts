@@ -257,7 +257,8 @@ describe("commits", () => {
 
   it("montre chaque contrôle éteint, du linter ou des types", () => {
     branch("exception");
-    commit(`Garde un caractère de contrôle\n\n${WHY}`, { "src/client/a.ts": "// oxlint-disable-next-line no-control-regex -- on retire justement ceux-là\n// @ts-expect-error\nexport const a = 1;\n" });
+    const silenced = ["oxlint-disable-next-line no-control-regex -- on retire justement ceux-là", "@ts-expect-error"].map((directive) => `// ${directive}\n`);
+    commit(`Garde un caractère de contrôle\n\n${WHY}`, { "src/client/a.ts": `${silenced.join("")}export const a = 1;\n` });
     expect(review(["main..HEAD"]).said).toMatch(/contrôle éteint : .*no-control-regex -- on retire[\s\S]*contrôle éteint : .*@ts-expect-error/);
   });
 

@@ -1,8 +1,10 @@
 /**
  * La mise en ligne, jouée pour de vrai dans une copie jetable : le vrai script, un vrai dépôt git, mais un
  * faux GitHub, un faux wrangler, et aucun réseau. Rien ne part, et aucun vrai jeton n'est lu. Chaque essai
- * dit ce qui doit l'arrêter, et ce qui ne doit alors pas être parti.
+ * dit ce qui doit l'arrêter, et ce qui ne doit alors pas être parti. D'abord la page qu'on lit avant
+ * d'approuver (--summary), puis ce qui tourne une fois l'approbation donnée (--ci).
  */
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,6 +18,7 @@ const bench = mkdtempSync(join(tmpdir(), "mise-en-ligne-"));
 const copy = join(bench, "copie");
 const origin = join(bench, "origine.git");
 const journal = join(bench, "journal");
+const page = join(bench, "page.md");
 const TOKEN = "jeton-cloudflare-d-essai";
 const GITHUB = "jeton-github-d-essai";
 
@@ -27,25 +30,23 @@ const TOOLS = {
 ${NOTE}
 case "$*" in
   "run list"*"--workflow ci.yml"*) printf '%s' "$CI_RUN" ;;
-  "run list"*) [ -e "$BENCH/lance" ] && echo '[{"databaseId":9,"url":"https://github.example/9"}]' || echo '[]' ;;
+  "run list"*) [ -e "$BENCH/lance" ] && echo '[{"databaseId":9,"url":"https://github.example/9","displayTitle":"Deploy"}]' || echo '[]' ;;
   "run view"*) printf '%s' "$CI_JOBS" ;;
   "run download"*) while [ $# -gt 0 ]; do [ "$1" = --dir ] && cp "$BENCH"/ci/*.json "$2"; shift; done ;;
   "workflow run"*) touch "$BENCH/lance" ;;
-  "api "*"/approvals"*) echo "$APPROVED" ;;
-  "api "*"/runs?head_sha="*) echo '[7]' ;;
+  "api "*"/runs/7/approvals"*) echo "$APPROVED" ;;
+  "api "*"/approvals"*) echo 1 ;;
+  "api "*"/runs?head_sha="*) echo "$RUNS" ;;
   "api "*"/git/refs"*) git -C "$BENCH/origine.git" tag "$(echo "$*" | sed 's/.*refs\\/tags\\/\\([^ ]*\\).*/\\1/')" "$(echo "$*" | sed 's/.*sha=//')" ;;
 esac
 `,
-  // Aucune signature ici : les étiquettes d'avant GitHub ont leur essai dans workflows.test.ts.
-  "bin/gpg": "#!/bin/sh\nexit 1\n",
   "copie/node_modules/.bin/wrangler": `#!/bin/sh
 ${NOTE}
 case "$*" in "secret list"*) echo '[{"name":"PASSKEY_SETUP"}]' ;; esac
 `,
-  // La vraie construction a ses tests ; ici, seules comptent les listes qu'elle rend.
-  "copie/scripts/build.mjs": `import { mkdirSync, writeFileSync } from "node:fs";
-mkdirSync("dist", { recursive: true });
-for (const name of ["manifest", "dashboard-manifest", "cli-manifest"]) writeFileSync(\`dist/\${name}.json\`, JSON.stringify({ "/page": name }));
+  // À côté du jeton, rien ne se construit : les fichiers arrivent d'un autre job.
+  "copie/scripts/build.mjs": `import { appendFileSync } from "node:fs";
+appendFileSync(process.env.JOURNAL, "construction\\n");
 `,
   "copie/scripts/live-check.mjs": `import { appendFileSync } from "node:fs";
 export async function checkLiveSite() {
@@ -90,9 +91,22 @@ const STEPS = ["Run pnpm install --frozen-lockfile", "Run pnpm check", "Run pnpm
 const jobs = (steps: { name: string; conclusion: string }[]) => JSON.stringify({ jobs: [{ name: "check", steps }] });
 const CI_RUN = JSON.stringify([{ databaseId: 1, status: "completed", conclusion: "success" }]);
 
-/** Ce que rend un essai : son code, ce qu'il a dit, et ce qu'ont reçu les faux outils. */
+/** Les fichiers à envoyer, tels que le job de construction les rend, puis la liste qu'en a faite la CI. */
+const BUILT: Record<string, string> = { "client/_headers": "/*\n  X-Frame-Options: DENY\n", "client/.well-known/security.txt": "Contact: x\n", "client/index.html": "<p>site</p>", "dashboard/index.html": "<p>tableau</p>" };
+const MANIFEST = JSON.stringify({ "/index.html": "empreinte" });
+
+function deliver() {
+  for (const place of ["copie/dist", "ci"]) rmSync(join(bench, place), { recursive: true, force: true });
+  for (const [path, text] of Object.entries(BUILT)) write(`copie/dist/${path}`, text);
+  const list = Object.entries(BUILT).map(([path, text]) => [path, createHash("sha256").update(text).digest("hex")]);
+  write("ci/deployment.json", JSON.stringify(Object.fromEntries(list)));
+  for (const place of ["copie/dist", "ci"]) write(`${place}/manifest.json`, MANIFEST);
+}
+
+/** Ce que rend un essai : son code, ce qu'il a dit, la page qu'il a écrite, et ce qu'ont reçu les faux outils. */
 function deploy(args: string[] = ["--ci"], changed: Record<string, string> = {}) {
   writeFileSync(journal, "");
+  writeFileSync(page, "");
   const { status, stdout, stderr } = spawnSync(process.execPath, ["scripts/deploy.mjs", ...args], {
     cwd: copy,
     encoding: "utf8",
@@ -104,15 +118,17 @@ function deploy(args: string[] = ["--ci"], changed: Record<string, string> = {})
       BENCH: bench,
       JOURNAL: journal,
       NODE_OPTIONS: `--import=${join(bench, "reseau.mjs")}`,
-      ...(args.includes("--ci") ? { GITHUB_ACTIONS: "true", GITHUB_REF: "refs/heads/main", CLOUDFLARE_API_TOKEN: TOKEN, GH_TOKEN: GITHUB } : {}),
+      ...(args.length > 0 ? { GITHUB_ACTIONS: "true", GITHUB_REF: "refs/heads/main", GITHUB_RUN_ID: "99", GITHUB_STEP_SUMMARY: page, GH_TOKEN: GITHUB } : {}),
+      ...(args.includes("--ci") ? { CLOUDFLARE_API_TOKEN: TOKEN } : {}),
       CI_RUN,
       CI_JOBS: jobs(STEPS),
+      RUNS: "[7,99]",
       APPROVED: "1",
       ...changed,
     },
   });
   const calls = readFileSync(journal, "utf8").split("\n").filter(Boolean);
-  return { status, said: stdout + stderr, calls, sent: calls.filter((call) => /^wrangler (?:deploy|r2|secret put)/.test(call)) };
+  return { status, said: stdout + stderr, page: readFileSync(page, "utf8"), calls, sent: calls.filter((call) => /^wrangler (?:deploy|r2|secret put)/.test(call)) };
 }
 
 const published = () => capture("git", ["-C", origin, "tag", "--list", "deploy-*"]).stdout.split("\n").filter(Boolean);
@@ -133,7 +149,7 @@ afterAll(() => rmSync(bench, { recursive: true, force: true }));
 
 beforeEach(() => {
   rmSync(join(bench, "lance"), { force: true });
-  for (const name of ["manifest", "dashboard-manifest", "cli-manifest"]) write(`ci/${name}.json`, JSON.stringify({ "/page": name }));
+  deliver();
   for (const tag of published()) capture("git", ["-C", origin, "tag", "--delete", tag]);
   for (const tag of git("tag", "--list").split("\n").filter(Boolean)) git("tag", "--delete", tag);
   // La dernière mise en ligne, approuvée, puis une nouveauté.
@@ -142,7 +158,59 @@ beforeEach(() => {
   commit("La nouveauté");
 });
 
-describe("mise en ligne", () => {
+/** Ce qui arrête tout, avant l'approbation comme après : rien n'est jamais demandé pour rien. */
+const REFUSED: [string, Record<string, string>, string][] = [
+  ["hors de GitHub", { GITHUB_ACTIONS: "" }, "ne servent que dans le workflow"],
+  ["si personne n'a approuvé la dernière étiquette : elle cacherait des commits", { APPROVED: "0" }, "aucune mise en ligne approuvée n'a posé l'étiquette"],
+  ["si la CI est rouge", { CI_RUN: JSON.stringify([{ databaseId: 1, status: "completed", conclusion: "failure" }]) }, "n'est pas verte"],
+  ["si la CI tourne encore", { CI_RUN: JSON.stringify([{ databaseId: 1, status: "in_progress", conclusion: null }]) }, "n'est pas verte"],
+  ["si la CI n'a pas tourné", { CI_RUN: "[]" }, "n'a pas tourné"],
+  ["si la CI est verte sans avoir joué les tests", { CI_JOBS: jobs(STEPS.slice(0, 1)) }, "verte sans avoir joué : Run pnpm check, Run pnpm e2e"],
+  ["si la CI est verte en ayant sauté le parcours", { CI_JOBS: jobs([...STEPS.slice(0, 2), { name: "Run pnpm e2e", conclusion: "skipped" }]) }, "verte sans avoir joué : Run pnpm e2e"],
+];
+
+describe("avant l'approbation", () => {
+  it("montre chaque commit depuis la dernière mise en ligne, et les fichiers à relire", () => {
+    write("copie/src/shared/protocol.ts", "export {};\n");
+    git("add", "--all");
+    commit("Change l'adresse de l'API");
+    const { status, said, page: shown, sent } = deploy(["--summary"]);
+    expect(status, said).toBe(0);
+    expect(sent).toEqual([]);
+    const head = git("rev-parse", "HEAD");
+    expect(shown).toContain(`Approuver, c'est lancer \`${head.slice(0, 7)}\``);
+    expect(shown).toMatch(/Depuis deploy-20260101-0000 :\n\n {4}[0-9a-f]{7} Change l'adresse de l'API\n {4}[0-9a-f]{7} La nouveauté\n\n {4}1 file changed/);
+    expect(shown).toContain("À relire avant d'approuver.\n\ncœur sensible :\n\n    src/shared/protocol.ts");
+    expect(shown).toContain(`/compare/deploy-20260101-0000...${head})`);
+    expect(shown).toContain("elle a joué tous les tests");
+    git("reset", "--quiet", "--hard", "HEAD~1");
+    git("push", "--quiet", "--force", "origin", "main");
+  });
+
+  it("ne laisse aucun titre de commit fermer la liste, en cacher un autre ou se faire passer pour du texte", () => {
+    commit("Range\r```\r\r<details><summary>Rien d'autre</summary>\u202E");
+    const shown = deploy(["--summary"]).page;
+    const lines = shown.split(/[\r\n]/);
+    expect(lines.filter((line) => /```|<details>/.test(line))).toEqual([expect.stringMatching(/^ {4}[0-9a-f]{7} Range/)]);
+    expect(shown).not.toMatch(/[^\P{C}\n]/u);
+  });
+
+  it.each(REFUSED.slice(1))("s'arrête sans rien demander %s, et la page dit pourquoi", (_, changed, reason) => {
+    const { status, page: shown } = deploy(["--summary"], changed);
+    expect(status).toBe(1);
+    expect(shown).toMatch(/\*\*Rien ne partira :\*\*\n\n {4}/);
+    expect(shown).toContain(reason);
+  });
+
+  it("ne tient pas pour approuvée une étiquette neuve, sur la foi de l'approbation qu'on va donner ou qu'on vient de donner", () => {
+    // Quelqu'un pose l'étiquette sur le dernier commit : la page dirait « rien de nouveau ».
+    git("tag", "deploy-20260202-0000");
+    git("push", "--quiet", "origin", "deploy-20260202-0000");
+    for (const mode of ["--summary", "--ci"]) expect(deploy([mode], { RUNS: "[99]" })).toMatchObject({ status: 1, sent: [], said: expect.stringContaining("n'a posé l'étiquette deploy-20260202-0000") });
+  });
+});
+
+describe("après l'approbation", () => {
   it("envoie la configuration nommée, contrôle le site, pose l'étiquette, puis envoie le tableau", () => {
     const { status, said, calls, sent } = deploy();
     expect(said).toContain("La nouveauté");
@@ -159,7 +227,7 @@ describe("mise en ligne", () => {
     expect(published()).toHaveLength(2);
   });
 
-  it("ne donne le jeton Cloudflare qu'à wrangler, celui de GitHub qu'à gh, et n'en montre aucun", () => {
+  it("ne donne le jeton Cloudflare qu'à wrangler, celui de GitHub qu'à gh, n'en montre aucun, et ne construit rien à côté", () => {
     const { said, calls } = deploy();
     const tools = calls.filter((call) => /^(?:gh|wrangler) /.test(call));
     expect(tools.length).toBeGreaterThan(6);
@@ -168,26 +236,25 @@ describe("mise en ligne", () => {
       expect(call).toContain(wrangler ? `[cloudflare:${TOKEN}] [github:non]` : `[cloudflare:non] [github:${GITHUB}]`);
     }
     for (const token of [TOKEN, GITHUB]) expect(said).not.toContain(token);
+    expect(calls).not.toContain("construction");
   });
 
-  it.each([
-    ["hors de GitHub", { GITHUB_ACTIONS: "" }, "ne sert que dans le workflow"],
-    ["sans jeton", { CLOUDFLARE_API_TOKEN: "" }, "jeton absent"],
-    ["si la dernière étiquette n'a été ni approuvée ni signée : elle cacherait des commits", { APPROVED: "0" }, "Quelqu'un d'autre l'a posée"],
-    ["si la CI est rouge", { CI_RUN: JSON.stringify([{ databaseId: 1, status: "completed", conclusion: "failure" }]) }, "n'est pas verte"],
-    ["si la CI n'a pas tourné", { CI_RUN: "[]" }, "n'a pas tourné"],
-    ["si la CI est verte sans avoir joué les tests", { CI_JOBS: jobs(STEPS.slice(0, 1)) }, "verte sans avoir joué : Run pnpm check, Run pnpm e2e"],
-    ["si la CI est verte en ayant sauté le parcours", { CI_JOBS: jobs([...STEPS.slice(0, 2), { name: "Run pnpm e2e", conclusion: "skipped" }]) }, "verte sans avoir joué : Run pnpm e2e"],
-  ])("refuse, sans rien envoyer, %s", (_, changed, reason) => {
+  it.each([...REFUSED, ["sans jeton", { CLOUDFLARE_API_TOKEN: "" }, "jeton absent"] as const])("refuse, sans rien envoyer, %s", (_, changed, reason) => {
     const { status, said, sent } = deploy(["--ci"], changed);
     expect(said).toContain(reason);
     expect({ status, sent, tags: published() }).toEqual({ status: 1, sent: [], tags: ["deploy-20260101-0000"] });
   });
 
-  it.each(["manifest", "dashboard-manifest"])("refuse des fichiers que la CI n'a pas construits (%s)", (name) => {
-    write(`ci/${name}.json`, JSON.stringify({ "/page": "autre" }));
+  it.each([
+    ["changé", "client/index.html", () => write("copie/dist/client/index.html", "<p>autre</p>")],
+    ["en trop, même caché", "client/.assetsignore", () => write("copie/dist/client/.assetsignore", "index.html")],
+    ["d'en-têtes assouplis", "client/_headers", () => write("copie/dist/client/_headers", "/*\n")],
+    ["manquant", "dashboard/index.html", () => rmSync(join(copy, "dist/dashboard/index.html"))],
+    ["que suivra le contrôle en ligne", "manifest.json", () => write("copie/dist/manifest.json", "{}")],
+  ])("refuse un fichier que la CI n'a pas construit ainsi : %s (%s)", (_, file, tamper) => {
+    tamper();
     const { status, said, sent } = deploy();
-    expect(said).toContain(`diffèrent de ceux de la CI (${name}.json)`);
+    expect(said).toContain(`diffèrent de ceux de la CI : ${file}\n`);
     expect({ status, sent }).toEqual({ status: 1, sent: [] });
   });
 
@@ -195,9 +262,12 @@ describe("mise en ligne", () => {
     const approved = git("rev-parse", "HEAD");
     commit("Après l'approbation");
     git("checkout", "--quiet", "--detach", approved);
+    // Une étiquette qui porte le nom de la branche passe devant elle, pour qui ne donne pas le nom entier.
+    git("tag", "origin/main", approved);
     try {
       expect(deploy()).toMatchObject({ status: 1, sent: [], said: expect.stringContaining("main a avancé depuis le lancement") });
     } finally {
+      git("tag", "--delete", "origin/main");
       git("checkout", "--quiet", "main");
     }
     write("copie/oubli.txt", "x");
@@ -216,8 +286,10 @@ describe("mise en ligne", () => {
     expect(calls.filter((call) => call.includes("wrangler.dashboard.jsonc"))).toEqual([]);
     expect(published()).toEqual(["deploy-20260101-0000"]);
   });
+});
 
-  it("ne fait, depuis un poste, que lancer le workflow : l'approbation revient à une personne", () => {
+describe("depuis un poste", () => {
+  it("ne fait que lancer le workflow : l'approbation revient à une personne", () => {
     const { status, said, calls, sent } = deploy([]);
     expect(status, said).toBe(0);
     expect(said).toContain("https://github.example/9");
