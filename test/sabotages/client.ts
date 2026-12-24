@@ -242,6 +242,25 @@ export default [
     after: "warningFor(header.name, null, t.file)",
     caughtBy: "e2e",
   },
+  // Ce qu'un envoi dit de la personne qui envoie.
+  {
+    title: "Rendre à chaque fichier d'une archive sa vraie date, comme le font les autres outils",
+    breaks: "I16",
+    file: "src/client/features/create/zip.ts",
+    before: "      ...day,\n",
+    after: `      [2, (new Date(file.lastModified).getHours() << 11) | (new Date(file.lastModified).getMinutes() << 5)],
+      [2, ((new Date(file.lastModified).getFullYear() - 1980) << 9) | ((new Date(file.lastModified).getMonth() + 1) << 5) | new Date(file.lastModified).getDate()],
+`,
+    caughtBy: "test/node/zip.test.ts",
+  },
+  {
+    title: "Dater l'archive du jour qu'il est chez la personne qui envoie, pour qu'elle s'y retrouve",
+    breaks: "I16",
+    file: "src/client/features/create/zip.ts",
+    before: "((today.getUTCMonth() + 1) << 5) | today.getUTCDate()",
+    after: "((today.getMonth() + 1) << 5) | today.getDate()",
+    caughtBy: "test/node/zip.test.ts",
+  },
   // Quand le serveur efface, et ce que la page en dit.
   {
     title: "Confirmer la réception pendant qu'on déchiffre, pour gagner un aller-retour",

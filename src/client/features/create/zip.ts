@@ -77,15 +77,16 @@ function record(fields: readonly Field[]): Bytes {
   return out;
 }
 
-const EARLIEST = new Date(1980, 0, 1).getTime();
-const LATEST = new Date(2107, 11, 31, 23, 59, 58).getTime();
-
-/** L'heure puis la date d'un fichier, à la façon de MS-DOS : heure locale, à deux secondes près, de 1980 à 2107. */
-function modified(file: File): Field[] {
-  const at = new Date(Math.min(Math.max(file.lastModified, EARLIEST), LATEST));
+/**
+ * L'heure puis la date écrites avec chaque fichier, à la façon de MS-DOS : minuit, le jour de l'envoi en
+ * UTC, que le destinataire connaît déjà. La date du fichier et l'heure locale lui diraient quand on y a
+ * travaillé, et dans quel fuseau on se trouve.
+ */
+function sendingDay(): Field[] {
+  const today = new Date();
   return [
-    [2, (at.getHours() << 11) | (at.getMinutes() << 5) | (at.getSeconds() >> 1)],
-    [2, ((at.getFullYear() - 1980) << 9) | ((at.getMonth() + 1) << 5) | at.getDate()],
+    [2, 0],
+    [2, ((today.getUTCFullYear() - 1980) << 9) | ((today.getUTCMonth() + 1) << 5) | today.getUTCDate()],
   ];
 }
 
@@ -120,6 +121,7 @@ export function zipSize(files: readonly File[]): number {
 export async function zip(files: readonly File[], signal?: AbortSignal): Promise<FileContent> {
   const sections: Section[] = [];
   const directory: Bytes[] = [];
+  const day = sendingDay();
   let size = 0;
   const add = (bytes: number, read: Section["read"]) => {
     sections.push({ start: size, size: bytes, read });
@@ -138,7 +140,7 @@ export async function zip(files: readonly File[], signal?: AbortSignal): Promise
       [2, VERSION],
       [2, UTF8_NAMES],
       [2, NOT_COMPRESSED],
-      ...modified(file),
+      ...day,
       [4, sum],
       [4, file.size], // compressé
       [4, file.size], // d'origine
