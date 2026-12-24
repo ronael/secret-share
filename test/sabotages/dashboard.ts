@@ -156,6 +156,31 @@ export default [
     caughtBy: "test/worker/entrance.test.ts",
   },
   {
+    title: "Ne garder du dernier lien que son empreinte, qui suffit à le reconnaître",
+    breaks: "I38",
+    file: "src/dashboard/worker/doorkeeper.ts",
+    before: "    kv.put(USED_EXPIRES_AT, setup.expiresAt);\n",
+    after: "",
+    caughtBy: "test/worker/entrance.test.ts",
+  },
+  {
+    title: "Croire qu'aucun lien n'a servi quand le tableau n'a pas gardé d'échéance",
+    breaks: "I38",
+    file: "src/dashboard/worker/doorkeeper.ts",
+    before: "    return kv.get(USED_CODE) === codeHash || expiresAt < (kv.get<number>(USED_EXPIRES_AT) ?? 0);",
+    after: `    const usedExpiresAt = kv.get<number>(USED_EXPIRES_AT);
+    return usedExpiresAt !== undefined && (kv.get(USED_CODE) === codeHash || expiresAt < usedExpiresAt);`,
+    caughtBy: "test/worker/entrance.test.ts",
+  },
+  {
+    title: "Ne revérifier avant d'écrire que l'empreinte du lien, puisque son échéance vient d'être comparée",
+    breaks: "I38",
+    file: "src/dashboard/worker/doorkeeper.ts",
+    before: "if (this.isUsed(setup)) return",
+    after: "if (this.ctx.storage.kv.get(USED_CODE) === setup.codeHash) return",
+    caughtBy: "test/worker/entrance.test.ts",
+  },
+  {
     title: "Laisser au workflow le soin de juger si le lien a expiré",
     breaks: "I38",
     file: "src/dashboard/worker/doorkeeper.ts",
@@ -353,6 +378,23 @@ export async function isAdmitted(request: Request, url: URL, env: EntranceEnv): 
     before: "{ id: match[1], origin: url.origin }",
     after: "{ id: match[1], origin: url.origin, link: text }",
     caughtBy: "test/node/neutralize.test.ts",
+  },
+  // Le contrôle quotidien, que le tableau montre à la personne qui tient le service.
+  {
+    title: "S'en tenir au tri par branche, que GitHub fait déjà, pour compter les contrôles du jour",
+    breaks: "I51",
+    file: "src/dashboard/client/features/health/adapters/github.ts",
+    before: "finishedRuns(checks.filter(({ event }) => CHECK_EVENTS.has(event)))",
+    after: "finishedRuns(checks)",
+    caughtBy: "test/node/dashboard/health.test.ts",
+  },
+  {
+    title: "Compter aussi un contrôle lancé à la main sur une branche, pour l'essayer avant de la fusionner",
+    breaks: "I51",
+    file: "src/dashboard/client/features/health/adapters/github.ts",
+    before: "/runs?branch=main&per_page=60",
+    after: "/runs?per_page=60",
+    caughtBy: "test/node/dashboard/health.test.ts",
   },
   // Ce qui vaut pour tout le service, et que le tableau tient de son côté.
   {

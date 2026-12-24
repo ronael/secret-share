@@ -74,9 +74,11 @@ describe("le reste", () => {
 describe("ce que répond GitHub", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  const githubRun = (conclusion: string | null, created_at: string, more: { run_started_at?: string } = {}) => ({
+  const githubRun = (conclusion: string | null, created_at: string, more: { run_started_at?: string; event?: string; head_branch?: string } = {}) => ({
     status: conclusion === null ? "in_progress" : "completed",
     conclusion,
+    event: "schedule",
+    head_branch: "main",
     created_at,
     html_url: `https://example.test/${created_at}`,
     ...more,
@@ -103,8 +105,8 @@ describe("ce que répond GitHub", () => {
     ]);
   });
 
-  /** Le dépôt public, tel que GitHub le raconte à cette page. */
-  function github(tags: readonly string[]): string[] {
+  /** Le dépôt public, tel que GitHub le raconte à cette page : il trie lui-même les passages par branche ou par événement, si on le demande. */
+  function github(tags: readonly string[], runs = [githubRun("success", "2026-12-23T06:17:00Z"), githubRun("success", "2026-12-22T14:00:00Z", { event: "push" })]): string[] {
     const asked: string[] = [];
     vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
       asked.push(url);
@@ -112,7 +114,9 @@ describe("ce que répond GitHub", () => {
       expect(JSON.stringify(init.headers)).not.toMatch(/authorization/i);
       if (url.includes("/matching-refs/")) return Promise.resolve(Response.json(tags.map((tag) => ({ ref: `refs/tags/${tag}` }))));
       if (url.includes("/compare/")) return Promise.resolve(Response.json({ ahead_by: 3, base_commit: { sha: "c0ffee" }, html_url: "https://example.test/compare" }));
-      return Promise.resolve(Response.json({ workflow_runs: [githubRun("success", "2026-12-23T06:17:00Z")] }));
+      const { searchParams } = new URL(url);
+      const isWanted = (name: string, value: string) => (searchParams.get(name) ?? value) === value;
+      return Promise.resolve(Response.json({ workflow_runs: runs.filter(({ event, head_branch }) => isWanted("event", event) && isWanted("branch", head_branch)) }));
     });
     return asked;
   }
@@ -130,6 +134,24 @@ describe("ce que répond GitHub", () => {
     // Sans compte, GitHub n'accepte que soixante demandes par heure.
     expect(asked).toHaveLength(4);
     expect(asked.every((url) => url.startsWith("https://api.github.com/repos/qui/quoi/"))).toBe(true);
+  });
+
+  it("ne compte que les contrôles lancés sur main, par l'horloge ou à la main", async () => {
+    github([], [
+      // Une pull request joue sa propre version de la tâche ; venue d'une copie du dépôt, sa branche peut aussi s'appeler « main ».
+      githubRun("success", "2026-12-23T10:00:00Z", { event: "pull_request" }),
+      githubRun("success", "2026-12-23T09:00:00Z", { event: "workflow_dispatch", head_branch: "essai" }),
+      githubRun("success", "2026-12-23T08:00:00Z", { event: "workflow_dispatch" }),
+      githubRun("failure", "2026-12-23T07:00:00Z", { event: "push" }),
+      githubRun("failure", "2026-12-23T06:17:00Z"),
+    ]);
+    const { checks, tests } = await reader.read();
+    expect(checks.map(({ at, passed }) => [new Date(at).toISOString(), passed])).toEqual([
+      ["2026-12-23T08:00:00.000Z", true],
+      ["2026-12-23T06:17:00.000Z", false],
+    ]);
+    // Les tests, eux, ne valent que par le dernier commit arrivé sur main.
+    expect(tests).toMatchObject({ at: Date.UTC(2026, 11, 23, 7), passed: false });
   });
 
   it("sait qu'un site sans étiquette n'a jamais été mis en ligne", async () => {

@@ -47,6 +47,8 @@ const CHALLENGE_KEY = "challenge-key";
 const LAST_CHALLENGE = "last-challenge";
 /** Empreinte du code du dernier lien qui a créé une passkey. */
 const USED_CODE = "used-code";
+/** Quand ce lien expire : aucun plus ancien ne créera plus de passkey. Un tableau déjà en ligne a pu n'en garder que l'empreinte. */
+const USED_EXPIRES_AT = "used-expires-at";
 
 export class Doorkeeper extends DurableObject {
   /** Un défi à signer pour entrer ; null tant que le tableau n'a aucune passkey. */
@@ -83,6 +85,7 @@ export class Doorkeeper extends DurableObject {
     if (this.isUsed(setup)) return { status: "link-over" };
     const { kv } = this.ctx.storage;
     kv.put(USED_CODE, setup.codeHash);
+    kv.put(USED_EXPIRES_AT, setup.expiresAt);
     kv.put(PASSKEY, answer.passkey);
     kv.put(SESSIONS, [session.kept]);
     return { status: "open", token: session.token };
@@ -130,8 +133,10 @@ export class Doorkeeper extends DurableObject {
     return challenge === null ? null : challengeDate(this.challengeKey(), challenge, Date.now());
   }
 
-  private isUsed({ codeHash }: Setup): boolean {
-    return this.ctx.storage.kv.get(USED_CODE) === codeHash;
+  /** Ce lien a servi, ou un plus récent que lui : une demande reçue avant que le réglage change porte encore l'ancien. */
+  private isUsed({ codeHash, expiresAt }: Setup): boolean {
+    const { kv } = this.ctx.storage;
+    return kv.get(USED_CODE) === codeHash || expiresAt < (kv.get<number>(USED_EXPIRES_AT) ?? 0);
   }
 
   private async accepts(code: string, setup: Setup | null): Promise<boolean> {
