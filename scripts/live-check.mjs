@@ -285,18 +285,19 @@ async function visit(context, origin) {
   }
   /** @type {(path: string) => Promise<Received>} */
   const get = async (path) => {
-    const loaded = received.get(path);
-    if (loaded !== undefined) {
-      const headers = new Headers();
-      for (const { name, value } of await loaded.headersArray()) headers.append(name, value);
-      return { status: loaded.status(), headers, bytes: () => loaded.body() };
+    // Un fichier que la page n'a pas demandé : le navigateur le demande à son tour. Sa réponse se lit
+    // du dehors, comme les autres : Chrome cache à la page certains en-têtes, dont « Clear-Site-Data ».
+    // Le « ? » ne change rien pour le site ; sans lui, Playwright ne montrerait pas /favicon.ico.
+    if (!received.has(path)) {
+      await page.evaluate(async (address) => {
+        const answer = await fetch(address, { cache: "no-store" });
+        await answer.arrayBuffer();
+      }, `${path}?`);
     }
-    // Un fichier que la page n'a pas demandé : le navigateur le demande à son tour.
-    const fetched = await page.evaluate(async (address) => {
-      const response = await fetch(address, { cache: "no-store" });
-      return { status: response.status, headers: [...response.headers], bytes: [...new Uint8Array(await response.arrayBuffer())] };
-    }, path);
-    return { status: fetched.status, headers: new Headers(fetched.headers), bytes: async () => Uint8Array.from(fetched.bytes) };
+    const response = received.get(path);
+    const headers = new Headers();
+    for (const { name, value } of await response.headersArray()) headers.append(name, value);
+    return { status: response.status(), headers, bytes: () => response.body() };
   };
   return { get };
 }

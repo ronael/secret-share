@@ -78,9 +78,12 @@ describe("pages et en-têtes", () => {
     for (const path of paths) {
       const { response, body } = await call(path);
       expect(response.status, path).toBe(200);
-      const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", body))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+      const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", body));
+      const hash = [...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("");
       expect(path).toContain(`/app-${hash.slice(0, 16)}.`);
-      expect(response.headers.get("Cache-Control")).toBe("max-age=31536000, immutable, no-transform");
+      // Sans « no-transform », qui interdirait à Cloudflare de les compresser : la page en vérifie l'empreinte.
+      expect(response.headers.get("Cache-Control")).toBe("max-age=31536000, immutable");
+      expect(page).toContain(`integrity="sha256-${btoa(String.fromCharCode(...digest))}"`);
       expectSecurityHeaders(response);
     }
   });
