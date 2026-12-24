@@ -169,11 +169,11 @@ describe("paquet de l'outil", () => {
       const owner = buildOwnerLink(origin, { id, ownerKey });
       return [["open", secret], ["status", secret], ["erase", owner], ["answer", buildRequestLink(origin, { id, requestKey })], ["--wait", "open", owner]];
     });
-    // Suspendues, elles n'abandonnent pas le serveur muet pendant qu'une machine occupée tarde à lancer ps.
+    // Suspendues, elles n'abandonnent pas le serveur muet : sur un Mac très chargé, ps met parfois deux minutes à répondre.
     for (const child of running) child.kill("SIGSTOP");
     const listed = execFileSync("/bin/ps", ["-ww", "-o", "args=", "-p", running.map(({ pid }) => pid).join(",")], { encoding: "utf8" });
     expect(listed.trimEnd().split("\n").map((args) => args.trim())).toEqual(running.map(() => cliConfig.command));
-  });
+  }, 300_000);
 
   it("n'écrit que le fichier demandé : rien dans le dossier de la personne, ni dans celui des fichiers temporaires", async () => {
     const folder = emptyFolder();
