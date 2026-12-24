@@ -360,6 +360,7 @@ export function createWorker(options: WorkerOptions) {
         // En production, seul le type d'erreur est journalisé : un message peut contenir un identifiant.
         const local = env.DEV_SKIP_ACCESS === "1" && isLocal(url);
         const kind = error instanceof Error ? error.name : "inconnue";
+        // oxlint-disable-next-line no-console -- l'action et le type de l'erreur, rien d'autre : sans eux, une panne ne laisserait aucune trace.
         console.error(`Erreur inattendue (${action})`, local ? error : kind);
         return secured(errorResponse("unavailable"), url);
       }

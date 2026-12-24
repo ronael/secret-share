@@ -58,7 +58,8 @@ function review(args: string[], { input = "", approved = "" } = {}) {
   return { status, said: stdout + stderr };
 }
 
-const MANIFEST = { name: "coffre", dependencies: { react: "19.3.1" } };
+const MANIFEST = { name: "coffre", dependencies: { react: "19.3.1" }, devDependencies: { "@types/node": "^22.0.0" } };
+const EXAMPLES = { texts: [{ name: "vide" }, { name: "accents" }], files: [{ name: "un bloc" }] };
 const TEST = 'it("ouvre", () => {});\nit("refuse", () => {});\n';
 
 beforeAll(() => {
@@ -68,7 +69,7 @@ beforeAll(() => {
   for (const place of ["scripts", ".git/hooks"]) {
     for (const file of ["review-commits.mjs", "language.mjs"]) cpSync(join(root, "scripts", file), join(folder, place, file));
   }
-  commit(`Pose la relecture des commits\n\n${WHY}`, { "package.json": JSON.stringify(MANIFEST), "test/node/lien.test.ts": TEST, "src/crypto/link.ts": "export {};\n" });
+  commit(`Pose la relecture des commits\n\n${WHY}`, { "package.json": JSON.stringify(MANIFEST), "test/node/lien.test.ts": TEST, "src/crypto/link.ts": "export {};\n", "docs/format/vectors.json": JSON.stringify(EXAMPLES), "docs/format/text.bin": "octets" });
 });
 afterAll(() => rmSync(folder, { recursive: true, force: true }));
 
@@ -109,7 +110,12 @@ describe("index", () => {
     expect(found).toMatchObject({ status: 1 });
     expect(found.said).toContain("src/essai.ts:2 : jeton ou clé");
     expect(found.said).not.toContain(token);
-    for (const path of [".dev.vars", ".env.production", "cle.pem", "visite.har"]) expect(staged(path, "x\n").said, path).toContain(`${path} : fichier de secrets`);
+    // Un jeton Cloudflare se reconnaît aussi sans le nom de sa variable.
+    expect(staged("docs/essai.md", `cfut_${"a1B2".repeat(10)}\n`).said).toContain("docs/essai.md:1 : jeton ou clé");
+    // Un export HAR contient les liens de la visite ; un rapport d'audit, des failles pas encore corrigées.
+    for (const path of [".dev.vars", ".env.production", "cle.pem", "visite.har", "audit/FINAL-REPORT.md", "findings.json"]) {
+      expect(staged(path, "x\n").said, path).toContain(`${path} : fichier de secrets ou rapport d'audit`);
+    }
     expect(staged(".dev.vars.example", "DEV_SKIP_ACCESS=1\n").status).toBe(0);
   });
 
@@ -169,6 +175,30 @@ describe("commits", () => {
     commit(`Épingle la version de left-pad\n\n${WHY}`, { "package.json": JSON.stringify(added) });
     // Seule la dernière version est relue ici : elle est exacte, et la relecture la verra.
     expect(review(["HEAD~1..HEAD"])).toMatchObject({ status: 0, said: expect.stringContaining("dépendance left-pad : ^1.3.0 → 1.3.0") });
+  });
+
+  it("refuse aussi une version qui n'est plus exacte, sauf là où elle ne l'a jamais été", () => {
+    branch("versions");
+    commit(`Suit les versions de React\n\n${WHY}`, { "package.json": JSON.stringify({ ...MANIFEST, dependencies: { react: "^19.3.1" } }) });
+    expect(review(["main..HEAD"]).said).toContain("react@^19.3.1 s'installe en version exacte");
+    commit(`Avance les types de Node\n\n${WHY}`, { "package.json": JSON.stringify({ ...MANIFEST, devDependencies: { "@types/node": "^22.1.0" } }) });
+    expect(review(["HEAD~1..HEAD"]).status).toBe(0);
+  });
+
+  it("laisse ajouter un exemple publié du format, jamais en changer ni en retirer un", () => {
+    branch("exemples");
+    commit(`Ajoute un exemple de texte\n\n${WHY}`, { "docs/format/vectors.json": JSON.stringify({ ...EXAMPLES, texts: [...EXAMPLES.texts, { name: "long" }] }) });
+    expect(review(["main..HEAD"]).status).toBe(0);
+    commit(`Refait les exemples du format\n\n${WHY}`, { "docs/format/vectors.json": JSON.stringify({ ...EXAMPLES, texts: [{ name: "vide" }, { name: "autre" }] }), "docs/format/text.bin": "refaits" });
+    const { said } = review(["HEAD~1..HEAD"]);
+    expect(said).toContain('exemples publiés changés ou retirés : texts : {"name":"accents"}');
+    expect(said).toContain("docs/format/text.bin");
+  });
+
+  it("montre chaque exception au linter ajoutée", () => {
+    branch("exception");
+    commit(`Garde un caractère de contrôle\n\n${WHY}`, { "src/client/a.ts": "// oxlint-disable-next-line no-control-regex -- on retire justement ceux-là\nexport const a = 1;\n" });
+    expect(review(["main..HEAD"]).said).toContain("exception au linter : // oxlint-disable-next-line no-control-regex");
   });
 
   it("relit ce qu'on écrit à la main dans une fusion", () => {

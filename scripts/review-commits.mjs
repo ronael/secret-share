@@ -4,8 +4,9 @@
 // request avec la version de la base : « --no-verify » n'y échappe pas, et une branche ne peut pas
 // changer une règle et l'enfreindre du même geste. Il refuse :
 //   - un message qui ne dit pas ce que fait le commit, ni pourquoi, ou qui porte une autre signature ;
-//   - un secret, un fichier de secrets, ou un mot de la liste privée de ce poste ;
+//   - un secret, un fichier de secrets, un rapport d'audit, ou un mot de la liste privée de ce poste ;
 //   - un commit qui retire des tests ou ajoute une dépendance sans le dire ;
+//   - un exemple publié du format (docs/format/) changé ou retiré ;
 //   - ce que seul le propriétaire décide : pousser sur main, effacer une branche sur GitHub, poser
 //     une étiquette deploy-….
 // Ce qu'il accepte parce que c'est expliqué, il le liste : « À relire avant la fusion ». Cette liste
@@ -33,12 +34,12 @@ const GUARDS = [
   /^(?:oxlint|vitest\.\w+)\.config\.ts$/,
   /(?:^|\/)tsconfig[\w.]*\.json$/,
   /^(?:pnpm-workspace\.yaml|\.npmrc|\.nvmrc|\.gitignore)$/,
-  /^scripts\/(?:review-commits|hooks|sabotage)\.mjs$/,
-  /^test\/(?:sabotages\.ts|node\/(?:architecture|config|format|guards|threat-model|review-commits)\.test\.ts)$/,
+  /^scripts\/(?:review-commits|hooks|sabotage|sonarjs-for-oxlint)\.mjs$/,
+  /^test\/(?:sabotages\/|node\/(?:architecture|config|format|guards|threat-model|review-commits)\.test\.ts$)/,
 ];
 /** Le cœur : ce qui chiffre, garde, efface, protège, construit et met en ligne. */
 const CORE = [
-  /^src\/(?:crypto|shared|worker|dashboard\/worker)\//,
+  /^src\/(?:crypto|shared|worker|dashboard\/worker|cli)\//,
   /^src\/project\/config\//,
   /^(?:wrangler(?:\.dashboard)?\.jsonc|r2-lifecycle\.json)$/,
   /^docs\/format\//,
@@ -58,9 +59,18 @@ const SECRETS = [
   /\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{32,}/,
   /\bAIza[0-9A-Za-z_-]{35}\b/,
   /\bCLOUDFLARE_API_(?:TOKEN|KEY)\W{1,5}[A-Za-z0-9_-]{30,}/,
+  /\bcf(?:k|ut|at|oat)_[A-Za-z0-9_-]{30,}/,
 ];
-/** Un export HAR en est un aussi : il contient les liens de la visite, clés comprises. */
-const SECRET_FILES = [/(?:^|\/)\.(?:env|dev\.vars)(?:$|\.)/, /(?:^|\/)id_(?:rsa|ed25519|ecdsa)$/, /\.(?:pem|key|p12|har)$/];
+/**
+ * Un export HAR en est un aussi : il contient les liens de la visite, clés comprises. Et un rapport
+ * d'audit : il décrit des failles pas encore corrigées, et ce dépôt est public.
+ */
+const SECRET_FILES = [
+  /(?:^|\/)\.(?:env|dev\.vars)(?:$|\.)/,
+  /(?:^|\/)id_(?:rsa|ed25519|ecdsa)$/,
+  /\.(?:pem|key|p12|har|sarif)$/,
+  /(?:^|\/)(?:final|report|findings|baseline)[\w-]*\.(?:md|json)$/i,
+];
 const isSecretFile = (path) => matches(SECRET_FILES, path) && !path.endsWith(".example");
 
 const DEPENDENCY_FIELDS = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
@@ -129,7 +139,7 @@ export function leaks(diff, words = []) {
     const hunk = /^@@ -\S+ \+(\d+)/.exec(text);
     if (text.startsWith("+++ ")) {
       file = text.slice(4).replace(/^b\//, "");
-      if (isSecretFile(file)) found.push(say(`${file} : fichier de secrets`, `${file}: secrets file`));
+      if (isSecretFile(file)) found.push(say(`${file} : fichier de secrets ou rapport d'audit`, `${file}: secrets file or audit report`));
     } else if (hunk) {
       line = Number(hunk[1]);
     } else if (text.startsWith("+")) {
@@ -143,12 +153,14 @@ export function leaks(diff, words = []) {
 
 const diffOf = (from, to) => git("diff", "-U0", "--no-color", "--no-ext-diff", from, to) ?? "";
 
-/** Garde-fous et cœur touchés : permis si le message l'explique, ce que `messageProblems` exige déjà de tous. */
-function sensitiveRule({ paths, notices }) {
+/** Garde-fous et cœur touchés, exceptions au linter : permis si le message l'explique, ce que `messageProblems` exige déjà de tous. */
+function sensitiveRule({ sha, parent, paths, notices }) {
   const guards = paths.filter((path) => matches(GUARDS, path));
   const core = paths.filter((path) => matches(CORE, path));
   if (guards.length > 0) notices.push(say(`garde-fous : ${guards.join(", ")}`, `safeguards: ${guards.join(", ")}`));
   if (core.length > 0) notices.push(say(`cœur sensible : ${core.join(", ")}`, `sensitive core: ${core.join(", ")}`));
+  const exceptions = lines(diffOf(parent, sha)).filter((line) => line.startsWith("+") && line.includes("lint-disable"));
+  notices.push(...exceptions.map((line) => say(`exception au linter : ${line.slice(1).trim()}`, `linter exception: ${line.slice(1).trim()}`)));
   return [];
 }
 
@@ -171,6 +183,9 @@ function dependencies(text) {
   return new Map(DEPENDENCY_FIELDS.flatMap((field) => Object.entries(manifest[field] ?? {}).map(([name, version]) => [name, { version, field }])));
 }
 
+const isLoose = (version) => !/^\d+\.\d+\.\d+(?:-[\w.]+)?$/.test(version);
+
+/** Une version est exacte, sauf celle qui ne l'a jamais été (les types de Node) ; une dépendance de plus se nomme. */
 function dependencyRule({ sha, parent, message, paths, notices }) {
   const changed = paths.includes("package.json");
   if (!changed && paths.includes("pnpm-lock.yaml")) notices.push(say("pnpm-lock.yaml change sans package.json : regardez quelles versions bougent", "pnpm-lock.yaml changes without package.json: look at which versions move"));
@@ -179,12 +194,29 @@ function dependencyRule({ sha, parent, message, paths, notices }) {
   const problems = [];
   for (const [name, { version, field }] of dependencies(show(sha, "package.json"))) {
     if (before.get(name)?.version === version) continue;
-    if (!before.has(name) && !/^\d+\.\d+\.\d+(?:-[\w.]+)?$/.test(version)) problems.push(say(`${name}@${version} s'installe en version exacte`, `${name}@${version} must be an exact version`));
+    if (isLoose(version) && !(before.has(name) && isLoose(before.get(name).version))) problems.push(say(`${name}@${version} s'installe en version exacte`, `${name}@${version} must be an exact version`));
     if (!before.has(name) && !names(message, name)) problems.push(say(`nouvelle dépendance ${name} : nommez-la dans le message, et dites pourquoi`, `new dependency ${name}: name it in the message, and say why`));
     const was = before.get(name)?.version ?? say("nouvelle", "new");
     notices.push(say(`dépendance ${name} : ${was} → ${version} (${field})`, `dependency ${name}: ${was} → ${version} (${field})`));
   }
   return problems;
+}
+
+const EXAMPLES = "docs/format/vectors.json";
+
+/** Chaque exemple d'un fichier d'exemples, à plat : « texts : {…} ». */
+function examples(text) {
+  return text === null ? [] : Object.entries(JSON.parse(text)).flatMap(([kind, list]) => (Array.isArray(list) ? list : [list]).map((example) => `${kind} : ${JSON.stringify(example)}`));
+}
+
+/** Un lien déjà envoyé ressemble à ces exemples : on en ajoute, on n'en change aucun, sinon il ne s'ouvrirait plus. */
+function examplesRule({ sha, parent, paths }) {
+  const kept = new Set(paths.includes(EXAMPLES) ? examples(show(sha, EXAMPLES)) : examples(show(parent, EXAMPLES)));
+  const lost = examples(show(parent, EXAMPLES)).filter((example) => !kept.has(example));
+  const files = paths.filter((path) => /^docs\/format\/.+\.bin$/.test(path) && show(parent, path) !== null);
+  if (lost.length + files.length === 0) return [];
+  const what = [...lost.map((example) => `${example.slice(0, 60)}…`), ...files].join(", ");
+  return [say(`exemples publiés changés ou retirés : ${what}. Un format qui change devient v2, à côté de v1`, `published examples changed or removed: ${what}. A format that changes becomes v2, next to v1`)];
 }
 
 /** Une fusion n'est relue que pour ce que quelqu'un y a écrit à la main : ses commits le sont un par un. */
@@ -207,7 +239,7 @@ function reviewCommit(sha, words) {
   problems.push(...leaks(diffOf(from, sha), words));
   if (parent !== undefined) {
     const commit = { sha, parent, message, notices, paths: lines(git("diff", "--name-only", "--no-renames", parent, sha)) };
-    for (const rule of [sensitiveRule, testsRule, dependencyRule]) problems.push(...rule(commit));
+    for (const rule of [sensitiveRule, testsRule, dependencyRule, examplesRule]) problems.push(...rule(commit));
   }
   return { problems, notices };
 }

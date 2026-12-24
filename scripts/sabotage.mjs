@@ -1,0 +1,118 @@
+// Essaie le filet : introduit une faute volontaire à la fois (test/sabotages/) dans une copie du dépôt, et
+// vérifie que le contrôle prévu la refuse. Une faute qui passe est un trou : un test affaibli, retiré, ou qui
+// ne regardait pas ce qu'on croyait.
+//
+// Rien n'est touché dans ce dossier : la copie est à part, et s'efface à la fin.
+//
+// Usage : pnpm sabotage                   tout, sauf ce qui demande Chrome
+//         pnpm sabotage crypto worker     ces listes seulement
+//         pnpm sabotage --e2e             ce qui demande Chrome (environ une minute par faute)
+//         pnpm sabotage --only "extrait"  les fautes dont le titre contient cet extrait
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+import { capture, root } from "./cloudflare.mjs";
+import { say } from "./language.mjs";
+
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { e2e: { type: "boolean", default: false }, only: { type: "string", default: "" } } });
+const LISTS = join(root, "test", "sabotages");
+
+/** Les fautes demandées, avec le nom de leur liste. */
+async function chosen() {
+  const lists = readdirSync(LISTS).filter((file) => file !== "sabotage.ts").map((file) => file.replace(/\.ts$/, ""));
+  const unknown = positionals.filter((name) => !lists.includes(name));
+  if (unknown.length > 0) throw new Error(say(`liste inconnue : ${unknown.join(", ")} (il y a ${lists.join(", ")})`, `unknown list: ${unknown.join(", ")} (there are ${lists.join(", ")})`));
+  const wanted = lists.filter((name) => positionals.length === 0 || positionals.includes(name));
+  const loaded = await Promise.all(wanted.map(async (list) => (await import(`../test/sabotages/${list}.ts`)).default.map((sabotage) => ({ list, ...sabotage }))));
+  return loaded.flat().filter(({ caughtBy, title }) => (caughtBy === "e2e") === values.e2e && title.includes(values.only));
+}
+
+/** Ce que git suit ou suivrait, tel qu'il est sur le disque : la copie essaie le travail en cours. */
+function copyTree(target) {
+  const files = capture("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"]).stdout.split("\0").filter(Boolean);
+  for (const file of files) cpSync(join(root, file), join(target, file), { recursive: true });
+  symlinkSync(join(root, "node_modules"), join(target, "node_modules"), "dir");
+  cpSync(join(target, ".dev.vars.example"), join(target, ".dev.vars"));
+  for (const types of ["worker-configuration.d.ts", "dashboard-configuration.d.ts"]) cpSync(join(root, types), join(target, types));
+}
+
+const bin = (name) => join("node_modules", ".bin", name);
+const BUILD = [process.execPath, "scripts/build.mjs"];
+/** Le projet TypeScript qui lit un fichier. */
+const TYPES = [
+  [/^src\/(?:worker|dashboard\/worker)\//, "tsconfig.worker.json"],
+  [/^src\/cli\//, "tsconfig.cli.json"],
+  [/^test\/worker\//, "test/tsconfig.worker.json"],
+  [/^(?:test|scripts)\//, "test/tsconfig.node.json"],
+  [/./, "tsconfig.client.json"],
+];
+
+/** Les commandes qui jouent un contrôle ; la dernière doit refuser la faute. */
+function commands({ caughtBy, file }, text) {
+  if (caughtBy === "lint") return [[bin("oxlint"), "--deny-warnings", "--report-unused-disable-directives"]];
+  if (caughtBy === "types") return [[bin("tsc"), "-p", TYPES.find(([pattern]) => pattern.test(file))[1]]];
+  if (caughtBy === "e2e") return [BUILD, [process.execPath, "scripts/e2e.mjs"]];
+  const runner = caughtBy.startsWith("test/worker/") ? "worker" : "node";
+  const test = [bin("vitest"), "run", "--config", `vitest.${runner}.config.ts`, "--bail", "1", caughtBy];
+  // Un test qui lit les fichiers construits doit lire ceux de la faute.
+  return /support\/built|dist\/|"\.\/support"/.test(text) ? [BUILD, test] : [test];
+}
+
+const run = (cwd, [command, ...args]) => spawnSync(command, args, { cwd, encoding: "utf8", env: { ...process.env, WRANGLER_SEND_METRICS: "false", CI: "1" }, maxBuffer: 1 << 28 });
+
+/** Joue un contrôle : refuse-t-il ? `broken` : une étape d'avant a échoué, la faute ne se construit pas. */
+function verdict(cwd, sabotage) {
+  const text = sabotage.caughtBy.startsWith("test/") ? readFileSync(join(cwd, sabotage.caughtBy), "utf8") : "";
+  const steps = commands(sabotage, text);
+  for (const [index, step] of steps.entries()) {
+    const { status, stdout, stderr } = run(cwd, step);
+    if (status !== 0) return { refused: index === steps.length - 1, broken: index < steps.length - 1, said: `${stdout}${stderr}` };
+  }
+  return { refused: false, broken: false, said: "" };
+}
+
+/** Ce qui cloche avec une faute, ou null si le filet la refuse. */
+function problemOf(cwd, sabotage, sound) {
+  const path = join(cwd, sabotage.file);
+  const source = readFileSync(path, "utf8");
+  const found = source.split(sabotage.before).length - 1;
+  if (found !== 1) return say(`l'extrait à remplacer est ${found} fois dans ${sabotage.file} : le code a changé, refaites la faute`, `the excerpt to replace is ${found} times in ${sabotage.file}: the code changed, write the fault again`);
+  // Sans la faute, le contrôle doit passer : sinon, son échec ne dirait rien d'elle.
+  if (!sound.has(sabotage.caughtBy)) sound.set(sabotage.caughtBy, verdict(cwd, sabotage));
+  const before = sound.get(sabotage.caughtBy);
+  if (before.refused || before.broken) return say(`${sabotage.caughtBy} échoue déjà sans la faute :\n${before.said.slice(-2000)}`, `${sabotage.caughtBy} already fails without the fault:\n${before.said.slice(-2000)}`);
+  writeFileSync(path, source.replace(sabotage.before, () => sabotage.after));
+  try {
+    const { refused, broken, said } = verdict(cwd, sabotage);
+    if (refused) return null;
+    return broken
+      ? say(`la faute ne se construit pas, elle ne prouve rien :\n${said.slice(-2000)}`, `the fault does not build, it proves nothing:\n${said.slice(-2000)}`)
+      : say(`${sabotage.caughtBy} la laisse passer`, `${sabotage.caughtBy} lets it through`);
+  } finally {
+    writeFileSync(path, source);
+  }
+}
+
+const sabotages = await chosen();
+const copy = mkdtempSync(join(tmpdir(), "sabotage-"));
+const holes = [];
+try {
+  copyTree(copy);
+  const sound = new Map();
+  for (const [index, sabotage] of sabotages.entries()) {
+    const problem = problemOf(copy, sabotage, sound);
+    if (problem !== null) holes.push(sabotage);
+    const mark = problem === null ? say("refusée", "refused") : say("TROU   ", "HOLE   ");
+    console.log(`${String(index + 1).padStart(3)}/${sabotages.length} ${mark} ${sabotage.breaks.padEnd(4)} ${sabotage.title}`);
+    if (problem !== null) console.log(`      ${problem}`);
+  }
+} finally {
+  rmSync(copy, { recursive: true, force: true });
+}
+if (holes.length > 0) {
+  console.error(say(`\n${holes.length} faute(s) sur ${sabotages.length} passent : renforcez le contrôle nommé, ne retirez pas la faute.`, `\n${holes.length} fault(s) out of ${sabotages.length} get through: strengthen the named check, do not remove the fault.`));
+  process.exit(1);
+}
+console.log(say(`\n${sabotages.length} fautes essayées, toutes refusées.`, `\n${sabotages.length} faults tried, all refused.`));

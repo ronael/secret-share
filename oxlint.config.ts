@@ -47,6 +47,9 @@ export default defineConfig({
     "react/exhaustive-deps": "error",
     "react/jsx-key": "error",
     "react/no-danger": "error",
+    // Une console finit dans un journal, une capture ou la conversation d'un agent : ni lien, ni clé, ni
+    // identifiant n'y a sa place, même « le temps de déboguer ».
+    "no-console": "error",
     // Le JSX passe par le runtime automatique : React n'a pas à être importé.
     "react/react-in-jsx-scope": "off",
     // Règles du React Compiler, que le projet n'utilise pas. Un effet peut dépendre d'une valeur
@@ -68,14 +71,15 @@ export default defineConfig({
       rules: {
         "sonarjs/super-linear-regex": "off",
         "sonarjs/no-hardcoded-ip": "off",
+        "no-console": "off",
       },
     },
     {
       // Les scripts tournent sur le poste de qui les lance, avec ses outils (git, gpg, gh, pnpm)
       // installés où il veut : ils viennent de son PATH. Le seul qui touche au jeton, `security`,
-      // est appelé par son chemin complet.
+      // est appelé par son chemin complet. Et ils parlent à cette personne : c'est leur console.
       files: ["scripts/**"],
-      rules: { "sonarjs/no-os-command-from-path": "off" },
+      rules: { "sonarjs/no-os-command-from-path": "off", "no-console": "off" },
     },
     { files: TOO_COMPLEX, rules: { "sonarjs/cognitive-complexity": "off" } },
     { files: NESTED_CONDITIONS, rules: { "sonarjs/no-nested-conditional": "off" } },

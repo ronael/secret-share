@@ -87,6 +87,7 @@ export default {
       if (error instanceof HttpError) return secure(errorResponse(error.code, error.extra));
       // En ligne, seul le type d'erreur est journalisé : un message peut contenir un identifiant.
       const kind = error instanceof Error ? error.name : "inconnue";
+      // oxlint-disable-next-line no-console -- le type de l'erreur, et rien d'autre : sans lui, une panne ne laisserait aucune trace.
       console.error("Erreur inattendue", isLocal(url) ? error : kind);
       return secure(errorResponse("unavailable"));
     }
