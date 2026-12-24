@@ -5,11 +5,11 @@
 import { createExecutionContext, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
-import { acceptInvitation, answerToken, newMasterSecret, openAnswer, openKeyring, ownerToken, type SecretLink, sealAnswer } from "../../src/crypto";
+import { acceptInvitation, answerToken, newMasterSecret, newRequest, openAnswer, openKeyring, ownerToken, type SecretLink, sealAnswer } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
 import { fromBase64Url, toBase64Url } from "../../src/shared/base64url";
 import { ANSWER_BYTES, INVITATION_BYTES, KEYRING_BYTES, SPARE_KEY_BYTES } from "../../src/shared/layout";
-import { type CollectResponse, newSecretId, type RequestStatusResponse } from "../../src/shared/protocol";
+import { type CollectResponse, type CreatedResponse, newSecretId, type RequestStatusResponse } from "../../src/shared/protocol";
 import { Operations } from "../../src/worker/operations";
 import { REQUEST_KEY } from "../../src/worker/request-desk";
 import type { SecretBox } from "../../src/worker/secret-box";
@@ -228,6 +228,14 @@ describe("demande de secret", () => {
       expect(replies.map(({ json }) => json())).toEqual([{ state: "gone" }, { erased: false }, { error: "gone" }, { error: "gone" }, { error: "gone" }]);
       expect(await contents(id)).toEqual(before);
     }
+  });
+
+  it("reçoit son adresse du serveur, quoi qu'on lui demande : un vieux lien ne ressert jamais", async () => {
+    const wanted = newSecretId();
+    const { response, json } = await postJson("/api/new/request", { ...(await newRequest()).sealed, id: wanted });
+    expect(response.status).toBe(201);
+    expect((json() as CreatedResponse).id).not.toBe(wanted);
+    expect(await status(wanted)).toEqual({ state: "gone" });
   });
 
   it("refuse tout ce qui n'a pas exactement la forme attendue", async () => {
