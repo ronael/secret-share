@@ -14,7 +14,7 @@ import { legalMessages } from "../../src/client/features/legal/messages";
 import { guidesMessages } from "../../src/client/features/guides/messages";
 import { createFormat } from "../../src/client/i18n/format";
 import { type Locale, regionalTag } from "../../src/client/i18n/locale";
-import { ELSEWHERE as OTHER_SERVICES, QUESTIONS, type QuestionId, SERVICES } from "../../src/project/comparison";
+import { ELSEWHERE as OTHER_SERVICES, QUESTIONS, type QuestionId, SERVICES, UNREAD } from "../../src/project/comparison";
 import { isPublished, pageTitle, projectConfig, publicPages } from "../../src/project/config";
 import { built, builtFiles } from "./support/built";
 import { strings, type Texts } from "./support/texts";
@@ -145,6 +145,8 @@ function table(path: string): { text: string; source: string | undefined }[][] {
 
 describe.runIf(isPublished("compare"))("comparaison avec les autres services, sans script", () => {
   const questions = Object.keys(QUESTIONS) as QuestionId[];
+  /** Un trait d'union collé à ce qui le suit : sinon « existe-t-il » se coupe en deux au bord de sa colonne. */
+  const unbroken = (question: string) => question.replaceAll("-", "-\u2060");
 
   it.each(locales)("donne toutes les réponses, chacune sous son service et avec sa source (%s)", (locale) => {
     const { corner, kind } = compareMessages[locale](formatFor(locale)).table;
@@ -152,7 +154,7 @@ describe.runIf(isPublished("compare"))("comparaison avec les autres services, sa
       [corner, ...SERVICES.map(({ name }) => name)].map((text) => ({ text, source: undefined })),
       [{ text: kind, source: undefined }, ...SERVICES.map(({ name, url, kind: own }) => ({ text: `${name} ${own[locale]}`, source: url }))],
       ...questions.map((id) => [
-        { text: QUESTIONS[id][locale], source: undefined },
+        { text: unbroken(QUESTIONS[id][locale]), source: undefined },
         ...SERVICES.map(({ name, answers }) => ({ text: `${name} ${answers[id][locale]}`, source: answers[id].source })),
       ]),
     ]);
@@ -161,6 +163,8 @@ describe.runIf(isPublished("compare"))("comparaison avec les autres services, sa
   it.each(locales)("cite sous le tableau les services qu'il ne détaille pas, avec leurs sources (%s)", (locale) => {
     const sources = [...read(pages.compare[locale].path).matchAll(/<a href="([^"]+)" target="_blank"[^>]*>([^<]+)<\/a>/g)].map(([, url, text]) => [text, url]);
     expect(sources).toEqual(expect.arrayContaining(OTHER_SERVICES.flatMap(({ name, url, facts }) => [[name, url], ...facts.map((fact) => [fact[locale], fact.source])])));
+    const unread = OTHER_SERVICES.filter(({ facts }) => facts.length === 0);
+    expect(read(pages.compare[locale].path).split(UNREAD[locale])).toHaveLength(unread.length + 1);
   });
 
   it.each(locales)("montre sur l'accueil les mêmes réponses, en moins, et le chemin vers toutes les autres (%s)", (locale) => {
@@ -170,7 +174,7 @@ describe.runIf(isPublished("compare"))("comparaison avec les autres services, sa
       [compareMessages[locale](formatFor(locale)).table.corner, ...shown.map(({ name }) => name)],
       ...questions
         .filter((id) => QUESTIONS[id].home)
-        .map((id) => [(QUESTIONS[id].short ?? QUESTIONS[id])[locale], ...shown.map(({ name, answers }) => `${name} ${(answers[id].short ?? answers[id])[locale]}`)]),
+        .map((id) => [unbroken((QUESTIONS[id].short ?? QUESTIONS[id])[locale]), ...shown.map(({ name, answers }) => `${name} ${(answers[id].short ?? answers[id])[locale]}`)]),
     ]);
     expect(read(path)).toMatch(new RegExp(`<a [^>]*href="${pages.compare[locale].path}"`));
     for (const { name } of OTHER_SERVICES) expect(read(path)).toContain(name);

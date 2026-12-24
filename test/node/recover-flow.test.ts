@@ -151,8 +151,7 @@ describe("revenir avec une phrase de passe", () => {
     expect(requestOn(await askPage(privateLink)).spares).toEqual({ passkey: true, passphrase: "spent" });
     await page.claimWithPasskey();
     expectRecognized(page, privateLink);
-    // Chaque phrase essayée coûte 600 000 tours de calcul : sur une machine occupée, cinq secondes n'y suffisent pas.
-  }, 30_000);
+  });
 
   it("ne dit plus que tout est prêt quand un autre a usé les essais, et laisse choisir une nouvelle phrase", async () => {
     const { store, link, privateLink, answerPage, askPage, deposit, requests } = await asked();
