@@ -5,8 +5,9 @@
 // visite enregistrée en HAR passe le contrôle hors ligne (`pnpm live-check --har`). Le tableau
 // de bord privé, relié à ce Worker, doit ensuite s'ouvrir avec sa passkey, que Chrome simule, et
 // avoir compté ces trois secrets. Trois fichiers envoyés par un seul lien doivent arriver tels
-// quels, dans une archive. Enfin, quelqu'un répond à une demande de secret, et la personne qui l'a
-// faite lit la réponse en revenant par le lien envoyé, avec une passkey. Lancé par la CI
+// quels, dans une archive. Quelqu'un répond à une demande de secret, et la personne qui l'a
+// faite lit la réponse en revenant par le lien envoyé, avec une passkey. Enfin, au clavier seul,
+// un refus se redit à chaque essai, et le focus ne se perd pas. Lancé par la CI
 // (.github/workflows/ci.yml) ; en local, `pnpm e2e` demande Google Chrome.
 import { randomBytes } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -66,6 +67,21 @@ const REQUEST = {
   answered: /^Already answered\./,
 };
 
+/** Ce que suit, sans souris, un visiteur anglophone à qui l'on refuse la création, qui y renonce, ou qui revient sur l'onglet de sa demande. */
+const KEYBOARD = {
+  write: "Secret to send",
+  create: "Create the link",
+  modes: "What you are sending",
+  mode: "File",
+  input: "File to send",
+  cancel: "Cancel",
+  request: "Create the request",
+  copy: "Copy the link",
+  choose: "Choose",
+  passphrase: "Your passphrase",
+  waiting: /^No answer yet\./,
+};
+
 /**
  * La page ne prend pas pour un oui un clic trop proche du premier (CONFIRM_AFTER_MS,
  * features/follow/store.ts), et la question finit d'abord de s'ouvrir.
@@ -117,6 +133,64 @@ async function withdrawalProblem(origin) {
       const reader = await visitor(browser);
       await reader.goto(link);
       await reader.getByRole("heading", { name: SCREEN.withdrawn }).waitFor();
+    });
+  } finally {
+    await browser.close();
+  }
+}
+
+/** Dans la page : compte les refus à mesure qu'ils y arrivent. Un texte déjà là, un lecteur d'écran ne le redit pas. */
+function countRefusals() {
+  const refusals = (node) => (node instanceof Element && (node.matches("[role=alert]") || node.querySelector("[role=alert]") !== null) ? 1 : 0);
+  window.refusals = 0;
+  new MutationObserver((records) => {
+    for (const node of records.flatMap(({ addedNodes }) => [...addedNodes])) window.refusals += refusals(node);
+  }).observe(document.body, { childList: true, subtree: true });
+}
+
+/** Sans souris, et sans voir l'écran, on ne suit la page que par le focus et par ce qu'elle annonce. */
+async function keyboardProblem(origin) {
+  const browser = await chromium.launch({ channel: "chrome" });
+  try {
+    return await stage(say("au clavier", "with the keyboard"), async () => {
+      const page = await visitor(browser);
+      const button = (name) => page.getByRole("button", { name, exact: true });
+      const focused = (target) => target.and(page.locator(":focus")).waitFor();
+      const write = page.getByLabel(KEYBOARD.write, { exact: true });
+      await page.goto(new URL("/", origin).href);
+      // Le même oubli, deux fois : chacun ramène dans le champ.
+      for (let time = 0; time < 2; time++) {
+        await button(KEYBOARD.create).press("Enter");
+        await focused(write);
+      }
+      // La même panne, deux fois : chacune se dit.
+      await write.fill("e2e");
+      await page.route("**/api/**", (route) => route.abort());
+      await page.evaluate(countRefusals);
+      for (const times of [1, 2]) {
+        await button(KEYBOARD.create).press("Enter");
+        await page.waitForFunction((expected) => window.refusals === expected, times);
+      }
+      // « Annuler » s'en va avec l'envoi : le focus revient au bouton qui l'avait lancé.
+      await page.unroute("**/api/**");
+      await page.route("**/api/**", () => undefined);
+      await page.getByRole("group", { name: KEYBOARD.modes }).getByText(KEYBOARD.mode, { exact: true }).click();
+      await page.getByLabel(KEYBOARD.input).setInputFiles({ name: "e2e.bin", mimeType: "application/octet-stream", buffer: randomBytes(1000) });
+      await button(KEYBOARD.create).press("Enter");
+      await button(KEYBOARD.cancel).press("Enter");
+      await focused(button(KEYBOARD.create));
+
+      // Partie envoyer le lien de sa demande, la personne retrouve l'onglet sous un autre titre : elle écrit toujours au même endroit.
+      const asker = await visitor(browser);
+      await asker.context().grantPermissions(["clipboard-write"], { origin });
+      await asker.goto(new URL(projectConfig.pages.request.en.path, origin).href);
+      for (const name of [KEYBOARD.request, KEYBOARD.copy, KEYBOARD.choose]) await asker.getByRole("button", { name, exact: true }).press("Enter");
+      const passphrase = asker.getByRole("textbox", { name: KEYBOARD.passphrase, exact: true });
+      await passphrase.press("a");
+      await asker.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      await asker.getByRole("heading", { name: KEYBOARD.waiting }).waitFor();
+      await asker.keyboard.type("b");
+      if ((await passphrase.inputValue()) !== "ab") throw new Error(say("le retour sur l'onglet déplace le focus", "coming back to the tab moves the focus"));
     });
   } finally {
     await browser.close();
@@ -424,7 +498,7 @@ try {
   const board = problems.length === 0 ? await dashboardProblem(origin) : null;
   if (board !== null) problems.push(board);
   // Après le tableau, qui n'attend pas ces secrets-là dans ses comptes.
-  problems.push(...[await severalFilesProblem(origin), await requestProblem(origin)].filter((problem) => problem !== null));
+  problems.push(...[await severalFilesProblem(origin), await requestProblem(origin), await keyboardProblem(origin)].filter((problem) => problem !== null));
 } finally {
   await service.dispose();
   await rm(registry, { recursive: true, force: true });
