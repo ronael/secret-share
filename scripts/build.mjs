@@ -140,20 +140,18 @@ function reference(attribute, { name, integrity }) {
   return integrity === undefined ? address : `${address} integrity="${integrity}"`;
 }
 
-/** Les deux fichiers que charge une page. */
-const loaded = (script, style) => ({ script: reference("src", script), style: reference("href", style) });
-
 /**
  * Écrit chaque page publique du site, dans sa langue, avec un contenu qui se lit sans script :
  * `code` est src/client/plain.tsx, compilé, qu'on exécute ici.
  */
 async function writePages(code, script, style) {
   const template = withFonts(await readFile(join(root, site.page), "utf8"));
-  const { renderPage } = await import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
+  const { isTextPage, renderPage } = await import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
   for (const page of publicPages()) {
     const file = join(site.out, pageFile(page.path));
     await mkdir(dirname(file), { recursive: true });
-    await writeFile(file, fill(template, { ...pageFields(page), ...loaded(script, style), content: renderPage(page.name, page.locale) }));
+    const program = isTextPage(page.name) ? [] : [`<script type="module" ${reference("src", script)}></script>`];
+    await writeFile(file, fill(template, { ...pageFields(page), script: program, style: reference("href", style), content: renderPage(page.name, page.locale) }));
   }
   await copyFile(join(site.out, pageFile(projectConfig.paths.open)), join(site.out, UNKNOWN_PAGE_FILE));
 }
@@ -161,7 +159,7 @@ async function writePages(code, script, style) {
 /** Écrit la page du tableau de bord, la même pour tous : son script la traduit. */
 async function writeDashboard(script, style, output = "index.html") {
   const template = withFonts(await readFile(join(root, dashboard.page), "utf8"));
-  await writeFile(join(dashboard.out, output), fill(template, { lang: projectConfig.fallbackLocale, name: projectConfig.name.display, ...loaded(script, style) }));
+  await writeFile(join(dashboard.out, output), fill(template, { lang: projectConfig.fallbackLocale, name: projectConfig.name.display, script: reference("src", script), style: reference("href", style) }));
 }
 
 /**

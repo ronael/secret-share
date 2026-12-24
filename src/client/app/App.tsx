@@ -21,12 +21,10 @@ import type { OpenStore } from "../features/open/store";
 import { OpenPage } from "../features/open/components/OpenPage";
 import { useLocale } from "../i18n/context";
 import { Shell } from "./Shell";
-import { TEXT_PAGES, type TextPageName } from "./text-pages";
 
 export type Route =
   | { name: "home"; origin: string; trial: DemoStore; start: { kind: "tool"; store: CreateStore } | { kind: "demo"; demo: DemoStore } }
   | { name: "create"; store: CreateStore }
-  | { name: "text"; page: TextPageName }
   | LinkRoute;
 
 /** Les écrans d'un lien. Certains passent la main à un autre, sans que la page se recharge. */
@@ -49,8 +47,6 @@ export function App({ routes }: { routes: Store<Route> }) {
           <CreatePage store={route.store} />
         </Shell>
       );
-    case "text":
-      return <TextPage page={route.page} />;
     case "home":
       return route.start.kind === "tool" ? (
         <ToolHome store={route.start.store} trial={route.trial} origin={route.origin} />
@@ -97,17 +93,6 @@ function AnswerScreen({ route }: { route: Extract<LinkRoute, { name: "answer" }>
       sealed={sealed}
       onSent={route.onSent}
     />
-  );
-}
-
-/** Les mentions légales, et toute page qui se lit : son titre est celui que les moteurs affichent. */
-function TextPage({ page }: { page: TextPageName }) {
-  useDocumentTitle(pageTitle(page, useLocale()));
-  const Content = TEXT_PAGES[page];
-  return (
-    <Shell page={page} footer={<Footer />}>
-      <Content />
-    </Shell>
   );
 }
 

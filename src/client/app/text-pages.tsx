@@ -20,3 +20,6 @@ export const TEXT_PAGES: Record<TextPageName, ComponentType> = {
   sentPassword: SentPasswordPage,
   trust: TrustPage,
 };
+
+/** Elle se lit telle que la construction l'écrit : elle n'a pas de script. */
+export const isTextPage = (page: PageName): page is TextPageName => page in TEXT_PAGES;

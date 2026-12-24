@@ -10,13 +10,17 @@ import { publicPages } from "../../src/project/config";
 import { assetCacheControl } from "../../src/shared/security-headers";
 import { built } from "./support/built";
 
-const PAGES = [...publicPages().map(({ path }) => ["client", pageFile(path)] as const), ["dashboard", "/index.html"] as const];
+const PAGES = [
+  // Une page de texte ne charge que sa feuille de style.
+  ...publicPages().map(({ name, path }) => ["client", pageFile(path), name === "home" || name === "request" ? ["css", "js"] : ["css"]] as const),
+  ["dashboard", "/index.html", ["css", "js"]] as const,
+];
 
 describe("empreinte des fichiers que charge une page", () => {
-  it.each(PAGES)("est celle du fichier construit (%s%s)", (site, page) => {
+  it.each(PAGES)("est celle du fichier construit (%s%s)", (site, page, loaded) => {
     const html = built(`${site}${page}`).toString("utf8");
     const files = [...html.matchAll(/<(?:link rel="stylesheet" href|script type="module" src)="([^"]+)"([^>]*?)\s*\/?>/g)].map(([, path = "", rest = ""]) => ({ path, rest }));
-    expect(files.map(({ path }) => path.split(".").at(-1))).toEqual(["css", "js"]);
+    expect(files.map(({ path }) => path.split(".").at(-1))).toEqual(loaded);
     for (const { path, rest } of files) {
       const hash = createHash("sha256").update(built(`${site}${path}`)).digest("base64");
       expect(rest, path).toBe(` integrity="sha256-${hash}"`);

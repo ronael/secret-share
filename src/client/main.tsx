@@ -5,11 +5,11 @@
 import {
   LINK_FORMAT,
   linkFormatOf,
+  type OwnerLink,
   parseFollowFragment,
   parseLinkFragment,
   parseOwnerFragment,
   parseRequestFragment,
-  type RequestLink,
 } from "../crypto";
 import { type PageName, projectConfig, publicPages } from "../project/config/index";
 import { newReaderToken } from "../shared/protocol";
@@ -165,7 +165,7 @@ function followSecret(fragment: string, sent: boolean): Route {
 type AskRoute = Extract<Route, { name: "ask" }>;
 
 /** `link` : la demande dont on a le lien privé ; null quand elle reste à créer. */
-function askActions(link: RequestLink | null): AskActions {
+function askActions(link: OwnerLink | null): AskActions {
   const keeper = new HttpRequestKeeper();
   return { asking: createAsking(keeper, origin, link), returning: createReturning(keeper, passkeys) };
 }
@@ -201,7 +201,7 @@ function waitForAnswer(store: AskRoute["store"]): AskRoute {
 }
 
 /** On a retrouvé sa demande : la page qui attend la réponse prend la suite, dès que le serveur lui a dit où elle en est. */
-function recognize(link: RequestLink): void {
+function recognize(link: OwnerLink): void {
   // Une passkey ou une phrase de passe a rendu la clé : on n'a toujours pas copié son lien privé.
   const store = createAskStore(askActions(link), "return", false);
   const route = waitForAnswer(store);
@@ -220,7 +220,7 @@ function answerRequest(fragment: string): Route {
   const desk = new HttpAnswerDesk();
   const store = createAnswerStore(link === null ? null : { answering: createAnswering(desk, link), recovering: createRecovering(desk, passkeys, link) });
   store.subscribe(({ phase }) => {
-    if (phase.name === "recognized" && link !== null) recognize({ id: link.id, key: phase.ownerKey });
+    if (phase.name === "recognized" && link !== null) recognize({ id: link.id, ownerKey: phase.ownerKey });
   });
   // La personne ne règle rien : son secret attend aussi longtemps que la demande a attendu.
   const secret = newSecret({ ttlSeconds: projectConfig.limits.requestSeconds, passphrase: null });
@@ -253,7 +253,6 @@ function pageRoute(): Route {
   // À une adresse inconnue, Cloudflare sert une copie de l'accueil, avec le statut 404.
   if (here === null) return { name: "open", store: createOpenStore({ name: "gone", reason: "unknown" }, false), asked: false, alone: false };
   if (here.name === "request") return askSecret(null);
-  if (here.name !== "home") return { name: "text", page: here.name };
   // Les essais de la page d'accueil chiffrent sur place, avec une clé tirée pour cette visite.
   const seal = createSealPreview(origin);
   const trial = createDemoStore(seal, []);
@@ -288,8 +287,7 @@ const routes = createStore<Route>(firstRoute());
 /** La page publique à l'écran ; aucune quand c'est un secret, un suivi, une réponse, ou sa demande retrouvée par le lien envoyé. */
 function pageOf(route: Route): PageName | null {
   if (route.name === "home") return "home";
-  if (route.name === "ask") return bySentLink ? null : "request";
-  return route.name === "text" ? route.page : null;
+  return route.name === "ask" && !bySentLink ? "request" : null;
 }
 
 // Une page publique a une adresse par langue : elle suit le bouton, et rechargée ou envoyée à

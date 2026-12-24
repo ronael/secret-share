@@ -10,6 +10,8 @@ import { createStore } from "./core/store";
 import { I18nProvider } from "./i18n/context";
 import type { Locale } from "./i18n/locale";
 
+export { isTextPage } from "./app/text-pages";
+
 /** Deux éléments qui se touchent, comme les liens du bas de page : sans mise en page, leurs mots se colleraient. */
 const TOUCHING = /<\/(?:a|span)>(?=<(?:a|span)\b)/g;
 

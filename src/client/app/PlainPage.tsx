@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { type PageName, projectConfig } from "../../project/config/index";
 import { cn } from "../design-system/cn";
 import { PlainRequest } from "../features/ask/components/PlainRequest";
@@ -8,17 +7,26 @@ import { useLocale } from "../i18n/context";
 import type { Locale } from "../i18n/locale";
 import { plainMessages } from "./plain-messages";
 import { Shell } from "./Shell";
-import { TEXT_PAGES } from "./text-pages";
+import { isTextPage, TEXT_PAGES } from "./text-pages";
 
 /**
- * Une page publique sans son script, pour un robot, un navigateur texte, ou qui a coupé
- * JavaScript : le même cadre et les mêmes textes. La construction en fait le contenu de départ de
- * la page (src/client/plain.tsx), que le script efface en démarrant. D'ici là, app.css le cache :
- * un lien de secret ouvre l'adresse de l'accueil, et l'accueil ne doit pas passer sous les yeux
- * de qui attend son secret.
+ * Une page publique telle que la construction l'écrit (src/client/plain.tsx). Une page de texte n'a
+ * pas de script : la voici entière. L'accueil et la demande en ont un, qui efface ce contenu en
+ * démarrant : il sert à un robot, à un navigateur texte, ou à qui a coupé JavaScript. D'ici là,
+ * app.css le cache : un lien de secret ouvre l'adresse de l'accueil, et l'accueil ne doit pas passer
+ * sous les yeux de qui attend son secret.
  */
 export function PlainPage({ page }: { page: PageName }) {
   const readers = useReaders();
+  if (isTextPage(page)) {
+    const TextPage = TEXT_PAGES[page];
+    return (
+      <Shell page={page} footer={<Footer />}>
+        <TextPage />
+      </Shell>
+    );
+  }
+  const notice = <NeedsScript readers={readers} />;
   return (
     <div className="before-script">
       {/* app.css cherche cet élément pour savoir que JavaScript manque : il n'existe que dans ce cas. */}
@@ -27,20 +35,12 @@ export function PlainPage({ page }: { page: PageName }) {
       </noscript>
       <div className="plain">
         <Shell page={page} footer={<Footer />}>
-          <Content page={page} notice={<NeedsScript readers={readers} />} />
+          {page === "home" ? <PlainHome notice={notice} /> : <PlainRequest notice={notice} />}
         </Shell>
       </div>
       <Late readers={readers} />
     </div>
   );
-}
-
-/** `notice` : là où il faudrait un bouton ou un formulaire, pourquoi il manque. Une page de texte n'en a pas besoin. */
-function Content({ page, notice }: { page: PageName; notice: ReactNode }) {
-  if (page === "home") return <PlainHome notice={notice} />;
-  if (page === "request") return <PlainRequest notice={notice} />;
-  const TextPage = TEXT_PAGES[page];
-  return <TextPage />;
 }
 
 /** Les langues de qui peut lire la page : la sienne, puis les autres si l'adresse s'ouvre dans celle du navigateur. */
