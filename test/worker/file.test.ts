@@ -16,6 +16,7 @@ import {
   openSecret,
   postJson,
   randomToken,
+  refuseWrites,
   replaceStorage,
   storedRecord,
   storedState,
@@ -139,6 +140,19 @@ describe("secret fichier", () => {
     for (const refused of answers.filter(({ status }) => status !== "file")) expect(refused).toEqual({ status: "gone", reason: "opened" });
     const downloads = await Promise.all(pages.map((page) => download(id, page)));
     expect(downloads.filter(({ response }) => response.status === 200)).toHaveLength(1);
+  });
+
+  it("refuse pareil le bon jeton et un faux quand l'objet ne peut plus rien écrire", async () => {
+    // Un texte attend R2 avant de s'ouvrir, un fichier non : text.test.ts dit pourquoi c'est important.
+    const keys = await deriveSecretKeys(newMasterSecret());
+    const id = await depositFile(keys);
+    const allowWrites = await refuseWrites(id);
+    for (const token of [randomToken(), keys.token]) {
+      const refused = await openSecret(id, token);
+      expect([refused.response.status, refused.json()]).toEqual([503, { error: "unavailable" }]);
+    }
+    allowWrites();
+    await openFile(id, keys);
   });
 
   it("répond pareil si le navigateur redemande la fin d'un envoi, puis plus rien une fois ouvert", async () => {

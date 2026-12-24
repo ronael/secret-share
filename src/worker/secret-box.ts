@@ -154,6 +154,16 @@ const CREATE_WINDOW_MS = 5 * 60 * 1000;
 /** Clé du seul enregistrement d'un secret. */
 export const RECORD_KEY = "record";
 
+/**
+ * Ce que répond R2. S'il échoue, il ne reste de son erreur que le genre, sans message ni cause : elle peut
+ * nommer la clé du contenu, donc l'identifiant du secret, et ce que lance un objet entre dans les journaux.
+ */
+function fromR2<T>(answer: Promise<T>): Promise<T> {
+  return answer.catch((error: unknown) => {
+    throw new Error(`R2 : ${error instanceof Error ? error.name : "inconnue"}`);
+  });
+}
+
 /** À l'échéance : expiré s'il attendait encore, ouvert s'il l'était déjà ; rien à dire d'un envoi inachevé. */
 function reasonAtDeadline(record: LiveRecord): Ending | null {
   if (record.state === "ready") return "expired";
@@ -193,7 +203,7 @@ export class SecretBox extends DurableObject<Env> {
     this.save({ state: "creating", kind: "text", key, deadline });
     await this.ctx.storage.setAlarm(deadline);
     try {
-      await this.env.BLOBS.put(key, input.ciphertext);
+      await fromR2(this.env.BLOBS.put(key, input.ciphertext));
     } catch (error) {
       await this.destroy({ key, uploadId: null });
       throw error;
@@ -240,7 +250,7 @@ export class SecretBox extends DurableObject<Env> {
     await this.ctx.storage.setAlarm(deadline);
     let uploadId: string;
     try {
-      uploadId = (await this.env.BLOBS.createMultipartUpload(key)).uploadId;
+      uploadId = (await fromR2(this.env.BLOBS.createMultipartUpload(key))).uploadId;
     } catch (error) {
       await this.destroy({ key, uploadId: null });
       throw error;
@@ -343,7 +353,7 @@ export class SecretBox extends DurableObject<Env> {
 
   // --- Ouverture -------------------------------------------------------------
 
-  /** Lecture seule : ne consomme ni le secret ni ses essais, et n'efface rien. */
+  /** Ne consomme ni le secret ni ses essais, et n'écrit rien tant qu'il attend. */
   async status(): Promise<StatusResult> {
     const record = this.load();
     if (record?.state !== "ready" || Date.now() >= record.deadline) return this.gone(record);
@@ -362,24 +372,17 @@ export class SecretBox extends DurableObject<Env> {
 
     const found = this.load();
     if (found?.state !== "ready" && !isOpenedBy(found, reader)) return this.gone(found, reader);
-    if (Date.now() >= found.deadline) {
-      await this.expire(found);
-      return this.gone(this.load(), reader);
-    }
+    if (Date.now() >= found.deadline) return this.gone(found, reader);
     if (!sameBytes(presented, fromBase64Url(found.tokenHash))) return this.refuse(found);
 
     // Un texte part avec la réponse. Il est lu avant l'ouverture : si R2 ne répond pas,
     // rien n'a changé, et le secret attend toujours.
-    const object = found.kind === "text" ? await this.env.BLOBS.get(found.key) : null;
-    const ciphertext = object === null ? null : new Uint8Array(await object.arrayBuffer());
+    const ciphertext = found.kind === "text" ? await this.readText(found) : null;
 
     // Pendant cette attente, une autre page a pu ouvrir le secret, ou l'échéance passer.
     const record = this.load();
     if (record?.state !== "ready" && !isOpenedBy(record, reader)) return this.gone(record, reader);
-    if (Date.now() >= record.deadline) {
-      await this.expire(record);
-      return this.gone(this.load(), reader);
-    }
+    if (Date.now() >= record.deadline) return this.gone(record, reader);
     if (record.kind === "text" && ciphertext === null) {
       await this.destroy(this.cleanupFor(record));
       return { status: "gone", reason: null };
@@ -390,6 +393,19 @@ export class SecretBox extends DurableObject<Env> {
       await this.ctx.storage.setAlarm(deadline);
     }
     return ciphertext === null ? { status: "file", size: record.size } : { status: "text", ciphertext: toBase64Url(ciphertext) };
+  }
+
+  /**
+   * Le texte chiffré ; null si R2 ne l'a plus. Le bon jeton s'écrit d'abord, comme un faux, alors que rien ne
+   * change encore. Un objet qui ne peut plus écrire, quota du jour épuisé par exemple, ne compte plus les essais :
+   * il doit les refuser tous pareil, sans que la réponse, ni le temps que prend R2, dise lequel était bon. Un
+   * fichier n'attend pas R2 pour s'ouvrir : l'écriture qui l'ouvre suffit.
+   */
+  private async readText(record: ReadyRecord | OpenedRecord): Promise<Uint8Array | null> {
+    // Sans rien attendre depuis la lecture de cet état : écrit plus tard, il refermerait un secret ouvert entre-temps.
+    if (record.state === "ready") this.save(record);
+    const object = await fromR2(this.env.BLOBS.get(record.key));
+    return object === null ? null : new Uint8Array(await fromR2(object.arrayBuffer()));
   }
 
   /** Un jeton faux coûte un essai ; au dernier, le secret s'efface. */
@@ -409,10 +425,7 @@ export class SecretBox extends DurableObject<Env> {
     const reader = await sha256(fromBase64Url(readerToken));
     const record = this.load();
     const mine = isOpenedBy(record, reader);
-    if (mine && Date.now() >= record.deadline) {
-      await this.expire(record);
-      return this.gone(this.load(), reader);
-    }
+    if (mine && Date.now() >= record.deadline) return this.gone(record, reader);
     if (mine && record.kind === "file") return { status: "ok", key: record.key };
     // Il attend encore, ou c'est un texte, parti avec l'ouverture : rien à télécharger, mais rien de perdu.
     if (mine || (record?.state === "ready" && Date.now() < record.deadline)) return { status: "gone", reason: null };
@@ -486,7 +499,7 @@ export class SecretBox extends DurableObject<Env> {
     const request = await this.desk.neutralize();
     if (request !== null) return request;
     const record = this.load();
-    if (record?.state !== "ready" || Date.now() >= record.deadline) return { erased: false, reason: this.gone(record).reason };
+    if (record?.state !== "ready" || Date.now() >= record.deadline) return { erased: false, reason: (await this.gone(record)).reason };
     await this.destroy(this.cleanupFor(record), "attempts");
     return { erased: true, reason: "attempts" };
   }
@@ -521,11 +534,16 @@ export class SecretBox extends DurableObject<Env> {
   // --- Interne -------------------------------------------------------------
 
   /**
-   * Pourquoi le secret n'est plus là, sans rien modifier. La page qui l'avait ouvert sans
-   * tout recevoir l'apprend : elle croirait sinon que quelqu'un d'autre l'a lu.
+   * Pourquoi le secret n'est plus là. La page qui l'avait ouvert sans tout recevoir l'apprend :
+   * elle croirait sinon que quelqu'un d'autre l'a lu.
+   *
+   * Échu, il s'efface d'abord, si l'alarme ne l'a pas fait. Elle tarde, ou elle a renoncé : quand
+   * l'objet ne peut plus écrire, Cloudflare ne la rejoue que quelques minutes, puis plus jamais. Si
+   * c'est encore impossible, la réponse n'en dit rien, et l'appel suivant recommence.
    */
-  private gone(record: SecretRecord | null, reader: Uint8Array<ArrayBuffer> | null = null): Gone {
+  private async gone(record: SecretRecord | null, reader: Uint8Array<ArrayBuffer> | null = null): Promise<Gone> {
     if (record === null) return { status: "gone", reason: null };
+    if (Date.now() >= record.deadline) await this.alarm().catch(() => undefined);
     if (reader !== null && hasReader(record, reader)) return { status: "gone", reason: "unreceived" };
     return { status: "gone", reason: record.state === "gone" ? record.reason : reasonAtDeadline(record) };
   }
@@ -586,7 +604,7 @@ export class SecretBox extends DurableObject<Env> {
         // Envoi déjà terminé ou abandonné : l'effacement ci-dessous suffit.
       }
     }
-    await this.env.BLOBS.delete(cleanup.key);
+    await fromR2(this.env.BLOBS.delete(cleanup.key));
   }
 
   /** Le secret, ou null s'il n'y en a pas. Lire n'écrit rien, même la première fois. */

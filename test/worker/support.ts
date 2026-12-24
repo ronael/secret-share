@@ -1,6 +1,6 @@
 import { createExecutionContext, runInDurableObject, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { expect } from "vitest";
+import { expect, vi } from "vitest";
 import { deriveSecretKeys, encryptText, newFollowToken, newMasterSecret, newRequest, type NewRequest, type SecretKeys } from "../../src/crypto";
 import { toBase64Url } from "../../src/shared/base64url";
 import { type CreatedResponse, SECRET_ID_HEADER } from "../../src/shared/protocol";
@@ -124,6 +124,15 @@ export async function expireNow(id: string, deadline = 0): Promise<void> {
 }
 
 /**
+ * L'échéance est passée, et plus aucune alarme ne viendra : Cloudflare rejoue six fois celle qui échoue, en deux
+ * minutes et demie, puis y renonce.
+ */
+export async function expireUnnoticed(id: string): Promise<void> {
+  await expireNow(id);
+  await runInDurableObject(stubFor(id), (_instance, { storage }) => storage.deleteAlarm());
+}
+
+/**
  * Pour ce secret, ces appels à R2 échouent ; aucun, s'il se remet à répondre.
  * « complete-answer » : le fichier est bien assemblé, mais la réponse se perd.
  */
@@ -154,6 +163,24 @@ export async function replaceStorage(id: string, storage: object): Promise<void>
   await runInDurableObject(stubFor(id), (instance) => {
     Object.assign(instance, { env: { ...env, BLOBS: storage } });
   });
+}
+
+/**
+ * Cet objet lit encore, mais ne peut plus rien écrire, comme ceux qui tournent quand le quota d'écritures du
+ * jour s'épuise. Rend de quoi le lui permettre à nouveau.
+ */
+export async function refuseWrites(id: string): Promise<() => void> {
+  const refused = () => {
+    throw new Error("quota épuisé");
+  };
+  const spies = await runInDurableObject(stubFor(id), (_instance, { storage }) => [
+    vi.spyOn(storage.kv, "put").mockImplementation(refused),
+    vi.spyOn(storage, "setAlarm").mockImplementation(async () => refused()),
+    vi.spyOn(storage, "deleteAll").mockImplementation(async () => refused()),
+  ]);
+  return () => {
+    for (const spy of spies) spy.mockRestore();
+  };
 }
 
 /** Tout ce que garde l'objet d'un secret ou d'une demande : ses enregistrements, et son alarme. */

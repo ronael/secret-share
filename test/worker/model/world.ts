@@ -90,6 +90,9 @@ export interface Around {
   readonly times: readonly number[];
 }
 
+/** Les actions qui demandent ce que devient un secret ou une demande. */
+export const ASKING = "status open download withdraw look answer collect cancel keep unlock neutralize";
+
 /** Une issue permise : la réponse, et ce que devient l'adresse. */
 export type Outcome = readonly [reply: string, world: World];
 export type Rule = (world: World, around: Around, ...words: string[]) => Outcome[];

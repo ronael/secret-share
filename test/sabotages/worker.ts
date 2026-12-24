@@ -38,6 +38,17 @@ export default [
     caughtBy: "test/worker/file.test.ts",
   },
   {
+    title: "Attend quelques millisecondes avant de demander un texte à R2, pour étaler les rafales",
+    breaks: "I19",
+    file: "src/worker/secret-box.ts",
+    before: `    if (record.state === "ready") this.save(record);
+`,
+    after: `    await scheduler.wait(5);
+    if (record.state === "ready") this.save(record);
+`,
+    caughtBy: "test/worker/single-read.test.ts",
+  },
+  {
     title: "Laisse n'importe quelle page qui a le bon lien reprendre une ouverture interrompue",
     breaks: "I19",
     file: "src/worker/secret-box.ts",
@@ -57,6 +68,23 @@ export default [
     caughtBy: "test/worker/text.test.ts",
   },
   {
+    title: "N'écrit rien quand le jeton est bon, puisque rien ne change encore",
+    breaks: "I20",
+    file: "src/worker/secret-box.ts",
+    before: `    if (record.state === "ready") this.save(record);
+`,
+    after: "",
+    caughtBy: "test/worker/text.test.ts",
+  },
+  {
+    title: "Compte aussi le bon jeton, tant que R2 n'a pas donné le secret",
+    breaks: "I20",
+    file: "src/worker/secret-box.ts",
+    before: `if (record.state === "ready") this.save(record);`,
+    after: `if (record.state === "ready") this.save({ ...record, attemptsLeft: record.attemptsLeft - 1 });`,
+    caughtBy: "test/worker/text.test.ts",
+  },
+  {
     title: "Laisse dix essais au lieu de cinq, pour les phrases de passe difficiles à taper",
     breaks: "I20",
     file: "src/project/config/index.ts",
@@ -68,10 +96,7 @@ export default [
     title: "Ne vérifie plus le délai au téléchargement, puisque l'alarme efface le fichier",
     breaks: "I21",
     file: "src/worker/secret-box.ts",
-    before: `    if (mine && Date.now() >= record.deadline) {
-      await this.expire(record);
-      return this.gone(this.load(), reader);
-    }
+    before: `    if (mine && Date.now() >= record.deadline) return this.gone(record, reader);
 `,
     after: "",
     caughtBy: "test/worker/file.test.ts",
@@ -80,10 +105,7 @@ export default [
     title: "Ne vérifie l'échéance qu'une fois à l'ouverture, avant de lire R2",
     breaks: "I21",
     file: "src/worker/secret-box.ts",
-    before: `    if (Date.now() >= record.deadline) {
-      await this.expire(record);
-      return this.gone(this.load(), reader);
-    }
+    before: `    if (Date.now() >= record.deadline) return this.gone(record, reader);
 `,
     after: "",
     caughtBy: "test/worker/text.test.ts",
@@ -118,6 +140,15 @@ export default [
     file: "src/worker/secret-box.ts",
     before: "      await this.runCleanup(this.cleanupFor(record));",
     after: "      await this.ctx.storage.setAlarm(Date.now() + CLEANUP_NEXT_RETRY_MS);",
+    caughtBy: "test/worker/traces.test.ts",
+  },
+  {
+    title: "Laisse l'alarme seule effacer un secret échu, puisque Cloudflare la rejoue si elle échoue",
+    breaks: "I22",
+    file: "src/worker/secret-box.ts",
+    before: `    if (Date.now() >= record.deadline) await this.alarm().catch(() => undefined);
+`,
+    after: "",
     caughtBy: "test/worker/traces.test.ts",
   },
   {
@@ -185,6 +216,15 @@ export default [
 `,
     after: "",
     caughtBy: "test/worker/text.test.ts",
+  },
+  {
+    title: "Laisse l'alarme seule effacer une demande échue : lire n'a pas à écrire",
+    breaks: "I24",
+    file: "src/worker/request-desk.ts",
+    before: `    if (isLate) this.alarm().catch(() => undefined);
+`,
+    after: "",
+    caughtBy: "test/worker/request.test.ts",
   },
   {
     title: "Retient l'heure où un secret est repris, pour la dire à qui ouvre le lien trop tard",
@@ -288,6 +328,32 @@ export default [
     before: "await dailyBudget(env).reserve(fileBytes, daily);",
     after: "await dailyBudget(env).reserve(fileBytes, daily).catch(() => true as const);",
     caughtBy: "test/worker/failures.test.ts",
+  },
+  {
+    title: "Range de nouveau un double déjà là, sans chercher s'il a changé",
+    breaks: "I27",
+    file: "src/worker/request-desk.ts",
+    before: `    if (spare.kind === "passkey" && passkey === spareKey) return { status: "kept" };
+`,
+    after: "",
+    caughtBy: "test/worker/request.test.ts",
+  },
+  {
+    title: "Ne limite plus les dépôts, que seul le lien privé permet",
+    breaks: "I27",
+    file: "src/worker/request-desk.ts",
+    before: `    if (usesLeft < ATTEMPTS) return { status: "conflict" };
+`,
+    after: "",
+    caughtBy: "test/worker/request.test.ts",
+  },
+  {
+    title: "Ne compte que les essais faux dans ce qu'une demande peut écrire",
+    breaks: "I27",
+    file: "src/worker/request-desk.ts",
+    before: "await this.save({ ...found, usesLeft, passphrase",
+    after: "await this.save({ ...found, ...(isRight ? {} : { usesLeft }), passphrase",
+    caughtBy: "test/worker/request.test.ts",
   },
   {
     title: "Ne compte un texte qu'une fois déposé, pour ne pas compter ceux que R2 a manqués",
@@ -420,17 +486,42 @@ export default [
     title: "N'efface jamais le double de la clé : une faute de frappe de plus ne doit pas le coûter",
     breaks: "I35",
     file: "src/worker/request-desk.ts",
-    before: `attemptsLeft > 0 ? { ...passphrase, attemptsLeft } : "spent"`,
-    after: "{ ...passphrase, attemptsLeft: Math.max(attemptsLeft, 1) }",
+    before: "attemptsLeft, ...(attemptsLeft > 0 ? { spareKey } : {})",
+    after: "attemptsLeft: Math.max(attemptsLeft, 1), spareKey",
     caughtBy: "test/worker/request.test.ts",
   },
   {
     title: "Ralentit qui essaie des phrases de passe à la chaîne sur une demande",
     breaks: "I35",
     file: "src/worker/request-desk.ts",
-    before: "    const attemptsLeft = passphrase.attemptsLeft - 1;",
+    before: "    const isRight = ",
     after: `    await scheduler.wait(100);
-    const attemptsLeft = passphrase.attemptsLeft - 1;`,
+    const isRight = `,
+    caughtBy: "test/worker/request.test.ts",
+  },
+  {
+    title: "Rend le double de la clé sans rien écrire quand la phrase est bonne : le compte n'a pas bougé",
+    breaks: "I35",
+    file: "src/worker/request-desk.ts",
+    before: "    const attemptsLeft = Math.min(",
+    after: `    if (isRight) return { status: "unlocked", spareKey };
+    const attemptsLeft = Math.min(`,
+    caughtBy: "test/worker/request.test.ts",
+  },
+  {
+    title: "Rend ses cinq essais à une phrase redéposée : qui la dépose la connaît",
+    breaks: "I35",
+    file: "src/worker/request-desk.ts",
+    before: `if (spare.kind === "passphrase" && passphrase?.tokenHash === spare.tokenHash) return`,
+    after: `if (spare.kind === "passphrase" && passphrase?.spareKey === spareKey) return`,
+    caughtBy: "test/worker/request.test.ts",
+  },
+  {
+    title: "Laisse revenir une phrase bloquée, si la personne y tient",
+    breaks: "I35",
+    file: "src/worker/request-desk.ts",
+    before: `passphrase?.tokenHash === spare.tokenHash) return { status: passphrase.spareKey === undefined ? "conflict" : "kept" };`,
+    after: `passphrase?.tokenHash === spare.tokenHash && passphrase.spareKey !== undefined) return { status: "kept" };`,
     caughtBy: "test/worker/request.test.ts",
   },
   {
@@ -448,6 +539,22 @@ export default [
     file: "src/worker/index.ts",
     before: "local ? error : kind);",
     after: "local ? error : `${kind} (${String(error)})`);",
+    caughtBy: "test/worker/failures.test.ts",
+  },
+  {
+    title: "Laisse sortir de l'objet l'erreur de R2 avec sa cause, comme le veut l'usage",
+    breaks: "G2",
+    file: "src/worker/secret-box.ts",
+    before: `error.name : "inconnue"}\`);`,
+    after: `error.name : "inconnue"}\`, { cause: error });`,
+    caughtBy: "test/worker/failures.test.ts",
+  },
+  {
+    title: "Demande le texte à R2 directement, pour que le journal dise quelle clé a manqué",
+    breaks: "G2",
+    file: "src/worker/secret-box.ts",
+    before: "await fromR2(this.env.BLOBS.get(record.key))",
+    after: "await this.env.BLOBS.get(record.key)",
     caughtBy: "test/worker/failures.test.ts",
   },
   {

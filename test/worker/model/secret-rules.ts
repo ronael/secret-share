@@ -3,6 +3,7 @@ import { countedBytes } from "../../../src/worker/daily-budget";
 import {
   amid,
   type Around,
+  ASKING,
   become,
   buried,
   count,
@@ -22,6 +23,10 @@ import {
 } from "./world";
 
 const GONE = "404 gone";
+
+/** Ce qui a pu tout effacer pendant une action : celles-ci et, si l'échéance est passée entre-temps, toutes celles qui posent la question. */
+const erasing = (verbs: string, { box }: World, { times }: Around): string =>
+  "until" in box && times.some((time) => time >= box.until) ? `${verbs} ${ASKING}` : verbs;
 
 /** Le secret finit : compté, et effacé de R2, sauf peut-être si R2 n'a pas répondu. */
 export function finish(world: World, reason: string, { broken }: Around, missedBy: string | null = null): World[] {
@@ -64,7 +69,7 @@ export const part: Rule = (world, around, number, short) => {
     ...(around.broken ? lost : []),
     ...refused,
     // Pendant l'envoi, le fichier a fini de s'assembler, ou n'est plus attendu.
-    ...amid(around, "complete ring part", () => [...only(GONE, become(received, sent)), ...lost]),
+    ...amid(around, erasing("complete ring part", world, around), () => [...only(GONE, become(received, sent)), ...lost]),
   ];
 };
 
@@ -117,7 +122,7 @@ export const download: Rule = (world, around, page = "") => {
     ...only("200 content", world),
     ...(around.broken ? missed(world, "download", around) : []),
     // Effacé entre l'accord de l'objet et la lecture de R2.
-    ...amid(around, "received ring open download", () => only(`${GONE} unreceived`, world)),
+    ...amid(around, erasing("received ring open download", world, around), () => only(`${GONE} unreceived`, world)),
   ];
 };
 
@@ -126,7 +131,7 @@ export const received: Rule = (world, around, page) => {
   if (box.is === "opened" && box.by === page) return finish(world, " opened", around).map((gone) => [`200 ${gone.box.is === "gone" && gone.box.erased}`, gone]);
   const erased = box.is === "gone" && box.missedBy === page && box.erased;
   // « false » aussi tant qu'une autre action n'a pas fini d'effacer.
-  return [...only(`200 ${erased}`, world), ...amid(around, "ring open download", () => only("200 false", world))];
+  return [...only(`200 ${erased}`, world), ...amid(around, erasing("ring open download", world, around), () => only("200 false", world))];
 };
 
 export const withdraw: Rule = (world, around, wrong) => {

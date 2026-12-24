@@ -13,7 +13,7 @@ import { type CollectResponse, type CreatedResponse, newSecretId, type RequestSt
 import { Operations } from "../../src/worker/operations";
 import { REQUEST_KEY } from "../../src/worker/request-desk";
 import type { SecretBox } from "../../src/worker/secret-box";
-import { call, contents, createRequest, createTextSecret, expireNow, footprint, inside, NOTHING, openSecret, postJson, randomToken, type StoredRequest, stubFor } from "./support";
+import { call, contents, createRequest, createTextSecret, expireNow, expireUnnoticed, footprint, inside, NOTHING, openSecret, postJson, randomToken, refuseWrites, type StoredRequest, stubFor } from "./support";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const LIFE_MS = projectConfig.limits.requestSeconds * 1000;
@@ -170,6 +170,35 @@ describe("demande de secret", () => {
     expect((await collect(request)).json()).toEqual({ state: "gone", reason: "expired" });
   });
 
+  it("s'efface au premier appel, quel qu'il soit, si l'alarme y a renoncé, et répond la même chose", async () => {
+    const expired = { state: "gone", reason: "expired" };
+    const spare = { kind: "passkey", spareKey: random(SPARE_KEY_BYTES) };
+    const asks: ((request: StoredRequest) => Promise<unknown>)[] = [
+      ({ id }) => status(id),
+      async (request) => (await answer(request, random(ANSWER_BYTES))).json(),
+      async (request) => (await collect(request)).json(),
+      async (request) => (await cancel(request)).json(),
+      async (request) => (await keepSpare(request, { ...spare, spareKey: random(SPARE_KEY_BYTES) })).json(),
+      async (request) => (await unlock(request, randomToken())).json(),
+    ];
+    for (const [index, ask] of asks.entries()) {
+      const request = await createRequest();
+      await keepSpare(request, spare);
+      await answer(request, random(ANSWER_BYTES));
+      await expireUnnoticed(request.id);
+      const allowWrites = await refuseWrites(request.id);
+      expect(await ask(request), `appel ${index}`).toEqual(expired);
+      allowWrites();
+      for (let time = 0; time < 2; time++) expect(await ask(request), `appel ${index}`).toEqual(expired);
+      const { records, alarm } = await contents(request.id);
+      expect(records, `appel ${index}`).toEqual([["request", { ...expired, deadline: alarm }]]);
+
+      await expireUnnoticed(request.id);
+      expect(await ask(request), `appel ${index}`).toEqual(expired);
+      expect(await footprint(stubFor(request.id)), `appel ${index}`).toEqual(NOTHING);
+    }
+  });
+
   it("n'en garde ensuite que la raison, trente jours, puis plus rien", async () => {
     for (const end of [cancel, async (request: StoredRequest) => (await expireNow(request.id), runDurableObjectAlarm(stubFor(request.id)))]) {
       const request = await createRequest();
@@ -313,6 +342,75 @@ describe("demande de secret", () => {
     const left = replies.map((reply) => (reply.status === "bad-token" ? reply.attemptsLeft : null)).toSorted((a, b) => Number(b) - Number(a));
     expect(left).toEqual(Array.from(replies, (_, index) => Math.max(attempts - 1 - index, 0)));
     expect((await unlock(request, phrase)).json()).toEqual({ error: "bad-token", attemptsLeft: 0 });
+  });
+
+  it("refuse pareil la bonne phrase et une fausse quand l'objet ne peut plus rien écrire", async () => {
+    // Seule la bonne répondrait sinon encore, et une fausse, que rien ne compte, se recommencerait sans fin.
+    const request = await createRequest();
+    const [phrase, spareKey] = [randomToken(), random(SPARE_KEY_BYTES)];
+    await keepSpare(request, { kind: "passphrase", spareKey, tokenHash: await hashOf(phrase) });
+    const allowWrites = await refuseWrites(request.id);
+    for (const token of [randomToken(), phrase]) {
+      const refused = await unlock(request, token);
+      expect([refused.response.status, refused.json()]).toEqual([503, { error: "unavailable" }]);
+    }
+    allowWrites();
+    expect((await unlock(request, randomToken())).json()).toEqual({ error: "bad-token", attemptsLeft: 4 });
+    expect((await unlock(request, phrase)).json()).toEqual({ state: "unlocked", spareKey });
+  });
+
+  it("n'écrit rien pour un double déjà là, et ne rend pas ses essais à la même phrase", async () => {
+    const request = await createRequest();
+    const passkey = { kind: "passkey", spareKey: random(SPARE_KEY_BYTES) };
+    const tokenHash = await hashOf(randomToken());
+    // Chiffré deux fois, le double d'une même phrase ne se ressemble pas : on la reconnaît à l'empreinte de son jeton.
+    const samePhrase = () => ({ kind: "passphrase", spareKey: random(SPARE_KEY_BYTES), tokenHash });
+    await keepSpare(request, passkey);
+    await keepSpare(request, samePhrase());
+    for (const attemptsLeft of [4, 3]) expect((await unlock(request, randomToken())).json()).toEqual({ error: "bad-token", attemptsLeft });
+    const before = await contents(request.id);
+    const allowWrites = await refuseWrites(request.id);
+    for (const spare of [passkey, samePhrase()]) expect((await keepSpare(request, spare)).json()).toEqual({ state: "kept" });
+    allowWrites();
+    expect(await contents(request.id)).toEqual(before);
+    expect((await unlock(request, randomToken())).json()).toEqual({ error: "bad-token", attemptsLeft: 2 });
+  });
+
+  it("ne reprend pas une phrase dont les essais sont épuisés, seulement une autre", async () => {
+    const request = await createRequest();
+    const [spent, other] = [randomToken(), randomToken()];
+    const deposit = async (phrase: string) => keepSpare(request, { kind: "passphrase", spareKey: random(SPARE_KEY_BYTES), tokenHash: await hashOf(phrase) });
+    await deposit(spent);
+    for (let attempt = 0; attempt < 5; attempt++) await unlock(request, randomToken());
+    const again = await deposit(spent);
+    // Dire « gardé » serait faux : la personne fermerait sa page en comptant dessus.
+    expect([again.response.status, again.json()]).toEqual([409, { error: "conflict" }]);
+    expect(await status(request.id)).toMatchObject({ passphrase: false });
+    expect((await deposit(other)).json()).toEqual({ state: "kept" });
+    expect((await unlock(request, other)).json()).toMatchObject({ state: "unlocked" });
+  });
+
+  it("n'écrit pas plus de soixante fois pour les doubles d'une même demande, dépôts et essais compris", async () => {
+    const request = await createRequest();
+    const { token } = await ownerToken(request.ownerKey);
+    const phrase = randomToken();
+    const spareKey = random(SPARE_KEY_BYTES);
+    const tokenHash = await hashOf(phrase);
+    await runInDurableObject(stubFor(request.id), async (box: SecretBox, { storage }) => {
+      const put = vi.spyOn(storage.kv, "put");
+      const depositPasskey = () => box.keepSpareKey(token, { kind: "passkey", spareKey: random(SPARE_KEY_BYTES) });
+      await box.keepSpareKey(token, { kind: "passphrase", spareKey, tokenHash });
+      for (let deposit = 2; deposit <= 55; deposit++) expect(await depositPasskey()).toEqual({ status: "kept" });
+      // Il reste de quoi faire les cinq essais de la phrase, et rien d'autre.
+      expect(await depositPasskey()).toEqual({ status: "conflict" });
+      for (let time = 0; time < 4; time++) expect(await box.unlockRequest(phrase)).toEqual({ status: "unlocked", spareKey });
+      expect(await box.unlockRequest(randomToken())).toEqual({ status: "bad-token", attemptsLeft: 0 });
+      expect(await box.unlockRequest(phrase)).toEqual({ status: "bad-token", attemptsLeft: 0 });
+      expect(put).toHaveBeenCalledTimes(60);
+    });
+    // La demande, elle, attend toujours, et dit que cette phrase n'ouvre plus rien.
+    expect(await status(request.id)).toMatchObject({ state: "waiting", passphrase: false });
+    expect((await answer(request, random(ANSWER_BYTES))).json()).toEqual({ state: "answered" });
   });
 
   it("n'écrit qu'une fois par double déposé et par jeton faux, sans remettre l'alarme à la même heure", async () => {

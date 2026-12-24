@@ -35,10 +35,15 @@ export const collect = whileThere((request, world) => {
 /** Trop tard une fois la réponse là : elle reste. */
 export const cancel = whileThere((request, world) => (request.answer === null ? ["200 gone cancelled", buried(world, " cancelled")] : ["200 answered", world]));
 
-/** Un double remplace le précédent de la même sorte, essais compris, et ne touche à rien d'autre. */
+/**
+ * Un double remplace le précédent de la même sorte, et ne touche à rien d'autre. La même phrase garde les essais qui
+ * lui restent, et ne revient plus quand elle n'en a plus. Ces suites sont trop courtes pour atteindre le nombre de
+ * dépôts et d'essais que permet une demande : test/worker/request.test.ts s'en charge.
+ */
 export const keep = whileThere((request, world, kind, number = "") => {
-  const kept = kind === "passkey" ? { passkey: number } : { passphrase: { number, tries: limits.openAttempts } };
-  return ["200 kept", become(world, { ...request, ...kept })];
+  if (kind === "passkey") return ["200 kept", become(world, { ...request, passkey: number })];
+  if (request.passphrase?.number === number) return [request.passphrase.tries > 0 ? "200 kept" : "409 conflict", world];
+  return ["200 kept", become(world, { ...request, passphrase: { number, tries: limits.openAttempts } })];
 });
 
 /** Le dernier jeton faux efface le double de la phrase, et lui seul. */

@@ -3,11 +3,12 @@
  * Cloudflare garde un objet tant que quelque chose y est écrit, et l'offre gratuite
  * s'arrête à 5 Go en tout : une trace inutile finirait par bloquer le service.
  */
-import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { createExecutionContext, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { projectConfig } from "../../src/project/config";
 import { newSecretId } from "../../src/shared/protocol";
+import { Operations } from "../../src/worker/operations";
 import {
   breakStorage,
   call,
@@ -15,11 +16,14 @@ import {
   contents,
   createTextSecret,
   expireNow,
+  expireUnnoticed,
   footprint,
   NOTHING,
   openSecret,
   randomToken,
   readOnce,
+  refuseWrites,
+  type StoredSecret,
   storedState,
   stubFor,
   withdraw,
@@ -126,6 +130,46 @@ describe("traces laissées dans le stockage", () => {
     await expect(runDurableObjectAlarm(stub)).rejects.toThrow("quota épuisé");
     expect(await env.BLOBS.head(projectConfig.storage.textPrefix + secret.id)).toBeNull();
     expect((await call("/api/status", { id: secret.id, origin: null })).json()).toEqual({ state: "gone", reason: "expired" });
+  });
+
+  it("efface un secret échu au premier appel, quel qu'il soit, si l'alarme y a renoncé, et répond la même chose", async () => {
+    const operations = new Operations(createExecutionContext(), env);
+    const asks: [ask: (secret: StoredSecret) => Promise<unknown>, answer: object][] = [
+      [async ({ id }) => (await call("/api/status", { id, origin: null })).json(), { state: "gone", reason: "expired" }],
+      [async ({ id, token }) => (await openSecret(id, token)).json(), { error: "gone", reason: "expired" }],
+      [async ({ id }) => (await call("/api/download", { id, headers: { Authorization: `Bearer ${randomToken()}` } })).json(), { error: "gone", reason: "expired" }],
+      [async ({ id, followToken }) => (await withdraw(id, followToken)).json(), { state: "gone", reason: "expired" }],
+      [({ id }) => operations.neutralize(id), { erased: false, reason: "expired" }],
+    ];
+    for (const [index, [ask, answer]] of asks.entries()) {
+      const secret = await createTextSecret("jamais lu");
+      await expireUnnoticed(secret.id);
+      // Si rien ne peut encore s'écrire, il reste là, et ce n'est pas une panne à annoncer.
+      const allowWrites = await refuseWrites(secret.id);
+      expect(await ask(secret), `appel ${index}`).toEqual(answer);
+      expect(await storedState(secret.id), `appel ${index}`).toBe("ready");
+      allowWrites();
+      for (let time = 0; time < 2; time++) expect(await ask(secret), `appel ${index}`).toEqual(answer);
+      const { records, alarm } = await contents(secret.id);
+      expect(records, `appel ${index}`).toEqual([["record", { state: "gone", cleanup: null, reason: "expired", readerHash: null, deadline: alarm }]]);
+      expect(await env.BLOBS.head(projectConfig.storage.textPrefix + secret.id), `appel ${index}`).toBeNull();
+    }
+  });
+
+  it("efface de même un secret ouvert et jamais confirmé, puis sa pierre tombale à son terme", async () => {
+    const secret = await createTextSecret("ouvert, puis plus de nouvelles");
+    const status = async () => (await call("/api/status", { id: secret.id, origin: null })).json();
+    const page = randomToken();
+    await openSecret(secret.id, secret.token, page);
+    await expireUnnoticed(secret.id);
+    expect(await status()).toEqual({ state: "gone", reason: "opened" });
+    expect(await storedState(secret.id)).toBe("gone");
+    expect((await openSecret(secret.id, secret.token, page)).json()).toEqual({ error: "gone", reason: "unreceived" });
+
+    await expireUnnoticed(secret.id);
+    expect(await status()).toEqual({ state: "gone", reason: "opened" });
+    expect(await footprint(stubFor(secret.id))).toEqual(NOTHING);
+    expect(await status()).toEqual({ state: "gone" });
   });
 
   it("n'écrit rien dans le compteur du jour pour une création refusée", async () => {
