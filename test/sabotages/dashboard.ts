@@ -98,12 +98,62 @@ export default [
     caughtBy: "test/worker/challenge.test.ts",
   },
   {
+    title: "N'écarter que le tout dernier défi, pour que deux appareils entrent en même temps",
+    breaks: "I37",
+    file: "src/dashboard/worker/doorkeeper.ts",
+    before: "date <= (kv.get<number>(LAST_CHALLENGE) ?? 0)",
+    after: "date === kv.get<number>(LAST_CHALLENGE)",
+    caughtBy: "test/worker/entrance.test.ts",
+  },
+  {
+    title: "Ne tirer une session qu'une fois le défi vérifié, pour un calcul de moins",
+    breaks: "I37",
+    file: "src/dashboard/worker/doorkeeper.ts",
+    before: `    const session = await this.newSession();
+    const { kv } = this.ctx.storage;
+    // Rien d'asynchrone d'ici à l'écriture : deux demandes ne se servent pas du même défi, et une
+    // passkey remplacée entre-temps n'ouvre plus rien.
+    if (date === null || date <= (kv.get<number>(LAST_CHALLENGE) ?? 0) || this.passkey()?.id !== passkey.id) return { status: "refused" };`,
+    after: `    const { kv } = this.ctx.storage;
+    if (date === null || date <= (kv.get<number>(LAST_CHALLENGE) ?? 0) || this.passkey()?.id !== passkey.id) return { status: "refused" };
+    const session = await this.newSession();`,
+    caughtBy: "test/worker/entrance.test.ts",
+  },
+  {
+    title: "Ne pas relire la passkey avant d'ouvrir, puisqu'on vient de s'en servir",
+    breaks: "I37",
+    file: "src/dashboard/worker/doorkeeper.ts",
+    before: " || this.passkey()?.id !== passkey.id",
+    after: "",
+    caughtBy: "test/worker/entrance.test.ts",
+  },
+  {
     title: "Ne plus demander de reconnaître la personne à l'entrée, que son gestionnaire a déjà reconnue",
     breaks: "I37",
     file: "src/dashboard/client/features/entrance/adapters/browser-passkeys.ts",
     before: 'rpId, userVerification: "preferred" };',
     after: 'rpId, userVerification: "discouraged" };',
     caughtBy: "test/node/dashboard/entrance.test.ts",
+  },
+  // Un lien de création : une passkey, dans l'heure, et les sessions se ferment.
+  {
+    title: "Ne tirer une session qu'une fois sûr que le lien n'a pas servi",
+    breaks: "I38",
+    file: "src/dashboard/worker/doorkeeper.ts",
+    before: `    const session = await this.newSession();
+    // Rien d'asynchrone d'ici à l'écriture : un lien ne crée qu'une passkey, même ouvert deux fois.
+    if (this.isUsed(setup)) return { status: "link-over" };`,
+    after: `    if (this.isUsed(setup)) return { status: "link-over" };
+    const session = await this.newSession();`,
+    caughtBy: "test/worker/entrance.test.ts",
+  },
+  {
+    title: "Laisser le lien resservir, au cas où le gestionnaire aurait raté l'enregistrement",
+    breaks: "I38",
+    file: "src/dashboard/worker/doorkeeper.ts",
+    before: "    kv.put(USED_CODE, setup.codeHash);\n",
+    after: "",
+    caughtBy: "test/worker/entrance.test.ts",
   },
   // Ce qui vaut pour tout le service, et que le tableau tient de son côté.
   {

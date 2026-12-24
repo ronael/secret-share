@@ -38,25 +38,33 @@ afterEach(() => {
 
 const wait = (ms: number) => vi.setSystemTime(Date.now() + ms);
 
-/** Lance `slow`, l'arrête au moment de vérifier une signature, laisse finir `fast`, puis le reprend. */
-async function overtake<T>(slow: () => Promise<T>, fast: () => Promise<unknown>): Promise<T> {
-  const verify = crypto.subtle.verify.bind(crypto.subtle);
-  let resume = () => {};
-  const resumed = new Promise<void>((resolve) => {
-    resume = resolve;
-  });
-  const stopped = new Promise<void>((resolve) => {
-    vi.spyOn(crypto.subtle, "verify").mockImplementationOnce(async (...asked) => {
-      resolve();
-      await resumed;
-      return verify(...asked);
-    });
-  });
-  const result = slow();
-  await stopped;
-  await fast();
-  resume();
-  return result;
+/**
+ * Ce que répond le tableau à une demande seule, et quand une autre passe en entier pendant l'un de ses calculs :
+ * le premier, puis le suivant, jusqu'au dernier. `meet` prépare les deux, toutes neuves à chaque fois.
+ */
+async function answersTo(meet: () => Promise<{ slow: () => Promise<number>; fast: () => Promise<unknown> }>): Promise<{ alone: number; overtaken: Set<number> }> {
+  const { subtle } = crypto;
+  const overtaken = new Set<number>();
+  for (let nth = 1; ; nth++) {
+    const { slow, fast } = await meet();
+    let calculations = 0;
+    const meanwhile = async (calculated: Promise<unknown>) => {
+      calculations += 1;
+      if (calculations === nth) await fast();
+      return calculated;
+    };
+    const calculate = (name: string | symbol) => (...asked: unknown[]) => {
+      const result: unknown = Reflect.apply(Reflect.get(subtle, name), subtle, asked);
+      // Comparer deux empreintes répond aussitôt : personne ne passe pendant ce temps.
+      return result instanceof Promise ? meanwhile(result) : result;
+    };
+    const spy = vi.spyOn(crypto, "subtle", "get").mockReturnValue(new Proxy(subtle, { get: (_, name) => calculate(name) }));
+    const answer = await slow();
+    spy.mockRestore();
+    // Elle n'a pas fait tant de calculs : l'autre n'est pas passée.
+    if (calculations < nth) return { alone: answer, overtaken };
+    overtaken.add(answer);
+  }
 }
 
 describe("sans passkey", () => {
@@ -117,13 +125,15 @@ describe("création de la passkey", () => {
   });
 
   it("ne crée qu'une passkey avec un lien ouvert deux fois au même moment", async () => {
-    const link = await newLink();
-    const [slow, fast] = [await creationOf(await SoftPasskey.make(), link), await creationOf(await SoftPasskey.make(), link)];
-    const overtaken = await overtake(
-      () => statusOf(post(dashboardPaths.passkey, slow, link)),
-      async () => expect(await statusOf(post(dashboardPaths.passkey, fast, link))).toBe(204),
-    );
-    expect(overtaken).toBe(404);
+    const answers = await answersTo(async () => {
+      const link = await newLink();
+      const [slow, fast] = [await creationOf(await SoftPasskey.make(), link), await creationOf(await SoftPasskey.make(), link)];
+      return {
+        slow: () => statusOf(post(dashboardPaths.passkey, slow, link)),
+        fast: async () => expect(await statusOf(post(dashboardPaths.passkey, fast, link))).toBe(204),
+      };
+    });
+    expect(answers).toEqual({ alone: 204, overtaken: new Set([404]) });
   });
 
   it("refuse un lien trop vieux, inconnu, ou que le tableau n'attend pas", async () => {
@@ -175,13 +185,21 @@ describe("entrée avec la passkey", () => {
   });
 
   it("n'ouvre qu'une fois quand une demande en double la même, ou quand la passkey change entre-temps", async () => {
-    const { soft } = await movedIn();
     const enter = (signature: unknown) => statusOf(post(dashboardPaths.enter, signature));
-    const twice = await signatureOf(soft);
-    expect(await overtake(() => enter(twice), async () => expect(await enter(twice)).toBe(204))).toBe(403);
-    wait(1);
-    const lost = await signatureOf(soft);
-    expect(await overtake(() => enter(lost), movedIn)).toBe(403);
+    const { soft } = await movedIn();
+    const doubled = await answersTo(async () => {
+      // Chaque défi est plus récent que le dernier qui a servi.
+      wait(1);
+      const twice = await signatureOf(soft);
+      return { slow: () => enter(twice), fast: async () => expect(await enter(twice)).toBe(204) };
+    });
+    expect(doubled).toEqual({ alone: 204, overtaken: new Set([403]) });
+    const replaced = await answersTo(async () => {
+      wait(1);
+      const lost = await signatureOf((await movedIn()).soft);
+      return { slow: () => enter(lost), fast: movedIn };
+    });
+    expect(replaced).toEqual({ alone: 204, overtaken: new Set([403]) });
   });
 
   it("refuse un défi qui a trop attendu, ou qui n'est pas de nous", async () => {
