@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildProblem, checkHar, compareToBuild, openDoorProblems, plainHttpProblem, UNKNOWN_ADDRESS } from "../../scripts/live-check.mjs";
 import { UNKNOWN_PAGE_FILE } from "../../scripts/pages.mjs";
 import { buildFollowLink, buildLink, buildOwnerLink, buildRequestLink, newMasterSecret } from "../../src/crypto";
@@ -251,6 +251,25 @@ describe("contrôle d'une visite, sur son export HAR", () => {
       // Jamais vu son contenu : il faut une visite sans cache.
       expect((await checkHar(har(VISIT, font, { [font]: again }), WITH_ICON, ORIGIN)).problems, JSON.stringify(again)).toEqual([expect.stringContaining("/icon.png")]);
     }
+  });
+
+  it("pendant un nettoyage, n'attend pas « Clear-Site-Data » d'une copie : Chrome l'en retire", async () => {
+    vi.resetModules();
+    vi.doMock("../../src/project/config", async (original) => {
+      const real = await original<typeof import("../../src/project/config")>();
+      return { ...real, projectConfig: { ...real.projectConfig, clearSiteData: true } };
+    });
+    const { checkHar: check } = await import("../../scripts/live-check.mjs");
+    vi.doUnmock("../../src/project/config");
+
+    const cleaning = { ...SECURE, "Clear-Site-Data": '"cache", "storage"' };
+    const visit = Object.fromEntries(Object.entries(VISIT).map(([url, response]) => [url, { ...response, headers: cleaning, _transferSize: 591 }]));
+    const again = (response: Response) => check(har(visit, `${ORIGIN}/`, { [`${ORIGIN}/assets/app.js`]: { text: SCRIPT, ...response } }), MANIFEST, ORIGIN);
+    expect(await again({ _transferSize: 0 })).toEqual({ problems: [], checked: 2 });
+    // Venu du site, le même fichier doit le porter ; et une copie garde tous les autres.
+    expect((await again({ _transferSize: 591 })).problems).toEqual([expect.stringContaining("Clear-Site-Data")]);
+    const weakened = { ...SECURE, "Content-Security-Policy": "default-src *" };
+    expect((await again({ headers: weakened, _transferSize: 0 })).problems).toEqual([expect.stringContaining("Content-Security-Policy")]);
   });
 
   it("lit les en-têtes qu'un export a joints d'un saut de ligne", async () => {

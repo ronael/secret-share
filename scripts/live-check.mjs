@@ -93,7 +93,15 @@ export async function plainHttpProblem(url, secure) {
 const fingerprint = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 /**
- * @typedef {{ status: number, headers: Headers, bytes: () => Promise<Uint8Array> }} Received
+ * Une réponse à comparer. `copied` : le navigateur a repris sa copie, rien n'est venu du site.
+ *
+ * @typedef {{ status: number, headers: Headers, bytes: () => Promise<Uint8Array>, copied?: boolean }} Received
+ */
+
+/** Chrome obéit à cet en-tête à l'arrivée d'un fichier, puis l'omet de la copie qu'il en garde. */
+const leftOutOfCopy = (name, { copied, headers }) => copied === true && name === "Clear-Site-Data" && !headers.has(name);
+
+/**
  * De quoi comparer des réponses à la construction, l'une après l'autre. Chaque fichier doit avoir
  * son empreinte et exactement les en-têtes du code : une source ajoutée à la CSP est un écart.
  *
@@ -114,7 +122,7 @@ function comparison(manifest, secure) {
 
     // Un en-tête faux l'est le plus souvent partout : on le signale une fois.
     for (const [name, value] of page === undefined ? everywhere : [...everywhere, ["Cache-Control", PAGE_CACHE_CONTROL]]) {
-      if (response.headers.get(name) === value || wrongHeaders.has(name)) continue;
+      if (response.headers.get(name) === value || wrongHeaders.has(name) || leftOutOfCopy(name, response)) continue;
       wrongHeaders.add(name);
       problems.push(say(`${path} : en-tête ${name} absent ou différent de celui du code`, `${path}: ${name} header missing or different from the code's`));
     }
@@ -293,7 +301,7 @@ export async function checkHar(text, manifest, origin) {
   problems.push(...sorted.problems);
   const compare = comparison(manifest, origin.startsWith("https:"));
   for (const [path, entry] of sorted.compared) {
-    problems.push(...(await compare(path, { status: entry.response.status, headers: harHeaders(entry), bytes: async () => harBody(entry) })));
+    problems.push(...(await compare(path, { status: entry.response.status, headers: harHeaders(entry), bytes: async () => harBody(entry), copied: !hasArrived(entry) })));
   }
   return { problems: [...new Set(problems)], checked: sorted.seen.size };
 }
