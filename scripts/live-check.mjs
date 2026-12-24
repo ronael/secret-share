@@ -558,8 +558,9 @@ async function checkHarFile(file, address) {
   }
   console.log(
     say(
-      `Export conforme\u00a0: les ${checked}\u00a0fichiers que ce navigateur a reçus de ${origin} ont l'empreinte de la construction et les en-têtes du code.`,
-      `The export matches: the ${checked} files this browser received from ${origin} carry the build's fingerprint and the code's headers.`,
+      // Chrome et Edge en retirent les cookies : l'un d'eux serait passé ici sans être vu.
+      `Export conforme\u00a0: les ${checked}\u00a0fichiers que ce navigateur a reçus de ${origin} ont l'empreinte de la construction et les en-têtes du code. Un cookie ne s'y verrait que dans un export «\u00a0avec données sensibles\u00a0» (docs/security.fr.md).`,
+      `The export matches: the ${checked} files this browser received from ${origin} carry the build's fingerprint and the code's headers. A cookie would only show in an export "with sensitive data" (docs/security.md).`,
     ),
   );
 }

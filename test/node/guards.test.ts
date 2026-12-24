@@ -218,7 +218,7 @@ describe("garde-fous : la CI", () => {
   it("exige sur main les contrôles que la CI joue vraiment, sans exception pour personne", () => {
     const ruleset = json(".github/rulesets/main.json") as { bypass_actors: unknown[]; rules: { type: string; parameters?: { required_status_checks?: { context: string }[] } }[] };
     expect(ruleset.bypass_actors).toEqual([]);
-    expect(ruleset.rules.map(({ type }) => type)).toEqual(["deletion", "non_fast_forward", "required_status_checks"]);
+    expect(ruleset.rules.map(({ type }) => type)).toEqual(["deletion", "non_fast_forward", "pull_request", "required_status_checks"]);
     const wanted = ruleset.rules.flatMap(({ parameters }) => parameters?.required_status_checks ?? []).map(({ context }) => context);
     expect(wanted).toEqual(["check", "build", "sabotage"]);
     // Un nom que plus aucun job ne porte bloquerait toute fusion ; un job renommé ne serait plus exigé.

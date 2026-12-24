@@ -76,7 +76,7 @@ The build is reproducible: from the same commit, anyone gets exactly the same by
 
 `pnpm e2e` also passes texts and files between the command line tool and the site, both ways, dropped connections included. `dist/cli-manifest.json` gives the hash of that tool's files, apart from the site's.
 
-To verify the live version, build the latest deployment, not `main`, which may have moved on since. Every deployment leaves a `deploy-…` tag, created once the live site is checked, and its run of the “Deploy” workflow, in the Actions tab, says who approved it. The tags from before 24 December 2026 are signed, with the public key in `.github/deploy-key.asc`. To compare the site with the latest deployment:
+To verify the live version, build the latest deployment, not `main`, which may have moved on since. Every deployment leaves a `deploy-…` tag, created once the live site is checked, and its run of the “Deploy” workflow, in the Actions tab, says who approved it. To compare the site with the latest deployment:
 
 ```bash
 tag=$(git describe --tags --match 'deploy-*' --abbrev=0)

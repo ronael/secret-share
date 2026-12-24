@@ -42,7 +42,7 @@ const GUARDS = [
   /^[\w.]+\.config\.ts$/,
   /(?:^|\/)tsconfig[\w.]*\.json$/,
   /^(?:pnpm-workspace\.yaml|\.(?:npmrc|nvmrc|gitignore|gitattributes))$/,
-  /^scripts\/(?:e2e[\w-]*|hooks|language|review-commits|sabotage|sonarjs-for-oxlint)\.mjs$/,
+  /^scripts\/(?:e2e[\w-]*|hooks|language|review-commits|sabotage|sonarjs-for-oxlint|traces)\.mjs$/,
   /^test\/(?:sabotages\/|node\/(?:architecture|config|deploy-run|format|guards|review-commits|threat-model|workflows)\.test\.ts$)/,
 ];
 /**

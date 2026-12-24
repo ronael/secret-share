@@ -16,6 +16,10 @@
       "Bash(*wrangler* r2 *)",
       "Bash(*wrangler* login*)",
       "Bash(*wrangler*--temporary*)",
+      "Bash(cf *)",
+      "Bash(npx cf*)",
+      "Bash(*pnpm dlx cf*)",
+      "Bash(npm install*cf*)",
       "Read(~/.gnupg/**)",
       "Read(~/Library/Preferences/.wrangler/**)"
     ],

@@ -87,7 +87,8 @@ describe("frontières", () => {
     // Un fichier par programme, et rien dans le chiffrement : une mesure d'usage, un suivi d'erreurs ou une
     // recherche de mise à jour commence toujours par un appel de plus. `env.ASSETS.fetch` lit nos propres fichiers.
     const calls = /(?<![\w.]|async )fetch\(|\b(?:globalThis|window|self)\.fetch\b/;
-    const others = /XMLHttpRequest|WebSocket|EventSource|WebTransport|RTCPeerConnection|sendBeacon/;
+    // Une image, une fenêtre ou une préconnexion de React donnent aussi l'adresse du visiteur à un autre site.
+    const others = /XMLHttpRequest|WebSocket|EventSource|WebTransport|RTCPeerConnection|sendBeacon|new Image\(|window\.open\(|\b(?:preconnect|prefetchDNS|preload|preinit)(?:Module)?\(/;
     expect(using(calls, others, /node:(?:https?|http2|net|tls|dgram|dns)\b/)).toEqual([
       "cli/adapters/http.ts",
       "client/core/http.ts",
@@ -272,6 +273,17 @@ describe("frontières", () => {
     ]);
     const written = files.flatMap((file) => [...file.code.matchAll(/\.setItem\(([^)]*)\)/g)].map(([, what = ""]) => `${file.path} : ${what}`));
     expect(written.toSorted()).toEqual(['client/features/ask/adapters/browser-passkeys.ts : USED_KEY, "1"', "client/main.tsx : LOCALE_KEY, next"]);
+  });
+
+  it("ne laisse changer l'adresse de la page qu'à l'entrée, et aux liens du site", () => {
+    // Un lien remis dans l'adresse reste dans l'historique, et part avec une capture d'écran.
+    expect(using(/\blocation\.(?:assign|replace|reload)\(|\blocation(?:\.(?:href|hash|search|pathname))?\s*=[^=]/)).toEqual([
+      "client/app/mount.tsx",
+      "client/core/links.ts",
+      "client/main.tsx",
+      "dashboard/client/example/main.tsx",
+      "dashboard/client/main.tsx",
+    ]);
   });
 
   it("n'écrit l'adresse d'aucun autre site là où passe un secret", () => {

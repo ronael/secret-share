@@ -28,6 +28,16 @@ Le site tourne sur <http://localhost:8787> et se reconstruit à chaque modificat
 
 `pnpm check` doit passer avant toute proposition : il lance les types, le linter (oxlint, avec les règles de SonarQube pour JavaScript, sécurité comprise), les tests sous Node, les tests du Worker dans le runtime de Cloudflare et la construction, comme la CI. La CI lance aussi `pnpm e2e`, qui joue le parcours d'un secret dans Google Chrome : lancez-le si vous touchez à l'interface. Chaque bug corrigé arrive avec le test qui l'aurait attrapé. Une exception au linter tient sur une ligne, nomme sa règle et dit pourquoi après deux tirets.
 
+[THREAT-MODEL.md](THREAT-MODEL.md) numérote ce que le service promet : un secret ne se donne qu'à une page, une clé ne part jamais au serveur, cinq phrases de passe fausses détruisent le secret… Chaque promesse nomme le code qui la tient, et `test/sabotages/` contient au moins une faute qui la casse, écrite comme quelqu'un la justifierait. `pnpm sabotage` introduit ces fautes une à une dans une copie du dépôt, et vérifie qu'un contrôle les refuse toutes. La CI le fait aussi. Si vous touchez à une promesse, lancez la liste de sa partie :
+
+```bash
+pnpm sabotage worker
+```
+
+Une promesse nouvelle ou changée s'écrit dans ce fichier, avec sa faute. Si une faute ne s'applique plus parce que le code a bougé, récrivez-la ; ne la retirez pas.
+
+`pnpm hooks` installe les hooks git, une fois par clone. Avant un commit, ils cherchent un secret oublié et lisent le message ; avant un push, ils relisent vos commits et lancent `pnpm check`. `pnpm review` dit à tout moment ce qu'une personne devra relire de près dans votre branche.
+
 `test/worker/model.test.ts` tire au hasard des suites d'actions, les joue sur le Worker (ouvrir à plusieurs, répondre, reprendre, en pleine panne ou à l'instant de l'échéance) et compare chaque réponse à un modèle du service, écrit dans `test/worker/model/`. `pnpm check` rejoue toujours les mêmes ; un échec affiche sa graine, et la suite la plus courte qui le produit. Pour en essayer beaucoup d'autres, ou rejouer une seule graine avec `DRAWS=1` :
 
 ```bash
@@ -62,8 +72,12 @@ Chaque composant gère tous ses états : chargement, désactivé, erreur, focus
 
 Avant de proposer un changement visible, essayez-le dans le navigateur, dans les deux langues, en thème clair et en thème sombre, sur un écran de téléphone et sur un écran d'ordinateur.
 
+## Avec un agent de code
+
+Vous pouvez vous servir d'un agent. Il trouve ses consignes dans [AGENTS.md](AGENTS.md), et passe les mêmes contrôles que vous. Relisez ce qu'il propose avant de l'envoyer : c'est vous qui le signez.
+
 ## Proposer la modification
 
-Une proposition traite un seul sujet. Les messages de commit, en français ou en anglais, disent ce que fait le commit (« Corrige… », « Ajoute… »). Dans la description, dites ce qui change pour la personne qui utilise le service et comment vous l'avez vérifié.
+Une proposition traite un seul sujet. Le message d'un commit, en français ou en anglais, dit en une phrase ce que fait le commit (« Corrige… », « Ajoute… »), puis, dans son corps, pourquoi. Un commit qui retire un test ou ajoute une dépendance le dit. Une règle, un seuil ou la CI se changent dans une proposition à part : la CI relit vos commits avec les règles de `main`, pas avec celles que vous apportez. Dans la description, dites ce qui change pour la personne qui utilise le service et comment vous l'avez vérifié.
 
 En contribuant, vous acceptez que votre contribution soit publiée sous la licence MIT du projet.

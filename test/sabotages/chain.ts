@@ -65,6 +65,42 @@ export default [
     caughtBy: BORDERS,
   },
   {
+    title: "Garder un brouillon du secret, pour ne rien perdre si l'on ferme la page",
+    breaks: "I2",
+    file: "src/client/features/create/components/Composer.tsx",
+    before: "onValueChange={(text) => store.setText(text)}",
+    after: `onValueChange={(text) => {
+                  localStorage.setItem("brouillon", text);
+                  store.setText(text);
+                }}`,
+    caughtBy: BORDERS,
+  },
+  {
+    title: "Transformer le texte reçu en fragment de page, pour que ses liens se cliquent",
+    breaks: "G7",
+    file: "src/client/design-system/CipherText.tsx",
+    before: "element.textContent = shown;",
+    after: "element.replaceChildren(document.createRange().createContextualFragment(shown));",
+    caughtBy: BORDERS,
+  },
+  {
+    title: "Préconnecter la page à GitHub, pour que le code source s'ouvre plus vite",
+    breaks: "G3",
+    file: "src/client/features/open/components/Envelope.tsx",
+    before: `import { flushSync } from "react-dom";\n`,
+    after: `import { flushSync, preconnect } from "react-dom";\npreconnect(new URL(document.referrer || "https://github.example").origin);\n`,
+    caughtBy: BORDERS,
+  },
+  {
+    title: "Mettre le lien créé dans l'adresse, pour le retrouver en rechargeant la page",
+    breaks: "I1",
+    file: "src/client/features/create/components/ResultView.tsx",
+    before: "const [outcome, setOutcome] = useState<LinkOutcome | null>(null);",
+    after: `const [outcome, setOutcome] = useState<LinkOutcome | null>(null);
+  window.location.hash = new URL(result.link).hash;`,
+    caughtBy: BORDERS,
+  },
+  {
     title: "Charger à la demande, depuis le chiffrement, de quoi parler au serveur",
     breaks: "G1",
     file: "src/crypto/keys.ts",

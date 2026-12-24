@@ -76,7 +76,7 @@ La construction est reproductible : depuis le même commit, n'importe qui obtie
 
 `pnpm e2e` fait aussi passer des textes et des fichiers entre l'outil en ligne de commande et le site, dans les deux sens, coupures de connexion comprises. `dist/cli-manifest.json` donne l'empreinte des fichiers de cet outil, à part de ceux du site.
 
-Pour vérifier la version en ligne, construisez le dernier déploiement, pas `main`, qui peut avoir avancé depuis. Chaque déploiement laisse une étiquette `deploy-…`, posée une fois le site contrôlé, et son lancement du workflow « Deploy », dans l'onglet Actions, dit qui l'a approuvé. Les étiquettes d'avant le 24 décembre 2026 sont signées, par la clé publique de `.github/deploy-key.asc`. Pour comparer le site au dernier déploiement :
+Pour vérifier la version en ligne, construisez le dernier déploiement, pas `main`, qui peut avoir avancé depuis. Chaque déploiement laisse une étiquette `deploy-…`, posée une fois le site contrôlé, et son lancement du workflow « Deploy », dans l'onglet Actions, dit qui l'a approuvé. Pour comparer le site au dernier déploiement :
 
 ```bash
 tag=$(git describe --tags --match 'deploy-*' --abbrev=0)

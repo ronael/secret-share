@@ -8,6 +8,7 @@
 //         pnpm sabotage crypto worker     ces listes seulement
 //         pnpm sabotage --e2e             ce qui demande Chrome (environ une minute par faute)
 //         pnpm sabotage --only "extrait"  les fautes dont le titre contient cet extrait
+//         pnpm sabotage --part 2/4        une part sur quatre, pour que la CI les joue sur plusieurs machines
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,7 +17,7 @@ import { parseArgs } from "node:util";
 import { capture, root } from "./cloudflare.mjs";
 import { say } from "./language.mjs";
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { e2e: { type: "boolean", default: false }, only: { type: "string", default: "" } } });
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { e2e: { type: "boolean", default: false }, only: { type: "string", default: "" }, part: { type: "string", default: "1/1" } } });
 const LISTS = join(root, "test", "sabotages");
 
 /** Les fautes demandées, avec le nom de leur liste. */
@@ -26,7 +27,9 @@ async function chosen() {
   if (unknown.length > 0) throw new Error(say(`liste inconnue : ${unknown.join(", ")} (il y a ${lists.join(", ")})`, `unknown list: ${unknown.join(", ")} (there are ${lists.join(", ")})`));
   const wanted = lists.filter((name) => positionals.length === 0 || positionals.includes(name));
   const loaded = await Promise.all(wanted.map(async (list) => (await import(`../test/sabotages/${list}.ts`)).default.map((sabotage) => ({ list, ...sabotage }))));
-  return loaded.flat().filter(({ caughtBy, title }) => (caughtBy === "e2e") === values.e2e && title.includes(values.only));
+  const [part, parts] = values.part.split("/").map(Number);
+  if (!(part >= 1 && part <= parts)) throw new Error(say(`part illisible : ${values.part} (attendu : 2/4)`, `unreadable part: ${values.part} (expected: 2/4)`));
+  return loaded.flat().filter(({ caughtBy, title }) => (caughtBy === "e2e") === values.e2e && title.includes(values.only)).filter((_, index) => index % parts === part - 1);
 }
 
 /** Les types que wrangler tire des deux configurations : git ne les suit pas, et une CI toute neuve ne les a pas. */

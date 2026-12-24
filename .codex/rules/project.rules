@@ -14,6 +14,12 @@ prefix_rule(
 prefix_rule(pattern = ["npx", "wrangler", ACCOUNT], decision = "forbidden")
 prefix_rule(pattern = ["pnpm", ["exec", "dlx"], "wrangler", ACCOUNT], decision = "forbidden")
 prefix_rule(
+    pattern = ["cf"],
+    decision = "forbidden",
+    justification = "Le nouvel outil de Cloudflare, que la bannière de wrangler conseille : il agit sur le compte.",
+)
+prefix_rule(pattern = [["npx", "pnpm"], ["cf", "cf@latest"]], decision = "forbidden")
+prefix_rule(
     pattern = ["security"],
     decision = "forbidden",
     justification = "Aucun agent ne lit le trousseau.",
