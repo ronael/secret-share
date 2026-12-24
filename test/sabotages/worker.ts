@@ -127,11 +127,11 @@ export default [
     before: `    } catch {
       return false;
     }
-    this.save({ ...tombstone, cleanup: null });`,
+    // Le terme de la pierre tombale`,
     after: `    } catch {
       // La règle du bucket finira le travail.
     }
-    this.save({ ...tombstone, cleanup: null });`,
+    // Le terme de la pierre tombale`,
     caughtBy: "test/worker/traces.test.ts",
   },
   {
@@ -388,12 +388,12 @@ export default [
     title: "Ne compte un texte qu'une fois déposé, pour ne pas compter ceux que R2 a manqués",
     breaks: "I27",
     file: "src/worker/index.ts",
-    before: `  await withinDailyBudget(env, 0, daily);
+    before: `  await withinDailyBudget(await today(), 0);
   const id = newSecretId();
   const result = await box(env, id).createText({ id, ...common, ciphertext });`,
     after: `  const id = newSecretId();
   const result = await box(env, id).createText({ id, ...common, ciphertext });
-  await withinDailyBudget(env, 0, daily);`,
+  await withinDailyBudget(await today(), 0);`,
     caughtBy: "test/worker/pages.test.ts",
   },
   {
