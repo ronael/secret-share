@@ -157,7 +157,8 @@ async function keyboardProblem(origin) {
       const button = (name) => page.getByRole("button", { name, exact: true });
       const focused = (target) => target.and(page.locator(":focus")).waitFor();
       const write = page.getByLabel(KEYBOARD.write, { exact: true });
-      await page.goto(new URL("/", origin).href);
+      const { creation, paths } = projectConfig;
+      await page.goto(new URL(creation === "private" ? paths.create : paths.open, origin).href);
       // Le même oubli, deux fois : chacun ramène dans le champ.
       for (let time = 0; time < 2; time++) {
         await button(KEYBOARD.create).press("Enter");
@@ -180,6 +181,7 @@ async function keyboardProblem(origin) {
       await button(KEYBOARD.cancel).press("Enter");
       await focused(button(KEYBOARD.create));
 
+      if (!isPublished("request")) return;
       // Partie envoyer le lien de sa demande, la personne retrouve l'onglet sous un autre titre : elle écrit toujours au même endroit.
       const asker = await visitor(browser);
       await asker.context().grantPermissions(["clipboard-write"], { origin });
