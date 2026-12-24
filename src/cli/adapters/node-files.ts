@@ -68,7 +68,8 @@ export class NodeFiles implements Files {
       // Le serveur efface ensuite sa copie : celle-ci doit être sur le disque, et non en mémoire.
       if (regular) await file.sync();
     } catch (error) {
-      if (regular) await rm(path, { force: true });
+      // Un fichier qui existait déjà peut porter d'autres noms, ou être au bout d'un lien : effacer celui-ci y laisserait un début de secret.
+      if (regular) await (replace ? file.truncate() : rm(path, { force: true }));
       throw error;
     } finally {
       await file.close();

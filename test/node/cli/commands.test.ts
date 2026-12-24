@@ -405,7 +405,7 @@ describe("ouvrir un fichier", () => {
     expect((await type(["open", (await send("a")).link, "-o", long])).terminal.output).toBe(`${join(folder, "secret")}\n`);
   });
 
-  it("ne laisse pas un fichier à moitié écrit", async () => {
+  it("ne laisse pas un fichier à moitié écrit, même au bout d'un lien symbolique, qui reste en place", async () => {
     const cut = new Blob();
     cut.stream = () =>
       new ReadableStream({
@@ -414,6 +414,11 @@ describe("ouvrir un fichier", () => {
       });
     await expect(new NodeFiles().save(join(folder, "a.txt"), cut, false)).rejects.toThrow("plus de place");
     expect(readdirSync(folder)).toEqual([]);
+
+    writeFileSync(join(folder, "cible"), "ancien");
+    symlinkSync("cible", join(folder, "lien"));
+    await expect(new NodeFiles().save(join(folder, "lien"), cut, true)).rejects.toThrow("plus de place");
+    expect(readFileSync(join(folder, "lien"), "utf8")).toBe("");
   });
 
   it("dit que le secret est perdu quand il est ouvert mais ne peut pas être rendu", async () => {
