@@ -29,7 +29,7 @@ export function openFr(f: Format) {
       answer: { lead: "La réponse est arrivée.", soft: "Lisible une seule fois." },
       text: "Voici le secret.",
       downloading: { lead: "Le fichier se déchiffre.", soft: "Ici, sur cet appareil." },
-      failed: { lead: "Le fichier n'est pas arrivé.", soft: "Vous pouvez réessayer." },
+      failed: { lead: "Fichier non reçu.", soft: "Vous pouvez réessayer." },
       ready: "Le fichier est prêt.",
       /** Dit seulement quand le serveur l'a confirmé. */
       erased: "Le serveur l'a effacé.",
