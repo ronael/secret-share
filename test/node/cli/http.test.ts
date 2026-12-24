@@ -28,6 +28,10 @@ const cutAfter = (content: Uint8Array, bytes: number): Answer => (response) => {
   response.write(content.subarray(0, bytes), () => response.destroy());
 };
 const whole = (content: Uint8Array): Answer => (response) => void response.writeHead(200).end(content);
+/** De quoi ne pas prendre une machine occupée pour un serveur qui se tait. */
+const PATIENT = { silenceMs: 30_000 };
+/** Une réponse de cette taille : JSON ne tient pas compte des espaces de la fin. */
+const padded = (body: unknown, bytes: number, status = 200): Answer => (response) => void response.writeHead(status).end(JSON.stringify(body).padEnd(bytes));
 
 const PROBE = "/robots.txt";
 const id = newSecretId();
@@ -105,6 +109,26 @@ describe("demandes au serveur", () => {
   });
 });
 
+describe("une instance piégée", () => {
+  it("ne remplit pas la mémoire d'une réponse sans fin : 256 Kio au plus, refus compris", async () => {
+    script = [padded({ state: "gone" }, 262_144), padded({ state: "gone" }, 262_145), padded({ error: "gone" }, 262_145, 500)];
+    const server = connect(PATIENT);
+    expect(await server.status(id)).toEqual({ state: "gone" });
+    await expect(server.status(id)).rejects.toMatchObject({ code: "too-large" });
+    // Trop longue, l'explication d'un refus n'est pas lue : il ne reste que son numéro.
+    await expect(server.status(id)).rejects.toMatchObject({ code: "unavailable" });
+  });
+
+  it("n'impose pas un fichier sans fin : l'outil s'arrête à la taille annoncée, et en refuse une que le service n'admet pas", async () => {
+    const download = (size: number) => connect(PATIENT).download(id, "lecteur", size, async () => undefined);
+    script = [whole(new Uint8Array(65_553)), answers({ error: "gone" }, 404)];
+    await expect(download(65_552)).rejects.toMatchObject({ code: "too-large" });
+    // Un bloc de plus que le plus gros fichier : rien n'est même demandé.
+    await expect(download(100_097_904)).rejects.toMatchObject({ code: "too-large" });
+    expect(asked).toHaveLength(1);
+  });
+});
+
 describe("un serveur plus récent que l'outil", () => {
   it("peut donner une raison que l'outil ne connaît pas : c'est comme s'il n'en disait aucune", async () => {
     script = ["opened", "archived", "cancelled", "archived"].map((reason) => answers({ state: "gone", reason }));
@@ -166,7 +190,8 @@ describe("connexion qui lâche", () => {
   });
 
   it("reprend un téléchargement sans redonner ce qui est déjà arrivé", async () => {
-    const content = new Uint8Array(300_000).map((_, index) => index % 251);
+    // Cinq blocs chiffrés.
+    const content = new Uint8Array(327_760).map((_, index) => index % 251);
     // Coupé tôt, plus tard, puis fermé sans erreur avant la fin.
     script = [cutAfter(content, 100_000), cutAfter(content, 50_000), cutAfter(content, 200_000), whole(content.subarray(0, 250_000)), whole(content)];
     const received: Uint8Array[] = [];

@@ -19,4 +19,14 @@ export default [
     after: "/^-p=./",
     caughtBy: "test/node/cli/arguments.test.ts",
   },
+
+  // I44 : à la bonne instance, en HTTPS vérifié, et pas ailleurs sans le dire.
+  {
+    title: "Lit une réponse en entier, quelle que soit sa taille",
+    breaks: "I44",
+    file: "src/cli/adapters/http.ts",
+    before: '      if (left < 0) throw new ApiError("too-large", response.statusCode ?? 0);\n',
+    after: "",
+    caughtBy: "test/node/cli/http.test.ts",
+  },
 ] satisfies Sabotage[];
