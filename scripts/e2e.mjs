@@ -212,6 +212,8 @@ async function staysOverSettings(cross) {
   cross.click();
   // La première image mesure la nouvelle hauteur, la seconde la montre.
   for (let frame = 0; frame < 2; frame++) await new Promise(requestAnimationFrame);
+  // Ce qui s'en va est rendu inerte, et `elementsFromPoint` ne trouve rien d'inerte, même visible.
+  row.closest("[inert]")?.removeAttribute("inert");
   return document.elementsFromPoint(left + width / 2, top + height / 2).includes(row);
 }
 
