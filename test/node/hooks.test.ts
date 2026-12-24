@@ -17,7 +17,8 @@ const [clone, linked] = [join(bench, "clone"), join(bench, "autre dossier")];
 const ENV = {
   PATH: [join(bench, "bin"), dirname(process.execPath), process.env.PATH].join(":"),
   HOME: bench,
-  LC_ALL: "fr_FR.UTF-8",
+  // Et non LC_ALL : là où `sh` est bash, il se plaindrait d'une langue que la machine n'a pas.
+  LANG: "fr_FR.UTF-8",
   GIT_CONFIG_GLOBAL: "/dev/null",
   GIT_CONFIG_SYSTEM: "/dev/null",
   GIT_AUTHOR_NAME: "exemple",
