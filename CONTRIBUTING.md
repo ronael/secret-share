@@ -14,7 +14,7 @@ Never report a security vulnerability in a public issue. The steps are in [SECUR
 
 ## Set up your machine
 
-You need Node 22.18, 24.2 or later (`.nvmrc` gives the CI's version), and pnpm through Corepack (`corepack enable`). The tests also use `jq`, which macOS already has; on Linux, install it with your package manager. Since version 25, Node no longer ships Corepack: install it first with `npm install -g corepack`.
+You need Node 22.18, 24.2 or later (`.nvmrc` gives the CI's version), and pnpm through Corepack (`corepack enable`). The tests also use `jq`, which macOS already has; on Linux, install it with your package manager. On Windows, work in WSL: several of them run a shell. Since version 25, Node no longer ships Corepack: install it first with `npm install -g corepack`.
 
 ```bash
 pnpm install
