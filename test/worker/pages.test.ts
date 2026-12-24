@@ -5,15 +5,39 @@ import { deriveSecretKeys, encryptText, newMasterSecret, newRequest } from "../.
 import { pageTitle, projectConfig, publicPages } from "../../src/project/config/index";
 import { toBase64Url } from "../../src/shared/base64url";
 import { ENCRYPTED_RECORD_BYTES, PART_BYTES } from "../../src/shared/layout";
+import { apiPaths, type ErrorResponse } from "../../src/shared/protocol";
 import { SECURITY_HEADERS } from "../../src/shared/security-headers";
 import { secondsToNextUtcDay } from "../../src/worker/http";
 import { countedBytes, type DailyUsage } from "../../src/worker/daily-budget";
-import { createWorker } from "../../src/worker/index";
+import { createWorker, DailyBudget, Operations, SecretBox } from "../../src/worker/index";
 import { creationLimitKey } from "../../src/worker/line";
 import { dailyBudget } from "../../src/worker/objects";
 import { call, JSON_HEADERS, LOCAL, postJson, randomToken, REMOTE, storedRecord } from "./support";
 
 const SOME_ID = "AAAAAAAAAAAAAAAAAAAAAA";
+
+/** Les adresses qui créent. Avec les suivantes, c'est toute l'API, en toutes lettres : une de plus se décide, et s'ajoute ici. */
+const CREATIONS = [
+  ["POST", "/api/new/text"],
+  ["POST", "/api/new/file"],
+  ["POST", "/api/new/request"],
+] as const;
+/** Celles qui visent un secret, ou une demande, que désigne l'en-tête Secret-Id. */
+const TARGETED = [
+  ["GET", "/api/status"],
+  ["POST", "/api/open"],
+  ["GET", "/api/download"],
+  ["POST", "/api/received"],
+  ["POST", "/api/withdraw"],
+  ["PUT", "/api/new/file/parts/1"],
+  ["POST", "/api/new/file/complete"],
+  ["GET", "/api/request/status"],
+  ["POST", "/api/request/answer"],
+  ["POST", "/api/request/collect"],
+  ["POST", "/api/request/cancel"],
+  ["POST", "/api/request/spare-key"],
+  ["POST", "/api/request/unlock"],
+] as const;
 
 function expectSecurityHeaders(response: Response) {
   for (const [name, value] of Object.entries(SECURITY_HEADERS)) expect(response.headers.get(name), name).toBe(value);
@@ -318,26 +342,39 @@ describe("création ouverte", () => {
   });
 });
 
+describe("adresses de l'API", () => {
+  it("sont celles-là, et pas une de plus : aucune n'efface sans jeton, ni ne montre les totaux", async () => {
+    const known = new Set([...CREATIONS, ...TARGETED].map(([method, path]) => `${method} ${path}`));
+    // On essaie tout ce que savent faire les objets et le tableau de bord, sous son nom, et ce qu'on serait tenté d'ajouter.
+    const abilities = [SecretBox, DailyBudget, Operations].flatMap(({ prototype }) => Object.getOwnPropertyNames(prototype));
+    const words = [...abilities, "delete", "erase", "remove", "report", "stats", "count", "list", "admin", "debug", "logs"];
+    const paths = words.map((word) => word.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)).flatMap((word) => [`/api/${word}`, `/api/new/${word}`, `/api/request/${word}`]);
+    const tried = paths.flatMap((path) => ["GET", "POST", "PUT", "DELETE"].map((method) => `${method} ${path}`));
+    const answering = new Set<string>();
+    for (const address of new Set([...known, ...tried])) {
+      const [method = "", path = ""] = address.split(" ");
+      const { error } = (await call(path, { method, id: SOME_ID })).json() as Partial<ErrorResponse>;
+      if (error !== "not-found") answering.add(address);
+    }
+    expect(answering).toEqual(known);
+    expect(new Set(Object.values(apiPaths).map((path) => (typeof path === "string" ? path : path(1))))).toEqual(new Set([...CREATIONS, ...TARGETED].map(([, path]) => path)));
+  });
+});
+
 describe("requêtes d'un autre site", () => {
-  it("refuse une ouverture sans en-tête Origin ou venue d'ailleurs", async () => {
-    const payload = { token: randomToken() };
-    for (const origin of [null, "https://ailleurs.example", `${LOCAL}.ailleurs.example`]) {
-      expect((await postJson("/api/open", payload, { id: SOME_ID, origin })).response.status).toBe(403);
+  const writes = [...CREATIONS, ...TARGETED].filter(([method]) => method !== "GET");
+
+  it.each(writes)("refuse une écriture sans en-tête Origin ou venue d'ailleurs : %s %s", async (method, path) => {
+    // « null » en toutes lettres : ce qu'envoie un cadre isolé, ou une page ouverte depuis un fichier.
+    for (const origin of [null, "null", "https://ailleurs.example", `${LOCAL}.ailleurs.example`]) {
+      const { response, json } = await call(path, { method, id: SOME_ID, origin });
+      expect([response.status, json()], String(origin)).toEqual([403, { error: "forbidden" }]);
     }
   });
 });
 
 describe("identifiant du secret visé", () => {
-  const routes = [
-    ["GET", "/api/status"],
-    ["POST", "/api/open"],
-    ["GET", "/api/download"],
-    ["POST", "/api/received"],
-    ["PUT", "/api/new/file/parts/1"],
-    ["POST", "/api/new/file/complete"],
-  ] as const;
-
-  it.each(routes)("est refusé s'il manque ou s'il est mal écrit : %s %s", async (method, path) => {
+  it.each(TARGETED)("est refusé s'il manque ou s'il est mal écrit : %s %s", async (method, path) => {
     expect((await call(path, { method })).response.status).toBe(400);
     // Seize octets n'ont qu'une écriture : « B » à la fin en serait une autre.
     for (const id of ["court", `${SOME_ID}A`, `${SOME_ID.slice(0, 21)}B`]) {
@@ -345,8 +382,10 @@ describe("identifiant du secret visé", () => {
     }
   });
 
-  it.each(routes)("n'est jamais lu dans l'adresse, qui finit dans des journaux : %s %s", async (method, path) => {
+  it.each(TARGETED)("n'est jamais lu dans l'adresse, qui finit dans des journaux : %s %s", async (method, path) => {
     expect((await call(`${path}/${SOME_ID}`, { method, id: SOME_ID })).response.status).toBe(404);
+    // Sans l'en-tête, il manque, même écrit après un « ? ».
+    expect((await call(`${path}?id=${SOME_ID}&secret=${SOME_ID}&Secret-Id=${SOME_ID}`, { method })).response.status).toBe(400);
   });
 });
 
