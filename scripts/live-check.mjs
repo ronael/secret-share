@@ -8,7 +8,7 @@
 // adresses de GitHub, et ne servir qu'à eux la bonne version (docs/security.fr.md).
 //
 // Lancé par scripts/deploy.mjs après chaque mise en ligne, chaque jour par
-// .github/workflows/integrity.yml sur le dernier déploiement signé, et à chaque commit
+// .github/workflows/integrity.yml sur le dernier déploiement approuvé, et à chaque commit
 // par scripts/e2e.mjs, sur un Worker local. N'importe qui peut aussi le lancer, comme le
 // montre la page ; il répond dans la langue du système.
 //
