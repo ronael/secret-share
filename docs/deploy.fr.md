@@ -94,7 +94,11 @@ Une fois approuvée, la mise en ligne refait ces vérifications. Elle refuse aus
 
 Chaque jour, `.github/workflows/integrity.yml` vérifie que le dernier déploiement a été approuvé, le reconstruit, le compare au site en ligne et y essaie deux secrets de test. `.github/workflows/protections.yml` vérifie que les règles et l'environnement de l'étape 6 sont toujours en place. En cas d'échec, GitHub vous prévient par courriel.
 
-GitHub efface un lancement au bout de 90 jours, et son approbation avec lui. Le contrôle quotidien échouerait alors, et la mise en ligne suivante serait refusée. « Repository protections » échoue donc dès 75 jours : remettez alors le site en ligne, même sans rien y changer. Passé 90 jours, suspendez la règle qui protège les étiquettes `deploy-…` (« Settings », « Rules », « Rulesets »), retirez-les de GitHub comme à l'étape 3, puis remettez la règle : la mise en ligne repart alors comme la première fois.
+GitHub efface un lancement au bout de 90 jours, et son approbation avec lui. Le contrôle quotidien échouerait alors, et la mise en ligne suivante serait refusée. « Repository protections » échoue donc dès 75 jours : remettez alors le site en ligne, même sans rien y changer. Passé 90 jours, repartez comme la première fois. Suspendez la règle qui protège les étiquettes `deploy-…` (« Settings », « Rules », « Rulesets »), retirez de GitHub toutes celles qu'il a, puis remettez la règle :
+
+```bash
+git ls-remote --tags --refs origin 'refs/tags/deploy-*' | cut -f 2 | OWNER_APPROVED="repartir après 90 jours" xargs git push origin --delete
+```
 
 ## Si un agent de code travaille dans votre copie
 
