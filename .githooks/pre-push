@@ -1,0 +1,16 @@
+#!/bin/sh
+# Avant chaque push : ce que seul le propriétaire décide, chaque commit relu, puis le contrôle complet. La
+# CI relance les deux sur chaque pull request : « --no-verify » n'y échappe pas.
+set -u
+here=$(dirname "$0")
+. "$here/_node.sh"
+
+node "$here/review-commits.mjs" --push
+case $? in
+  0) ;;
+  3) exit 0 ;; # Rien à contrôler : une étiquette signée, ou un effacement permis.
+  *) exit 1 ;;
+esac
+
+echo "pnpm check…"
+exec corepack pnpm check

@@ -1,0 +1,13 @@
+#!/bin/sh
+# Avant chaque commit, en quelques secondes : pas sur main, ni secret ni mot privé dans l'index, et aucune
+# faute de lint dans les fichiers indexés. Le contrôle complet attend le push.
+set -eu
+here=$(dirname "$0")
+. "$here/_node.sh"
+
+node "$here/review-commits.mjs" --staged
+
+# Sans les paquets (une copie de travail toute neuve), la CI et le push feront ce contrôle.
+[ -x node_modules/.bin/oxlint ] || exit 0
+git diff --cached --name-only --diff-filter=ACMR -z -- '*.ts' '*.tsx' '*.mjs' |
+  xargs -0 sh -c '[ $# = 0 ] || exec node_modules/.bin/oxlint --deny-warnings --report-unused-disable-directives "$@"' oxlint

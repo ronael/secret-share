@@ -1,0 +1,7 @@
+#!/bin/sh
+# Le message de commit : ce que fait le commit, pourquoi, et une seule signature. Le push et la CI relisent
+# les mêmes règles.
+set -eu
+here=$(dirname "$0")
+. "$here/_node.sh"
+exec node "$here/review-commits.mjs" --message "$1"
