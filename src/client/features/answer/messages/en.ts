@@ -20,6 +20,8 @@ export function answerEn(f: Format): AnswerMessages {
         return "The server does not recognize this link.";
     }
   };
+  const spent =
+    "Too many attempts: your passphrase no longer opens anything. Your private link still does, and so does your passkey if you added one. Without either, create a new request.";
   return {
     checking: "Checking…",
     writing: { title: "Someone asks you for a secret", lead: "Someone asks you", soft: "for a secret." },
@@ -57,6 +59,8 @@ export function answerEn(f: Format): AnswerMessages {
         question: "Did you ask for it?",
         body: "Find the answer with what you chose when you created the request.",
       },
+      spent,
+      elsewhere: "This browser cannot use your passkey. Open this link in another one, such as Safari or Chrome.",
       passkey: "With my passkey",
       busy: "Waiting…",
       passphrase: "Your passphrase",
@@ -72,7 +76,7 @@ export function answerEn(f: Format): AnswerMessages {
           case "other-passkey":
             return "This passkey does not belong to this request. Try another one.";
           case "wrong-passphrase":
-            if (problem.attemptsLeft === 0) return "Too many attempts: your passphrase no longer opens anything. Your private link still does, and so does your passkey if you added one.";
+            if (problem.attemptsLeft === 0) return spent;
             return `This passphrase is not the right one. ${problem.attemptsLeft}\u00a0${problem.attemptsLeft > 1 ? "attempts" : "attempt"} left, then yours will no longer open anything.`;
           default:
             return watched(problem.name);

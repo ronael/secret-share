@@ -37,7 +37,7 @@ export function WaysBack({ store, info, kept, adding }: WaysBackProps) {
       </AutoHeight>
       <ul className="mt-1 divide-y divide-border">
         {store.takesPasskeys ? <PasskeyRow store={store} done={info.spares.passkey} main={!kept} adding={about(adding, "passkey")} /> : null}
-        <PassphraseRow store={store} info={info} done={info.spares.passphrase} adding={about(adding, "passphrase")} />
+        <PassphraseRow store={store} info={info} done={info.spares.passphrase === true} adding={about(adding, "passphrase")} />
         <PrivateLinkRow link={info.privateLink} main={!kept && !store.takesPasskeys} onCopied={() => store.linkKept()} />
       </ul>
     </section>
@@ -136,7 +136,7 @@ function PassphraseRow({ store, info, done, adding }: SpareRowProps & { info: Op
       level={3}
       title={t.title}
       text={t.text}
-      progress={{ done, error: null }}
+      progress={{ done, error: info.spares.passphrase === "spent" ? t.spent : null }}
       action={
         <Button
           ref={toggle}

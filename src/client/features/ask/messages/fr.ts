@@ -91,6 +91,8 @@ export function askFr(f: Format) {
         text: "Rouvrez le lien envoyé, puis tapez-\u2060la.",
         action: "Choisir",
         change: "Changer",
+        /** À la place de `text`, quand quelqu'un qui a le lien envoyé s'est trompé trop de fois. */
+        spent: "Désactivée après trop d'essais faux. Choisissez-\u2060en une autre.",
         doneAnnouncement: "Phrase de passe enregistrée.",
         /** Le nom sous lequel le gestionnaire de mots de passe la retient : chaque demande a la sienne. */
         name: (expiry: string) => `Demande qui expire ${expiry}`,

@@ -1,13 +1,22 @@
 /** Retrouver sa demande par le lien qu'on a envoyé, avec une passkey ou une phrase de passe : des deux pages au serveur en mémoire. */
 import { describe, expect, it } from "vitest";
-import type { AnswerStore } from "../../src/client/features/answer/store";
+import { type AnswerStore, isClaimable } from "../../src/client/features/answer/store";
+import { hasWayBack } from "../../src/client/features/ask/store";
 import { parseOwnerFragment, parseRequestFragment } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
+import { newReaderToken } from "../../src/shared/protocol";
 import { MemoryPasskeys } from "./support/memory-passkeys";
+import type { MemoryRequestServer } from "./support/memory-requests";
 import { asked, hashOf, parsed, requestOn } from "./support/request-pages";
 
 const PHRASE = "Café du matin";
 const { openAttempts } = projectConfig.limits;
+
+/** Un autre, qui a le lien envoyé, use tous les essais de la phrase. N'importe quel jeton compte : il n'a pas à en taper. */
+async function exhaust(requests: MemoryRequestServer, link: string): Promise<void> {
+  const { id } = parsed(parseRequestFragment(hashOf(link)));
+  for (let left = openAttempts; left > 0; left -= 1) await requests.unlock(id, newReaderToken());
+}
 
 /** La page rend bien la clé du lien privé, et rien d'autre. */
 function expectRecognized(page: AnswerStore, privateLink: string): void {
@@ -20,7 +29,8 @@ describe("revenir avec une passkey", () => {
     expect(requestOn(store).spares).toEqual({ passkey: false, passphrase: false });
     expect((await answerPage(link)).get().ways).toEqual({ passkey: false, passphrase: false });
     expect(await store.addPasskey()).toBe(true);
-    expect(store.get()).toMatchObject({ kept: true, adding: null });
+    expect(store.get().adding).toBeNull();
+    expect(hasWayBack(store.get())).toBe(true);
     expect(requestOn(store).spares).toEqual({ passkey: true, passphrase: false });
 
     const early = await answerPage(link);
@@ -35,12 +45,16 @@ describe("revenir avec une passkey", () => {
     expectRecognized(late, privateLink);
   });
 
-  it("n'en propose pas sans navigateur capable, ni quand la demande n'en a pas", async () => {
+  it("dit d'ouvrir le lien ailleurs quand ce navigateur ne connaît pas les passkeys", async () => {
     const { store, link, answerPage } = await asked();
+    // Celui qu'une messagerie ouvre au-dessus de la conversation, par exemple.
+    const inApp = new MemoryPasskeys();
+    inApp.available = false;
+    expect(isClaimable((await answerPage(link, inApp)).get())).toBe(false);
     await store.addPasskey();
-    const old = new MemoryPasskeys();
-    old.available = false;
-    expect((await answerPage(link, old)).get().ways).toEqual({ passkey: false, passphrase: false });
+    const page = await answerPage(link, inApp);
+    expect(page.get().ways).toEqual({ passkey: "elsewhere", passphrase: false });
+    expect(isClaimable(page.get())).toBe(true);
   });
 
   it("dit que ce n'est pas la bonne passkey, puis accepte la bonne", async () => {
@@ -62,7 +76,8 @@ describe("revenir avec une passkey", () => {
       passkeys.refuseNext = refusal;
       requests.calls = 0;
       expect(await store.addPasskey()).toBe(false);
-      expect(store.get()).toMatchObject({ kept: false, adding: { spare: "passkey", busy: false, problem: refusal } });
+      expect(store.get().adding).toEqual({ spare: "passkey", busy: false, problem: refusal });
+      expect(hasWayBack(store.get())).toBe(false);
       expect(requests.calls).toBe(0);
     }
     store.forgetProblem();
@@ -115,7 +130,8 @@ describe("revenir avec une phrase de passe", () => {
     const { store, requests } = await asked();
     requests.calls = 0;
     expect(await store.addPassphrase("  1234567  ")).toBe(false);
-    expect(store.get()).toMatchObject({ kept: false, adding: { spare: "passphrase", busy: false, problem: "too-short" } });
+    expect(store.get().adding).toEqual({ spare: "passphrase", busy: false, problem: "too-short" });
+    expect(hasWayBack(store.get())).toBe(false);
     expect(requests.calls).toBe(0);
   });
 
@@ -129,12 +145,47 @@ describe("revenir avec une phrase de passe", () => {
       await page.claimWithPassphrase(`essai ${left}`);
       expect(page.get().claim).toEqual({ way: "passphrase", busy: false, problem: { name: "wrong-passphrase", attemptsLeft: left } });
     }
-    expect(page.get()).toMatchObject({ phase: { name: "waiting" }, ways: { passkey: true, passphrase: false } });
+    expect(page.get()).toMatchObject({ phase: { name: "waiting" }, ways: { passkey: true, passphrase: "spent" } });
     await page.claimWithPassphrase(PHRASE);
     expect(page.get().phase.name).toBe("waiting");
-    expect(requestOn(await askPage(privateLink)).spares).toEqual({ passkey: true, passphrase: false });
+    expect(requestOn(await askPage(privateLink)).spares).toEqual({ passkey: true, passphrase: "spent" });
     await page.claimWithPasskey();
     expectRecognized(page, privateLink);
+  });
+
+  it("ne dit plus que tout est prêt quand un autre a usé les essais, et laisse choisir une nouvelle phrase", async () => {
+    const { store, link, privateLink, answerPage, askPage, deposit, requests } = await asked();
+    await store.addPassphrase(PHRASE);
+    expect(hasWayBack(store.get())).toBe(true);
+    await exhaust(requests, link);
+    await store.refresh();
+    expect(hasWayBack(store.get())).toBe(false);
+    // Un onglet rechargé ne retient pas que tout était prêt : il le redemande.
+    expect(hasWayBack((await askPage(privateLink, false)).get())).toBe(false);
+
+    await store.addPassphrase("une autre, plus longue");
+    expect(hasWayBack(store.get())).toBe(true);
+    expect(hasWayBack((await askPage(privateLink, false)).get())).toBe(true);
+
+    // La réponse arrivée, il n'y a encore que cette page pour l'ouvrir.
+    await exhaust(requests, link);
+    await (await answerPage(link)).deliver(await deposit("le mot de passe du wifi"));
+    await store.refresh();
+    expect(store.get().phase.name).toBe("answered");
+    expect(hasWayBack(store.get())).toBe(false);
+  });
+
+  it("dit à qui revient que sa phrase n'ouvre plus rien, au lieu de se taire", async () => {
+    const { store, link, answerPage, deposit, requests } = await asked();
+    await store.addPassphrase(PHRASE);
+    await exhaust(requests, link);
+    const early = await answerPage(link);
+    expect(early.get()).toMatchObject({ phase: { name: "waiting" }, ways: { passkey: false, passphrase: "spent" }, claim: null });
+    expect(isClaimable(early.get())).toBe(true);
+    await early.deliver(await deposit("le mot de passe du wifi"));
+    const late = await answerPage(link);
+    expect(late.get()).toMatchObject({ phase: { name: "closed", reason: "answered" }, ways: { passphrase: "spent" } });
+    expect(isClaimable(late.get())).toBe(true);
   });
 
   it("oublie l'ancienne phrase quand on en change, essais compris", async () => {
@@ -168,7 +219,8 @@ describe("pendant qu'on revient, ou qu'on s'y prépare", () => {
     const { store, link, privateLink, answerPage, requests } = await asked();
     requests.offline = true;
     expect(await store.addPassphrase(PHRASE)).toBe(false);
-    expect(store.get()).toMatchObject({ kept: false, adding: { problem: "network" } });
+    expect(store.get().adding).toMatchObject({ problem: "network" });
+    expect(hasWayBack(store.get())).toBe(false);
     requests.offline = false;
     await store.addPassphrase(PHRASE);
     const page = await answerPage(link);
@@ -180,18 +232,18 @@ describe("pendant qu'on revient, ou qu'on s'y prépare", () => {
     expectRecognized(page, privateLink);
   });
 
-  it("ne défait pas ce qu'on vient d'ajouter quand la page redemandait au même moment", async () => {
+  it.each(["refresh", "check"] as const)("ne défait pas ce qu'on vient d'ajouter quand la page redemandait au même moment (%s)", async (question) => {
     const { store, requests } = await asked();
     // Le serveur répond avant de garder la passkey ; sa réponse n'arrive qu'après.
     const collect = requests.collect.bind(requests);
     let adding: Promise<boolean> | null = null;
     requests.collect = async (...asking) => {
       const reply = await collect(...asking);
-      adding = store.addPasskey();
+      adding ??= store.addPasskey();
       await adding;
       return reply;
     };
-    await store.refresh();
+    await store[question]();
     expect(await adding).toBe(true);
     expect(requestOn(store).spares.passkey).toBe(true);
   });

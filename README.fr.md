@@ -34,7 +34,7 @@ Côté serveur, tout tourne sur Cloudflare : un Worker, un Durable Object par s
 
 ## Demander un secret
 
-La page `/request` (`/fr/demande` en français) fait le chemin inverse : on y demande un mot de passe, au lieu d'en envoyer un. Elle donne deux liens. L'un s'envoie : il permet de répondre, une seule fois, jamais de lire la réponse. L'autre se garde : lui seul l'ouvre.
+La page `/request` (`/fr/demande` en français) fait le chemin inverse : on y demande un mot de passe, au lieu d'en envoyer un. Elle donne deux liens. L'un s'envoie : il permet de répondre, une seule fois, mais pas de lire la réponse. L'autre se garde : c'est lui qui ouvre la réponse. Une passkey ou une phrase de passe peut remplacer ce second lien : on rouvre alors celui qu'on a envoyé.
 
 La personne qui répond écrit un texte ou choisit des fichiers, sans compte et sans rien régler. Sa réponse est un secret ordinaire, effacé une fois lu, ou au bout de 7 jours. Le lien de ce secret est chiffré à son tour, pour la personne qui a demandé (HPKE, RFC 9180) : le service ne peut pas lire la réponse, et quelqu'un qui verrait passer le lien de la demande non plus.
 

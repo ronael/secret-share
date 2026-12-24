@@ -29,12 +29,12 @@ interface StoredRequest extends NewRequestRequest {
   expiresAt: number;
   gone: RequestGoneReason | null;
   passkey: string | null;
-  passphrase: { spareKey: string; tokenHash: string; attemptsLeft: number } | null;
+  passphrase: { spareKey: string; tokenHash: string; attemptsLeft: number } | "spent" | null;
 }
 
 /** Ce que tout le monde voit des moyens de revenir : le double de la phrase, lui, ne sort que contre son jeton. */
 function waysOf({ passkey, passphrase }: StoredRequest): SpareKeys {
-  return { ...(passkey === null ? {} : { passkey }), ...(passphrase === null ? {} : { passphrase: true }) };
+  return { ...(passkey === null ? {} : { passkey }), ...(passphrase === null ? {} : { passphrase: passphrase !== "spent" }) };
 }
 
 async function sha256(text: string): Promise<string> {
@@ -122,10 +122,10 @@ export class MemoryRequestServer implements RequestKeeper, SpareKeeper, AnswerDe
     const request = this.found(id);
     if ("state" in request) return request;
     const { passphrase } = request;
-    if (passphrase === null) return { state: "wrong", attemptsLeft: 0 };
+    if (passphrase === null || passphrase === "spent") return { state: "wrong", attemptsLeft: 0 };
     if ((await sha256(token)) === passphrase.tokenHash) return { state: "unlocked", spareKey: passphrase.spareKey };
     passphrase.attemptsLeft -= 1;
-    if (passphrase.attemptsLeft === 0) request.passphrase = null;
+    if (passphrase.attemptsLeft === 0) request.passphrase = "spent";
     return { state: "wrong", attemptsLeft: passphrase.attemptsLeft };
   }
 

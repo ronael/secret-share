@@ -45,7 +45,7 @@ export function legalEn(): LegalMessages {
         },
         {
           term: "Your secret request",
-          text: `It waits for an answer for ${limits.requestSeconds / DAY} days at most, or until you cancel it. The answer is a secret like any other, erased once read; the request keeps the link to it, encrypted too, for ${limits.requestSeconds / DAY} days. The server can read neither, and does not know who is asking or who answers.`,
+          text: `It waits for an answer for ${limits.requestSeconds / DAY} days at most, or until you cancel it. The answer is a secret like any other, erased once read; the request keeps the link to it, encrypted too, for ${limits.requestSeconds / DAY} days. For each way back you add, passkey or passphrase, it also keeps an encrypted copy of your private link's key, erased with it. The server can read none of this; it receives neither the passkey nor the passphrase, and does not know who is asking or who answers.`,
         },
         {
           term: `A ${limits.tombstoneSeconds / DAY}-day trace`,
@@ -61,7 +61,7 @@ export function legalEn(): LegalMessages {
         },
         {
           term: "Nothing else",
-          text: "No account, no cookie, no visitor analytics, no visit log. In your browser, the site only keeps the language you chose and, while you open a secret or wait for an answer, the link and what it takes to pick up in the same tab.",
+          text: "No account, no cookie, no visitor analytics, no visit log. In your browser, the site only keeps the language you chose, a simple mark if you used a passkey there, with nothing of the passkey itself, and, while you open a secret or wait for an answer, the link and what it takes to pick up in the same tab.",
         },
       ],
       host: "Like any host, Cloudflare sees the addresses that connect, and handles them under {policy}. It also keeps, for 30 days, a technical history used to repair the service after a failure: what the service has erased stays in it for a while, except the content of secrets.",

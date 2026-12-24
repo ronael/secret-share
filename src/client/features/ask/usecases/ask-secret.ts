@@ -17,6 +17,13 @@ import {
 import type { RequestGoneReason, SpareKeys } from "../../../../shared/protocol";
 import type { RequestKeeper } from "../ports";
 
+/** Les moyens de retrouver une demande par le lien envoyé, sans avoir gardé l'autre (prepare-return.ts). */
+export interface Spares {
+  passkey: boolean;
+  /** « spent » : après trop d'essais faux, elle n'ouvre plus rien. */
+  passphrase: boolean | "spent";
+}
+
 /** Une demande à laquelle personne n'a encore répondu. */
 export interface OpenRequest {
   /** À envoyer : il permet de répondre, une seule fois, et de rien lire. */
@@ -24,8 +31,7 @@ export interface OpenRequest {
   /** À garder pour soi : il ouvre la réponse. */
   privateLink: string;
   expiresAt: number;
-  /** Les moyens de la retrouver par le lien envoyé, sans avoir gardé l'autre (prepare-return.ts). */
-  spares: { passkey: boolean; passphrase: boolean };
+  spares: Spares;
   /** Ce que portent ces deux liens. */
   keys: { id: string; request: Bytes; owner: Bytes };
 }
@@ -33,7 +39,7 @@ export interface OpenRequest {
 export type AskReply =
   | { state: "waiting"; request: OpenRequest }
   /** Quelqu'un a répondu. `secret` : le lien du secret déposé, sans l'adresse du site. */
-  | { state: "answered"; secret: string }
+  | { state: "answered"; secret: string; spares: Spares }
   | { state: "gone"; reason: RequestGoneReason | "unknown" }
   /** Ce que garde le serveur ne se déchiffre pas avec ce lien. */
   | { state: "unreadable" };
@@ -46,6 +52,10 @@ export interface Asking {
   cancel(): Promise<AskReply>;
 }
 
+function sparesOf({ passkey, passphrase }: SpareKeys): Spares {
+  return { passkey: passkey !== undefined, passphrase: passphrase === false ? "spent" : passphrase === true };
+}
+
 /** `arrived` : la demande dont on a ouvert le lien privé ; null quand elle reste à créer. */
 export function createAsking(keeper: RequestKeeper, origin: string, arrived: RequestLink | null): Asking {
   let owned = arrived;
@@ -55,13 +65,13 @@ export function createAsking(keeper: RequestKeeper, origin: string, arrived: Req
     return { ...owned, token: (await ownerToken(owned.key)).token };
   }
 
-  function waiting(keys: OpenRequest["keys"], expiresAt: number, { passkey, passphrase }: SpareKeys): OpenRequest {
+  function waiting(keys: OpenRequest["keys"], expiresAt: number, spares: Spares): OpenRequest {
     const { id, request, owner } = keys;
     return {
       link: buildRequestLink(origin, { id, key: request }),
       privateLink: buildOwnerLink(origin, { id, key: owner }),
       expiresAt,
-      spares: { passkey: passkey !== undefined, passphrase: passphrase === true },
+      spares,
       keys,
     };
   }
@@ -72,8 +82,9 @@ export function createAsking(keeper: RequestKeeper, origin: string, arrived: Req
     if (found.state === "gone") return { state: "gone", reason: found.reason ?? "unknown" };
     try {
       const keyring = await openKeyring(key, found.keyring);
-      if (found.state === "answered") return { state: "answered", secret: linkFragment(await openAnswer(id, keyring, found.answer)) };
-      return { state: "waiting", request: waiting({ id, request: keyring.requestKey, owner: key }, found.expiresAt, found) };
+      const spares = sparesOf(found);
+      if (found.state === "answered") return { state: "answered", secret: linkFragment(await openAnswer(id, keyring, found.answer)), spares };
+      return { state: "waiting", request: waiting({ id, request: keyring.requestKey, owner: key }, found.expiresAt, spares) };
     } catch (error) {
       if (error instanceof CryptoError) return { state: "unreadable" };
       throw error;
@@ -85,7 +96,7 @@ export function createAsking(keeper: RequestKeeper, origin: string, arrived: Req
       const { sealed, requestKey, ownerKey } = await newRequest();
       const { id, expiresAt } = await keeper.create(sealed);
       owned = { id, key: ownerKey };
-      return waiting({ id, request: requestKey, owner: ownerKey }, expiresAt, {});
+      return waiting({ id, request: requestKey, owner: ownerKey }, expiresAt, sparesOf({}));
     },
 
     check,

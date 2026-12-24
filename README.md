@@ -34,7 +34,7 @@ On the server side, everything runs on Cloudflare: a Worker, one Durable Object 
 
 ## Ask for a secret
 
-The page `/request` works the other way round: you ask for a password, instead of sending one. It gives two links. One is to be sent: it lets someone answer, only once, never read the answer. The other is to be kept: it alone opens the answer.
+The page `/request` works the other way round: you ask for a password, instead of sending one. It gives two links. One is to be sent: it lets someone answer, only once, but not read the answer. The other is to be kept: it opens the answer. A passkey or a passphrase can take the place of that second link: you then open the one you sent again.
 
 Whoever answers writes a text or picks files, with no account and nothing to set. Their answer is an ordinary secret, erased once read, or after 7 days. The link of that secret is encrypted in turn, for the person who asked (HPKE, RFC 9180): the service cannot read the answer, and neither can someone who sees the link of the request go by.
 

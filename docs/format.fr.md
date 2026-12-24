@@ -193,7 +193,7 @@ Une demande attend une réponse pendant 7 jours, puis la réponse attend 7 jou
 
 Seule la première réponse est gardée. La même, renvoyée à l'octet près, est acceptée ; une autre reçoit `conflict`, et mieux vaut reprendre avec `withdraw` le secret qu'elle annonçait, puisque personne ne le lira. `collect` s'appelle autant de fois qu'on veut, et n'efface rien. `cancel` met fin à une demande qui attend encore ; une réponse déjà là y reste.
 
-`spare-key` dépose un double, à tout moment ; un nouveau remplace celui de la même sorte. Tant que la demande est là, `status` et `collect` ont deux membres de plus s'il y en a : `passkey`, qui est ce double, et `passphrase`, qui vaut `true`. `unlock` rend l'autre. Chaque jeton faux y compte, comme pour `open` : `bad-token` vient avec `attemptsLeft`, et à 0 ce double est effacé, mais pas la demande.
+`spare-key` dépose un double, à tout moment ; un nouveau remplace celui de la même sorte. Tant que la demande est là, `status` et `collect` ont deux membres de plus s'il y en a : `passkey`, qui est ce double, et `passphrase`, qui vaut `true`. `unlock` rend l'autre. Chaque jeton faux y compte, comme pour `open` : `bad-token` vient avec `attemptsLeft`, et à 0 ce double est effacé, mais pas la demande. `passphrase` vaut alors `false`, jusqu'à ce qu'un nouveau soit déposé : dites à la personne que sa phrase n'ouvre plus rien.
 
 ### Erreurs
 

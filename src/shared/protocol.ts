@@ -166,11 +166,12 @@ type RequestGoneState = { state: "gone"; reason?: RequestGoneReason };
 /**
  * Par quoi la personne qui a fait une demande peut la retrouver sans son lien privé
  * (src/crypto/spare-key.ts). `passkey` : le double de sa clé, que seule sa passkey ouvre.
- * `passphrase` : il en existe un autre, que le serveur ne donne que contre un jeton.
+ * `passphrase` : il en existe un autre, que le serveur ne donne que contre un jeton ; faux, trop de
+ * jetons faux l'ont effacé.
  */
 export interface SpareKeys {
   passkey?: string;
-  passphrase?: true;
+  passphrase?: boolean;
 }
 
 /** Ce que voit qui a reçu le lien d'une demande. `invitation` : de quoi chiffrer la réponse. */

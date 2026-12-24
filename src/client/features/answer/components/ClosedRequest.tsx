@@ -6,8 +6,8 @@ import { Heading } from "../../../design-system/Heading";
 import { Slab } from "../../../design-system/Slab";
 import { useMessages } from "../../../i18n/context";
 import { answerMessages } from "../messages";
-import type { AnswerEnd, AnswerState, AnswerStore } from "../store";
-import { isClaimable, OwnRequest } from "./OwnRequest";
+import { type AnswerEnd, type AnswerState, type AnswerStore, isClaimable } from "../store";
+import { OwnRequest } from "./OwnRequest";
 
 export interface ClosedRequestProps {
   store: AnswerStore;

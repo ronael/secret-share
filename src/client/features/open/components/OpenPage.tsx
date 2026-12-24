@@ -20,7 +20,7 @@ export interface OpenPageProps {
   store: OpenStore;
   /** C'est la réponse à sa propre demande, et non le lien que quelqu'un a envoyé. */
   asked: boolean;
-  /** Fermer cet onglet la perdrait : le lien privé de la demande n'a pas été copié. */
+  /** Fermer cet onglet la perdrait : on n'a rien d'autre pour retrouver sa demande. */
   alone: boolean;
   /** Cet écran prend la suite d'un autre, sans que la page se recharge. */
   follows: boolean;

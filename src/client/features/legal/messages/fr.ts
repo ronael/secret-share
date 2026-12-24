@@ -47,7 +47,7 @@ export function legalFr() {
         },
         {
           term: "Votre demande de secret",
-          text: `Elle attend une réponse ${limits.requestSeconds / DAY}\u00a0jours au plus, ou jusqu'à ce que vous l'annuliez. La réponse est un secret comme un autre, effacé une fois lu\u00a0; la demande en garde le lien, chiffré lui aussi, pendant ${limits.requestSeconds / DAY}\u00a0jours. Le serveur ne peut lire ni l'un ni l'autre, et ne sait ni qui demande, ni qui répond.`,
+          text: `Elle attend une réponse ${limits.requestSeconds / DAY}\u00a0jours au plus, ou jusqu'à ce que vous l'annuliez. La réponse est un secret comme un autre, effacé une fois lu\u00a0; la demande en garde le lien, chiffré lui aussi, pendant ${limits.requestSeconds / DAY}\u00a0jours. Pour chaque moyen de la retrouver que vous ajoutez, passkey ou phrase de passe, elle garde aussi une copie chiffrée de la clé de votre lien privé, effacée avec elle. Le serveur ne peut rien lire de tout cela\u00a0; il ne reçoit ni la passkey, ni la phrase, et ne sait ni qui demande, ni qui répond.`,
         },
         {
           term: `Une trace de ${limits.tombstoneSeconds / DAY}\u00a0jours`,
@@ -63,7 +63,7 @@ export function legalFr() {
         },
         {
           term: "Rien d'autre",
-          text: "Aucun compte, aucun cookie, aucune mesure d'audience, aucun journal des visites. Dans votre navigateur, le site ne garde que la langue que vous avez choisie et, le temps d'ouvrir un secret ou d'attendre une réponse, le lien et ce qu'il faut pour reprendre dans le même onglet.",
+          text: "Aucun compte, aucun cookie, aucune mesure d'audience, aucun journal des visites. Dans votre navigateur, le site ne garde que la langue que vous avez choisie, une simple marque si vous y avez utilisé une passkey, sans rien de la passkey elle-même, et, le temps d'ouvrir un secret ou d'attendre une réponse, le lien et ce qu'il faut pour reprendre dans le même onglet.",
         },
       ],
       host: "Comme tout hébergeur, Cloudflare voit les adresses qui se connectent, et les traite selon {policy}. Il garde aussi, pendant 30\u00a0jours, un historique technique qui permet de réparer le service après une panne\u00a0: ce que le service a effacé y reste donc un temps, sauf le contenu des secrets.",

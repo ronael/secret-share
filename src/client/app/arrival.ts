@@ -25,7 +25,7 @@ export interface KeptLink {
   tried: boolean;
   /** C'est la réponse à une demande faite ici. */
   asked: boolean;
-  /** Et elle ne s'ouvre que depuis cet onglet : le lien privé de la demande n'a pas été copié. */
+  /** Et elle ne s'ouvre que depuis cet onglet : on n'a rien d'autre pour retrouver sa demande. */
   alone: boolean;
 }
 
@@ -98,7 +98,7 @@ export function readArrival(visit: Visit): { arrival: Arrival; address: string |
   const { pathname, search, hash, state } = visit;
   const [, rewritten, letter] = /^\/%23(([vrsd])\d{1,3}\..*)$/i.exec(pathname) ?? [];
   if (rewritten !== undefined && letter !== undefined) {
-    // Un lien qui ne permet pas de lire n'a rien perdu en passant par le serveur : on le remet d'aplomb.
+    // Un lien qui ne suffit pas à lire sert encore, même passé par le serveur : on le remet d'aplomb.
     if (/[sd]/i.test(letter)) return { arrival: followed(`#${rewritten}`), address: `/#${rewritten}` };
     return { arrival: { kind: "exposed", link: letter.toLowerCase() === "r" ? "request" : "secret" }, address: "/" };
   }

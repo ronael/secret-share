@@ -60,7 +60,9 @@ const REQUEST = {
   write: "Secret to send",
   send: "Send the secret",
   sent: /^It is sent\./,
+  asking: "Are you the one asking?",
   own: "With my passkey",
+  waiting: /^No answer yet\./,
   arrived: /^The answer is here\./,
   open: "Open the secret",
   answered: /^Already answered\./,
@@ -379,7 +381,9 @@ async function severalFilesProblem(origin) {
 
 /**
  * Une demande de secret, de la création à la réponse. La personne qui demande n'a gardé qu'une
- * passkey : elle revient par le lien qu'elle a envoyé, où la page la reconnaît et lui ouvre la réponse.
+ * passkey : elle revient par le lien qu'elle a envoyé, où la page la reconnaît et lui ouvre la
+ * réponse. Tant qu'elle ne l'ouvre pas, l'onglet n'en retient rien : rechargé, il ne la reconnaît
+ * plus. C'est peut-être l'ordinateur d'un autre, où un onglet fermé se rouvre.
  */
 async function requestProblem(origin) {
   const secret = `e2e ${randomBytes(8).toString("hex")}`;
@@ -388,6 +392,10 @@ async function requestProblem(origin) {
   try {
     return await stage(say("demande de secret", "asking for a secret"), async () => {
       const asker = await visitor(browser);
+      const claim = async (heading) => {
+        await press(asker, REQUEST.own);
+        await asker.getByRole("heading", { name: heading }).waitFor();
+      };
       await addPasskeyKeeper(asker);
       await asker.goto(new URL(projectConfig.pages.request.en.path, origin).href);
       await press(asker, REQUEST.create);
@@ -395,15 +403,22 @@ async function requestProblem(origin) {
       await press(asker, REQUEST.addPasskey);
       await asker.getByText(REQUEST.added, { exact: true }).waitFor();
 
+      await asker.goto(link);
+      await press(asker, REQUEST.asking);
+      await claim(REQUEST.waiting);
+      await asker.reload();
+      await asker.getByRole("button", { name: REQUEST.asking, exact: true }).waitFor();
+
       const helper = await visitor(browser);
       await helper.goto(link);
       await helper.getByLabel(REQUEST.write, { exact: true }).fill(secret);
       await press(helper, REQUEST.send);
       await helper.getByRole("heading", { name: REQUEST.sent }).waitFor();
 
-      await asker.goto(link);
-      await press(asker, REQUEST.own);
-      await asker.getByRole("heading", { name: REQUEST.arrived }).waitFor();
+      await asker.reload();
+      await claim(REQUEST.arrived);
+      await asker.reload();
+      await claim(REQUEST.arrived);
       await press(asker, REQUEST.open);
       await asker.getByText(secret, { exact: true }).waitFor();
 

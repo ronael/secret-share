@@ -83,6 +83,7 @@ export function askEn(f: Format): AskMessages {
         text: "Reopen the link you sent, then type it.",
         action: "Choose",
         change: "Change",
+        spent: "Disabled after too many wrong attempts. Choose another one.",
         doneAnnouncement: "Passphrase saved.",
         name: (expiry) => `Request expiring ${expiry}`,
         label: "Your passphrase",

@@ -52,6 +52,11 @@ export interface AnswerState {
   claim: Claim | null;
 }
 
+/** Qui a fait la demande a laissé de quoi la retrouver ici ; ou il reste à lui dire pourquoi cela n'ouvre plus rien. */
+export function isClaimable({ ways, claim }: AnswerState): boolean {
+  return ways.passkey !== false || ways.passphrase !== false || claim !== null;
+}
+
 export interface AnswerStore extends Store<AnswerState> {
   /** La demande attend-elle encore ? À l'arrivée, puis à chaque « Réessayer ». */
   check(): Promise<void>;
@@ -129,7 +134,7 @@ export function createAnswerStore(actions: RequestActions | null): AnswerStore {
           return show({ name: "closed", reason: found.reason, lost: false });
         case "wrong-passphrase":
           // Au dernier essai, le serveur a effacé ce que cette phrase ouvrait : la page n'en demande plus.
-          if (found.attemptsLeft === 0) store.set((state) => ({ ...state, ways: { ...state.ways, passphrase: false } }));
+          if (found.attemptsLeft === 0) store.set((state) => ({ ...state, ways: { ...state.ways, passphrase: "spent" } }));
           return say({ name: found.state, attemptsLeft: found.attemptsLeft });
         default:
           return say({ name: found.state });

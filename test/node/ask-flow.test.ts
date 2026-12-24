@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../src/client/core/http";
 import { CONFIRM_AFTER_MS, FRESH_MS } from "../../src/client/core/watch";
 import { type AnswerStore, createAnswerStore, DELIVERY_ATTEMPTS, DELIVERY_PAUSE_MS } from "../../src/client/features/answer/store";
-import type { AskStore } from "../../src/client/features/ask/store";
+import { type AskStore, hasWayBack } from "../../src/client/features/ask/store";
 import { newRequest, parseLinkFragment, parseOwnerFragment, parseRequestFragment } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
 import { asked, hashOf, parsed, requestOn, service } from "./support/request-pages";
@@ -37,7 +37,7 @@ afterEach(() => {
 describe("demander un secret", () => {
   it("donne un lien à envoyer et un lien à garder, dont le serveur ne connaît aucune clé", async () => {
     const { store, link, privateLink, requests } = await asked();
-    expect(store.get()).toMatchObject({ fresh: true, kept: false, phase: { name: "waiting", info: { expiresAt: Date.now() + requestSeconds * 1000 } } });
+    expect(store.get()).toMatchObject({ fresh: true, copied: false, phase: { name: "waiting", info: { expiresAt: Date.now() + requestSeconds * 1000 } } });
     const toSend = parsed(parseRequestFragment(hashOf(link)));
     const toKeep = parsed(parseOwnerFragment(hashOf(privateLink)));
     expect(toKeep.id).toBe(toSend.id);
@@ -49,7 +49,7 @@ describe("demander un secret", () => {
   it("se retrouve par son lien privé, avec le même lien à envoyer", async () => {
     const { askPage, link, privateLink } = await asked();
     const back = await askPage(privateLink);
-    expect(back.get()).toMatchObject({ fresh: false, kept: true });
+    expect(back.get()).toMatchObject({ fresh: false, copied: true });
     expect(requestOn(back)).toMatchObject({ link, privateLink });
   });
 
@@ -78,8 +78,9 @@ describe("demander un secret", () => {
 
   it("n'avertit plus en quittant la page une fois le lien privé copié", async () => {
     const { store } = await asked();
+    expect(hasWayBack(store.get())).toBe(false);
     store.linkKept();
-    expect(store.get().kept).toBe(true);
+    expect(hasWayBack(store.get())).toBe(true);
   });
 
   it("s'annule en deux clics, et personne n'y répond plus", async () => {
