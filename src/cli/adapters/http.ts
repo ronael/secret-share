@@ -152,6 +152,8 @@ export class Http {
         method,
         signal: this.#options.signal,
         timeout: silenceMs,
+        // Écrit ici, sinon NODE_TLS_REJECT_UNAUTHORIZED=0, posée pour un autre outil, ferait accepter tout certificat.
+        rejectUnauthorized: true,
         headers: {
           ...headers,
           "User-Agent": `${cliConfig.command}/${cliConfig.version}`,

@@ -89,4 +89,6 @@ Un secret est un texte ou un fichier, selon ce qu'a choisi qui l'envoie. Sans `-
 
 L'outil ne collecte et ne garde rien. Il ne parle qu'à une instance du service, en HTTPS, la vôtre ou celle où mène un lien. Si ce n'est pas celle qu'il attend, il vous le dit d'abord. Son code est dans le [même dépôt](https://github.com/ronael/secret-share/tree/main/src/cli) que le site, et il chiffre avec exactement le même. `readonce --version` donne le commit d'où il vient : `pnpm build` sur ce commit redonne le même fichier, octet pour octet. Ce dont le service protège, et ce dont il ne protège pas, est écrit dans [docs/security.fr.md](https://github.com/ronael/secret-share/blob/main/docs/security.fr.md).
 
+L'outil vérifie toujours le certificat de l'instance, même si la variable `NODE_TLS_REJECT_UNAUTHORIZED` dit à Node de tout accepter. Si vous hébergez la vôtre avec un certificat signé par votre propre autorité, donnez à Node celui de cette autorité : `NODE_EXTRA_CA_CERTS=/chemin/autorite.pem`.
+
 Licence MIT.

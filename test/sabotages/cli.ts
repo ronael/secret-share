@@ -107,8 +107,16 @@ export default [
     title: "Accepte un certificat que son serveur s'est fait lui-même, pour une instance chez soi",
     breaks: "I44",
     file: "src/cli/adapters/http.ts",
-    before: "timeout: silenceMs,",
-    after: "timeout: silenceMs,\n        rejectUnauthorized: false,",
+    before: "rejectUnauthorized: true,",
+    after: "rejectUnauthorized: false,",
+    caughtBy: "test/node/cli/http.test.ts",
+  },
+  {
+    title: "Laisse Node décider des certificats qu'il accepte, comme tout programme",
+    breaks: "I44",
+    file: "src/cli/adapters/http.ts",
+    before: "        rejectUnauthorized: true,\n",
+    after: "",
     caughtBy: "test/node/cli/http.test.ts",
   },
   {

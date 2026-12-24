@@ -89,4 +89,6 @@ A secret is a text or a file, whichever its sender chose. Without `-o`, standard
 
 The tool doesn't collect or keep anything. It only talks to an instance of the service, over HTTPS, either yours or the one a link leads to. If that is not the one it expects, it tells you first. Its source is in the [same repository](https://github.com/ronael/secret-share/tree/main/src/cli) as the site, and it encrypts with the very same code. `readonce --version` gives the commit it was built from: `pnpm build` on that commit gives back the same file, byte for byte. What the service protects against, and what it does not, is written in [docs/security.md](https://github.com/ronael/secret-share/blob/main/docs/security.md).
 
+The tool always checks the instance's certificate, even if the `NODE_TLS_REJECT_UNAUTHORIZED` variable tells Node to accept any. If you host your own with a certificate signed by your own authority, give Node that authority's certificate: `NODE_EXTRA_CA_CERTS=/path/to/authority.pem`.
+
 MIT license.
