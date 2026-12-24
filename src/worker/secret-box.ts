@@ -154,6 +154,16 @@ const CREATE_WINDOW_MS = 5 * 60 * 1000;
 /** Clé du seul enregistrement d'un secret. */
 export const RECORD_KEY = "record";
 
+/**
+ * Ce que répond R2. S'il échoue, il ne reste de son erreur que le genre, sans message ni cause : elle peut
+ * nommer la clé du contenu, donc l'identifiant du secret, et ce que lance un objet entre dans les journaux.
+ */
+function fromR2<T>(answer: Promise<T>): Promise<T> {
+  return answer.catch((error: unknown) => {
+    throw new Error(`R2 : ${error instanceof Error ? error.name : "inconnue"}`);
+  });
+}
+
 /** À l'échéance : expiré s'il attendait encore, ouvert s'il l'était déjà ; rien à dire d'un envoi inachevé. */
 function reasonAtDeadline(record: LiveRecord): Ending | null {
   if (record.state === "ready") return "expired";
@@ -193,7 +203,7 @@ export class SecretBox extends DurableObject<Env> {
     this.save({ state: "creating", kind: "text", key, deadline });
     await this.ctx.storage.setAlarm(deadline);
     try {
-      await this.env.BLOBS.put(key, input.ciphertext);
+      await fromR2(this.env.BLOBS.put(key, input.ciphertext));
     } catch (error) {
       await this.destroy({ key, uploadId: null });
       throw error;
@@ -240,7 +250,7 @@ export class SecretBox extends DurableObject<Env> {
     await this.ctx.storage.setAlarm(deadline);
     let uploadId: string;
     try {
-      uploadId = (await this.env.BLOBS.createMultipartUpload(key)).uploadId;
+      uploadId = (await fromR2(this.env.BLOBS.createMultipartUpload(key))).uploadId;
     } catch (error) {
       await this.destroy({ key, uploadId: null });
       throw error;
@@ -394,8 +404,8 @@ export class SecretBox extends DurableObject<Env> {
   private async readText(record: ReadyRecord | OpenedRecord): Promise<Uint8Array | null> {
     // Sans rien attendre depuis la lecture de cet état : écrit plus tard, il refermerait un secret ouvert entre-temps.
     if (record.state === "ready") this.save(record);
-    const object = await this.env.BLOBS.get(record.key);
-    return object === null ? null : new Uint8Array(await object.arrayBuffer());
+    const object = await fromR2(this.env.BLOBS.get(record.key));
+    return object === null ? null : new Uint8Array(await fromR2(object.arrayBuffer()));
   }
 
   /** Un jeton faux coûte un essai ; au dernier, le secret s'efface. */
@@ -594,7 +604,7 @@ export class SecretBox extends DurableObject<Env> {
         // Envoi déjà terminé ou abandonné : l'effacement ci-dessous suffit.
       }
     }
-    await this.env.BLOBS.delete(cleanup.key);
+    await fromR2(this.env.BLOBS.delete(cleanup.key));
   }
 
   /** Le secret, ou null s'il n'y en a pas. Lire n'écrit rien, même la première fois. */

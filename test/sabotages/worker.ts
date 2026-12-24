@@ -542,6 +542,22 @@ export default [
     caughtBy: "test/worker/failures.test.ts",
   },
   {
+    title: "Laisse sortir de l'objet l'erreur de R2 avec sa cause, comme le veut l'usage",
+    breaks: "G2",
+    file: "src/worker/secret-box.ts",
+    before: `error.name : "inconnue"}\`);`,
+    after: `error.name : "inconnue"}\`, { cause: error });`,
+    caughtBy: "test/worker/failures.test.ts",
+  },
+  {
+    title: "Demande le texte à R2 directement, pour que le journal dise quelle clé a manqué",
+    breaks: "G2",
+    file: "src/worker/secret-box.ts",
+    before: "await fromR2(this.env.BLOBS.get(record.key))",
+    after: "await this.env.BLOBS.get(record.key)",
+    caughtBy: "test/worker/failures.test.ts",
+  },
+  {
     title: "Rallume les journaux par requête, pour comprendre une panne en production",
     breaks: "G2",
     file: "wrangler.jsonc",

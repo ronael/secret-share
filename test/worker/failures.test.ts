@@ -2,7 +2,7 @@
  * Les erreurs du service : comptées pour le tableau de bord, selon ce que voulait le visiteur, sans
  * rien qui dise qui, ni quel secret, et sans jamais aggraver la panne qu'elles racontent.
  */
-import { createExecutionContext, listDurableObjectIds, runInDurableObject } from "cloudflare:test";
+import { createExecutionContext, listDurableObjectIds, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { newRequest } from "../../src/crypto";
@@ -19,11 +19,15 @@ import {
   type CallInit,
   type CallResult,
   createTextSecret,
+  expireNow,
+  inside,
   LOCAL,
   openSecret,
   postJson,
   randomToken,
+  refuseWrites,
   REMOTE,
+  replaceStorage,
   storedRecord,
   storedState,
   stubFor,
@@ -219,5 +223,28 @@ describe("erreurs du service", () => {
     await breakStorage(secret.id, "get");
     await unavailable(postJson("/api/open", { token: secret.token, readerToken: randomToken() }, { id: secret.id, base: REMOTE }));
     expect(logged.mock.calls).toEqual([["Erreur inattendue (open)", "Error"]]);
+  });
+
+  it("ne sortent d'un objet qu'avec leur genre : le message de R2 peut contenir l'identifiant du secret", async () => {
+    // Ce que lance un objet entre tel quel dans les journaux de Cloudflare.
+    const [text, file] = [newSecretId(), newSecretId()];
+    const [sealed, cut, expired] = [await createTextSecret("à ouvrir"), await createTextSecret("coupé en route"), await createTextSecret("échu")];
+    await expireNow(expired.id);
+    await refuseWrites(expired.id);
+    const named = (id: string) => () => Promise.reject(new TypeError(`${id} : R2 ne répond pas`));
+    for (const id of [text, file, sealed.id, expired.id]) await replaceStorage(id, { put: named(id), get: named(id), delete: named(id), createMultipartUpload: named(id) });
+    await replaceStorage(cut.id, { get: () => Promise.resolve({ arrayBuffer: named(cut.id) }) });
+    const common = { tokenHash: randomToken(), followHash: null, ttlSeconds: 3600 };
+    const asks = [
+      () => inside(text, (box) => box.createText({ id: text, ...common, ciphertext: new Uint8Array(TEXT_CIPHERTEXT_BYTES) })),
+      () => inside(file, (box) => box.createFile({ id: file, ...common, size: ENCRYPTED_RECORD_BYTES, partCount: 1 })),
+      () => inside(sealed.id, (box) => box.open(sealed.token, randomToken())),
+      () => inside(cut.id, (box) => box.open(cut.token, randomToken())),
+      () => runDurableObjectAlarm(stubFor(expired.id)),
+    ];
+    for (const ask of asks) {
+      const thrown = await ask().then(() => null, (error: Error) => error);
+      expect([thrown?.message, thrown?.cause]).toEqual(["R2 : TypeError", undefined]);
+    }
   });
 });
