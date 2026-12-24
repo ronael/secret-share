@@ -163,6 +163,11 @@ describe("revenir avec une phrase de passe", () => {
     // Un onglet rechargé ne retient pas que tout était prêt : il le redemande.
     expect(hasWayBack((await askPage(privateLink, false)).get())).toBe(false);
 
+    // La même ne regagne pas ses essais : la page dit d'en choisir une autre, et non que le service a un problème.
+    expect(await store.addPassphrase(PHRASE)).toBe(false);
+    expect(store.get().adding).toEqual({ spare: "passphrase", busy: false, problem: "used-up" });
+    expect(hasWayBack(store.get())).toBe(false);
+
     await store.addPassphrase("une autre, plus longue");
     expect(hasWayBack(store.get())).toBe(true);
     expect(hasWayBack((await askPage(privateLink, false)).get())).toBe(true);

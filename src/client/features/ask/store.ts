@@ -1,5 +1,6 @@
 import type { RequestGoneReason } from "../../../shared/protocol";
 import { type CreationProblem, creationProblem } from "../../core/creation-problem";
+import { ApiError } from "../../core/http";
 import { PasskeyError, type PasskeyRefusal } from "../../core/passkey";
 import { createStore, type Readable, type Store } from "../../core/store";
 import { CHECKING, type Waiting as WaitingFor, watch, type WatchPhase, type WatchProblem, watchProblem, type WatchReply } from "../../core/watch";
@@ -37,7 +38,8 @@ export type AskPhase = WatchPhase<OpenRequest, Start | Answered | AskEnd>;
 
 /** Un moyen de retrouver la demande par le lien envoyé, sans avoir gardé le lien privé. */
 export type Spare = keyof Spares;
-export type SpareProblem = WatchProblem | PasskeyRefusal | "too-short";
+/** « used-up » : cette phrase a usé ses essais, et le serveur ne lui en rend pas. */
+export type SpareProblem = WatchProblem | PasskeyRefusal | "too-short" | "used-up";
 
 /** Le moyen qu'on ajoute ; `problem` : pourquoi le dernier essai n'a pas abouti. */
 export interface Adding {
@@ -187,7 +189,9 @@ export function createAskStore({ asking, returning }: AskActions, arrival: "star
       store.set((state) => ({ ...state, adding: null, phase: withSpare(state.phase, spare) }));
       return true;
     } catch (error) {
-      return say(error instanceof PasskeyError ? error.refusal : watchProblem(error));
+      if (error instanceof PasskeyError) return say(error.refusal);
+      const refused = spare === "passphrase" && error instanceof ApiError && error.code === "conflict";
+      return say(refused ? "used-up" : watchProblem(error));
     }
   }
 

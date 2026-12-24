@@ -140,6 +140,8 @@ export function askFr(f: Format) {
             return "Cet appareil ne le permet pas. Choisissez un autre moyen.";
           case "too-short":
             return `Elle est trop courte et se devinerait vite. Mettez au moins ${crypto.passphraseAdvisedLength}\u00a0caractères.`;
+          case "used-up":
+            return "Cette phrase ne peut plus servir. Choisissez-\u2060en une autre.";
           default:
             return watched(problem);
         }

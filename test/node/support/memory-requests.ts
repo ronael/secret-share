@@ -29,12 +29,13 @@ interface StoredRequest extends NewRequestRequest {
   expiresAt: number;
   gone: RequestGoneReason | null;
   passkey: string | null;
-  passphrase: { spareKey: string; tokenHash: string; attemptsLeft: number } | "spent" | null;
+  /** Sans double, ses essais sont épuisés. */
+  passphrase: { spareKey: string | null; tokenHash: string; attemptsLeft: number } | null;
 }
 
 /** Ce que tout le monde voit des moyens de revenir : le double de la phrase, lui, ne sort que contre son jeton. */
 function waysOf({ passkey, passphrase }: StoredRequest): SpareKeys {
-  return { ...(passkey === null ? {} : { passkey }), ...(passphrase === null ? {} : { passphrase: passphrase !== "spent" }) };
+  return { ...(passkey === null ? {} : { passkey }), ...(passphrase === null ? {} : { passphrase: passphrase.spareKey !== null }) };
 }
 
 async function sha256(text: string): Promise<string> {
@@ -117,7 +118,9 @@ export class MemoryRequestServer implements RequestKeeper, SpareKeeper, AnswerDe
     if ((await sha256(spare.token)) !== request.ownerHash) throw new ApiError("bad-token", 403);
     const { spareKey } = spare;
     if (spare.kind === "passkey") request.passkey = spareKey;
-    else request.passphrase = { spareKey, tokenHash: spare.tokenHash, attemptsLeft: projectConfig.limits.openAttempts };
+    // La même phrase ne regagne aucun essai, et une fois bloquée, elle ne revient pas.
+    else if (request.passphrase?.tokenHash !== spare.tokenHash) request.passphrase = { spareKey, tokenHash: spare.tokenHash, attemptsLeft: projectConfig.limits.openAttempts };
+    else if (request.passphrase.spareKey === null) throw new ApiError("conflict", 409);
     return { state: "kept" };
   }
 
@@ -126,10 +129,10 @@ export class MemoryRequestServer implements RequestKeeper, SpareKeeper, AnswerDe
     const request = this.found(id);
     if ("state" in request) return request;
     const { passphrase } = request;
-    if (passphrase === null || passphrase === "spent") return { state: "wrong", attemptsLeft: 0 };
+    if (passphrase === null || passphrase.spareKey === null) return { state: "wrong", attemptsLeft: 0 };
     if ((await sha256(token)) === passphrase.tokenHash) return { state: "unlocked", spareKey: passphrase.spareKey };
     passphrase.attemptsLeft -= 1;
-    if (passphrase.attemptsLeft === 0) request.passphrase = "spent";
+    if (passphrase.attemptsLeft === 0) passphrase.spareKey = null;
     return { state: "wrong", attemptsLeft: passphrase.attemptsLeft };
   }
 

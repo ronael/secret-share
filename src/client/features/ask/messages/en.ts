@@ -128,6 +128,8 @@ export function askEn(f: Format): AskMessages {
             return "This device doesn't allow it. Choose another way.";
           case "too-short":
             return `It's too short and easy to guess. Use at least ${crypto.passphraseAdvisedLength} characters.`;
+          case "used-up":
+            return "This passphrase can no longer be used. Choose another one.";
           default:
             return watched(problem);
         }
