@@ -1,7 +1,17 @@
 import { useLayoutEffect } from "react";
 
-/** Un téléphone, tenu droit ou couché : une seule fenêtre à l'écran, à la différence d'une tablette. */
-const PHONE = "(pointer: coarse) and (max-width: 30rem), (pointer: coarse) and (max-height: 30rem)";
+/** Le petit côté d'un écran de téléphone, en pixels CSS. Une tablette commence bien au-dessus, vers 600. */
+const PHONE_SIDE_MAX = 480;
+
+/**
+ * Un téléphone, tenu droit ou couché : une seule fenêtre à l'écran, à la différence d'une tablette. On le
+ * reconnaît à la taille de l'écran, et non de la page : elle s'élargit quand on la dézoome, et rétrécit sur
+ * une tablette que deux applications se partagent.
+ */
+function isPhone(): boolean {
+  const { width, height } = window.screen;
+  return window.matchMedia("(pointer: coarse)").matches && Math.min(width, height) <= PHONE_SIDE_MAX;
+}
 
 /**
  * Appelle `onLeave` dès que la page n'est plus à l'écran : autre onglet, autre application,
@@ -14,13 +24,14 @@ const PHONE = "(pointer: coarse) and (max-width: 30rem), (pointer: coarse) and (
 export function useLeaving(active: boolean, onLeave: () => void): void {
   useLayoutEffect(() => {
     if (!active) return;
+    const phone = isPhone();
     const check = () => {
-      if (document.hidden) onLeave();
+      if (document.hidden || (phone && !document.hasFocus())) onLeave();
     };
-    // La page a pu être quittée avant même que le contenu n'arrive.
+    // La page a pu être quittée, ou la barre d'adresse touchée, avant même que le contenu n'arrive.
     check();
     document.addEventListener("visibilitychange", check);
-    if (window.matchMedia(PHONE).matches) window.addEventListener("blur", onLeave);
+    if (phone) window.addEventListener("blur", onLeave);
     return () => {
       document.removeEventListener("visibilitychange", check);
       window.removeEventListener("blur", onLeave);

@@ -56,8 +56,12 @@ export function mount(container: HTMLElement, { routes, locale, preferred }: Mou
 
   // « Retour » ne doit pas remontrer un secret à la personne suivante. Même servie sans
   // cache, Safari garde la page telle qu'on l'a quittée, et la réaffiche le temps de la
-  // recharger : on la vide en partant.
-  window.addEventListener("pagehide", () => root.unmount());
+  // recharger : on la vide en partant. Sans attendre React, qui plante si une extension en a
+  // déplacé des morceaux ; hors de la page, l'écran ne se reconstruit plus.
+  window.addEventListener("pagehide", () => {
+    document.body.replaceChildren();
+    root.unmount();
+  });
   window.addEventListener("pageshow", (event) => {
     if (event.persisted) window.location.reload();
   });

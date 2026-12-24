@@ -8,7 +8,7 @@ import { crc32 } from "node:zlib";
 export interface ZippedFile {
   name: string;
   content: Buffer;
-  /** L'heure locale écrite dans l'archive. */
+  /** La date écrite dans l'archive, qui ne dit pas de quel fuseau : lue comme une date d'ici. */
   modified: Date;
 }
 

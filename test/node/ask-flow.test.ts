@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../src/client/core/http";
 import { CONFIRM_AFTER_MS, FRESH_MS } from "../../src/client/core/watch";
 import { type AnswerStore, createAnswerStore, DELIVERY_ATTEMPTS, DELIVERY_PAUSE_MS } from "../../src/client/features/answer/store";
-import { type AskStore, hasWayBack } from "../../src/client/features/ask/store";
+import { type AskStore, hasWayBack, whenAnswered } from "../../src/client/features/ask/store";
 import { newRequest, parseLinkFragment, parseOwnerFragment, parseRequestFragment } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
 import { asked, hashOf, parsed, requestOn, service } from "./support/request-pages";
@@ -51,6 +51,14 @@ describe("demander un secret", () => {
     const back = await askPage(privateLink);
     expect(back.get()).toMatchObject({ fresh: false, copied: true });
     expect(requestOn(back)).toMatchObject({ link, privateLink });
+  });
+
+  it("sait si l'on est venu par le lien privé, que quelqu'un d'autre a pu donner, ou si la demande est de cet onglet", async () => {
+    const { store, askPage, privateLink } = await asked();
+    expect((await askPage(privateLink)).get().byPrivateLink).toBe(true);
+    // Créée ici, puis retrouvée par l'onglet, lien privé copié ou non.
+    expect(store.get().byPrivateLink).toBe(false);
+    for (const copied of [true, false]) expect((await askPage(privateLink, copied)).get()).toMatchObject({ byPrivateLink: false, copied });
   });
 
   it("rend la réponse à qui l'attend, et le secret s'ouvre", async () => {
@@ -288,6 +296,26 @@ describe("répondre à une demande", () => {
 });
 
 describe("attendre la réponse", () => {
+  it("ne l'ouvre qu'une fois, même si une phrase de passe finit de s'enregistrer après elle", async () => {
+    const { store, link, answerPage, deposit, requests } = await asked();
+    const opened: string[] = [];
+    whenAnswered(store, ({ secret }) => opened.push(secret));
+    const keep = requests.keepSpareKey.bind(requests);
+    let answerNow = () => {};
+    const slow = new Promise<void>((resolve) => (answerNow = resolve));
+    const saving = vi.spyOn(requests, "keepSpareKey").mockImplementationOnce((...spare) => slow.then(() => keep(...spare)));
+    const added = store.addPassphrase("quatre mots tirés au hasard");
+    await vi.waitFor(() => expect(saving).toHaveBeenCalled());
+
+    await (await answerPage(link)).deliver(await deposit("le vrai secret"));
+    await store.check();
+    expect(opened).toHaveLength(1);
+    answerNow();
+    expect(await added).toBe(true);
+    // Ouverte de nouveau, la réponse déjà lue laisserait place à « déjà ouvert ».
+    expect(opened).toHaveLength(1);
+  });
+
   it("redemande en revenant sur l'onglet, sans insister si la réponse est fraîche", async () => {
     const { store, requests } = await asked();
     requests.calls = 0;

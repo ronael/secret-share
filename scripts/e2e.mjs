@@ -74,8 +74,11 @@ const REQUEST = {
   asking: "Is this your request?",
   own: "Open with my passkey",
   waiting: /^No answer yet\./,
+  given: /^This private link lets you read the answer\. If someone gave it to you/,
+  another: "Create a new request",
   arrived: /^The answer is here\./,
   open: "Open the secret",
+  failed: /^The server isn't responding\./,
   text: /^Here's the secret\./,
   answered: /^This link has been used to send an answer/,
 };
@@ -142,9 +145,19 @@ function setAway(away) {
   document.dispatchEvent(new Event("visibilitychange"));
 }
 
-/** Dans la page : on la quitte, et le navigateur la garde telle quelle pour « Retour ». Rend ce qu'il en remontrerait. */
-function leaveForGood() {
+/**
+ * Dans la page : une extension en a mis tout l'écran dans un cadre à elle, puis on la quitte, et le navigateur
+ * la garde telle quelle pour « Retour ». Rend ce qu'il en remontrerait, une fois passé le temps de la reconstruire.
+ */
+async function leaveForGood() {
+  const [shown] = document.getElementById("app").children;
+  const frame = document.createElement("div");
+  shown.replaceWith(frame);
+  frame.append(shown);
+  // React ne trouve plus ce qu'il doit retirer, et le signale : c'est attendu.
+  window.addEventListener("error", (event) => event.preventDefault());
   window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+  await new Promise((resolve) => setTimeout(resolve, 500));
   return document.body.textContent.trim();
 }
 
@@ -575,8 +588,8 @@ async function longTextProblem(origin) {
 }
 
 /**
- * Un texte et sa phrase de passe. Sur un téléphone, la page se méfie davantage : copier le texte le
- * masque, et toucher la barre d'adresse aussi.
+ * Un texte et sa phrase de passe. Sur un téléphone, même dézoomé, la page se méfie davantage : copier le
+ * texte le masque, et toucher la barre d'adresse aussi, avant comme après son arrivée.
  */
 async function readTextOnPhone(sender, reader, origin) {
   const [login, password, phrase] = ["marie", "sesame", "phrase"].map(secretWord);
@@ -599,8 +612,12 @@ async function readTextOnPhone(sender, reader, origin) {
   await expectTraces(reader, "history.state");
   // La confirmation du serveur se perd en route.
   await reader.route("**/api/received", (route) => route.abort());
+  await reader.evaluate(() => (document.hasFocus = () => false));
   await press(reader, FILES.open);
   await expectNotErased(reader, REQUEST.text);
+  await expectGone(reader);
+  await reader.evaluate(() => delete document.hasFocus);
+  await press(reader, READING.show);
   await reader.getByRole("button", { name: READING.line }).last().waitFor();
   await expectTraces(reader);
   for (const leave of [() => press(reader, READING.copy), () => reader.evaluate(() => window.dispatchEvent(new Event("blur")))]) {
@@ -635,6 +652,7 @@ async function readTrapOnPhone(sender, reader, folder) {
   await expectTraces(sender);
 
   // Collé dans le même onglet, un autre lien ne change que la fin de l'adresse : la page doit la relire, et l'en retirer.
+  await reader.setViewportSize(PHONE);
   await reader.goto(link);
   await press(reader, FILES.open);
   for (const warning of [reader.getByText(READING.risky), reader.getByText(extension, { exact: true })]) {
@@ -649,7 +667,8 @@ async function phoneProblem(origin) {
   const browser = await openBrowser();
   try {
     const sender = await visitor(browser);
-    const phone = await browser.newContext({ locale: "en-US", viewport: PHONE, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+    const zoomedOut = { width: 2 * PHONE.width, height: 2 * PHONE.height };
+    const phone = await browser.newContext({ locale: "en-US", viewport: zoomedOut, screen: PHONE, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
     await phone.grantPermissions(["clipboard-write"], { origin });
     const reader = await phone.newPage();
     return (
@@ -660,6 +679,22 @@ async function phoneProblem(origin) {
     await browser.close();
     await rm(folder, { recursive: true, force: true });
   }
+}
+
+/**
+ * Une personne ouvre, sur un téléphone, le lien privé d'une demande. Si quelqu'un le lui a donné, il lirait
+ * aussi la réponse : la page le dit avant de montrer quoi envoyer, même rechargée, et mène à une demande à soi.
+ */
+async function openGivenLink(page, privateLink) {
+  const caution = page.getByText(REQUEST.given);
+  await page.setViewportSize(PHONE);
+  await page.goto(privateLink);
+  await caution.evaluate(untilInSight, say("l'avertissement reste hors de l'écran", "the warning stays off screen"));
+  await page.reload();
+  await caution.waitFor();
+  await page.getByRole("link", { name: REQUEST.another, exact: true }).click();
+  await page.getByRole("button", { name: REQUEST.create, exact: true }).waitFor();
+  await expectTraces(page);
 }
 
 /**
@@ -686,11 +721,14 @@ async function requestProblem(origin) {
       const link = await linkShownBy(asker, "d");
       await asker.evaluate(refuseCopy);
       await asker.getByRole("group", { name: REQUEST.privateLink }).getByRole("button").click();
-      await linkShownBy(asker, "r");
+      await openGivenLink(await visitor(browser), await linkShownBy(asker, "r"));
       await press(asker, REQUEST.addPasskey);
       await asker.getByText(REQUEST.added, { exact: true }).waitFor();
       // Le temps d'attendre, l'onglet garde le lien privé dans son état, et nulle part ailleurs.
       await expectTraces(asker, "history.state");
+      await asker.reload();
+      await linkShownBy(asker, "d");
+      if ((await asker.getByText(REQUEST.given).count()) > 0) throw new Error(say("la page met en garde contre sa propre demande", "the page warns about one's own request"));
 
       await asker.goto(link);
       await press(asker, REQUEST.asking);
@@ -715,6 +753,21 @@ async function requestProblem(origin) {
       await asker.reload();
       await claim(REQUEST.arrived);
       await expectTraces(asker);
+      await asker.reload();
+      await claim(REQUEST.arrived);
+      // Le temps d'ouvrir, l'onglet garde de quoi reprendre. Rechargé, ou l'ouverture manquée, il n'a plus que le lien envoyé.
+      await asker.route("**/api/open", () => undefined);
+      await press(asker, REQUEST.open);
+      await expectTraces(asker, "history.state");
+      await asker.reload();
+      await asker.getByRole("heading", { name: REQUEST.arrived }).waitFor();
+      await expectTraces(asker);
+      await asker.unroute("**/api/open");
+      await asker.route("**/api/open", (route) => route.abort());
+      await press(asker, REQUEST.open);
+      await asker.getByText(REQUEST.failed).waitFor();
+      await expectTraces(asker);
+      await asker.unroute("**/api/open");
       await asker.reload();
       await claim(REQUEST.arrived);
       // Partie avant que le texte n'arrive, elle ne le trouve pas affiché en revenant ; repartie, il se masque encore.

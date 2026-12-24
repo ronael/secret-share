@@ -21,7 +21,7 @@ const requestPage = projectConfig.pages.request.fr.path;
 describe("un lien suivi", () => {
   it("un lien qui permet de lire quitte aussitôt la barre d'adresse", () => {
     expect(readArrival(visit({ hash: LINKS.secret }))).toEqual({ arrival: { kind: "secret", fragment: LINKS.secret, kept: null }, address: "/" });
-    expect(readArrival(visit({ hash: LINKS.owner }))).toEqual({ arrival: { kind: "request", fragment: LINKS.owner, copied: true }, address: "/" });
+    expect(readArrival(visit({ hash: LINKS.owner }))).toEqual({ arrival: { kind: "request", fragment: LINKS.owner, copied: true, byPrivateLink: true }, address: "/" });
   });
 
   it("un lien qui ne permet pas de lire y reste : la page se recharge et se garde en favori", () => {
@@ -59,18 +59,29 @@ describe("un lien récrit par une application, « # » devenu « %23 »", () => 
 });
 
 describe("une page rechargée", () => {
-  const link: KeptLink = { link: LINKS.secret, reader: newReaderToken(), tried: true, asked: true, alone: true };
-  const request: KeptRequest = { request: LINKS.owner, copied: false };
+  const link: KeptLink = { link: LINKS.secret, reader: newReaderToken(), tried: true, asked: true, alone: true, sentLink: LINKS.request };
+  const request: KeptRequest = { request: LINKS.owner, copied: false, byPrivateLink: false };
 
   it("reprend le secret là où il en était, avec le même jeton de lecture", () => {
     expect(readArrival(visit({ state: link, resuming: true }))).toEqual({ arrival: { kind: "secret", fragment: LINKS.secret, kept: link }, address: null });
+    // Un onglet ouvert avant une mise à jour ne dit pas par quel lien on était revenu.
+    const { sentLink, ...older } = link;
+    expect(sentLink).toBe(LINKS.request);
+    expect(readArrival(visit({ state: older, resuming: true })).arrival).toMatchObject({ kind: "secret", kept: { ...older, sentLink: null } });
   });
 
   it("retrouve la demande, et sait encore si son lien privé avait été copié", () => {
     expect(readArrival(visit({ pathname: requestPage, state: request, resuming: true }))).toEqual({
-      arrival: { kind: "request", fragment: LINKS.owner, copied: false },
+      arrival: { kind: "request", fragment: LINKS.owner, copied: false, byPrivateLink: false },
       address: null,
     });
+  });
+
+  it("se souvient qu'on est venu par le lien privé d'une demande : elle est peut-être celle d'un autre", () => {
+    const given: KeptRequest = { ...request, copied: true, byPrivateLink: true };
+    expect(readArrival(visit({ pathname: requestPage, state: given, resuming: true })).arrival).toMatchObject({ kind: "request", copied: true, byPrivateLink: true });
+    // Un onglet ouvert avant une mise à jour ne le dit pas.
+    expect(readArrival(visit({ pathname: requestPage, state: { request: LINKS.owner, copied: true }, resuming: true })).arrival).toMatchObject({ kind: "request", byPrivateLink: false });
   });
 
   it("une nouvelle visite à la même adresse veut la page, pas ce qu'on y faisait : Chrome garde pourtant l'état", () => {

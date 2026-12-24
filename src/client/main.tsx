@@ -24,7 +24,7 @@ import { createRecovering } from "./features/answer/usecases/recover-request";
 import { BrowserPasskeys } from "./features/ask/adapters/browser-passkeys";
 import { HttpRequestKeeper } from "./features/ask/adapters/http-request-keeper";
 import { askMessages } from "./features/ask/messages";
-import { type AskActions, createAskStore, hasWayBack } from "./features/ask/store";
+import { type AskActions, createAskStore, whenAnswered } from "./features/ask/store";
 import { createAsking } from "./features/ask/usecases/ask-secret";
 import { createReturning } from "./features/ask/usecases/prepare-return";
 import { HttpSecretUploader } from "./features/create/adapters/http-uploader";
@@ -59,14 +59,14 @@ if (address !== null) window.history.replaceState(null, "", address);
 
 /** Ce que l'onglet retrouvera s'il est rechargé, à cette adresse ; sans `at`, celle où il est. */
 const keep = (state: KeptLink | KeptRequest, at?: string) => window.history.replaceState(state, "", at);
-const forget = () => window.history.replaceState(null, "");
+const forget = (at?: string) => window.history.replaceState(null, "", at);
 
 /**
- * On est venu par le lien d'une demande. Si c'est la sienne, qu'une passkey ou une phrase de passe a
- * fait retrouver, l'onglet ne retient rien de plus que ce lien, jusqu'à ce qu'on ouvre la réponse :
+ * Le lien d'une demande, si c'est par lui qu'on est venu. Quand cette demande est la sienne, qu'une passkey
+ * ou une phrase de passe a fait retrouver, l'onglet ne retient que lui, sauf le temps que la réponse arrive :
  * on est peut-être chez quelqu'un d'autre, où un onglet fermé se rouvre, et où « Retour » y ramène.
  */
-const bySentLink = arrival.kind === "answer";
+const sentLink = arrival.kind === "answer" ? arrival.fragment : null;
 
 // Un autre lien collé dans cet onglet ne change que le fragment : le navigateur
 // ne recharge pas la page. On la recharge pour le lire et le retirer pareil.
@@ -134,7 +134,7 @@ function openSecret(fragment: string, state: Omit<KeptLink, "link">): Route {
     return { name: "open", store: createOpenStore({ name: "invalid-link", reason }, false), asked, alone: false };
   }
   const kept: KeptLink = { ...state, link: fragment };
-  if (!(asked && bySentLink)) keep(kept, projectConfig.paths.open);
+  if (state.sentLink === null) keep(kept, projectConfig.paths.open);
   const fetcher = new HttpSecretFetcher();
   const unseal = createUnsealer(fetcher, link, { readerToken: reader, onReceived: forget });
   const store = createOpenStore(
@@ -145,9 +145,12 @@ function openSecret(fragment: string, state: Omit<KeptLink, "link">): Route {
     link.hasPassphrase,
     { peek: () => peekSecret(fetcher, link), resumed: tried },
   );
-  // Une fin (déjà ouvert, expiré, refusé) n'a plus rien à reprendre.
   store.subscribe(({ phase }) => {
+    // Une fin (déjà ouvert, expiré, refusé) n'a plus rien à reprendre.
     if (phase.name === "gone" || phase.name === "corrupt" || phase.name === "invalid-link") forget();
+    // Revenu par le lien envoyé, l'onglet n'a de nouveau que lui dès que plus rien n'arrive. Après un essai
+    // manqué, cette page peut recommencer ; rouverte par quelqu'un d'autre, elle ne le pourrait plus.
+    if (state.sentLink !== null && phase.name !== "opening" && phase.name !== "file-downloading") forget(state.sentLink);
   });
   // Un lien déjà ouvert ou expiré le dit dès l'arrivée, sans attendre un clic.
   void store.check();
@@ -171,21 +174,22 @@ function askActions(link: OwnerLink | null): AskActions {
 }
 
 /** Demander un secret. `returning` : le lien privé d'une demande déjà faite. */
-function askSecret(returning: { fragment: string; copied: boolean } | null): AskRoute {
+function askSecret(returning: { fragment: string; copied: boolean; byPrivateLink: boolean } | null): AskRoute {
   const link = returning === null ? null : parseOwnerFragment(returning.fragment);
   const actions = askActions(link);
   if (returning === null) return waitForAnswer(remembered(createAskStore(actions, "start")));
   if (link === null) return { name: "ask", store: createAskStore(actions, "damaged") };
-  keep({ request: returning.fragment, copied: returning.copied });
-  const store = remembered(createAskStore(actions, "return", returning.copied));
+  const { fragment: request, copied, byPrivateLink } = returning;
+  keep({ request, copied, byPrivateLink });
+  const store = remembered(createAskStore(actions, byPrivateLink ? "link" : "return", copied));
   void store.check();
   return waitForAnswer(store);
 }
 
 /** Tant qu'on attend, l'onglet se souvient de la demande : rechargé, il la retrouve. */
 function remembered(store: AskRoute["store"]): AskRoute["store"] {
-  store.subscribe(({ phase, copied }) => {
-    if (phase.name === "waiting") keep({ request: new URL(phase.info.privateLink).hash, copied });
+  store.subscribe(({ phase, copied, byPrivateLink }) => {
+    if (phase.name === "waiting") keep({ request: new URL(phase.info.privateLink).hash, copied, byPrivateLink });
     if (phase.name === "gone" || phase.name === "unreadable") forget();
   });
   return store;
@@ -193,17 +197,14 @@ function remembered(store: AskRoute["store"]): AskRoute["store"] {
 
 /** Une fois arrivée, la réponse s'ouvre à la même place, comme tout autre secret. */
 function waitForAnswer(store: AskRoute["store"]): AskRoute {
-  store.subscribe((state) => {
-    const { phase } = state;
-    if (phase.name === "answered") routes.set(openSecret(`#${phase.secret}`, { reader: newReaderToken(), tried: false, asked: true, alone: !hasWayBack(state) }));
-  });
+  whenAnswered(store, ({ secret, alone }) => routes.set(openSecret(`#${secret}`, { reader: newReaderToken(), tried: false, asked: true, alone, sentLink })));
   return { name: "ask", store };
 }
 
 /** On a retrouvé sa demande : la page qui attend la réponse prend la suite, dès que le serveur lui a dit où elle en est. */
 function recognize(link: OwnerLink): void {
   // Une passkey ou une phrase de passe a rendu la clé : on n'a toujours pas copié son lien privé.
-  const store = createAskStore(askActions(link), "return", false);
+  const store = createAskStore(askActions(link), "return");
   const route = waitForAnswer(store);
   const stop = store.subscribe(({ phase }) => {
     if (phase.name === "checking") return;
@@ -263,7 +264,7 @@ function pageRoute(): Route {
 function firstRoute(): Route {
   switch (arrival.kind) {
     case "secret":
-      return openSecret(arrival.fragment, arrival.kept ?? { reader: newReaderToken(), tried: false, asked: false, alone: false });
+      return openSecret(arrival.fragment, arrival.kept ?? { reader: newReaderToken(), tried: false, asked: false, alone: false, sentLink: null });
     case "follow":
       return followSecret(arrival.fragment, false);
     case "answer":
@@ -287,7 +288,7 @@ const routes = createStore<Route>(firstRoute());
 /** La page publique à l'écran ; aucune quand c'est un secret, un suivi, une réponse, ou sa demande retrouvée par le lien envoyé. */
 function pageOf(route: Route): PageName | null {
   if (route.name === "home") return "home";
-  return route.name === "ask" && !bySentLink ? "request" : null;
+  return route.name === "ask" && sentLink === null ? "request" : null;
 }
 
 // Une page publique a une adresse par langue : elle suit le bouton, et rechargée ou envoyée à

@@ -15,9 +15,10 @@ const DIRECTORY_MAX_BYTES = 8 * 1024 * 1024;
 
 /** Ce qui s'ouvre d'un double clic et en contient d'autres. La page ne sait lire que la liste d'un ZIP. */
 const ZIPS: ReadonlySet<string> = new Set(["zip", "zipx"]);
-const OTHER_ARCHIVES: ReadonlySet<string> = new Set(["7z", "rar", "tar", "gz", "tgz", "bz2", "tbz", "tbz2", "xz", "txz", "zst", "tzst"]);
+const OTHER_ARCHIVES: ReadonlySet<string> = new Set("7z rar tar gz tgz bz2 tbz tbz2 xz txz zst tzst lzma z lzh lha arj ace cpio cpgz 001".split(" "));
+const isArchive = (extension: string) => ZIPS.has(extension) || OTHER_ARCHIVES.has(extension);
 
-/** Ce qu'on apprend d'une archive : rien à signaler, un fichier risqué, ou rien du tout, faute de pouvoir en lire la liste. */
+/** Ce qu'on apprend d'une archive : rien à signaler, un fichier risqué, ou qu'on ne voit pas tout ce qu'elle contient. */
 export type Inside = { readonly found: "nothing" } | { readonly found: "risky"; readonly extension: string } | { readonly found: "unreadable" };
 
 const NOTHING: Inside = { found: "nothing" };
@@ -39,22 +40,24 @@ async function directoriesOf(archive: Blob): Promise<Uint8Array<ArrayBuffer>[]> 
   return Promise.all(possible.map(async (start) => new Uint8Array(await archive.slice(start, start + size).arrayBuffer())));
 }
 
-/** Lit les noms, dossiers compris, car une application de Mac en est un. */
+/** Lit les noms, dossiers compris, car une application de Mac en est un. Une archive rangée dans celle-ci n'y montre que le sien. */
 function inspect(directory: Uint8Array<ArrayBuffer>): Inside {
   const view = new DataView(directory.buffer);
   const decoder = new TextDecoder();
   let at = 0;
+  let nested = false;
   while (at + RECORD_BYTES <= view.byteLength && view.getUint32(at, true) === LISTED_SIGNATURE) {
     const end = at + RECORD_BYTES + view.getUint16(at + 28, true);
     for (const part of decoder.decode(directory.subarray(at + RECORD_BYTES, end)).split("/")) {
       const extension = riskyExtension(part);
       if (extension !== null) return { found: "risky", extension };
+      nested ||= isArchive(visibleExtension(part));
     }
     // Des champs en plus, puis un commentaire, séparent un nom de la fiche suivante.
     at = end + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
   }
-  // Une liste vide, ou qui s'arrête en route, ne dit pas tout.
-  return at > 0 && at === view.byteLength ? NOTHING : UNREADABLE;
+  // Une liste vide, qui s'arrête en route ou qui nomme une autre archive ne dit pas tout.
+  return at > 0 && at === view.byteLength && !nested ? NOTHING : UNREADABLE;
 }
 
 /**

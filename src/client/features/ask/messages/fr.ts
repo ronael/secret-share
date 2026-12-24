@@ -68,6 +68,11 @@ export function askFr(f: Format) {
     checking: "Vérification…",
     ready: { lead: "La demande est prête", soft: "à être envoyée." },
     waiting: { lead: "Pas encore de réponse.", soft: "Elle arrivera ici." },
+    /** On est venu par un lien privé : le sien, gardé de côté, ou celui qu'un autre a donné pour lire la réponse aussi. */
+    given: {
+      title: "C'est vous qui avez fait cette demande\u00a0?",
+      body: "Ce lien privé permet de lire la réponse. Si quelqu'un vous l'a donné, cette personne pourra la lire aussi. Créez plutôt votre propre demande.",
+    },
     link: {
       label: "Lien à envoyer",
       qr: "QR code",
