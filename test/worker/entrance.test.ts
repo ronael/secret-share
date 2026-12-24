@@ -5,13 +5,14 @@
 import { runInDurableObject } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dashboardPaths, totalsPath } from "../../src/dashboard/protocol";
-import { dashboardConfig } from "../../src/project/config";
+import { Doorkeeper } from "../../src/dashboard/worker/doorkeeper";
 import { Operations } from "../../src/worker/operations";
 import { ask, type Asked, cookieOf, creationOf, door, files, forgetEverything, type Link, movedIn, newLink, post, signatureOf } from "./dashboard-support";
 import { SoftPasskey } from "./soft-passkey";
 import { footprint, LOCAL, NOTHING, randomToken, REMOTE } from "./support";
 
 const MINUTE = 60_000;
+const WEEK = 7 * 24 * 60 * MINUTE;
 
 const statusOf = async (response: Promise<Response>) => (await response).status;
 
@@ -235,7 +236,7 @@ describe("entrée avec la passkey", () => {
 describe("session du tableau de bord", () => {
   it("se ferme au bout d'une semaine", async () => {
     const { cookie } = await movedIn();
-    wait(dashboardConfig.sessionSeconds * 1000 - 1);
+    wait(WEEK - 1);
     expect(await view({ cookie })).toBe(OPEN);
     wait(1);
     expect(await view({ cookie })).toBe(CLOSED);
@@ -252,22 +253,34 @@ describe("session du tableau de bord", () => {
     expect(await view({ cookie: laptop })).toBe(OPEN);
   });
 
+  it("reste ouverte, et le dit, quand le portier n'a pas pu la fermer", async () => {
+    const { cookie } = await movedIn();
+    vi.spyOn(console, "error").mockReturnValue();
+    vi.spyOn(Doorkeeper.prototype, "leave").mockRejectedValueOnce(new Error("portier en panne"));
+    const left = await ask(dashboardPaths.leave, { method: "POST", cookie });
+    // Oublier le cookie ferait croire la session finie, alors qu'une copie ouvrirait encore.
+    expect([left.status, left.headers.get("Set-Cookie")]).toEqual([503, null]);
+    expect(await view({ cookie })).toBe(OPEN);
+  });
+
   it("tient dans un cookie que la page ne lit pas et que le site public ne reçoit pas", async () => {
     const link = await newLink();
     const response = await post(dashboardPaths.passkey, await creationOf(await SoftPasskey.make(), link, REMOTE), { base: REMOTE, ...link });
     const [cookie = "", ...rules] = (response.headers.get("Set-Cookie") ?? "").split("; ");
     expect(cookie).toMatch(/^__Host-dashboard=[\w-]{43}$/);
-    expect(rules).toEqual(["Path=/", `Max-Age=${dashboardConfig.sessionSeconds}`, "HttpOnly", "SameSite=Lax", "Secure"]);
+    expect(rules).toEqual(["Path=/", "Max-Age=604800", "HttpOnly", "SameSite=Lax", "Secure"]);
     expect(await view({ base: REMOTE, cookie: `autre=1; ${cookie}` })).toBe(OPEN);
     // Sans son préfixe, un cookie a pu être posé par un autre sous-domaine : il ne compte pas.
     expect(await view({ base: REMOTE, cookie: cookie.replace("__Host-", "") })).toBe(CLOSED);
   });
 
-  it("ne garde que des empreintes : ni le jeton de la session, ni le code du lien", async () => {
+  it("ne garde que des empreintes : ni le jeton des sessions, ni le code du lien", async () => {
     const [soft, link] = [await SoftPasskey.make(), await newLink()];
-    const token = cookieOf(await post(dashboardPaths.passkey, await creationOf(soft, link), link)).split("=")[1] ?? "";
+    const created = await post(dashboardPaths.passkey, await creationOf(soft, link), link);
+    const entered = await post(dashboardPaths.enter, await signatureOf(soft));
+    const tokens = [created, entered].map((response) => cookieOf(response).split("=")[1] ?? "");
     const kept = await runInDurableObject(door(), (_instance, { storage }) => Object.fromEntries(storage.kv.list()));
-    expect(Object.keys(kept).toSorted()).toEqual(["challenge-key", "passkey", "sessions", "used-code"]);
-    for (const secret of [token, link.code]) expect(JSON.stringify(kept)).not.toContain(secret);
+    expect(Object.keys(kept).toSorted()).toEqual(["challenge-key", "last-challenge", "passkey", "sessions", "used-code"]);
+    for (const secret of [...tokens, link.code]) expect(JSON.stringify(kept)).not.toContain(secret);
   });
 });

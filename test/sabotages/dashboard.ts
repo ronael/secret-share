@@ -164,6 +164,14 @@ export default [
     caughtBy: "test/worker/entrance.test.ts",
   },
   {
+    title: "Garder les sessions ouvertes quand on change de passkey, pour ne pas déconnecter ses autres appareils",
+    breaks: "I38",
+    file: "src/dashboard/worker/doorkeeper.ts",
+    before: "kv.put(SESSIONS, [session.kept]);",
+    after: "kv.put(SESSIONS, [...this.sessions(), session.kept]);",
+    caughtBy: "test/worker/entrance.test.ts",
+  },
+  {
     title: "Laisser une journée pour ouvrir le lien de création",
     breaks: "I38",
     file: "src/project/config/index.ts",
@@ -202,6 +210,80 @@ export default [
     before: "askWorker<ChallengeResponse>(dashboardPaths.challenge, request)",
     after: 'askWorker<ChallengeResponse>(`${dashboardPaths.challenge}?code=${code ?? ""}`, request)',
     caughtBy: "test/node/dashboard/entrance.test.ts",
+  },
+  // La session : sept jours, et elle finit vraiment.
+  {
+    title: "Allonger la session à un an, pour ne plus montrer sa passkey chaque semaine",
+    breaks: "I39",
+    file: "src/project/config/index.ts",
+    before: "sessionSeconds: 604_800,",
+    after: "sessionSeconds: 31_536_000,",
+    caughtBy: "test/worker/entrance.test.ts",
+  },
+  {
+    title: "Prolonger la session de qui s'en sert",
+    breaks: "I39",
+    file: "src/dashboard/worker/doorkeeper.ts",
+    before: "    return this.sessions().some((session) => sameBytes(session.hash, hash));",
+    after: `    const sessions = this.sessions();
+    const used = sessions.find((session) => sameBytes(session.hash, hash));
+    if (used === undefined) return false;
+    const endsAt = Date.now() + dashboardConfig.sessionSeconds * 1000;
+    this.ctx.storage.kv.put(SESSIONS, sessions.map((session) => (session === used ? { ...used, endsAt } : session)));
+    return true;`,
+    caughtBy: "test/worker/entrance.test.ts",
+  },
+  {
+    title: "Retenir en mémoire les sessions déjà reconnues, pour un appel au portier de moins",
+    breaks: "I39",
+    file: "src/dashboard/worker/entrance.ts",
+    before: `/** Cette demande vient-elle d'un navigateur qui a montré la passkey ? */
+export async function isAdmitted(request: Request, url: URL, env: EntranceEnv): Promise<boolean> {
+  const token = sessionToken(request, url);
+  return token !== null && doorkeeper(env).isOpen(token);`,
+    after: `const admitted = new Set<string>();
+
+/** Cette demande vient-elle d'un navigateur qui a montré la passkey ? */
+export async function isAdmitted(request: Request, url: URL, env: EntranceEnv): Promise<boolean> {
+  const token = sessionToken(request, url);
+  if (token === null) return false;
+  if (admitted.has(token)) return true;
+  const open = await doorkeeper(env).isOpen(token);
+  if (open) admitted.add(token);
+  return open;`,
+    caughtBy: "test/worker/entrance.test.ts",
+  },
+  {
+    title: "Taire l'échec d'une déconnexion, pour qu'elle réussisse toujours",
+    breaks: "I39",
+    file: "src/dashboard/worker/entrance.ts",
+    before: "await doorkeeper(env).leave(token);",
+    after: "await doorkeeper(env).leave(token).catch(() => undefined);",
+    caughtBy: "test/worker/entrance.test.ts",
+  },
+  {
+    title: "Garder aussi le jeton de chaque session, pour savoir laquelle fermer",
+    breaks: "I39",
+    file: "src/dashboard/worker/doorkeeper.ts",
+    before: "kv.put(SESSIONS, [...this.sessions(), session.kept]);",
+    after: "kv.put(SESSIONS, [...this.sessions(), { ...session.kept, token: session.token }]);",
+    caughtBy: "test/worker/entrance.test.ts",
+  },
+  {
+    title: "Laisser la page lire son cookie, pour qu'elle sache si elle est connectée",
+    breaks: "I39",
+    file: "src/dashboard/worker/entrance.ts",
+    before: "HttpOnly; ",
+    after: "",
+    caughtBy: "test/worker/entrance.test.ts",
+  },
+  {
+    title: "Donner au cookie le même nom en ligne et en local",
+    breaks: "I39",
+    file: "src/dashboard/worker/entrance.ts",
+    before: 'url.protocol === "https:" ? "__Host-dashboard" : "dashboard"',
+    after: '"dashboard"',
+    caughtBy: "test/worker/entrance.test.ts",
   },
   // Ce qui vaut pour tout le service, et que le tableau tient de son côté.
   {
