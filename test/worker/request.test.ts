@@ -44,6 +44,8 @@ describe("demande de secret", () => {
     expect(request.expiresAt).toBeGreaterThanOrEqual(before + LIFE_MS);
     expect(await status(request.id)).toEqual({ state: "waiting", expiresAt: request.expiresAt, invitation: request.sealed.invitation });
     expect((await collect(request)).json()).toEqual({ state: "waiting", expiresAt: request.expiresAt, keyring: request.sealed.keyring });
+    // Le serveur n'en garde rien d'autre que ce qu'il a reçu : ni qui demande, ni d'où.
+    expect((await contents(request.id)).records).toEqual([["request", { ...request.sealed, state: "waiting", deadline: request.expiresAt }]]);
 
     const secret = { id: newSecretId(), master: newMasterSecret(), hasPassphrase: false };
     const sealed = await sealedFor(request, secret);
