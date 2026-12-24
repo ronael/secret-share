@@ -28,6 +28,8 @@ readonce open 'https://readoncesecret.com/#v1…' -o .env    # l'écrit dans ce 
 
 Avant d'ouvrir quoi que ce soit, l'outil vérifie que le secret attend toujours et qu'il y a la place de l'écrire. Il ne remplace aucun fichier sans votre accord, ou sans `--force`. Un fichier reçu garde le nom que lui a donné son expéditeur, sans rien de ce qui pourrait le faire sortir du dossier. Le serveur n'efface sa copie d'un fichier qu'une fois qu'il est sur votre disque. Si la connexion lâche en route, l'outil attend et reprend.
 
+Seul votre compte peut lire le fichier que l'outil écrit, même s'il en remplace un que d'autres comptes lisaient. L'outil refuse aussi d'écrire dans un fichier ou un tube qui appartient à un autre compte.
+
 ## Demander un secret
 
 ```sh

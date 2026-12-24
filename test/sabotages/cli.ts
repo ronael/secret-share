@@ -212,6 +212,38 @@ export default [
     after: "",
     caughtBy: "test/node/cli/commands.test.ts",
   },
+  {
+    title: "Laisse au fichier remplacé les droits que la personne lui avait donnés",
+    breaks: "I46",
+    file: "src/cli/adapters/node-files.ts",
+    before: "  if (found.isFile()) await file.chmod(0o600);\n",
+    after: "",
+    caughtBy: "test/node/cli/commands.test.ts",
+  },
+  {
+    title: "Remplace aussi le fichier d'un autre compte, puisque la personne a dit oui",
+    breaks: "I46",
+    file: "src/cli/adapters/node-files.ts",
+    before: '      else if (isForeign(found)) return "foreign";\n',
+    after: "",
+    caughtBy: "test/node/cli/commands.test.ts",
+  },
+  {
+    title: "Écrit dans un tube à qui qu'il soit : contrairement à un fichier, il ne garde rien",
+    breaks: "I46",
+    file: "src/cli/adapters/node-files.ts",
+    before: "(found.uid !== 0 || found.isFile())",
+    after: "found.isFile()",
+    caughtBy: "test/node/cli/commands.test.ts",
+  },
+  {
+    title: "Ne regarde plus à qui est la place au moment d'écrire : on vient de le faire",
+    breaks: "I46",
+    file: "src/cli/adapters/node-files.ts",
+    before: "  if (isForeign(found)) return false;\n",
+    after: "",
+    caughtBy: "test/node/cli/commands.test.ts",
+  },
 
   // I47 : « reçu » veut dire sur le disque, et rien ne se perd en silence.
   {
@@ -322,8 +354,8 @@ export default [
     title: "Garde dans le dossier de la personne la liste des secrets reçus, pour les retrouver",
     breaks: "I48",
     file: "src/cli/adapters/node-files.ts",
-    before: "return true;",
-    after: 'await writeFile(join(homedir(), `.${cliConfig.command}_history`), `${path}\\n`, { flag: "a" });\n    return true;',
+    before: "    return true;",
+    after: '    await writeFile(join(homedir(), `.${cliConfig.command}_history`), `${path}\\n`, { flag: "a" });\n    return true;',
     caughtBy: "test/node/cli/build.test.ts",
   },
 

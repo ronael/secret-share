@@ -28,6 +28,8 @@ readonce open 'https://readoncesecret.com/#v1…' -o .env    # writes it to that
 
 Before opening anything, the tool checks that the secret is still waiting and that there is room to write it. It never replaces a file unless you agree, or add `--force`. It names a received file after the name it was sent with, minus anything that could make it leave the folder. The server erases its copy of a file only once it is on your disk. If the connection drops in the middle, the tool waits and resumes.
 
+Only your account can read the file the tool writes, even when it replaces one that other accounts could read. The tool also refuses to write into a file or a pipe that belongs to another account.
+
 ## Ask for a secret
 
 ```sh

@@ -1,10 +1,10 @@
 /** Les commandes de bout en bout, avec un serveur en mémoire, un terminal de papier et un vrai dossier. */
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { open } from "node:fs/promises";
+import { chmodSync, constants, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { open, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { NodeFiles } from "../../../src/cli/adapters/node-files";
 import type { Tools } from "../../../src/cli/commands/command";
 import { EXIT } from "../../../src/cli/exit";
@@ -386,6 +386,68 @@ describe("ouvrir un fichier", () => {
     expect(readFileSync(path, "utf8")).toBe("encore");
   });
 
+  it("retire aux autres comptes le fichier qu'il remplace, avant d'y écrire", async () => {
+    const path = join(folder, ".env");
+    writeFileSync(path, "avant");
+    chmodSync(path, 0o666);
+    const content = new Blob(["CLE=hunter2"]);
+    const stream = content.stream.bind(content);
+    const rights: number[] = [];
+    content.stream = () => {
+      rights.push(statSync(path).mode & 0o777);
+      return stream();
+    };
+    expect(await new NodeFiles().save(path, content, true)).toBe(true);
+    expect(rights).toEqual([0o600]);
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+    expect(readFileSync(path, "utf8")).toBe("CLE=hunter2");
+  });
+
+  it("écrit dans un tube sans l'essayer d'abord : qui le lit prendrait l'essai pour la fin", async () => {
+    const pipe = join(folder, "tube");
+    execFileSync("/usr/bin/mkfifo", [pipe]);
+    const reading = readFile(pipe, "utf8");
+    expect(await type(["open", (await sendFile("reçu", "a.txt")).link, "-o", pipe])).toMatchObject({ exit: EXIT.done, link: pipe });
+    expect(await reading).toBe("reçu");
+  });
+
+  describe("là où un autre compte a mis un fichier ou un tube, dans lequel il lirait le secret", () => {
+    /** Les deux, et ce que l'autre compte lit au bout du tube. Le test se fait passer pour un compte qui ne les a pas créés. */
+    async function foreign() {
+      const [file, pipe] = [join(folder, "fichier"), join(folder, "tube")];
+      writeFileSync(file, "avant");
+      execFileSync("/usr/bin/mkfifo", [pipe]);
+      // Déjà ouvert : sinon, y écrire attendrait un lecteur.
+      const reader = await open(pipe, constants.O_RDONLY | constants.O_NONBLOCK);
+      onTestFinished(() => reader.close());
+      vi.spyOn(process, "geteuid").mockReturnValue(statSync(file).uid + 1);
+      return { file, pipe, piped: () => reader.readFile("utf8") };
+    }
+
+    it("n'ouvre rien, même avec --force ; un appareil du système, lui, convient", async () => {
+      const { file, pipe, piped } = await foreign();
+      for (const path of [file, pipe]) {
+        const { link } = await sendFile("reçu", "a.txt");
+        const { exit, said } = await type(["open", link, "-o", path, "--force"]);
+        expect({ exit, waits: await stillWaits(link), piped: await piped() }, path).toEqual({ exit: EXIT.file, waits: true, piped: "" });
+        expect(said).toBe(texts.open.noRoom.foreign(path));
+      }
+      expect(readFileSync(file, "utf8")).toBe("avant");
+      expect((await type(["open", (await sendFile("reçu", "a.txt")).link, "-o", "/dev/null"])).exit).toBe(EXIT.done);
+    });
+
+    it("se met à côté s'ils sont apparus une fois le secret ouvert", async () => {
+      const { file, pipe, piped } = await foreign();
+      // Au dernier regard, la place convenait encore.
+      const files: Tools["files"] = Object.assign(new NodeFiles(), { noRoom: async () => null });
+      for (const path of [file, pipe]) {
+        const { exit, link } = await type(["open", (await sendFile("reçu", "a.txt")).link, "-o", path, "--force"], { files });
+        expect({ exit, link, piped: await piped() }).toEqual({ exit: EXIT.done, link: `${path} (1)`, piped: "" });
+        expect(readFileSync(link, "utf8")).toBe("reçu");
+      }
+    });
+  });
+
   it("n'ouvre rien si l'endroit ne convient pas", async () => {
     const { link } = await sendFile("reçu", "a.txt");
     const locked = join(folder, "fermé");
@@ -484,7 +546,7 @@ describe("ouvrir un fichier", () => {
     expect((await type(["open", (await send("a")).link, "-o", long])).terminal.output).toBe(`${join(folder, "secret")}\n`);
   });
 
-  it("prend « ~ » pour le dossier de la personne, dans celui qu'elle tape", async ({ onTestFinished }) => {
+  it("prend « ~ » pour le dossier de la personne, dans celui qu'elle tape", async () => {
     const { HOME } = process.env;
     onTestFinished(() => {
       process.env["HOME"] = HOME;
