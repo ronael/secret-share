@@ -1,22 +1,21 @@
 import { useInView, useReducedMotion } from "motion/react";
 import { type RefObject, useEffect, useState } from "react";
 
-const FIRST_MS = 500;
-const EACH_MS = 3600;
+/** Les instants où la scène change, depuis son arrivée à l'écran : elle finit sur ce qu'elle montre. */
+const TURNS_MS = [400, 2400, 4400];
 
-/** Faux, puis vrai, puis faux… tant que l'élément est à l'écran. Une petite scène en boucle n'a pas besoin de plus. */
+/**
+ * Faux, vrai, faux, puis vrai pour de bon : une petite scène se joue deux fois à chaque arrivée à
+ * l'écran, et s'arrête avant cinq secondes. Au-delà, ce qui bouge à côté d'un texte gêne sa lecture.
+ */
 export function useAlternation(ref: RefObject<HTMLElement | null>): boolean {
   const inView = useInView(ref, { margin: "-15% 0px -15% 0px" });
   const reduce = useReducedMotion() ?? false;
   const [turned, setTurned] = useState(false);
   useEffect(() => {
     if (!inView || reduce) return;
-    const first = setTimeout(() => setTurned(true), FIRST_MS);
-    const timer = setInterval(() => setTurned((value) => !value), EACH_MS);
-    return () => {
-      clearTimeout(first);
-      clearInterval(timer);
-    };
+    const timers = TURNS_MS.map((at, index) => setTimeout(() => setTurned(index % 2 === 0), at));
+    return () => timers.forEach(clearTimeout);
   }, [inView, reduce]);
   return turned;
 }

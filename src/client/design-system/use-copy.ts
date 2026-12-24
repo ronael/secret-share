@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 /** Le temps de voir que c'est copié. */
 const COPIED_MS = 2000;
@@ -21,7 +22,8 @@ export function useCopy(): { copied: number | null; copy: (text: string, rank?: 
       setCopied(null);
       return false;
     }
-    setCopied(rank);
+    // Affiché avant de répondre : « Copié » se dit avant le conseil que l'appelant en tire.
+    flushSync(() => setCopied(rank));
     timer.current = setTimeout(() => setCopied(null), COPIED_MS);
     return true;
   }

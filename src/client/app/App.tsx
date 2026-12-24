@@ -63,7 +63,8 @@ function LinkPage({ route }: { route: LinkRoute }) {
   const [first] = useState(route);
   return (
     <Shell page={route.name === "ask" ? "request" : undefined} footer={<Footer />}>
-      <InTurn id={route.name} className="flex flex-1 flex-col">
+      {/* L'écran entier, moins l'en-tête : le temps que le serveur réponde, le pied ne se montre pas à la place du pli. */}
+      <InTurn id={route.name} className="flex flex-1 flex-col min-h-[calc(100svh-4rem)] sm:min-h-[calc(100svh-4.5rem)]">
         <LinkScreen route={route} follows={route !== first} />
       </InTurn>
     </Shell>

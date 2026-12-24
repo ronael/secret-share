@@ -22,7 +22,7 @@ const TOOL = fileURLToPath(new URL(`../dist/cli/${cliConfig.command}.mjs`, impor
 /** Ce que voit un visiteur anglophone. */
 const SCREEN = {
   textLabel: "Secret to send",
-  modes: "What you are sending",
+  modes: "What you're sending",
   file: "File",
   fileLabel: "File to send",
   passphrase: "Passphrase",

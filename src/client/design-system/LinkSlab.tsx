@@ -57,7 +57,7 @@ export function LinkSlab({ link, texts, onOutcome }: LinkSlabProps) {
           {texts.qr}
         </Button>
       </div>
-      <p ref={linkRef} translate="no" className="mt-3.5 font-mono text-sm leading-[1.65] break-all select-all sm:text-[0.9375rem]">
+      <p ref={linkRef} translate="no" className="mt-3.5 font-mono text-sm leading-[1.65] text-balance break-all select-all">
         <span className="text-ink-muted">{link.slice(0, hash + 1)}</span>
         <span className="text-ink-foreground">{link.slice(hash + 1)}</span>
       </p>

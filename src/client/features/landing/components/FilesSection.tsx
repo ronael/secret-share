@@ -10,7 +10,7 @@ import { useAlternation } from "./use-alternation";
 
 export const CHUNKS = 40;
 
-/** Un fichier qui se découpe et se chiffre morceau par morceau, en boucle tant qu'il est visible. */
+/** Un fichier qui se découpe et se chiffre morceau par morceau, quand il arrive à l'écran. */
 function ChunkVisual() {
   const ref = useRef<HTMLDivElement>(null);
   const sealed = useAlternation(ref);

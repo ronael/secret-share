@@ -117,7 +117,6 @@ function Line({ line, noise, end, name, copied, onCopy }: LineProps) {
             initial="initial"
             animate="animate"
             exit="exit"
-            aria-label={name}
             title={name}
             onClick={() => onCopy(value.current)}
             className={cn(

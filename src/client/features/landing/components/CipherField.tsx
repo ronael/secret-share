@@ -12,6 +12,8 @@ const FRAME_MS = 1000 / 30;
 /** Vitesse de l'onde, en pixels par seconde. */
 const WAVE_SPEED = 1100;
 const WAVE_LIFE_MS = 1600;
+/** Le scintillement s'arrête avant cinq secondes : au-delà, ce qui bouge tout seul gêne la lecture. */
+const TWINKLE_MS = 4500;
 
 interface Wave {
   x: number;
@@ -21,9 +23,9 @@ interface Wave {
 }
 
 /**
- * Fond du haut de page : des caractères chiffrés, presque effacés, qui
- * changent un à un. À chaque chiffrement (une frappe dans l'essai, un secret
- * qu'on scelle), une onde part de `origin` : un nouveau chiffré, tout le bruit change.
+ * Fond du haut de page : des caractères chiffrés, presque effacés, qui changent un à un
+ * quand il arrive à l'écran, puis se posent. À chaque chiffrement (une frappe dans l'essai, un
+ * secret qu'on scelle), une onde part de `origin` : un nouveau chiffré, tout le bruit change.
  * Rien à lire ici : le dessin est caché aux lecteurs d'écran.
  */
 export function CipherField({ pulse, origin, className }: { pulse: Pulse; origin: RefObject<HTMLElement | null>; className?: string }) {
@@ -131,14 +133,18 @@ export function CipherField({ pulse, origin, className }: { pulse: Pulse; origin
         start: performance.now(),
         reached: 0,
       });
+      start();
     });
 
-    // La boucle ne tourne que si le fond est à l'écran : hors champ, aucune image n'est demandée.
+    // La boucle ne tourne que si le fond est à l'écran et qu'il a encore quelque chose à changer.
     let frame = 0;
     let running = false;
+    let visible = false;
     let last = 0;
+    let twinklesUntil = 0;
     const start = () => {
-      if (running) return;
+      twinklesUntil = performance.now() + TWINKLE_MS;
+      if (running || !visible) return;
       running = true;
       frame = requestAnimationFrame(tick);
     };
@@ -147,7 +153,8 @@ export function CipherField({ pulse, origin, className }: { pulse: Pulse; origin
       cancelAnimationFrame(frame);
     };
     const seen = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) start();
+      visible = entries.some((entry) => entry.isIntersecting);
+      if (visible) start();
       else stop();
     });
     seen.observe(canvas);
@@ -161,7 +168,7 @@ export function CipherField({ pulse, origin, className }: { pulse: Pulse; origin
       if (count === 0) return;
 
       // Scintillement : quelques caractères changent à chaque image.
-      const twinkle = Math.max(2, Math.round(count * 0.0016));
+      const twinkle = now < twinklesUntil ? Math.max(2, Math.round(count * 0.0016)) : 0;
       const cells = randomIndexes(twinkle, count);
       const letters = crypto.getRandomValues(new Uint8Array(twinkle));
       for (let i = 0; i < twinkle; i++) {
@@ -195,14 +202,17 @@ export function CipherField({ pulse, origin, className }: { pulse: Pulse; origin
         wave.reached = radius;
       }
 
+      let glowing = false;
       for (let index = 0; index < count; index++) {
         const value = glow[index] ?? 0;
         if (value <= 0) continue;
+        glowing = true;
         const next = value < 0.004 ? 0 : value * 0.9;
         glow[index] = next;
         if (next < 0.04) tint[index] = 0;
         drawCell(index);
       }
+      if (twinkle === 0 && waves.length === 0 && !glowing) stop();
     };
 
     return () => {

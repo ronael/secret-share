@@ -26,7 +26,8 @@ export interface TextPanelProps {
 export function TextPanel({ text, mask, textRef, onHide, onShow, onLineCopied, onLineRefused }: TextPanelProps) {
   const t = useMessages(openMessages);
   const hidden = mask !== null;
-  const labelId = useId();
+  // Un nom par libellé : celui qui s'efface ne décrit plus le bouton.
+  const labelId = `${useId()}${mask ?? ""}`;
   const root = useRef<HTMLDivElement>(null);
   const reveal = useRef<HTMLButtonElement>(null);
 
@@ -45,8 +46,8 @@ export function TextPanel({ text, mask, textRef, onHide, onShow, onLineCopied, o
         label={mask === null ? t.decrypted : t.text.hidden[mask]}
         labelId={labelId}
       >
-        {/* Sorti du flux : le libellé, plus long une fois le texte caché, ne passe pas à la ligne. */}
-        <div className="absolute top-3 right-2 sm:top-4 sm:right-4">
+        {/* Sorti du flux : le libellé, plus long une fois le texte caché, ne passe pas à la ligne. Et devant le texte, qui prendrait le bas du bouton. */}
+        <div className="absolute top-3 right-2 z-10 sm:top-4 sm:right-4">
           <AnimatePresence initial={false}>
             {hidden ? null : (
               <m.div key="cacher" variants={FADE} initial="initial" animate="animate" exit="exit">

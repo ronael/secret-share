@@ -40,7 +40,7 @@ const UNWANTED_HEADERS = ["refresh", "link", "speculation-rules", "set-cookie", 
 /** Ce que voit un visiteur anglophone. Un changement de ces textes casse scripts/e2e.mjs, donc la CI, avant toute mise en ligne. */
 const SCREEN = {
   textLabel: "Secret to send",
-  modes: "What you are sending",
+  modes: "What you're sending",
   file: "File",
   fileLabel: "File to send",
   create: "Create the link",

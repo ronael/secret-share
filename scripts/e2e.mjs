@@ -44,7 +44,7 @@ const BOARD = { today: "Today", created: `3 of ${projectConfig.limits.daily.crea
 
 /** Ce que voit un visiteur anglophone quand il envoie des fichiers ensemble, puis quand le destinataire les reçoit. */
 const FILES = {
-  modes: "What you are sending",
+  modes: "What you're sending",
   mode: "File",
   input: "File to send",
   remove: "Remove notes.txt",
@@ -62,7 +62,7 @@ const REQUEST = {
   write: "Secret to send",
   send: "Send the secret",
   sent: /^Your answer was sent\./,
-  asking: "Did you make this request?",
+  asking: "Is this your request?",
   own: "Open with my passkey",
   waiting: /^No answer yet\./,
   arrived: /^The answer is here\./,
@@ -74,7 +74,7 @@ const REQUEST = {
 const KEYBOARD = {
   write: "Secret to send",
   create: "Create the link",
-  modes: "What you are sending",
+  modes: "What you're sending",
   mode: "File",
   input: "File to send",
   cancel: "Cancel",
@@ -309,6 +309,32 @@ async function openComparison(browser, origin) {
   await questions.nth(few).waitFor();
 }
 
+/** Dans la page : dit si quelque chose y bouge, en la regardant une seconde après avoir attendu `delay` millisecondes. */
+async function movesAfter(delay) {
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  await wait(delay);
+  const draw = () => [...document.querySelectorAll("canvas")].map((canvas) => canvas.toDataURL()).join();
+  const before = draw();
+  let changes = 0;
+  const observer = new MutationObserver((records) => (changes += records.length));
+  observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+  await wait(1000);
+  observer.disconnect();
+  return changes > 0 || draw() !== before;
+}
+
+/**
+ * Ce qui bouge tout seul à côté d'un texte gêne sa lecture : passé cinq secondes, l'accueil se pose
+ * (WCAG 2.2.2). La fenêtre montre toute la page : chaque petite scène se joue dès l'arrivée.
+ */
+async function settlesDown(browser, origin) {
+  const page = await visitor(browser);
+  await page.setViewportSize({ width: 1280, height: 9000 });
+  await page.goto(origin + projectConfig.pages.home.en.path);
+  if (!(await page.evaluate(movesAfter, 0))) throw new Error(say("rien ne bouge à l'arrivée : ce contrôle ne voit plus rien", "nothing moves on arrival: this check no longer sees anything"));
+  if (await page.evaluate(movesAfter, 5000)) throw new Error(say("l'accueil bouge encore après cinq secondes", "the home page still moves after five seconds"));
+}
+
 /** Les pages publiques, avec et sans leur script. */
 async function publicPagesProblem(origin) {
   const browser = await chromium.launch({ channel: "chrome" });
@@ -324,7 +350,8 @@ async function publicPagesProblem(origin) {
         if ((await page.locator('link[rel="canonical"]').count()) > 0) throw new Error(say("un lien de secret garde l'adresse de l'accueil", "a secret link keeps the home address"));
       })) ??
       (await stage(say("langue de la page", "page language"), () => switchLanguage(browser, origin))) ??
-      (await stage(say("comparaison", "comparison"), () => openComparison(browser, origin)))
+      (await stage(say("comparaison", "comparison"), () => openComparison(browser, origin))) ??
+      (await stage(say("page au repos", "page at rest"), () => settlesDown(browser, origin)))
     );
   } finally {
     await browser.close();
