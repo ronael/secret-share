@@ -1,5 +1,5 @@
 /** Demander un secret et répondre, d'un terminal à l'autre, avec le serveur en mémoire. */
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -7,6 +7,7 @@ import { EXIT } from "../../../src/cli/exit";
 import { ApiError } from "../../../src/client/core/http";
 import { createSecret } from "../../../src/client/features/create/usecases/create-secret";
 import { buildOwnerLink, parseLinkFragment, parseOwnerFragment } from "../../../src/crypto";
+import { projectConfig } from "../../../src/project/config";
 import { SITE, type Situation, texts, typeOn } from "../support/command-line";
 import { MemoryRequestServer } from "../support/memory-requests";
 import { MemorySecretServer } from "../support/memory-server";
@@ -111,15 +112,40 @@ describe("attendre la réponse", () => {
     const { exit, terminal, said } = await type(["request", "--wait"], answeredAt(3, "hunter2"));
     expect({ exit, output: terminal.output }).toEqual({ exit: EXIT.done, output: "hunter2" });
     expect(said).toBe(`${texts.request.link}\n${publicLinkIn(said)}\n${texts.request.waiting}`);
+    // Qui lit cet écran pendant l'attente ouvrirait la réponse avant la personne.
+    expect(privateLinkIn(terminal.shown)).toBe("");
   });
 
   it("écrit le secret dans un fichier que seule la personne peut lire, et ne l'affiche nulle part", async () => {
     const path = join(folder, "stripe.key");
-    const { exit, terminal } = await type(["request", "-w", "-o", path], { ...answeredAt(1, "sk_live_hunter2"), showsResult: true });
+    const { exit, terminal } = await type(["request", "-w", "-o", path], { ...answeredAt(1, "p@ss-hunter2-w*rd"), showsResult: true });
     expect({ exit, output: terminal.output }).toEqual({ exit: EXIT.done, output: `${path}\n` });
-    expect(readFileSync(path, "utf8")).toBe("sk_live_hunter2");
+    expect(readFileSync(path, "utf8")).toBe("p@ss-hunter2-w*rd");
     expect(statSync(path).mode & 0o777).toBe(0o600);
-    expect([...terminal.said, ...terminal.noted, ...terminal.asked].join()).not.toContain("hunter2");
+    // Pas même son début ou sa fin, qu'on montrerait « pour vérifier ».
+    expect(terminal.shown).not.toMatch(/p@ss|w\*rd/);
+    expect(privateLinkIn(terminal.shown)).toBe("");
+  });
+
+  it("n'écrase pas ce qui apparaît à cet endroit pendant l'attente, et n'écrit pas au bout d'un lien symbolique", async () => {
+    const elsewhere = join(folder, "ailleurs");
+    const appearing: [string, (path: string) => void][] = [
+      ["fichier", (path) => writeFileSync(path, "avant")],
+      ["lien", (path) => symlinkSync(elsewhere, path)],
+    ];
+    for (const [name, appears] of appearing) {
+      const path = join(folder, name);
+      const { exit, link } = await type(["request", "--wait", "-o", path], {
+        meanwhile(_, { said }) {
+          appears(path);
+          return answer(publicLinkIn(said.join("\n")), "après");
+        },
+      });
+      expect({ exit, link }, name).toEqual({ exit: EXIT.done, link: `${path} (1)` });
+      expect(readFileSync(link, "utf8")).toBe("après");
+    }
+    expect(readFileSync(join(folder, "fichier"), "utf8")).toBe("avant");
+    expect(existsSync(elsewhere)).toBe(false);
   });
 
   it("enregistre un fichier reçu sous son nom", async () => {
@@ -264,6 +290,7 @@ describe("répondre", () => {
     const { link, privateLink } = await ask();
     const { exit, terminal } = await type(["answer"], { piped: "hunter2", answers: [link] });
     expect({ exit, asked: terminal.asked }).toEqual({ exit: EXIT.done, asked: [texts.link.ask] });
+    expect(terminal.askedHidden).toEqual(terminal.asked);
     expect((await type(["open", privateLink])).link).toBe("hunter2");
     // Personne pour le donner.
     expect(await type(["answer"], { piped: link })).toMatchObject({ exit: EXIT.usage, said: texts.link.missing });
@@ -273,7 +300,16 @@ describe("répondre", () => {
     const { link, privateLink } = await ask();
     const { exit, terminal } = await type(["answer", link], { answers: ["hunter2"] });
     expect({ exit, asked: terminal.asked }).toEqual({ exit: EXIT.done, asked: [texts.send.ask] });
+    expect(terminal.askedHidden).toEqual(terminal.asked);
     expect((await type(["open", privateLink])).link).toBe("hunter2");
+  });
+
+  it("dit d'abord que le lien mène ailleurs que prévu, avant d'y envoyer quoi que ce soit", async () => {
+    const { link } = await ask();
+    // Le serveur ne répond pas : ce qui se lit avant sa panne a été dit sans l'attendre.
+    requests.offline = true;
+    const { said } = await type(["answer", link], { piped: "hunter2", env: { site: "https://pli.exemple" } });
+    expect(said).toBe(`${texts.link.elsewhere(projectConfig.domain, "pli.exemple")}\n${texts.site.follow.problem("network")}`);
   });
 
   it("envoie des fichiers, comme « send »", async () => {
@@ -294,10 +330,10 @@ describe("répondre", () => {
   it("refuse un secret à la place du lien, sans le répéter", async () => {
     const { link } = await ask();
     for (const args of [["hunter2"], ["hunter2", link], [link, "hunter2"]]) {
-      const { exit, said } = await type(["answer", ...args]);
+      const { exit, terminal } = await type(["answer", ...args]);
       expect(exit, args.join(" ")).toBe(EXIT.usage);
-      expect(said).toContain(texts.send.ifSecret);
-      expect(said).not.toContain("hunter2");
+      expect(terminal.shown).toContain(texts.send.ifSecret);
+      expect(terminal.shown).not.toContain("hunter2");
     }
     expect(secrets.secrets.size).toBe(0);
   });
@@ -432,9 +468,19 @@ describe("les quatre sortes de liens", () => {
     for (const kind of ["secret", "follow", "request", "owner"] as const) {
       for (const command of ["open", "status", "erase", "answer"]) {
         const reply = await type([command, given[kind].slice(0, -1)], { piped: "a" });
-        expect(reply.exit).toBe(EXIT.damaged);
-        expect(reply.said).toContain(said[kind].body);
+        const { lead, soft, body } = said[kind];
+        // Et rien d'autre : à un lien coupé d'un caractère, il ne manque rien de sa clé.
+        expect({ exit: reply.exit, shown: reply.terminal.shown }).toEqual({ exit: EXIT.damaged, shown: `${lead} ${soft}\n${body}` });
       }
+    }
+  });
+
+  it("d'un format plus récent, ou en clair, ne se répètent pas non plus", async () => {
+    for (const link of Object.values(await links())) {
+      const newer = await type(["status", link.replace(/(?<=#.)1/, "2")]);
+      expect({ exit: newer.exit, shown: newer.terminal.shown }).toEqual({ exit: EXIT.damaged, shown: texts.link.newer });
+      const insecure = await type(["status", link.replace("https:", "http:")]);
+      expect({ exit: insecure.exit, shown: insecure.terminal.shown }).toEqual({ exit: EXIT.usage, shown: texts.link.insecure });
     }
   });
 });

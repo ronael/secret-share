@@ -30,6 +30,9 @@ export interface CommandLine {
 type Token = NonNullable<ReturnType<typeof parseArgs>["tokens"]>[number];
 type OptionToken = Extract<Token, { kind: "option" }>;
 
+/** « -pmotdepasse » : d'autres outils prennent ainsi un mot de passe. Seul « -pe 1h » réunit ici deux options. */
+const GLUED_PASSPHRASE = /^-p(?!e(?:\d+[hd])?$)./;
+
 /** Une commande mal écrite : ce qui n'allait pas, et où trouver les autres. */
 export function mistyped(problem: string, { seeHelp }: Messages): Failure {
   return new Failure(EXIT.usage, `${problem} ${seeHelp}`);
@@ -39,8 +42,13 @@ function isKnown(name: string): name is OptionName {
   return Object.hasOwn(OPTIONS, name);
 }
 
+/** Le début d'une option (« --expire »), le seul mot inconnu qui se répète : tout autre peut être un secret. */
+function isCutShort(rawName: string): boolean {
+  return Object.keys(OPTIONS).some((name) => `--${name}`.startsWith(rawName));
+}
+
 function readOption({ name, rawName, value, inlineValue }: OptionToken, texts: Messages): Options {
-  if (!isKnown(name)) throw mistyped(texts.unknownOption(/^--?[a-z-]+$/i.test(rawName) ? rawName : null), texts);
+  if (!isKnown(name)) throw mistyped(texts.unknownOption(isCutShort(rawName) ? rawName : null), texts);
   if (OPTIONS[name].type === "boolean") {
     if (value === undefined) return { [name]: true };
     throw new Failure(EXIT.usage, name === "passphrase" ? texts.passphrase.inArgument : texts.noValue(rawName));
@@ -53,6 +61,8 @@ function readOption({ name, rawName, value, inlineValue }: OptionToken, texts: M
 export function parseCommandLine(typed: readonly string[], texts: Messages): CommandLine {
   const { tokens } = parseArgs({ args: [...typed], options: OPTIONS, strict: false, allowPositionals: true, tokens: true });
   const given = tokens.filter((token) => token.kind === "option");
+  // Avant l'aide, que le « h » de « -phunter2 » demanderait.
+  if (given.some(({ index }) => GLUED_PASSPHRASE.test(typed[index] ?? ""))) throw new Failure(EXIT.usage, texts.passphrase.inArgument);
   const asked = given.find(({ name }) => name === "help" || name === "version");
   // L'aide répond toujours, même à une commande mal écrite.
   if (asked !== undefined) return { command: null, args: [], options: { [asked.name]: true } };

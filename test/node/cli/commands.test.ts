@@ -1,6 +1,7 @@
 /** Les commandes de bout en bout, avec un serveur en mémoire, un terminal de papier et un vrai dossier. */
 import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { open } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -63,15 +64,16 @@ describe("envoyer", () => {
   it("demande le texte sans l'afficher quand rien n'arrive par un tube", async () => {
     const { link, terminal } = await type(["send"], { answers: ["saisi"] });
     expect(terminal.asked).toEqual([texts.send.ask]);
+    expect(terminal.askedHidden).toEqual(terminal.asked);
     expect(terminal.noted.join()).toContain("5\u00a0characters");
     expect((await type(["open", link])).terminal.output).toBe("saisi");
   });
 
   it("refuse un secret donné en argument, sans le répéter, en disant quoi faire", async () => {
     for (const secret of ["hunter2", "x".repeat(5000), "a/b\\c d'é"]) {
-      const { exit, said, terminal } = await type(["send", secret]);
+      const { exit, terminal } = await type(["send", secret]);
       expect(exit).toBe(EXIT.usage);
-      expect(said).toBe(`${texts.send.noFile(1, 1)} ${texts.send.ifSecret}`);
+      expect(terminal.shown).toBe(`${texts.send.noFile(1, 1)} ${texts.send.ifSecret}`);
       expect(terminal.output).toBe("");
     }
     expect(server.secrets.size).toBe(0);
@@ -81,10 +83,10 @@ describe("envoyer", () => {
     const file = join(folder, "a.pdf");
     writeFileSync(file, "a");
     for (const args of [["-p", "hunter2", file], ["-p", file, "hunter2"], ["-p", "hunter2"], ["hunter2", "-p", file, folder]]) {
-      const { exit, said } = await type(["send", ...args]);
+      const { exit, terminal } = await type(["send", ...args]);
       expect(exit, args.join(" ")).toBe(EXIT.usage);
-      expect(said).toContain(texts.passphrase.inArgument);
-      expect(said).not.toContain("hunter2");
+      expect(terminal.shown).toContain(texts.passphrase.inArgument);
+      expect(terminal.shown).not.toContain("hunter2");
     }
     expect(await type(["open", "-p", "hunter2", "lien"])).toMatchObject({ exit: EXIT.usage, said: texts.passphrase.inArgument });
     expect(server.secrets.size).toBe(0);
@@ -200,6 +202,13 @@ describe("phrase de passe", () => {
     expect((await type(["open", link], { answers: ["cheval agrafe"] })).terminal.output).toBe("a");
   });
 
+  it("ne s'affiche jamais quand on la tape, ni pour la choisir, ni pour la confirmer, ni pour ouvrir", async () => {
+    const { choose, again, ask } = texts.passphrase;
+    const { link, terminal } = await type(["send", "-p"], { piped: "a", answers: ["cheval agrafe", "cheval agrafe"] });
+    expect(terminal.askedHidden).toEqual([choose, again]);
+    expect((await type(["open", link], { answers: ["cheval agrafe"] })).terminal.askedHidden).toEqual([ask]);
+  });
+
   it("laissée vide, elle est tirée au hasard, puis montrée", async () => {
     const { link, said } = await type(["send", "-p"], { piped: "a", answers: [" "] });
     const suggested = /: (\S+-\S+-\S+)\n/.exec(said)?.[1] ?? "";
@@ -230,6 +239,17 @@ describe("phrase de passe", () => {
     expect((await type(["open", link], { env, answers: ["cheval agrafe"] })).terminal.output).toBe("a");
   });
 
+  it("ne part pas non plus vers une adresse qui ressemble à la bonne : le nom entier compte, le port et le https aussi", async () => {
+    const { link } = await send("a", "cheval agrafe");
+    const { domain } = projectConfig;
+    const lookalikes = [`https://www.${domain}`, `https://x${domain}`, `https://${domain}.pli.exemple`, `https://${domain}:8443`].map((address) => [address, SITE] as const);
+    for (const [address, site] of [...lookalikes, ["http://localhost:8787", "https://localhost:8787"] as const]) {
+      const { exit, said, connected } = await type(["open", link.replace(SITE, address)], { env: { site, passphrase: "cheval agrafe" } });
+      expect({ exit, connected }, address).toEqual({ exit: EXIT.usage, connected: [] });
+      expect(said).toContain(texts.passphrase.elsewhere);
+    }
+  });
+
   it("fausse, elle se redemande ; donnée par une variable, elle ne coûte qu'un essai", async () => {
     const { link } = await send("a", "cheval agrafe");
     const typed = await type(["open", link], { answers: ["", "faux", "cheval agrafe"] });
@@ -254,7 +274,10 @@ describe("phrase de passe", () => {
 describe("ouvrir un texte", () => {
   it("lit aussi le lien dans un tube, ou le demande", async () => {
     expect((await type(["open"], { piped: `${(await send("a")).link}\n` })).terminal.output).toBe("a");
-    expect((await type(["open"], { answers: [(await send("b")).link] })).terminal.output).toBe("b");
+    const { terminal } = await type(["open"], { answers: [(await send("b")).link] });
+    expect(terminal.output).toBe("b");
+    // Tant qu'il n'a pas servi, qui le lirait à l'écran ouvrirait le secret.
+    expect(terminal.askedHidden).toEqual([texts.link.ask]);
     expect(await type(["open"])).toMatchObject({ exit: EXIT.usage, said: texts.link.missing });
   });
 
@@ -425,6 +448,23 @@ describe("ouvrir un fichier", () => {
     // À chaque écriture, le serveur avait encore sa copie ; il ne l'a plus ensuite.
     expect(Math.min(...kept)).toBeGreaterThan(0);
     expect(server.secrets.get(id)?.ciphertext).toHaveLength(0);
+  });
+
+  it("ne le dit reçu qu'une fois vraiment sur le disque : en mémoire seulement, une coupure de courant l'emporterait", async () => {
+    const { link } = await sendFile("reçu", "a.txt");
+    const probe = await open(folder);
+    const sync = vi.spyOn(Object.getPrototypeOf(probe) as typeof probe, "sync");
+    await probe.close();
+    const received = vi.spyOn(server, "received");
+    expect((await type(["open", link, "-o", folder])).exit).toBe(EXIT.done);
+    expect(sync).toHaveBeenCalledBefore(received);
+  });
+
+  it("le dit perdu, et non reçu, quand la sortie standard qui devait le prendre casse", async () => {
+    const received = vi.spyOn(server, "received");
+    const { exit, said } = await type(["open", (await sendFile("reçu", "a.txt")).link, "-o", "-"], { closed: true });
+    expect({ exit, said }).toEqual({ exit: EXIT.file, said: `${texts.fileProblem("EPIPE")}\n${texts.open.lost}` });
+    expect(received).not.toHaveBeenCalled();
   });
 
   it("le garde sous un nom ordinaire quand le disque refuse celui d'origine, au lieu de le perdre", async () => {

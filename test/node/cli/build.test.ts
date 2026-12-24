@@ -1,26 +1,82 @@
 /** Le paquet prêt pour npm, tel que la dernière construction l'a laissé (scripts/build-cli.mjs). */
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempSync, rmSync, statSync } from "node:fs";
-import { type AddressInfo, createServer, type Socket } from "node:net";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createServer as createWebServer } from "node:http";
+import { type AddressInfo, createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { buffer } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { promisify } from "node:util";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import project from "../../../package.json" with { type: "json" };
+import { buildCli } from "../../../scripts/build-cli.mjs";
 import { commitOf } from "../../../scripts/commit.mjs";
 import { EXIT } from "../../../src/cli/exit";
-import { buildLink, newMasterSecret } from "../../../src/crypto";
+import { buildLink, buildOwnerLink, buildRequestLink, newMasterSecret, newRequest } from "../../../src/crypto";
 import { cliConfig, projectConfig } from "../../../src/project/config";
-import { newSecretId } from "../../../src/shared/protocol";
+import { apiPaths, newSecretId, SECRET_ID_HEADER } from "../../../src/shared/protocol";
 import { built, builtFiles } from "../support/built";
+import { MemorySecretServer } from "../support/memory-server";
 
 const FILE = `${cliConfig.command}.mjs`;
 const text = (path: string) => built(path).toString("utf8");
 const json = (path: string) => JSON.parse(text(path)) as Record<string, unknown>;
 const root = fileURLToPath(new URL("../../..", import.meta.url));
 const tool = join(root, "dist/cli", FILE);
+
+/** Un dossier vide, effacé à la fin du test. Son vrai chemin : celui que donne un Mac passe par un lien symbolique. */
+function emptyFolder(): string {
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), "outil-")));
+  onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+  return folder;
+}
+
+/** Fait écouter ce serveur sur ce poste, le temps du test ; rend son adresse. */
+async function listening(server: Server): Promise<string> {
+  onTestFinished(() => void server.close());
+  await once(server.listen(0, "127.0.0.1"), "listening");
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
+
+/** Lance ces commandes contre un serveur qui se tait : elles restent ouvertes, comme pendant une longue attente. */
+async function waiting(commands: (origin: string) => string[][]) {
+  const sockets: Socket[] = [];
+  const origin = await listening(createServer((socket) => void sockets.push(socket)));
+  const running = commands(origin).map((args) => spawn(process.execPath, [tool, ...args], { stdio: "ignore" }));
+  onTestFinished(() => {
+    for (const child of running) child.kill("SIGKILL");
+    for (const socket of sockets) socket.destroy();
+  });
+  await vi.waitFor(() => expect(sockets).toHaveLength(running.length), 20_000);
+  return running;
+}
+
+/** Le service, sur ce poste : de quoi envoyer un texte et l'ouvrir. */
+function service(): Server {
+  const server = new MemorySecretServer();
+  const answer = async (path: string, id: string, body: string): Promise<unknown> => {
+    const { readerToken, token, ...created } = JSON.parse(body || "{}");
+    switch (path) {
+      case apiPaths.newText:
+        return server.createText(created);
+      case apiPaths.status:
+        return server.status(id);
+      case apiPaths.open:
+        return server.open(id, token, readerToken);
+      case apiPaths.received:
+        return { erased: await server.received(id, readerToken) };
+      default:
+        throw new Error(`demande inattendue : ${path}`);
+    }
+  };
+  return createWebServer(async (request, response) => {
+    const id = String(request.headers[SECRET_ID_HEADER.toLowerCase()]);
+    response.end(JSON.stringify(await answer(request.url ?? "", id, String(await buffer(request)))));
+  });
+}
 
 describe("paquet de l'outil", () => {
   it("tient en un fichier, qui ne dépend que de Node, avec sa licence et son mode d'emploi", () => {
@@ -30,6 +86,23 @@ describe("paquet de l'outil", () => {
     expect(wanted.length).toBeGreaterThan(5);
     expect(wanted.filter((name) => !name.startsWith("node:"))).toEqual([]);
     expect(code).not.toMatch(/\b(?:import|require)\(/);
+    // esbuild écrit au-dessus de chaque module d'où il vient : un paquet réuni au reste, lui, n'est plus importé.
+    expect(code).toContain("\n// src/cli/main.ts\n");
+    expect(code).not.toContain("node_modules/");
+  });
+
+  it("ne se construit pas si un paquet y entre", async () => {
+    const copy = emptyFolder();
+    const files = {
+      "package.json": JSON.stringify({ engines: project.engines }),
+      "src/cli/main.ts": 'import "paquet";',
+      "node_modules/paquet/index.js": "export {};",
+    };
+    for (const [path, content] of Object.entries(files)) {
+      mkdirSync(join(copy, path, ".."), { recursive: true });
+      writeFileSync(join(copy, path), content);
+    }
+    await expect(buildCli(copy)).rejects.toThrow("node_modules/paquet/index.js");
   });
 
   it("dit à npm la commande qu'il installe et le Node qu'il lui faut, sans rien télécharger d'autre", () => {
@@ -72,18 +145,53 @@ describe("paquet de l'outil", () => {
     expect(status).toBe(EXIT.file);
   });
 
+  it("ne dit pas non plus que tout va bien quand le tube où va sa sortie s'est fermé", async () => {
+    const running = spawn(process.execPath, [tool, "--help"], { env: { LANG: "en" }, stdio: ["ignore", "pipe", "pipe"] });
+    running.stdout.destroy();
+    const [stderr, [status]] = await Promise.all([buffer(running.stderr), once(running, "close")]);
+    expect(String(stderr)).toContain("EPIPE");
+    expect(status).toBe(EXIT.file);
+  });
+
+  it("interrompu, finit par le signal reçu, jamais par 0 : le script qui l'a lancé s'arrête là", async () => {
+    const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+    const running = await waiting((origin) => signals.map(() => ["status", buildLink(origin, { id: newSecretId(), master: newMasterSecret(), hasPassphrase: false })]));
+    const ends = running.map((child) => once(child, "exit"));
+    for (const [index, signal] of signals.entries()) running[index]?.kill(signal);
+    expect(await Promise.all(ends)).toEqual(signals.map((signal) => [null, signal]));
+  });
+
   it.skipIf(process.platform === "win32")("ne laisse pas le lien dans la liste des programmes de l'ordinateur, que tous peuvent lire", async () => {
-    // Un serveur qui se tait : la commande reste ouverte, comme pendant une longue attente.
-    const silent = createServer().listen(0, "127.0.0.1");
-    await once(silent, "listening");
-    const link = buildLink(`http://127.0.0.1:${(silent.address() as AddressInfo).port}`, { id: newSecretId(), master: newMasterSecret(), hasPassphrase: false });
-    const running = spawn(process.execPath, [tool, "open", link], { stdio: "ignore" });
-    const [socket] = (await once(silent, "connection")) as [Socket];
-    const listed = execFileSync("/bin/ps", ["-ww", "-o", "args=", "-p", String(running.pid)], { encoding: "utf8" });
-    running.kill();
-    socket.destroy();
-    silent.close();
-    expect(listed.trim()).toBe(cliConfig.command);
+    const { requestKey, ownerKey } = await newRequest();
+    const running = await waiting((origin) => {
+      const id = newSecretId();
+      const secret = buildLink(origin, { id, master: newMasterSecret(), hasPassphrase: false });
+      const owner = buildOwnerLink(origin, { id, ownerKey });
+      return [["open", secret], ["status", secret], ["erase", owner], ["answer", buildRequestLink(origin, { id, requestKey })], ["--wait", "open", owner]];
+    });
+    // Suspendues, elles n'abandonnent pas le serveur muet pendant qu'une machine occupée tarde à lancer ps.
+    for (const child of running) child.kill("SIGSTOP");
+    const listed = execFileSync("/bin/ps", ["-ww", "-o", "args=", "-p", running.map(({ pid }) => pid).join(",")], { encoding: "utf8" });
+    expect(listed.trimEnd().split("\n").map((args) => args.trim())).toEqual(running.map(() => cliConfig.command));
+  });
+
+  it("n'écrit que le fichier demandé : rien dans le dossier de la personne, ni dans celui des fichiers temporaires", async () => {
+    const folder = emptyFolder();
+    const home = join(folder, "vide");
+    mkdirSync(home);
+    const env = { LANG: "en", HOME: home, TMPDIR: home, [cliConfig.env.site]: await listening(service()), [cliConfig.env.passphrase]: "cheval agrafe" };
+    const play = async (args: string[], input = "") => {
+      const running = promisify(execFile)(process.execPath, [tool, ...args], { cwd: home, env });
+      running.child.stdin?.end(input);
+      return (await running).stdout.trim();
+    };
+    const link = await play(["send"], "hunter2");
+    // La phrase de passe que donne le script n'est pas ignorée en silence.
+    expect(link).toContain(".p.");
+    const path = join(folder, "cle.txt");
+    expect(await play(["open", link, "-o", path])).toBe(path);
+    expect(readFileSync(path, "utf8")).toBe("hunter2");
+    expect(readdirSync(folder, { recursive: true }).toSorted()).toEqual(["cle.txt", "vide"]);
   });
 
   it.skipIf(process.platform === "win32")("se lance par son nom, comme npm l'installe", () => {
