@@ -3,10 +3,11 @@ import { answer, cancel, collect, createRequest, keep, look, unlock } from "./re
 import { complete, create, download, expire, finish, open, part, received, status, withdraw } from "./secret-rules";
 import { type Action, amid, type Around, ASKING, become, buried, each, isLate, only, type Outcome, type Rule, why, type World } from "./world";
 
-/** Un lien signalé, effacé depuis le tableau de bord. */
+/** Un lien signalé, effacé depuis le tableau de bord. Son fichier peut encore être en route : l'envoi s'arrête là. */
 const neutralize: Rule = (world, around) => {
-  if (world.box.is === "request" && !isLate(world)) return only("true cancelled", buried(world, " cancelled"));
-  if (world.box.is === "sealed" && !isLate(world)) return each("true attempts", finish(world, " attempts", around));
+  const { is } = world.box;
+  if (is === "request" && !isLate(world)) return only("true cancelled", buried(world, " cancelled"));
+  if ((is === "sealed" || is === "sending") && !isLate(world)) return each("true attempts", finish(world, " attempts", around));
   return only(`false${why(world) || " null"}`, world);
 };
 

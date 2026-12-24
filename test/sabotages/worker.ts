@@ -209,13 +209,42 @@ export default [
     caughtBy: "test/worker/traces.test.ts",
   },
   {
-    title: "Compte aussi les essais faux de la page qui a déjà ouvert le secret, comme ceux des autres",
+    title: "Dit « trop d'essais » d'un secret déjà lu, quand la page qui l'a ouvert se trompe encore cinq fois",
     breaks: "I24",
     file: "src/worker/secret-box.ts",
-    before: `    if (record.state === "opened") return { status: "bad-token", attemptsLeft: null };
-`,
-    after: "",
+    before: `record.state === "opened" ? "opened" : "attempts"`,
+    after: `"attempts"`,
     caughtBy: "test/worker/text.test.ts",
+  },
+  {
+    title: "Ne compte plus les essais une fois le secret ouvert : la page a montré qu'elle connaît la phrase",
+    breaks: "I20",
+    file: "src/worker/secret-box.ts",
+    before: "    const attemptsLeft = record.attemptsLeft - 1;\n",
+    after: `    if (record.state === "opened") return { status: "bad-token", attemptsLeft: record.attemptsLeft };
+    const attemptsLeft = record.attemptsLeft - 1;
+`,
+    caughtBy: "test/worker/text.test.ts",
+  },
+  {
+    title: "Laisse finir l'envoi d'un fichier signalé : tant qu'il n'est pas arrivé, il n'y a rien à effacer",
+    breaks: "I40",
+    file: "src/worker/secret-box.ts",
+    before: `record === null || record.state === "gone" || record.state === "opened" ||`,
+    after: `record?.state !== "ready" ||`,
+    caughtBy: "test/worker/operations.test.ts",
+  },
+  {
+    title: "Tire le numéro d'une connexion à l'arrivée de sa demande, même si elle finit le lendemain",
+    breaks: "I27",
+    file: "src/worker/index.ts",
+    before: `    today = async () => {
+      const day = utcDay(Date.now());
+      return { budget: dailyBudget(env, day),`,
+    after: `    const day = utcDay(Date.now());
+    today = async () => {
+      return { budget: dailyBudget(env),`,
+    caughtBy: "test/worker/line-share.test.ts",
   },
   {
     title: "Laisse l'alarme seule effacer une demande échue : lire n'a pas à écrire",
@@ -325,8 +354,8 @@ export default [
     title: "Crée quand même si le compteur du jour ne répond pas, pour ne pas gêner le visiteur",
     breaks: "I27",
     file: "src/worker/index.ts",
-    before: "await dailyBudget(env).reserve(fileBytes, daily);",
-    after: "await dailyBudget(env).reserve(fileBytes, daily).catch(() => true as const);",
+    before: "await budget.reserve(fileBytes, terms);",
+    after: "await budget.reserve(fileBytes, terms).catch(() => true as const);",
     caughtBy: "test/worker/failures.test.ts",
   },
   {

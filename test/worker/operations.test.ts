@@ -10,8 +10,8 @@ import { projectConfig } from "../../src/project/config";
 import { toBase64Url } from "../../src/shared/base64url";
 import { type DayTotals, type Ending, NO_ENDINGS, NO_FAILURES } from "../../src/shared/daily-totals";
 import { lastUtcDays, utcDay } from "../../src/shared/day";
-import { ANSWER_BYTES } from "../../src/shared/layout";
-import { newSecretId, type StatusResponse } from "../../src/shared/protocol";
+import { ANSWER_BYTES, ENCRYPTED_RECORD_BYTES } from "../../src/shared/layout";
+import { newSecretId, type StartedFileResponse, type StatusResponse } from "../../src/shared/protocol";
 import { USAGE_KEY } from "../../src/worker/daily-budget";
 import { dailyBudget } from "../../src/worker/objects";
 import { DAYS_PER_READ, Operations } from "../../src/worker/operations";
@@ -28,6 +28,7 @@ import {
   postJson,
   randomToken,
   readOnce,
+  replaceStorage,
   type StoredRequest,
   stubFor,
   withdraw,
@@ -203,6 +204,36 @@ describe("point d'entrée du tableau de bord", () => {
     expect(await status(secret.id)).toMatchObject({ state: "sealed" });
     expect((await withdraw(secret.id, secret.followToken)).response.status).toBe(200);
     expect((await openSecret(secret.id, secret.token)).json()).toEqual({ error: "gone", reason: "withdrawn" });
+  });
+
+  it("arrête l'envoi d'un fichier signalé avant d'être arrivé en entier : son lien circule peut-être déjà", async () => {
+    const before = await today();
+    const { json } = await postJson("/api/new/file", { tokenHash: randomToken(), ttlSeconds: 3600, size: ENCRYPTED_RECORD_BYTES, partCount: 1 });
+    const { id } = json() as StartedFileResponse;
+    const headers = { "Content-Type": "application/octet-stream", "Content-Length": String(ENCRYPTED_RECORD_BYTES) };
+    const send = () => call("/api/new/file/parts/1", { id, method: "PUT", headers, body: new Uint8Array(ENCRYPTED_RECORD_BYTES) });
+    expect((await send()).response.status).toBe(204);
+
+    // R2 l'assemble pendant que le signalement arrive : ce qu'il vient de ranger s'efface aussi, et la raison reste.
+    const { BLOBS } = env;
+    await replaceStorage(id, {
+      delete: (key: string) => BLOBS.delete(key),
+      resumeMultipartUpload(key: string, uploadId: string) {
+        const upload = BLOBS.resumeMultipartUpload(key, uploadId);
+        const complete = async (parts: R2UploadedPart[]) => {
+          const whole = await upload.complete(parts);
+          expect(await operations().neutralize(id)).toEqual({ erased: true, reason: "attempts" });
+          return whole;
+        };
+        return { abort: () => upload.abort(), complete };
+      },
+    });
+    expect((await call("/api/new/file/complete", { id, method: "POST" })).response.status).toBe(404);
+    expect((await call("/api/new/file/complete", { id, method: "POST" })).response.status).toBe(404);
+    expect((await send()).response.status).toBe(404);
+    expect(await status(id)).toEqual({ state: "gone", reason: "attempts" });
+    expect(await BLOBS.head(projectConfig.storage.filePrefix + id)).toBeNull();
+    await expectEndings(before, { attempts: 1 });
   });
 
   it("ne touche pas à un secret déjà ouvert : la page qui le reçoit n'y perd rien", async () => {

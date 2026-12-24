@@ -139,8 +139,8 @@ export function outcome({ before, after, asked = {} }) {
       return {
         ok: true,
         text: say(
-          "Ni secret ni demande à cet identifiant\u00a0: il n'a jamais existé, ou il est effacé depuis plus longtemps que le serveur n'en garde la trace.",
-          "No secret or request with this id: it never existed, or it was erased longer ago than the server keeps a trace.",
+          "Ni secret ni demande à cet identifiant\u00a0: il n'a jamais existé, il est effacé depuis plus longtemps que le serveur n'en garde la trace, ou son fichier n'est pas encore arrivé en entier. Dans ce dernier cas, effacez-le depuis le tableau de bord, qui arrête aussi l'envoi, ou relancez cette commande dans une heure.",
+          "No secret or request with this id: it never existed, it was erased longer ago than the server keeps a trace, or its file has not fully arrived yet. In that last case, erase it from the dashboard, which also stops the upload, or run this command again in an hour.",
         ),
       };
   }

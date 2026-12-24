@@ -685,8 +685,8 @@ describe("écran d'ouverture (store)", () => {
     await store.open();
     store.setPassphrase("jsute");
     await store.open();
-    // Le serveur ne compte plus les erreurs de la page qui l'a ouvert : rien à annoncer.
-    expect(store.get().phase).toEqual({ name: "sealed", problem: "bad-passphrase", attemptsLeft: null });
+    // La page qui l'a ouvert a de nouveau cinq essais, et non plus autant qu'elle veut.
+    expect(store.get().phase).toEqual({ name: "sealed", problem: "bad-passphrase", attemptsLeft: 4 });
     store.setPassphrase("juste");
     await store.open();
     expect(store.get().phase).toEqual({ name: "text", text: "gardé", erased: true });

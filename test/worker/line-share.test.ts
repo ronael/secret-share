@@ -4,7 +4,7 @@
  */
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { deriveSecretKeys, encryptText, newMasterSecret } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
 import { toBase64Url } from "../../src/shared/base64url";
@@ -148,6 +148,33 @@ describe("création depuis une connexion qui a déjà sa part", () => {
     expect((await createText("198.51.100.4")).response.status).toBe(201);
     // Création réservée : on sait qui crée, et tout un bureau peut partager une adresse.
     expect((await createText(address, { base: LOCAL, worker: createWorker({ creation: "private", daily }) })).response.status).toBe(201);
+  });
+
+  it("compte une demande commencée avant minuit et finie après sous son numéro du nouveau jour, où sa part est prise", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const midnight = Date.UTC(2035, 5, 11);
+      const lines = new Uint16Array(LINE_NUMBERS);
+      lines[await lineNumber(address, "2035-06-11")] = last;
+      await fill(dailyBudget(env, "2035-06-11"), { creations: daily.creations * 0.9, lines });
+      const whole = new TextEncoder().encode(JSON.stringify({ tokenHash: randomToken(), ttlSeconds: 3600, ciphertext: toBase64Url(new Uint8Array(TEXT_CIPHERTEXT_BYTES)) }));
+      vi.setSystemTime(midnight - 1_000);
+      // Rien ne part tant que le Worker ne lit pas : minuit passe entre l'arrivée de la demande et la fin de son corps.
+      const body = new ReadableStream<Uint8Array>(
+        {
+          pull(controller) {
+            vi.setSystemTime(midnight + 1_000);
+            controller.enqueue(whole);
+            controller.close();
+          },
+        },
+        { highWaterMark: 0 },
+      );
+      const late = await call("/api/new/text", { method: "POST", base: REMOTE, worker: open, headers: from(address), body });
+      expect([late.response.status, late.json()]).toEqual([429, { error: "line-limit" }]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("ne donne aux visiteurs de Tor que quelques parts en tout : changer d'adresse n'en rend pas une autre", async () => {

@@ -72,14 +72,27 @@ describe("secret texte", () => {
     const secret = await createTextSecret("intercepté");
     const page = randomToken();
     await openSecret(secret.id, secret.token, page);
-    // Le bon jeton a déjà été donné : les suivants ne comptent plus, et n'effacent rien.
-    for (let attempt = 0; attempt <= projectConfig.limits.openAttempts; attempt++) {
-      expect((await openSecret(secret.id, randomToken(), page)).json()).toEqual({ error: "bad-token" });
+    for (const attemptsLeft of [4, 3, 2, 1, 0]) {
+      expect((await openSecret(secret.id, randomToken(), page)).json()).toEqual({ error: "bad-token", attemptsLeft });
+      // Le destinataire, lui, lit toujours que quelqu'un l'a ouvert avant lui.
+      expect((await status(secret.id)).json()).toEqual({ state: "gone", reason: "opened" });
+      expect((await openSecret(secret.id, secret.token)).json()).toEqual({ error: "gone", reason: "opened" });
     }
-    expect((await status(secret.id)).json()).toEqual({ state: "gone", reason: "opened" });
-    expect((await openSecret(secret.id, secret.token)).json()).toEqual({ error: "gone", reason: "opened" });
-    // Une phrase de passe retapée de travers après une coupure ne coûte donc pas le secret.
+  });
+
+  it("ne laisse que cinq essais à qui rouvre l'onglet d'une autre personne, qui garde de quoi redemander", async () => {
+    const secret = await createTextSecret("ouvert sur un ordinateur partagé");
+    const page = randomToken();
+    // Une erreur avant de l'ouvrir ne compte plus ensuite : la page a montré qu'elle connaît la phrase.
+    for (const attemptsLeft of [4, 3, 2, 1]) expect((await openSecret(secret.id, randomToken(), page)).json()).toEqual({ error: "bad-token", attemptsLeft });
+    await openSecret(secret.id, secret.token, page);
+    // Une phrase retapée de travers après une coupure ne coûte pas le secret…
+    for (const attemptsLeft of [4, 3, 2, 1]) expect((await openSecret(secret.id, randomToken(), page)).json()).toEqual({ error: "bad-token", attemptsLeft });
     expect((await openSecret(secret.id, secret.token, page)).response.status).toBe(200);
+    // … mais la relire ne rend pas d'essais : au cinquième, le contenu s'efface.
+    expect((await openSecret(secret.id, randomToken(), page)).json()).toEqual({ error: "bad-token", attemptsLeft: 0 });
+    expect(await env.BLOBS.head(key(secret.id))).toBeNull();
+    expect((await openSecret(secret.id, secret.token, page)).json()).toEqual({ error: "gone", reason: "opened" });
   });
 
   it("laisse 15 minutes pour le recevoir, même ouvert juste avant son échéance", async () => {

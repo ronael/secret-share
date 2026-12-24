@@ -69,7 +69,7 @@ export const part: Rule = (world, around, number, short) => {
     ...(around.broken ? lost : []),
     ...refused,
     // Pendant l'envoi, le fichier a fini de s'assembler, ou n'est plus attendu.
-    ...amid(around, erasing("complete ring part", world, around), () => [...only(GONE, become(received, sent)), ...lost]),
+    ...amid(around, erasing("complete ring part neutralize", world, around), () => [...only(GONE, become(received, sent)), ...lost]),
   ];
 };
 
@@ -100,14 +100,14 @@ export const open: Rule = (world, around, page = "", wrong) => {
   if (box.is !== "sealed" && (box.is !== "opened" || box.by !== page)) return only(`${GONE}${why(world, page)}`, world);
   if (isLate(world)) return expire(world, around).flatMap((gone) => only(`${GONE}${why(gone, page)}`, gone));
   if (wrong !== undefined) {
-    if (box.is === "opened") return only("403 bad-token", world);
-    if (box.tries === 1) return each("403 bad-token 0", finish(world, " attempts", around));
+    // Ouvert, il l'est pour de bon : d'autres erreurs l'effacent, mais ne changent pas ce que lit le destinataire.
+    if (box.tries === 1) return each("403 bad-token 0", finish(world, box.is === "opened" ? " opened" : " attempts", around));
     return only(`403 bad-token ${box.tries - 1}`, become(world, { ...box, tries: box.tries - 1 }));
   }
-  // La page qui l'a ouvert peut le redemander, sans gagner de temps.
-  const until = box.is === "opened" ? box.until : world.now + limits.receiveWindowSeconds * 1000;
+  // La page qui l'a ouvert peut le redemander, sans gagner ni temps, ni essais.
+  const opened = box.is === "opened" ? box : ({ is: "opened", until: world.now + limits.receiveWindowSeconds * 1000, by: page, tries: limits.openAttempts } as const);
   return [
-    ...only(isFile(creation) ? `200 file ${fileSize(creation)}` : "200 text content", become(world, { is: "opened", until, by: page })),
+    ...only(isFile(creation) ? `200 file ${fileSize(creation)}` : "200 text content", become(world, opened)),
     ...(around.broken ? missed(world, "open", around) : []),
   ];
 };

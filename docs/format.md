@@ -181,7 +181,7 @@ If an answer is lost or the connection drops, call `open` again with the same tw
 
 Call `received` only when nothing can be lost anymore: everything is decrypted, and a file is written to the disk without an error. The server then erases the content. `erased` is `true` when it is done, and `false` when the server has yet to do it, which it will by itself. If nobody calls `received`, the content is erased at the end of that time.
 
-A wrong `openToken` gets `bad-token` with `attemptsLeft`: 4, 3, 2, 1, then 0, when the secret is erased. Each one counts, even the same one sent again after a lost answer. Without `.p`, a token refused once always will be: do not send it again.
+A wrong `openToken` gets `bad-token` with `attemptsLeft`: 4, 3, 2, 1, then 0, when the secret is erased. Each one counts, even the same one sent again after a lost answer. Once the secret is opened, they start again from five for the page that opened it, and the last one erases the content: the reason is then `opened`. Without `.p`, a token refused once always will be: do not send it again.
 
 ### Following
 

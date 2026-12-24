@@ -105,7 +105,7 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
 - input: méthode, chemin, en-têtes, corps JSON, morceaux de fichier, et l'ordre où tout cela arrive
 - invariants:
   - I19 Un contenu ne se donne qu'à une seule page, même si plusieurs l'ouvrent au même instant. Enforced: `src/worker/secret-box.ts` `open`.
-  - I20 Cinq jetons faux détruisent le secret, arrivés un par un ou ensemble ; un objet qui ne peut plus écrire, donc plus compter, refuse tous les jetons pareil, le bon comme les faux. Enforced: `src/worker/secret-box.ts` `attemptsLeft`.
+  - I20 Cinq jetons faux détruisent le secret, arrivés un par un ou ensemble, avant qu'il s'ouvre comme après ; un objet qui ne peut plus écrire, donc plus compter, refuse tous les jetons pareil, le bon comme les faux. Enforced: `src/worker/secret-box.ts` `attemptsLeft`.
   - I21 Passé l'échéance ou le délai de réception, rien ne s'ouvre ni ne se télécharge, que l'alarme ait sonné ou non. Enforced: `src/worker/secret-box.ts` `authorizeDownload`.
   - I22 Un contenu lu ou échu quitte R2, même après une panne ; R2 efface de lui-même ce qui a plus de huit jours. Enforced: `src/worker/secret-box.ts` `alarm`.
   - I23 Le contenu, même chiffré, n'entre jamais dans un Durable Object, dont Cloudflare garde l'historique. Enforced: `src/worker/secret-box.ts` `BLOBS`.
@@ -139,7 +139,7 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
   - I37 Une signature n'ouvre que si elle vient de la passkey enregistrée, pour l'origine exacte du tableau, sur un défi à nous, de moins de cinq minutes, une seule fois. Enforced: `src/dashboard/worker/passkey.ts` `signedChallenge`.
   - I38 Un lien de création ne crée qu'une passkey, dans l'heure, jamais après un lien plus récent, et ferme toutes les sessions ; rien d'asynchrone entre ce contrôle et l'écriture. Enforced: `src/dashboard/worker/doorkeeper.ts` `create`.
   - I39 Une session dure sept jours au plus, finit côté serveur, et son cookie n'est lisible ni par la page, ni par le site. Enforced: `src/dashboard/worker/entrance.ts` `__Host-`.
-  - I40 Le tableau n'a que deux opérations, des totaux sans identifiant et un effacement ; ni R2, ni objets des secrets. Enforced: `src/worker/operations.ts` `Operations`.
+  - I40 Le tableau n'a que deux opérations, des totaux sans identifiant et un effacement, qui arrête aussi un envoi en cours ; ni R2, ni objets des secrets. Enforced: `src/worker/operations.ts` `Operations`.
   - I41 D'un lien signalé, seul l'identifiant quitte la page, dans le corps d'une requête. Enforced: `src/dashboard/client/features/report/usecases/find-reported.ts` `findReported`.
 - sinks: `Operations.neutralize`, stockage du portier
 

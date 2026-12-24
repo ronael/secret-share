@@ -106,8 +106,7 @@ export type Gone = { status: "gone"; reason: GoneReason | null };
 export type OpenResult =
   | { status: "text"; ciphertext: string }
   | { status: "file"; size: number }
-  /** `attemptsLeft` null : ce jeton faux n'a pas compté. */
-  | { status: "bad-token"; attemptsLeft: number | null }
+  | { status: "bad-token"; attemptsLeft: number }
   | Gone;
 export type PartResult =
   | { status: "ok"; key: string; uploadId: string }
@@ -210,7 +209,7 @@ export class SecretBox extends DurableObject<Env> {
     }
     // L'échéance a pu passer pendant l'envoi : l'alarme a alors déjà tout effacé.
     if (this.load()?.state !== "creating") {
-      await this.destroy({ key, uploadId: null });
+      await this.eraseLate({ key, uploadId: null });
       return { status: "conflict" };
     }
     const expiresAt = Date.now() + input.ttlSeconds * 1000;
@@ -256,7 +255,7 @@ export class SecretBox extends DurableObject<Env> {
       throw error;
     }
     if (this.load()?.state !== "uploading") {
-      await this.destroy({ key, uploadId });
+      await this.eraseLate({ key, uploadId });
       return { status: "conflict" };
     }
     this.save({ ...record, uploadId });
@@ -315,9 +314,9 @@ export class SecretBox extends DurableObject<Env> {
     this.assembling = true;
     const size = await this.assemble(record.key, record.uploadId, parts);
     this.assembling = false;
-    // L'échéance a pu passer pendant ce temps : ce que R2 vient peut-être d'assembler s'efface aussi.
+    // L'échéance a pu passer pendant ce temps, ou un signalement arriver : ce que R2 vient peut-être d'assembler s'efface aussi.
     if (this.load()?.state !== "uploading") {
-      await this.destroy(this.cleanupFor(record));
+      await this.eraseLate(this.cleanupFor(record));
       return { status: "gone" };
     }
     if (size === null) return { status: "busy", missed: true };
@@ -389,7 +388,8 @@ export class SecretBox extends DurableObject<Env> {
     }
     if (record.state === "ready") {
       const deadline = Date.now() + receiveWindowSeconds(record.kind === "file" ? record.size : 0) * 1000;
-      this.save({ ...record, state: "opened", readerHash: toBase64Url(reader), deadline });
+      // Des essais neufs : cette page a donné le bon jeton, et peut encore se tromper en le redonnant après une coupure.
+      this.save({ ...record, state: "opened", readerHash: toBase64Url(reader), attemptsLeft: projectConfig.limits.openAttempts, deadline });
       await this.ctx.storage.setAlarm(deadline);
     }
     return ciphertext === null ? { status: "file", size: record.size } : { status: "text", ciphertext: toBase64Url(ciphertext) };
@@ -408,14 +408,15 @@ export class SecretBox extends DurableObject<Env> {
     return object === null ? null : new Uint8Array(await fromR2(object.arrayBuffer()));
   }
 
-  /** Un jeton faux coûte un essai ; au dernier, le secret s'efface. */
+  /**
+   * Un jeton faux coûte un essai ; au dernier, le secret s'efface. Même après l'ouverture : l'onglet garde de quoi
+   * redemander le contenu, mais pas la phrase, et quelqu'un d'autre peut le rouvrir. Le secret finit alors « ouvert » :
+   * qui intercepte le lien et le lit n'aurait sinon qu'à se tromper cinq fois ensuite pour que le destinataire lise
+   * « trop d'essais » au lieu de « déjà lu ».
+   */
   private async refuse(record: ReadyRecord | OpenedRecord): Promise<OpenResult> {
-    // Cette page l'a déjà ouvert, avec le bon jeton : les suivants ne comptent plus. Sinon, qui
-    // intercepte le lien n'aurait qu'à se tromper cinq fois après sa lecture pour que le
-    // destinataire lise « trop d'essais » au lieu de « déjà lu ».
-    if (record.state === "opened") return { status: "bad-token", attemptsLeft: null };
     const attemptsLeft = record.attemptsLeft - 1;
-    if (attemptsLeft <= 0) await this.destroy(this.cleanupFor(record), "attempts");
+    if (attemptsLeft <= 0) await this.destroy(this.cleanupFor(record), record.state === "opened" ? "opened" : "attempts");
     else this.save({ ...record, attemptsLeft });
     return { status: "bad-token", attemptsLeft: Math.max(attemptsLeft, 0) };
   }
@@ -492,14 +493,15 @@ export class SecretBox extends DurableObject<Env> {
 
   /**
    * Un lien signalé : le secret s'efface sans être ouvert, comme après trop d'essais, et c'est ce
-   * que lira le destinataire. S'il est déjà ouvert, il est trop tard. Une demande s'efface de même.
-   * `erased` : effacé à l'instant.
+   * que lira le destinataire. S'il est déjà ouvert, il est trop tard. Un fichier encore en route
+   * s'arrête aussi : l'expéditeur a son lien dès le début de l'envoi, et a pu le donner. Une demande
+   * s'efface de même. `erased` : effacé à l'instant.
    */
   async neutralize(): Promise<{ erased: boolean; reason: GoneReason | RequestGoneReason | null }> {
     const request = await this.desk.neutralize();
     if (request !== null) return request;
     const record = this.load();
-    if (record?.state !== "ready" || Date.now() >= record.deadline) return { erased: false, reason: (await this.gone(record)).reason };
+    if (record === null || record.state === "gone" || record.state === "opened" || Date.now() >= record.deadline) return { erased: false, reason: (await this.gone(record)).reason };
     await this.destroy(this.cleanupFor(record), "attempts");
     return { erased: true, reason: "attempts" };
   }
@@ -570,6 +572,18 @@ export class SecretBox extends DurableObject<Env> {
     return this.clearContent(tombstone, CLEANUP_FIRST_RETRY_MS);
   }
 
+  /** Le secret a pris fin pendant que R2 rangeait son contenu : ce qui vient d'arriver s'efface, et la raison déjà écrite reste. */
+  private async eraseLate(cleanup: Cleanup): Promise<void> {
+    const ended = this.load();
+    if (ended?.state !== "gone") {
+      await this.destroy(cleanup);
+      return;
+    }
+    const tombstone = { ...ended, cleanup };
+    this.save(tombstone);
+    await this.clearContent(tombstone, CLEANUP_FIRST_RETRY_MS);
+  }
+
   /** Ajoute cette fin aux totaux du jour. Personne n'attend ce compteur, et sa panne ne change rien au secret. */
   private async countEnding(ending: Ending): Promise<void> {
     try {
@@ -591,6 +605,8 @@ export class SecretBox extends DurableObject<Env> {
     } catch {
       return false;
     }
+    // Le terme de la pierre tombale a pu passer pendant ce temps : l'objet n'existe plus, et rien ne doit l'y ramener.
+    if (this.load() === null) return true;
     this.save({ ...tombstone, cleanup: null });
     await this.ctx.storage.setAlarm(tombstone.deadline);
     return true;

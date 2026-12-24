@@ -198,6 +198,23 @@ describe("erreurs du service", () => {
     expect(await storedRecord(id)).toEqual(waiting);
   });
 
+  it("se voient encore quand le jour ne peut plus rien écrire : c'est là qu'il y en a le plus", async () => {
+    const budget = env.DAILY_BUDGET.get(env.DAILY_BUDGET.idFromName("écritures épuisées"));
+    const spies = await runInDurableObject(budget, (_instance, { storage }) => [
+      vi.spyOn(storage.kv, "put").mockImplementation(() => {
+        throw new Error("quota épuisé");
+      }),
+      vi.spyOn(storage, "setAlarm").mockRejectedValue(new Error("quota épuisé")),
+    ]);
+    for (const action of ["open", "create", "open"] as const) await budget.countFailure(action).catch(() => undefined);
+    expect(await budget.totals()).toMatchObject({ creations: 0, failures: { ...NO_FAILURES, open: 2, create: 1 } });
+    // Dès que l'objet écrit de nouveau, la suivante emporte celles-là.
+    for (const spy of spies) spy.mockRestore();
+    await budget.countFailure("download");
+    const kept = await runInDurableObject(budget, (_instance, { storage }) => storage.kv.get("failures"));
+    expect(kept).toEqual({ ...NO_FAILURES, open: 2, create: 1, download: 1 });
+  });
+
   it("n'écrivent plus rien une fois leur compte plein : une panne n'épuise pas les écritures du jour", async () => {
     const budget = env.DAILY_BUDGET.get(env.DAILY_BUDGET.idFromName("jour de panne"));
     await budget.countFailure("open");

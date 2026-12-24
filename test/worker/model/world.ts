@@ -60,7 +60,7 @@ export type Box =
       readonly parts: readonly boolean[];
     }
   | { readonly is: "sealed"; readonly until: number; readonly tries: number }
-  | { readonly is: "opened"; readonly until: number; readonly by: string }
+  | { readonly is: "opened"; readonly until: number; readonly by: string; readonly tries: number }
   | {
       readonly is: "request";
       readonly until: number;

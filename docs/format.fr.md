@@ -181,7 +181,7 @@ Si une réponse se perd ou si la connexion lâche, rappelez `open` avec les deux
 
 N'appelez `received` que lorsque plus rien ne peut se perdre : tout est déchiffré, et un fichier est écrit sur le disque sans erreur. Le serveur efface alors le contenu. `erased` vaut `true` si c'est fait, et `false` si le serveur doit encore le faire, ce qu'il fera de lui-même. Si personne n'appelle `received`, le contenu s'efface à la fin de ce délai.
 
-Un `openToken` faux reçoit `bad-token` avec `attemptsLeft` : 4, 3, 2, 1, puis 0, quand le secret est effacé. Chacun compte, même le même renvoyé après une réponse perdue. Sans `.p`, un jeton refusé une fois le sera toujours : ne le renvoyez pas.
+Un `openToken` faux reçoit `bad-token` avec `attemptsLeft` : 4, 3, 2, 1, puis 0, quand le secret est effacé. Chacun compte, même le même renvoyé après une réponse perdue. Une fois le secret ouvert, ils repartent de cinq pour la page qui l'a ouvert, et le dernier efface le contenu : la raison est alors `opened`. Sans `.p`, un jeton refusé une fois le sera toujours : ne le renvoyez pas.
 
 ### Suivre
 
