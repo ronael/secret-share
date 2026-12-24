@@ -33,6 +33,12 @@ describe("fichiers lâchés ou collés", () => {
     expect(pastedFilesFrom(transfer({ folders: [named("Vacances")], text: "Vacances" }))?.folder).toBe(true);
   });
 
+  it("colle une image dans un navigateur qui ne sait pas reconnaître un dossier (Firefox pour Android avant 141)", () => {
+    const image = named("image.png");
+    const data = { items: [{ kind: "file", getAsFile: () => image }], files: [image], getData: () => "" } as unknown as DataTransfer;
+    expect(pastedFilesFrom(data)).toEqual({ files: [image], folder: false });
+  });
+
   it("laisse coller le texte quand l'application a joint une image de ce qu'on copiait", () => {
     const cells = transfer({ files: [named("image.png")], text: "Loyer\t812\nCharges\t74" });
     expect(pastedFilesFrom(cells)).toBeNull();

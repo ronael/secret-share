@@ -14,7 +14,8 @@ export function filesFrom(data: DataTransfer): IncomingFiles | null {
   for (const item of data.items) {
     const file = item.kind === "file" ? item.getAsFile() : null;
     if (file === null) continue;
-    if (item.webkitGetAsEntry()?.isDirectory === true) folder = true;
+    // Firefox pour Android ne l'a que depuis 2025 (version 141) : sans elle, aucun dossier n'arrive non plus.
+    if (item.webkitGetAsEntry?.()?.isDirectory === true) folder = true;
     else files.push(file);
   }
   return files.length > 0 || folder ? { files, folder } : null;
