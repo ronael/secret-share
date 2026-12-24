@@ -71,6 +71,7 @@ export function ResultView({ result, onStartOver, titled }: ResultViewProps) {
 
       <ActionBar
         note={outcome === "done" ? t.dontTry : t.shownOnce}
+        spoken
         error={outcome === "refused" ? t.copyRefused : null}
         className="border-t border-border p-4 sm:px-5"
       >

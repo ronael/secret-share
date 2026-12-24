@@ -30,11 +30,14 @@ export function WaysBack({ store, info, kept, adding }: WaysBackProps) {
       <h2 id={id} className="font-medium">
         {t.title}
       </h2>
-      <AutoHeight>
-        <Crossfade id={kept ? "pret" : "choisir"} className="pt-1 text-[0.9375rem] text-muted-foreground [text-wrap:pretty]">
-          <p>{kept ? t.ready : t.needed}</p>
-        </Crossfade>
-      </AutoHeight>
+      {/* « Vous pouvez fermer cette page » : un lecteur d'écran le dit dès que c'est vrai. */}
+      <div aria-live="polite">
+        <AutoHeight>
+          <Crossfade id={kept ? "pret" : "choisir"} className="pt-1 text-[0.9375rem] text-muted-foreground [text-wrap:pretty]">
+            <p>{kept ? t.ready : t.needed}</p>
+          </Crossfade>
+        </AutoHeight>
+      </div>
       <ul className="mt-1 divide-y divide-border">
         {store.takesPasskeys ? <PasskeyRow store={store} done={info.spares.passkey} main={!kept} adding={about(adding, "passkey")} /> : null}
         <PassphraseRow store={store} info={info} done={info.spares.passphrase} adding={about(adding, "passphrase")} />

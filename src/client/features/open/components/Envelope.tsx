@@ -247,6 +247,7 @@ function Footer({ store, state, phase, formId, secretRef }: FooterProps) {
     <ActionBar
       note={note}
       {...(noteIcon === undefined ? {} : { noteIcon })}
+      spoken={outcome !== null}
       error={error}
       actionId={actionId}
       className="mt-5 sm:mt-6 sm:min-h-16"
