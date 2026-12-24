@@ -5,7 +5,7 @@ import { AnswerTable } from "../../../design-system/AnswerTable";
 import { ButtonLink } from "../../../design-system/Button";
 import { Heading } from "../../../design-system/Heading";
 import { Template } from "../../../design-system/Template";
-import { useLocale, useMessages } from "../../../i18n/context";
+import { useFormat, useLocale, useMessages } from "../../../i18n/context";
 import { landingMessages } from "../messages";
 import { Reveal } from "./Reveal";
 
@@ -48,6 +48,7 @@ export function ShortTable() {
 /** Le chemin vers la page, et les services que le tableau ne montre pas : sans eux, notre choix pourrait tromper. */
 export function FullComparison() {
   const locale = useLocale();
+  const format = useFormat();
   const { compare } = useMessages(landingMessages);
   return (
     <div className="mt-8 flex flex-wrap items-center gap-x-8 gap-y-5">
@@ -57,7 +58,7 @@ export function FullComparison() {
       <div className="text-[0.9375rem] text-muted-foreground">
         <p>{compare.more}</p>
         <p>
-          <Template text={compare.elsewhere} slots={{ names: ELSEWHERE.map(({ name }) => name).join(", ") }} />
+          <Template text={compare.elsewhere} slots={{ names: format.list(ELSEWHERE.map(({ name }) => name)) }} />
         </p>
       </div>
     </div>

@@ -77,6 +77,11 @@ describe("mises en forme", () => {
     expect(en.characters(2500)).toBe(`2,500${NBSP}characters`);
   });
 
+  it("dit une liste comme dans une phrase", () => {
+    expect(fr.list(["Send", "Cryptgeon", "PrivSend"])).toBe("Send, Cryptgeon et PrivSend");
+    expect(en.list(["Send", "Cryptgeon", "PrivSend"])).toBe("Send, Cryptgeon and PrivSend");
+  });
+
   it("dit les durées et les échéances proches comme on les dit", () => {
     expect(fr.duration(3600)).toBe(`1${NBSP}heure`);
     expect(en.duration(7 * 86_400)).toBe(`7${NBSP}days`);
