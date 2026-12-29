@@ -16,7 +16,9 @@ import { call, JSON_HEADERS, LOCAL, postJson, randomToken, REMOTE, storedRecord 
 
 const SOME_ID = "AAAAAAAAAAAAAAAAAAAAAA";
 
-/** Les adresses qui créent. Avec les suivantes, c'est toute l'API, en toutes lettres : une de plus se décide, et s'ajoute ici. */
+/** Celle que demande le voyant de la page. Avec les suivantes, c'est toute l'API, en toutes lettres : une de plus se décide, et s'ajoute ici. */
+const SERVICE = ["GET", "/api/service"] as const;
+/** Celles qui créent. */
 const CREATIONS = [
   ["POST", "/api/new/text"],
   ["POST", "/api/new/file"],
@@ -344,7 +346,7 @@ describe("création ouverte", () => {
 
 describe("adresses de l'API", () => {
   it("sont celles-là, et pas une de plus : aucune n'efface sans jeton, ni ne montre les totaux", async () => {
-    const known = new Set([...CREATIONS, ...TARGETED].map(([method, path]) => `${method} ${path}`));
+    const known = new Set([SERVICE, ...CREATIONS, ...TARGETED].map(([method, path]) => `${method} ${path}`));
     // On essaie tout ce que savent faire les objets et le tableau de bord, sous son nom, et ce qu'on serait tenté d'ajouter.
     const abilities = [SecretBox, DailyBudget, Operations].flatMap(({ prototype }) => Object.getOwnPropertyNames(prototype));
     const words = [...abilities, "delete", "erase", "remove", "report", "stats", "count", "list", "admin", "debug", "logs"];
@@ -357,7 +359,7 @@ describe("adresses de l'API", () => {
       if (error !== "not-found") answering.add(address);
     }
     expect(answering).toEqual(known);
-    expect(new Set(Object.values(apiPaths).map((path) => (typeof path === "string" ? path : path(1))))).toEqual(new Set([...CREATIONS, ...TARGETED].map(([, path]) => path)));
+    expect(new Set(Object.values(apiPaths).map((path) => (typeof path === "string" ? path : path(1))))).toEqual(new Set([SERVICE, ...CREATIONS, ...TARGETED].map(([, path]) => path)));
   });
 });
 

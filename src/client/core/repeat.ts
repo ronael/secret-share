@@ -10,14 +10,14 @@ export function nextPause(pause: number, last = REPEAT_LAST_MS): number {
   return Math.min(pause * SLOWER, last);
 }
 
-/** Refait `task`, chaque fois après la précédente et un peu plus tard. Rend de quoi arrêter. */
-export function repeat(task: () => Promise<void>): () => void {
+/** Refait `task`, chaque fois après la précédente et un peu plus tard, `last` au plus. Rend de quoi arrêter. */
+export function repeat(task: () => Promise<void>, last = REPEAT_LAST_MS): () => void {
   let pause = REPEAT_FIRST_MS;
   let timer: ReturnType<typeof setTimeout>;
   let stopped = false;
   const plan = () => {
     timer = setTimeout(async () => {
-      pause = nextPause(pause);
+      pause = nextPause(pause, last);
       await task();
       if (!stopped) plan();
     }, pause);

@@ -3,12 +3,14 @@ import { domAnimation, LazyMotion, MotionConfig } from "motion/react";
 import { StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { Store } from "../core/store";
+import type { ServiceStore } from "../features/service/store";
 import { I18nProvider } from "../i18n/context";
 import type { Locale } from "../i18n/locale";
 import { App, type Route } from "./App";
 
 export interface Mounted {
   routes: Store<Route>;
+  service: ServiceStore;
   locale: Store<Locale>;
   /** Les langues que préfère le navigateur. */
   preferred: readonly string[];
@@ -22,7 +24,7 @@ const REBUILDS = 3;
  * exemple, a pu en déplacer des morceaux, et React s'arrête alors en vidant l'écran. Tout ce
  * qui compte est dans les stores : un secret déjà ouvert, donc effacé du serveur, reste là.
  */
-export function mount(container: HTMLElement, { routes, locale, preferred }: Mounted): void {
+export function mount(container: HTMLElement, { routes, service, locale, preferred }: Mounted): void {
   let root: Root;
   let rebuildsLeft = REBUILDS;
 
@@ -44,7 +46,7 @@ export function mount(container: HTMLElement, { routes, locale, preferred }: Mou
           {/* Mouvements sans glisser-déposer ni animation de mise en page : le script reste léger. */}
           <LazyMotion features={domAnimation} strict>
             <MotionConfig reducedMotion="user">
-              <App routes={routes} />
+              <App routes={routes} service={service} />
             </MotionConfig>
           </LazyMotion>
         </I18nProvider>

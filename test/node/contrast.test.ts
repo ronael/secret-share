@@ -70,6 +70,11 @@ describe("contrastes", () => {
       expect(worst(theme, "--ink-control", INK)).toBeGreaterThanOrEqual(3);
     });
 
+    it(`détache le point du voyant de service, vert comme rouge, en ${name}`, () => {
+      expect(worst(theme, "--ok", PAPER)).toBeGreaterThanOrEqual(3);
+      expect(worst(theme, "--danger", PAPER)).toBeGreaterThanOrEqual(3);
+    });
+
     it(`laisse lire les textes, secondaires compris, en ${name}`, () => {
       expect(worst(theme, "--foreground", PAPER)).toBeGreaterThanOrEqual(7);
       expect(worst(theme, "--muted-foreground", PAPER)).toBeGreaterThanOrEqual(4.5);

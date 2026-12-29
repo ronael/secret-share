@@ -18,6 +18,8 @@ export interface Format {
   deadline(timestamp: number, now?: number): string;
   /** La même, avec une date abrégée, là où la place manque : « sam. 26 déc., 20:19 ». */
   shortDeadline(timestamp: number, now?: number): string;
+  /** L'heure seule, quand le jour va de soi : « 09:30 », « 9:30 AM ». */
+  time(timestamp: number): string;
   /** Un jour, année comprise, pour ce qu'on relira plus tard : « 19 décembre 2026 ». */
   fullDate(timestamp: number): string;
   /** « 1 heure », « 24 heures », « 7 jours ». */
@@ -123,6 +125,7 @@ export function createFormat(locale: Locale, tag: string): Format {
     date: (timestamp) => date.format(new Date(timestamp)),
     deadline: (timestamp, now = Date.now()) => near(timestamp, now, date),
     shortDeadline: (timestamp, now = Date.now()) => near(timestamp, now, shortDate),
+    time: (timestamp) => time.format(timestamp),
     fullDate: (timestamp) => fullDate.format(timestamp),
     duration(seconds) {
       const { value, unit } = measure(seconds);

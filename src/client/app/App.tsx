@@ -19,6 +19,8 @@ import type { Pulse } from "../features/landing/pulse";
 import type { DemoStore } from "../features/landing/store";
 import type { OpenStore } from "../features/open/store";
 import { OpenPage } from "../features/open/components/OpenPage";
+import { ServiceLight } from "../features/service/components/ServiceLight";
+import type { ServiceStore } from "../features/service/store";
 import { useLocale } from "../i18n/context";
 import { Shell } from "./Shell";
 
@@ -37,8 +39,8 @@ type LinkRoute =
   /** Une fois la réponse partie, « follow » prend la suite ; « ask », si c'est sa propre demande. `secret` : ce qu'on y dépose. */
   | { name: "answer"; store: AnswerStore; secret: CreateStore; onSent: () => void };
 
-/** Choisit l'écran ; chaque écran reçoit le store que le point d'entrée a préparé pour lui. */
-export function App({ routes }: { routes: Store<Route> }) {
+/** Choisit l'écran ; chaque écran reçoit le store que le point d'entrée a préparé pour lui. `service` : ce que dit le voyant, partout le même. */
+export function App({ routes, service }: { routes: Store<Route>; service: ServiceStore }) {
   const route = useStore(routes);
   switch (route.name) {
     case "create":
@@ -49,20 +51,20 @@ export function App({ routes }: { routes: Store<Route> }) {
       );
     case "home":
       return route.start.kind === "tool" ? (
-        <ToolHome store={route.start.store} trial={route.trial} origin={route.origin} />
+        <ToolHome store={route.start.store} trial={route.trial} origin={route.origin} service={service} />
       ) : (
-        <DemoHome demo={route.start.demo} trial={route.trial} origin={route.origin} />
+        <DemoHome demo={route.start.demo} trial={route.trial} origin={route.origin} service={service} />
       );
     default:
-      return <LinkPage route={route} />;
+      return <LinkPage route={route} service={service} />;
   }
 }
 
 /** Le cadre reste en place quand un écran prend la suite d'un autre. Son pied dit où signaler un lien abusif. */
-function LinkPage({ route }: { route: LinkRoute }) {
+function LinkPage({ route, service }: { route: LinkRoute; service: ServiceStore }) {
   const [first] = useState(route);
   return (
-    <Shell page={route.name === "ask" ? "request" : undefined} footer={<Footer />}>
+    <Shell page={route.name === "ask" ? "request" : undefined} footer={<Footer light={<ServiceLight store={service} place="footer" />} />}>
       {/* L'écran entier, moins l'en-tête : le temps que le serveur réponde, le pied ne se montre pas à la place du pli. */}
       <InTurn id={route.name} className="flex flex-1 flex-col min-h-[calc(100svh-4rem)] sm:min-h-[calc(100svh-4.5rem)]">
         <LinkScreen route={route} follows={route !== first} />
@@ -97,18 +99,24 @@ function AnswerScreen({ route }: { route: Extract<LinkRoute, { name: "answer" }>
   );
 }
 
+interface HomeParts {
+  trial: DemoStore;
+  origin: string;
+  service: ServiceStore;
+}
+
 /** Création réservée : un essai qui ne transmet rien tient la place du formulaire. */
-function DemoHome({ demo, trial, origin }: { demo: DemoStore; trial: DemoStore; origin: string }) {
+function DemoHome({ demo, trial, origin, service }: { demo: DemoStore } & HomeParts) {
   useDocumentTitle(pageTitle("home", useLocale()));
   return (
-    <Shell page="home" footer={<Footer />}>
-      <HomePage start={{ kind: "demo", demo }} trial={trial} origin={origin} />
+    <Shell page="home" footer={<Footer light={<ServiceLight store={service} place="footer" />} />}>
+      <HomePage start={{ kind: "demo", demo }} trial={trial} origin={origin} light={<ServiceLight store={service} place="list" />} />
     </Shell>
   );
 }
 
 /** Création ouverte : le formulaire est en haut de l'accueil, et le bas de page sait y ramener. */
-function ToolHome({ store, trial, origin }: { store: CreateStore; trial: DemoStore; origin: string }) {
+function ToolHome({ store, trial, origin, service }: { store: CreateStore } & HomeParts) {
   const panel = useRef<CreatePanelHandle>(null);
   // Le fond du haut de page s'agite quand un secret se scelle, pas pendant qu'on l'écrit.
   const pulse = useMemo<Pulse>(
@@ -122,11 +130,12 @@ function ToolHome({ store, trial, origin }: { store: CreateStore; trial: DemoSto
   );
   const create = () => panel.current?.focus();
   return (
-    <Shell page="home" footer={<Footer onCreate={create} />}>
+    <Shell page="home" footer={<Footer onCreate={create} light={<ServiceLight store={service} place="footer" />} />}>
       <HomePage
         start={{ kind: "tool", tool: <CreatePanel ref={panel} store={store} variant="embedded" />, pulse, onCreate: create }}
         trial={trial}
         origin={origin}
+        light={<ServiceLight store={service} place="list" />}
       />
     </Shell>
   );

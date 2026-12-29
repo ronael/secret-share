@@ -157,7 +157,7 @@ export function guidesEn(): GuidesMessages {
           "Click each row that has just appeared, and read what is sent. It's under “Payload” in Chrome and under “Request” in Firefox.",
         ],
         expected: "You should find neither your text nor the link's key.",
-        ours: "On this site, you'll see only one row, named {row}. It contains your encrypted text, the duration you chose and two hashes that don't give the key away. The encrypted text is the same size for a word and for a page. The response gives the secret's identifier, which you'll find in the link after “#v1.”. The key comes right after it, and isn't in anything that is sent.",
+        ours: "On this site, the secret goes out in the row named {row}. It contains your encrypted text, the duration you chose and two hashes that don't give the key away. The encrypted text is the same size for a word and for a page. The response gives the secret's identifier, which you'll find in the link after “#v1.”. The key comes right after it, and isn't in anything that is sent. You may also see a row named {service}, where the page only asks whether the service is available.",
       },
       code: {
         title: "Compare the site with its published code",

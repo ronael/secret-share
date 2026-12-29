@@ -36,7 +36,8 @@ export function Title() {
   return <Heading level={1} size="display" lead={hero.lead} soft={hero.soft} />;
 }
 
-export function Facts({ className }: { className?: string }) {
+/** `light` : le voyant du service, à la suite. Sans script, il n'y en a pas. */
+export function Facts({ className, light }: { className?: string; light?: ReactNode }) {
   const { facts } = useMessages(landingMessages).hero;
   return (
     <ul className={className}>
@@ -46,9 +47,13 @@ export function Facts({ className }: { className?: string }) {
           {facts[fact]}
         </li>
       ))}
+      {light === undefined ? null : <li>{light}</li>}
     </ul>
   );
 }
+
+/** Quatre cases, en deux colonnes dès qu'un téléphone en a la place : le voyant ne se retrouve pas seul sur sa ligne. */
+const FACTS_GRID = "grid items-start gap-x-4 gap-y-2 min-[390px]:grid-cols-[max-content_minmax(0,max-content)] sm:gap-x-8";
 
 /** La colonne du titre est un conteneur : la taille du titre s'y plafonne (voir text-display). */
 export const TITLE_FIT = "@container [--display-cap:16.2cqi]";
@@ -64,12 +69,17 @@ const FIELD_MASK = {
   demo: `${FIELD} max-lg:[mask-image:linear-gradient(to_bottom,transparent_33rem,#000_42rem,#000_54rem,transparent_66rem)]`,
 } as const;
 
-export function Hero({ start, onLearnMore }: { start: HeroStart; onLearnMore: () => void }) {
-  return start.kind === "tool" ? <ToolHero start={start} onLearnMore={onLearnMore} /> : <DemoHero demo={start.demo} onLearnMore={onLearnMore} />;
+interface HeroParts {
+  onLearnMore: () => void;
+  light: ReactNode;
+}
+
+export function Hero({ start, ...parts }: { start: HeroStart } & HeroParts) {
+  return start.kind === "tool" ? <ToolHero start={start} {...parts} /> : <DemoHero demo={start.demo} {...parts} />;
 }
 
 /** Création ouverte : le titre, puis le formulaire tout de suite, sans détour. */
-function ToolHero({ start, onLearnMore }: { start: Extract<HeroStart, { kind: "tool" }>; onLearnMore: () => void }) {
+function ToolHero({ start, onLearnMore, light }: { start: Extract<HeroStart, { kind: "tool" }> } & HeroParts) {
   const toolRef = useRef<HTMLDivElement>(null);
   const locale = useLocale();
   const { hero } = useMessages(landingMessages);
@@ -95,7 +105,7 @@ function ToolHero({ start, onLearnMore }: { start: Extract<HeroStart, { kind: "t
         </div>
         <m.div {...rise(0.26)} className="lg:col-start-1 lg:row-start-2">
           <p className="max-w-[31rem] text-lead text-muted-foreground">{hero.intro}</p>
-          <Facts className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground lg:mt-10" />
+          <Facts light={light} className={cn(FACTS_GRID, "mt-8 text-sm text-muted-foreground lg:mt-10")} />
           <Button variant="secondary" size="lg" iconEnd="arrow-down" onClick={onLearnMore} className="mt-8">
             {hero.learnMore}
           </Button>
@@ -106,7 +116,7 @@ function ToolHero({ start, onLearnMore }: { start: Extract<HeroStart, { kind: "t
 }
 
 /** Création réservée : l'essai local à droite, et le code source pour installer la sienne. */
-function DemoHero({ demo, onLearnMore }: { demo: DemoStore; onLearnMore: () => void }) {
+function DemoHero({ demo, onLearnMore, light }: { demo: DemoStore } & HeroParts) {
   const demoRef = useRef<HTMLDivElement>(null);
   const pulse = useMemo(() => demoPulse(demo), [demo]);
   const { sourceUrl } = projectConfig;
@@ -141,7 +151,7 @@ function DemoHero({ demo, onLearnMore }: { demo: DemoStore; onLearnMore: () => v
             )}
           </m.div>
           <m.div {...rise(0.36)}>
-            <Facts className="mt-10 flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground" />
+            <Facts light={light} className={cn(FACTS_GRID, "mt-10 text-sm text-muted-foreground")} />
           </m.div>
         </div>
         <m.div {...rise(0.3)}>

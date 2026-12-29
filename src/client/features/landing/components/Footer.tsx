@@ -13,8 +13,11 @@ const LIST_LINK = `${LINK} inline-block text-left`;
 /** Un lien pris dans une phrase : souligné, sinon rien ne le distingue des mots voisins. */
 const LINK_IN_TEXT = `${LINK} underline decoration-border-strong underline-offset-[0.2em]`;
 
-/** `onCreate` : la création est sur cette page ; le lien y ramène au lieu d'en ouvrir une autre. */
-export function Footer({ onCreate }: { onCreate?: () => void }) {
+/**
+ * `onCreate` : la création est sur cette page ; le lien y ramène au lieu d'en ouvrir une autre. `light` : le
+ * voyant du service, que les pages sans script n'ont pas.
+ */
+export function Footer({ onCreate, light }: { onCreate?: () => void; light?: ReactNode }) {
   const { sourceUrl, creation, paths, pages, name, contact } = projectConfig;
   const locale = useLocale();
   const t = useMessages(landingMessages).footer;
@@ -26,6 +29,7 @@ export function Footer({ onCreate }: { onCreate?: () => void }) {
             <Mark className="size-5" />
             {name.display} · {t.license}
           </p>
+          {light === undefined ? null : <div className="mt-2">{light}</div>}
           <Version />
         </div>
         {/* Deux colonnes sur un téléphone : les pages à lire, aux titres plus longs, passent dessous. */}

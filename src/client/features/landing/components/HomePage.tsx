@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { type ReactNode, useRef } from "react";
 import { isPublished } from "../../../../project/config/index";
 import type { DemoStore } from "../store";
 import { AskSection } from "./AskSection";
@@ -17,15 +17,18 @@ export interface HomePageProps {
   /** L'essai de la taille, plus bas dans la page. */
   trial: DemoStore;
   origin: string;
+  /** Le voyant du service. */
+  light: ReactNode;
 }
 
 /** Page d'accueil : de quoi s'en servir tout de suite, comment ça marche et à quoi ça sert, puis pourquoi s'y fier, et jusqu'où. */
-export function HomePage({ start, trial, origin }: HomePageProps) {
+export function HomePage({ start, trial, origin, light }: HomePageProps) {
   const steps = useRef<HTMLElement>(null);
   return (
     <>
       <Hero
         start={start}
+        light={light}
         onLearnMore={() => {
           const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
           // Le focus suit : sinon, au clavier, la touche Tab ramènerait aussitôt en haut de la page.

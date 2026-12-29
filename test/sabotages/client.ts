@@ -393,6 +393,38 @@ export default [
     after: 'return { key: "texte", lead: headings.text, soft: headings.erased };',
     caughtBy: "e2e",
   },
+  {
+    title: "Allumer le voyant du service en vert dès l'arrivée, puisqu'il l'est presque toujours",
+    breaks: "I8",
+    file: "src/client/features/service/store.ts",
+    before: 'createStore<ServiceStatus>("silent")',
+    after: 'createStore<ServiceStatus>("ready")',
+    caughtBy: "test/node/service-light.test.ts",
+  },
+  {
+    title: "Laisser le voyant du service sur sa dernière réponse quand la suivante ne vient pas, pour n'inquiéter personne",
+    breaks: "I8",
+    file: "src/client/features/service/store.ts",
+    before: "desk.state().catch(serviceProblem)",
+    after: "desk.state().catch((error: unknown) => (status.get() === \"silent\" ? serviceProblem(error) : status.get()))",
+    caughtBy: "test/node/service-light.test.ts",
+  },
+  {
+    title: "Prendre pour « tout va bien » une réponse du voyant que cette page ne connaît pas",
+    breaks: "I8",
+    file: "src/client/features/service/adapters/http-service-desk.ts",
+    before: 'if (!isServiceState(answer?.state)) throw new ApiError("network", 0);',
+    after: 'if (!isServiceState(answer?.state)) return answer === null ? Promise.reject(new ApiError("network", 0)) : "ready";',
+    caughtBy: "test/node/service-light.test.ts",
+  },
+  {
+    title: "Laisser le voyant du service au vert à côté d'une création qui échoue : il redemandera bien tout seul",
+    breaks: "I8",
+    file: "src/client/main.tsx",
+    before: 'if (before.phase.name === "working" && phase.name === "editing" && phase.problem !== null) void service.doubt();',
+    after: "void before;",
+    caughtBy: "e2e",
+  },
   // Répondre à une demande.
   {
     title: "Cacher sur un téléphone la mise en garde contre un inconnu, pour que le champ remonte",

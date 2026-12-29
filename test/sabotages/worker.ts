@@ -424,9 +424,8 @@ export default [
     title: "Laisse créer les contrôles automatiques une fois la journée pleine, pour qu'ils ne sonnent pas à tort",
     breaks: "I27",
     file: "src/worker/daily-budget.ts",
-    before: `    if (secretsAndRequests(used) + 1 > terms.creations || used.bytes + countedBytes(announcedBytes) > terms.bytes) return "daily-limit";`,
-    after: `    const isFull = secretsAndRequests(used) + 1 > terms.creations || used.bytes + countedBytes(announcedBytes) > terms.bytes;
-    if (isFull && terms.check !== true) return "daily-limit";`,
+    before: `    if (!hasRoom(used, terms, announcedBytes)) return "daily-limit";`,
+    after: `    if (terms.check !== true && !hasRoom(used, terms, announcedBytes)) return "daily-limit";`,
     caughtBy: "test/worker/operations.test.ts",
   },
   {
@@ -441,9 +440,9 @@ export default [
     title: "Étale de quelques millisecondes les créations arrivées en rafale",
     breaks: "I27",
     file: "src/worker/daily-budget.ts",
-    before: "    if (secretsAndRequests(used) + 1 > terms.creations || ",
+    before: "    if (!hasRoom(used, terms, announcedBytes)) ",
     after: `    await scheduler.wait(5);
-    if (secretsAndRequests(used) + 1 > terms.creations || `,
+    if (!hasRoom(used, terms, announcedBytes)) `,
     caughtBy: "test/worker/line-share.test.ts",
   },
   {
@@ -458,8 +457,8 @@ export default [
     title: "Compte aussi les créations refusées, pour les montrer sur le tableau de bord",
     breaks: "I27",
     file: "src/worker/daily-budget.ts",
-    before: `countedBytes(announcedBytes) > terms.bytes) return "daily-limit";`,
-    after: `countedBytes(announcedBytes) > terms.bytes) {
+    before: `if (!hasRoom(used, terms, announcedBytes)) return "daily-limit";`,
+    after: `if (!hasRoom(used, terms, announcedBytes)) {
       await this.countFailure("create");
       return "daily-limit";
     }`,
@@ -561,6 +560,31 @@ export default [
         return jsonResponse(await dailyBudget(env).totals());
       case \`GET \${apiPaths.status}\`:`,
     caughtBy: "test/worker/pages.test.ts",
+  },
+  {
+    title: "Joint à l'état du service le compte du jour, que l'objet vient justement de lire",
+    breaks: "I29",
+    file: "src/worker/index.ts",
+    before: "return jsonResponse({ state: await options.availability.state(env) } satisfies ServiceResponse);",
+    after: "return jsonResponse({ state: await options.availability.state(env), today: (await dailyBudget(env).totals())?.creations ?? 0 });",
+    caughtBy: "test/worker/service.test.ts",
+  },
+  {
+    title: "Compte les pannes que découvre le voyant, comme toutes les autres",
+    breaks: "I29",
+    file: "src/worker/availability.ts",
+    before: `      throw new HttpError("unavailable");`,
+    after: `      await dailyBudget(env).countFailure("create").catch(() => undefined);
+      throw new HttpError("unavailable");`,
+    caughtBy: "test/worker/service.test.ts",
+  },
+  {
+    title: "Répond au voyant sans réveiller le compteur du jour : si le Worker répond, c'est que tout va bien",
+    breaks: "I29",
+    file: "src/worker/availability.ts",
+    before: "dailyBudget(env).serviceState(this.daily)",
+    after: `Promise.resolve("ready" as const)`,
+    caughtBy: "test/worker/service.test.ts",
   },
   {
     title: "Laisse reprendre sans jeton un secret déposé par une page qui n'en donnait pas",

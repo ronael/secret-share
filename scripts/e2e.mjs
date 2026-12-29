@@ -8,7 +8,8 @@
 // lien doivent arriver tels quels, dans une archive. Un autre, trop gros pour l'onglet qui le reçoit, ne
 // s'y ouvre pas. Quelqu'un répond à une demande de secret, et la personne qui l'a faite lit la réponse en
 // revenant par le lien envoyé, avec une passkey. Un texte et un fichier au nom trompeur se lisent sur un
-// téléphone. Au clavier seul, un refus se redit à chaque essai, et le focus ne se perd pas. Tout du long,
+// téléphone. Au clavier seul, un refus se redit à chaque essai, et le focus ne se perd pas. Le voyant du
+// service n'est vert que si le Worker vient de le dire. Tout du long,
 // rien d'un secret ne doit rester dans une page, ni en sortir (traces.mjs). Lancé par la CI
 // (.github/workflows/ci.yml) ; en local, `pnpm e2e` demande Google Chrome.
 import { randomBytes } from "node:crypto";
@@ -129,6 +130,9 @@ const KEYBOARD = {
   waiting: /^No answer yet\./,
 };
 
+/** Ce que dit en anglais le voyant du service : tout passe, la journée est pleine, ou il n'en sait rien. */
+const LIGHT = { good: "Up and running", full: /^Sending paused until /, unknown: "Service status unknown", refused: /^The service has received too many secrets today\./ };
+
 /**
  * La page ne prend pas pour un oui un clic trop proche du premier (CONFIRM_AFTER_MS,
  * src/client/core/watch.ts), et la question finit d'abord de s'ouvrir.
@@ -137,6 +141,8 @@ const CONFIRM_PAUSE_MS = 1500;
 
 /** Un écran de téléphone : le bouton pressé est en bas de la page, le titre qui répond tout en haut. */
 const PHONE = { width: 390, height: 664 };
+/** Le même, une fois la page descendue : Safari a replié ses barres, et le bouton se voit en entier au-dessus du pied. */
+const PHONE_AT_BOTTOM = { ...PHONE, height: 745 };
 
 /**
  * Dans la page : la descend tout en bas, puis note de combien de pixels elle s'écarte de ce bas
@@ -207,7 +213,7 @@ async function withdrawalProblem(origin) {
   try {
     return await stage(say("effacement", "erasing"), async () => {
       const { link, follow } = await sendSecret(await visitor(browser), origin, secretWord("e2e"));
-      await follow.setViewportSize(PHONE);
+      await follow.setViewportSize(PHONE_AT_BOTTOM);
       await follow.getByRole("button", { name: SCREEN.erase, exact: true }).click();
       await follow.waitForTimeout(CONFIRM_PAUSE_MS);
       await follow.getByRole("heading", { level: 1 }).evaluate(watchBottom);
@@ -288,6 +294,56 @@ async function keyboardProblem(origin) {
       await asker.getByRole("heading", { name: KEYBOARD.waiting }).waitFor();
       await asker.keyboard.type("b");
       if ((await passphrase.inputValue()) !== "ab") throw new Error(say("le retour sur l'onglet déplace le focus", "coming back to the tab moves the focus"));
+    });
+  } finally {
+    await browser.close();
+  }
+}
+
+/** Le voyant du service est vert parce que le Worker vient de le dire, gris quand rien ne répond, et ne reste pas vert à côté d'une création refusée. */
+async function serviceLightProblem(origin) {
+  const browser = await openBrowser();
+  const light = (page, place, text) => page.locator(place).getByText(text).filter({ visible: true });
+  /** Une page, et les questions que son voyant a posées. */
+  const watched = async () => {
+    const page = await visitor(browser);
+    const questions = [];
+    page.on("request", (request) => new URL(request.url()).pathname === "/api/service" && questions.push(request));
+    return { page, questions };
+  };
+  try {
+    return await stage(say("voyant du service", "service light"), async () => {
+      const { page, questions } = await watched();
+      await page.goto(origin);
+      await light(page, "main", LIGHT.good).waitFor();
+      await page.locator("footer").scrollIntoViewIfNeeded();
+      await light(page, "footer", LIGHT.good).waitFor();
+      if (questions.length !== 1) throw new Error(say(`${questions.length} questions au lieu d'une`, `${questions.length} questions instead of one`));
+
+      if (projectConfig.creation === "public") {
+        await page.route("**/api/service", (route) => route.fulfill({ json: { state: "full" } }));
+        await page.route("**/api/new/text", (route) => route.fulfill({ status: 503, json: { error: "daily-limit" } }));
+        await page.getByLabel(KEYBOARD.write, { exact: true }).fill("e2e");
+        await press(page, KEYBOARD.create);
+        await page.getByText(LIGHT.refused).waitFor();
+        for (const place of ["main", "footer"]) {
+          await light(page, place, LIGHT.full).waitFor();
+          await light(page, place, LIGHT.good).waitFor({ state: "hidden" });
+        }
+      }
+
+      const cut = (await watched()).page;
+      await cut.route("**/api/service", (route) => route.abort());
+      await cut.goto(origin);
+      await light(cut, "main", LIGHT.unknown).waitFor();
+
+      // Sur la page d'un lien, il est au pied : la question attend qu'on y descende.
+      const reader = await watched();
+      await reader.page.goto(origin + DAMAGED.link);
+      await reader.page.getByRole("heading", { name: DAMAGED.title }).waitFor();
+      if (reader.questions.length > 0) throw new Error(say("le voyant demande avant d'être vu", "the light asks before being seen"));
+      await reader.page.locator("footer").scrollIntoViewIfNeeded();
+      await light(reader.page, "footer", LIGHT.good).waitFor();
     });
   } finally {
     await browser.close();
@@ -907,7 +963,7 @@ const problems = [];
 try {
   const { origin } = await service.url;
   const counted = [withdrawalProblem, publicPagesProblem, checkLiveSite, recordedVisitProblems];
-  const others = [severalFilesProblem, littleRoomProblem, longTextProblem, requestProblem, phoneProblem, keyboardProblem];
+  const others = [severalFilesProblem, littleRoomProblem, longTextProblem, requestProblem, phoneProblem, keyboardProblem, serviceLightProblem];
   // Pendant un sabotage (scripts/sabotage.mjs), les écrans où passe un secret viennent d'abord, et le tableau de bord,
   // dont les comptes supposent l'autre ordre, attend le parcours ordinaire.
   const journeys = firstOnly ? [...others.toReversed(), ...counted] : [...counted, dashboardProblem, ...others];
@@ -929,7 +985,7 @@ if (problems.length > 0) {
 const dashboard = firstOnly ? "" : say(", tableau de bord juste, ouvert par sa seule passkey", ", the dashboard, opened by its passkey alone, counted right");
 console.log(
   say(
-    `Parcours réussi : fichiers conformes, un texte et un fichier ouverts une fois, puis refusés, un autre secret effacé avant d'être lu, pages lisibles sans JavaScript et muettes avant leur script, visite enregistrée conforme${dashboard}, trois fichiers arrivés tels quels dans une archive, un fichier trop gros pour l'onglet refusé sans être ouvert${isPublished("request") ? ", une réponse lue par la personne qui l'avait demandée" : ""}, et rien d'un secret resté dans une page, ni sorti d'elle.`,
-    `Run passed: files match, a text and a file opened once, then were refused, another secret was erased before being read, pages read without JavaScript and stay blank until their script, the recorded visit matches${dashboard}, three files arrived intact in one archive, a file too big for the tab was refused without being opened${isPublished("request") ? ", an answer was read by the person who had asked for it" : ""}, and nothing of a secret stayed in a page or left it.`,
+    `Parcours réussi : fichiers conformes, un texte et un fichier ouverts une fois, puis refusés, un autre secret effacé avant d'être lu, pages lisibles sans JavaScript et muettes avant leur script, visite enregistrée conforme${dashboard}, trois fichiers arrivés tels quels dans une archive, un fichier trop gros pour l'onglet refusé sans être ouvert, un voyant du service qui ne ment pas${isPublished("request") ? ", une réponse lue par la personne qui l'avait demandée" : ""}, et rien d'un secret resté dans une page, ni sorti d'elle.`,
+    `Run passed: files match, a text and a file opened once, then were refused, another secret was erased before being read, pages read without JavaScript and stay blank until their script, the recorded visit matches${dashboard}, three files arrived intact in one archive, a file too big for the tab was refused without being opened, the service light told the truth${isPublished("request") ? ", an answer was read by the person who had asked for it" : ""}, and nothing of a secret stayed in a page or left it.`,
   ),
 );

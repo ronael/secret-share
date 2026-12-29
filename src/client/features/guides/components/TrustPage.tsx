@@ -6,8 +6,8 @@ import { useLocale, useMessages } from "../../../i18n/context";
 import { guidesMessages } from "../messages";
 import { Cases, Guide, GuideSection, PageLink, Source, Steps } from "./Guide";
 
-/** Le nom que l'onglet Réseau donne à l'envoi d'un texte : la fin de son adresse. */
-const SENT_ROW = apiPaths.newText.slice(apiPaths.newText.lastIndexOf("/") + 1);
+/** Le nom que l'onglet Réseau donne à une requête : la fin de son adresse. */
+const rowOf = (path: string) => <Literal>{path.slice(path.lastIndexOf("/") + 1)}</Literal>;
 
 /** « Peut-on faire confiance à un site de liens à usage unique ? » : quoi regarder soi-même, et ce que personne ne peut vérifier. */
 export function TrustPage() {
@@ -33,7 +33,7 @@ export function TrustPage() {
         <Steps>{network.steps}</Steps>
         <p>{network.expected}</p>
         <p>
-          <Template text={network.ours} slots={{ row: <Literal>{SENT_ROW}</Literal> }} />
+          <Template text={network.ours} slots={{ row: rowOf(apiPaths.newText), service: rowOf(apiPaths.service) }} />
         </p>
       </GuideSection>
       <PublishedCode {...code} />

@@ -164,7 +164,7 @@ export function guidesFr() {
           "Cliquez sur chaque ligne qui vient d'apparaître, et lisez ce qui est envoyé. C'est sous «\u00a0Charge utile\u00a0» dans Chrome et sous «\u00a0Requête\u00a0» dans Firefox.",
         ],
         expected: "Vous ne devez y trouver ni votre texte, ni la clé du lien.",
-        ours: "Sur ce site, vous ne verrez qu'une ligne, {row}. Elle contient votre texte chiffré, la durée choisie et deux empreintes dont on ne peut pas tirer la clé. Le texte chiffré a la même taille pour un mot et pour une page. La réponse donne l'identifiant du secret, que vous retrouvez dans le lien après «\u00a0#v1.\u00a0». La clé vient juste après, et n'est dans aucun envoi.",
+        ours: "Sur ce site, l'envoi du secret est la ligne {row}. Elle contient votre texte chiffré, la durée choisie et deux empreintes dont on ne peut pas tirer la clé. Le texte chiffré a la même taille pour un mot et pour une page. La réponse donne l'identifiant du secret, que vous retrouvez dans le lien après «\u00a0#v1.\u00a0». La clé vient juste après, et n'est dans aucun envoi. Vous verrez peut-\u2060être aussi une ligne {service}, où la page demande seulement si le service est disponible.",
       },
       code: {
         title: "Comparez le site au code publié",

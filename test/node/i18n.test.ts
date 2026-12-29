@@ -23,12 +23,14 @@ import { landingMessages } from "../../src/client/features/landing/messages";
 import { legalMessages } from "../../src/client/features/legal/messages";
 import { type EndPhase, openMessages } from "../../src/client/features/open/messages";
 import type { PassphraseProblem } from "../../src/client/features/open/store";
+import { serviceMessages } from "../../src/client/features/service/messages";
+import type { ServiceStatus } from "../../src/client/features/service/store";
 import type { Dictionary } from "../../src/client/i18n/dictionary";
 import { createFormat } from "../../src/client/i18n/format";
 import { arrivalLocale, detectLocale, type Locale, regionalTag } from "../../src/client/i18n/locale";
 import { projectConfig, publicPages } from "../../src/project/config";
 import { nextUtcDay } from "../../src/shared/day";
-import { GONE_REASONS, REQUEST_GONE_REASONS } from "../../src/shared/protocol";
+import { GONE_REASONS, REQUEST_GONE_REASONS, SERVICE_STATES } from "../../src/shared/protocol";
 import { splitBySafari, stillFrench, strings, type Texts, untidy } from "./support/texts";
 
 const NBSP = "\u00a0";
@@ -97,11 +99,14 @@ describe("mises en forme", () => {
     expect(en.deadline(tomorrow, now)).toMatch(/^tomorrow at 9:30\sAM$/);
     expect(en.deadline(new Date(2026, 11, 19, 23, 5).getTime(), now)).toMatch(/^today at 11:05\sPM$/);
     expect(fr.shortDeadline(tomorrow, now)).toBe("demain à 09:30");
+    expect(fr.time(tomorrow)).toBe("09:30");
+    expect(en.time(tomorrow)).toMatch(/^9:30\sAM$/);
     expect(fr.shortDeadline(new Date(2026, 11, 26, 20, 19).getTime(), now)).toMatch(/^sam\. 26 déc\.,? (à )?20:19$/);
   });
 });
 
 const SERVICE_PROBLEMS: Record<ServiceProblem, true> = { network: true, server: true, throttled: true, blocked: true, quota: true };
+const SERVICE_STATUSES = ["checking", ...SERVICE_STATES, ...Object.keys(SERVICE_PROBLEMS)] as Exclude<ServiceStatus, "silent">[];
 const CREATION_PROBLEMS: Record<CreationProblem, true> = {
   "session-expired": true,
   "rate-limited": true,
@@ -161,6 +166,7 @@ function everyText(locale: Locale): Texts {
   const ask = build(askMessages, locale);
   const answer = build(answerMessages, locale);
   const landing = build(landingMessages, locale);
+  const service = build(serviceMessages, locale);
   const modes: CreateMode[] = ["text", "file"];
   const context = { bytes: 112_400_000, fileName: "a.pdf" };
   const { file } = create.composer;
@@ -212,6 +218,7 @@ function everyText(locale: Locale): Texts {
     received: [open.file.riskyInside("exe"), open.file.failed(1), open.file.noRoom(1), open.text.copyValue("x"), open.text.copyLine(2)],
     chunks: [landing.files.chunks(40)],
     unpadded: [landing.proof.unpadded("33 x")],
+    light: SERVICE_STATUSES.map((status) => service.status(status)),
   };
   return [
     ...strings(build(appMessages, locale), "app"),
@@ -311,6 +318,7 @@ describe("dictionnaires", () => {
         build(answerMessages, locale).problem(problem),
         build(answerMessages, locale).undelivered.problem(problem),
         build(answerMessages, locale).own.problem({ name: problem }),
+        build(serviceMessages, locale).status(problem),
       ]);
       expect(said.filter((text) => /conne[xc]/i.test(text))).toEqual([]);
     }
