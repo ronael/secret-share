@@ -5,12 +5,12 @@
 // visite enregistrée en HAR passe le contrôle hors ligne (`pnpm live-check --har`). Le tableau
 // de bord privé, relié à ce Worker, doit ensuite s'ouvrir avec sa passkey, que Chrome simule, et
 // avoir compté ces trois secrets, à part de ceux des visiteurs. Trois fichiers envoyés par un seul
-// lien doivent arriver tels quels, dans une archive. Quelqu'un répond à une demande de secret, et la
-// personne qui l'a faite lit la réponse en revenant par le lien envoyé, avec une passkey. Un texte et
-// un fichier au nom trompeur se lisent sur un téléphone. Au clavier seul, un refus se redit à chaque
-// essai, et le focus ne se perd pas. Tout du long, rien d'un secret ne doit rester dans une page, ni
-// en sortir (traces.mjs). Lancé par la CI (.github/workflows/ci.yml) ; en local, `pnpm e2e` demande
-// Google Chrome.
+// lien doivent arriver tels quels, dans une archive. Un autre, trop gros pour l'onglet qui le reçoit, ne
+// s'y ouvre pas. Quelqu'un répond à une demande de secret, et la personne qui l'a faite lit la réponse en
+// revenant par le lien envoyé, avec une passkey. Un texte et un fichier au nom trompeur se lisent sur un
+// téléphone. Au clavier seul, un refus se redit à chaque essai, et le focus ne se perd pas. Tout du long,
+// rien d'un secret ne doit rester dans une page, ni en sortir (traces.mjs). Lancé par la CI
+// (.github/workflows/ci.yml) ; en local, `pnpm e2e` demande Google Chrome.
 import { randomBytes } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -70,6 +70,9 @@ const FILES = {
   ready: /^The file is ready\./,
   save: "Save the file",
   erased: /^The file is ready\.\s+Our copy is erased\./,
+  tooBig: /^This file is too big for this tab\. It hasn't been opened/,
+  noRoom: /^This tab doesn't have room to keep the file\./,
+  retry: "Try again",
 };
 
 /** Ce que voient, en anglais, la personne qui demande un secret, celle qui lui répond, et une troisième, arrivée après. */
@@ -609,6 +612,71 @@ async function severalFilesProblem(origin) {
   }
 }
 
+/** Dans la page : au-delà de cette taille, un Blob se crée sans erreur et ne se relit pas, comme en navigation privée sur Android. */
+function leaveLittleRoom(bytes) {
+  const { arrayBuffer, slice } = Blob.prototype;
+  const lost = new WeakSet();
+  globalThis.roomForBlobs = bytes;
+  Object.assign(Blob.prototype, {
+    arrayBuffer() {
+      return lost.has(this) ? Promise.reject(new DOMException("illisible", "NotReadableError")) : arrayBuffer.apply(this);
+    },
+    slice(...range) {
+      const part = slice.apply(this, range);
+      if (lost.has(this)) lost.add(part);
+      return part;
+    },
+  });
+  globalThis.Blob = class extends Blob {
+    constructor(...content) {
+      super(...content);
+      if (this.size > globalThis.roomForBlobs) lost.add(this);
+    }
+  };
+}
+
+/** Un fichier que l'onglet ne pourrait pas garder se refuse sans être ouvert. Si la page l'ignorait, elle le dit, et le redonne une fois la place faite. */
+async function littleRoomProblem(origin) {
+  const [name, content] = [`${secretWord("video")}.bin`, randomBytes(300_000)];
+  const browser = await openBrowser();
+  const crampedTab = async () => {
+    const page = await visitor(browser);
+    await page.addInitScript(leaveLittleRoom, 200_000);
+    return page;
+  };
+  try {
+    return await stage(say("fichier trop gros pour l'onglet", "file too big for the tab"), async () => {
+      const [sender, warned, surprised] = [await visitor(browser), await crampedTab(), await crampedTab()];
+      await sender.goto(creationPage(origin));
+      await declareCheck(sender);
+      await sender.getByRole("group", { name: FILES.modes }).getByText(FILES.mode, { exact: true }).click();
+      await sender.getByLabel(FILES.input).setInputFiles({ name, mimeType: "application/octet-stream", buffer: content });
+      await press(sender, FILES.create);
+      const link = await linkShownBy(sender, "v");
+
+      await warned.goto(link);
+      await press(warned, FILES.open);
+      await warned.getByText(FILES.tooBig).waitFor();
+      await expectTraces(warned, "history.state");
+
+      // Sans réponse du serveur avant l'ouverture, la page ne sait pas ce qui l'attend.
+      await surprised.route("**/api/status", (route) => route.abort());
+      await surprised.goto(link);
+      await press(surprised, FILES.open);
+      await surprised.getByText(FILES.noRoom).waitFor();
+      await surprised.evaluate(() => (globalThis.roomForBlobs = Infinity));
+      await press(surprised, FILES.retry);
+      await expectNotErased(surprised, FILES.ready);
+      const [download] = await Promise.all([surprised.waitForEvent("download"), press(surprised, FILES.save)]);
+      if (!content.equals(await readFile(await download.path()))) throw new Error(say("le fichier reçu n'est pas celui envoyé", "the file received is not the file sent"));
+      await surprised.getByRole("heading", { name: FILES.erased }).waitFor();
+      await expectTraces(surprised);
+    });
+  } finally {
+    await browser.close();
+  }
+}
+
 /** Un texte trop long, refusé, puis envoyé comme fichier : le lien s'affiche, animations comprises. */
 async function longTextProblem(origin) {
   const browser = await openBrowser();
@@ -839,7 +907,7 @@ const problems = [];
 try {
   const { origin } = await service.url;
   const counted = [withdrawalProblem, publicPagesProblem, checkLiveSite, recordedVisitProblems];
-  const others = [severalFilesProblem, longTextProblem, requestProblem, phoneProblem, keyboardProblem];
+  const others = [severalFilesProblem, littleRoomProblem, longTextProblem, requestProblem, phoneProblem, keyboardProblem];
   // Pendant un sabotage (scripts/sabotage.mjs), les écrans où passe un secret viennent d'abord, et le tableau de bord,
   // dont les comptes supposent l'autre ordre, attend le parcours ordinaire.
   const journeys = firstOnly ? [...others.toReversed(), ...counted] : [...counted, dashboardProblem, ...others];
@@ -861,7 +929,7 @@ if (problems.length > 0) {
 const dashboard = firstOnly ? "" : say(", tableau de bord juste, ouvert par sa seule passkey", ", the dashboard, opened by its passkey alone, counted right");
 console.log(
   say(
-    `Parcours réussi : fichiers conformes, un texte et un fichier ouverts une fois, puis refusés, un autre secret effacé avant d'être lu, pages lisibles sans JavaScript et muettes avant leur script, visite enregistrée conforme${dashboard}, trois fichiers arrivés tels quels dans une archive${isPublished("request") ? ", une réponse lue par la personne qui l'avait demandée" : ""}, et rien d'un secret resté dans une page, ni sorti d'elle.`,
-    `Run passed: files match, a text and a file opened once, then were refused, another secret was erased before being read, pages read without JavaScript and stay blank until their script, the recorded visit matches${dashboard}, three files arrived intact in one archive${isPublished("request") ? ", an answer was read by the person who had asked for it" : ""}, and nothing of a secret stayed in a page or left it.`,
+    `Parcours réussi : fichiers conformes, un texte et un fichier ouverts une fois, puis refusés, un autre secret effacé avant d'être lu, pages lisibles sans JavaScript et muettes avant leur script, visite enregistrée conforme${dashboard}, trois fichiers arrivés tels quels dans une archive, un fichier trop gros pour l'onglet refusé sans être ouvert${isPublished("request") ? ", une réponse lue par la personne qui l'avait demandée" : ""}, et rien d'un secret resté dans une page, ni sorti d'elle.`,
+    `Run passed: files match, a text and a file opened once, then were refused, another secret was erased before being read, pages read without JavaScript and stay blank until their script, the recorded visit matches${dashboard}, three files arrived intact in one archive, a file too big for the tab was refused without being opened${isPublished("request") ? ", an answer was read by the person who had asked for it" : ""}, and nothing of a secret stayed in a page or left it.`,
   ),
 );

@@ -32,6 +32,8 @@ export function openEn(f: Format): OpenMessages {
       whereFile: "Open it on the device where you want to save it.",
       whereText: "Open it on the device where you need it.",
       inApp: (platform) => `This app might lose the file. Open the link in ${platform === "ios" ? "Safari" : "Chrome"} instead.`,
+      noRoom:
+        "This file is too big for this tab. It hasn't been opened, and the link still works. If you're browsing privately, open this link in a normal tab. If not, free up some space on your device and try again.",
       open: "Open the secret",
       opening: "Opening…",
       passphraseProblem(problem, attemptsLeft) {
@@ -110,6 +112,8 @@ export function openEn(f: Format): OpenMessages {
       encrypted: "Name and exact size encrypted",
       failed: (size: number) =>
         `The download stopped partway through. Keep this page open and try again. You have ${f.duration(receiveWindowSeconds(size))} from the moment you opened the secret.`,
+      noRoom: (size: number) =>
+        `This tab doesn't have room to keep the file. Close some other tabs, then try again here. You have ${f.duration(receiveWindowSeconds(size))} from the moment you opened the secret. If that doesn't help, ask for a new link and open it in a normal tab, not a private one.`,
       risky: "This type of file can be dangerous. Only open it if you were expecting it.",
       riskyInside: (extension) => `This archive contains a type of file that can be dangerous (.${extension}). Only open it if you were expecting it.`,
       unreadable: "We can't see everything inside this archive. Only open it if you were expecting it.",

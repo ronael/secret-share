@@ -183,7 +183,7 @@ function Footer({ store, state, phase, formId, secretRef, outcome, setOutcome }:
         note = state.info?.kind === "file" ? t.sealed.whereFile : t.sealed.whereText;
       }
       if (phase.name === "sealed" && phase.problem !== null && !aboutPassphrase(phase.problem)) {
-        error = t.sealed.serviceProblem(phase.problem, state.info?.expiresAt ?? null);
+        error = phase.problem === "no-room" ? t.sealed.noRoom : t.sealed.serviceProblem(phase.problem, state.info?.expiresAt ?? null);
       }
       action = (
         <Button
@@ -230,7 +230,7 @@ function Footer({ store, state, phase, formId, secretRef, outcome, setOutcome }:
     }
     case "file-failed":
       note = "";
-      error = t.file.failed(phase.size);
+      error = phase.why === "no-room" ? t.file.noRoom(phase.size) : t.file.failed(phase.size);
       actionId = "reessayer";
       action = (
         <Button size="lg" icon="retry" onClick={() => void store.retryDownload()} className={BAR_ACTION}>

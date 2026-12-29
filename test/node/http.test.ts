@@ -136,6 +136,15 @@ describe("connexion qui lâche", () => {
     expect(chunks).toEqual([10, 10]);
   });
 
+  it("ne fait pas venir la suite d'un fichier que la page ne peut plus garder", async () => {
+    const stopped = vi.fn<() => void>();
+    const endless = new ReadableStream({ pull: (controller) => controller.enqueue(new Uint8Array(10)), cancel: stopped });
+    network(() => Promise.resolve(new Response(endless)));
+    const full = new Error("plus de place");
+    await expect(new HttpSecretFetcher().download(id, newReaderToken(), 1000, () => Promise.reject(full))).rejects.toBe(full);
+    expect(stopped).toHaveBeenCalledTimes(1);
+  });
+
   it("confirme la réception même si la page se ferme aussitôt", async () => {
     const requests = network(answers({ erased: true }));
     expect(await new HttpSecretFetcher().received(id, newReaderToken())).toBe(true);

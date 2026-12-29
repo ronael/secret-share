@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../src/client/core/http";
 import type { SendEvents } from "../../src/client/features/create/ports";
 import { createCreateStore } from "../../src/client/features/create/store";
@@ -12,7 +12,9 @@ import { toBase64Url } from "../../src/shared/base64url";
 import { newReaderToken } from "../../src/shared/protocol";
 import type { SecretState } from "../../src/shared/secret-state";
 import { PART_BYTES } from "../../src/shared/layout";
+import { hasRoomFor } from "../../src/shared/blob-room";
 import { MemorySecretServer } from "./support/memory-server";
+import { smallBlobRoom } from "./support/small-blob-room";
 import { readZip } from "./support/zip-reader";
 
 /** Ce que la page ajoute d'elle-même à chaque envoi. */
@@ -590,7 +592,10 @@ describe("écran d'ouverture (store)", () => {
     const files = [sampleFile(100, "facture.pdf"), sampleFile(100, "photo.jpg")];
     const { link } = await createSecret(server, { kind: "files", files }, { ...PAGE, ttlSeconds: 3600, passphrase: null });
     const store = openStoreFor(server, link);
-    const unreadable = vi.spyOn(Blob.prototype, "slice").mockImplementation(() => {
+    // Le fichier se relit jusqu'à son dernier octet : seule la lecture de sa liste échoue.
+    const { slice } = Blob.prototype;
+    const unreadable = vi.spyOn(Blob.prototype, "slice").mockImplementation(function (this: Blob, start, end) {
+      if (start === -1) return slice.call(this, start, end);
       throw new DOMException("illisible", "NotReadableError");
     });
     await store.open();
@@ -898,6 +903,100 @@ describe("écran d'ouverture (store)", () => {
     server.offline = false;
     await store.open();
     expect(store.get().phase).toEqual({ name: "text", text: "patience", erased: true });
+  });
+});
+
+describe("fichier trop gros pour la place que le navigateur lui laisse", () => {
+  const MIO = 1024 * 1024;
+  afterEach(() => void vi.unstubAllGlobals());
+
+  async function sendFile(server: MemorySecretServer, size: number) {
+    const { link } = await createSecret(server, { kind: "files", files: [sampleFile(size, "plan.pdf")] }, { ...PAGE, ttlSeconds: 3600, passphrase: null });
+    return linkOf(link);
+  }
+
+  /** La page telle que main.tsx l'assemble dans un navigateur qui compte cette place. */
+  function pageFor(server: MemorySecretServer, link: SecretLink, peek = () => peekSecret(server, link)) {
+    return createOpenStore(createUnsealer(server, link), false, { peek, patienceMs: 200, hasRoom: hasRoomFor });
+  }
+
+  it("le dit avant d'ouvrir, et le secret attend toujours", async () => {
+    const server = new MemorySecretServer();
+    const link = await sendFile(server, 20 * MIO);
+    const asked = vi.spyOn(server, "open");
+    smallBlobRoom(12 * MIO);
+    const store = pageFor(server, link);
+    await store.check();
+    await store.open();
+    expect(store.get().phase).toEqual({ name: "sealed", problem: "no-room", attemptsLeft: null });
+    expect(asked).not.toHaveBeenCalled();
+    // Dans un onglet normal, le même lien s'ouvre.
+    vi.unstubAllGlobals();
+    const elsewhere = pageFor(server, link);
+    await elsewhere.check();
+    await elsewhere.open();
+    expect(elsewhere.get().phase).toMatchObject({ name: "file-ready", file: { header: { name: "plan.pdf", size: 20 * MIO } } });
+  });
+
+  it("rend la place de son essai : un fichier qui tient tout juste arrive entier", async () => {
+    const server = new MemorySecretServer();
+    const link = await sendFile(server, 20 * MIO);
+    smallBlobRoom(24 * MIO);
+    const store = pageFor(server, link);
+    await store.check();
+    await store.open();
+    const { phase } = store.get();
+    if (phase.name !== "file-ready") throw new Error(`état inattendu : ${phase.name}`);
+    vi.unstubAllGlobals();
+    expect(Buffer.from(await phase.file.blob.arrayBuffer()).equals(Buffer.from(await sampleFile(20 * MIO).arrayBuffer()))).toBe(true);
+  });
+
+  it("attend un instant de savoir ce qu'il ouvre, si on clique avant que le serveur l'ait dit", async () => {
+    const server = new MemorySecretServer();
+    const link = await sendFile(server, 20 * MIO);
+    const asked = vi.spyOn(server, "open");
+    smallBlobRoom(12 * MIO);
+    let answer = () => {};
+    const store = pageFor(server, link, () => new Promise((resolve) => (answer = () => void peekSecret(server, link).then(resolve))));
+    const checking = store.check();
+    await new Promise((resolve) => setTimeout(resolve, 230));
+    const opening = store.open();
+    answer();
+    await Promise.all([checking, opening]);
+    expect(store.get().phase).toEqual({ name: "sealed", problem: "no-room", attemptsLeft: null });
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it("n'est jamais dit prêt sans se relire, et le serveur garde sa copie pour un autre essai", async () => {
+    const server = new MemorySecretServer();
+    const link = await sendFile(server, 20 * MIO);
+    const { grow } = smallBlobRoom(12 * MIO);
+    // Le serveur n'a pas pu dire ce qui attendait : on l'apprend une fois le secret ouvert.
+    const store = createOpenStore(createUnsealer(server, link), false, { hasRoom: hasRoomFor });
+    await store.open();
+    expect(store.get().phase).toMatchObject({ name: "file-failed", why: "no-room", header: { name: "plan.pdf" } });
+    await store.fileSaved();
+    expect(server.secrets.get(link.id)).toMatchObject({ state: "opened" });
+    expect(server.secrets.get(link.id)?.ciphertext.length).toBeGreaterThan(0);
+    // Un autre onglet se ferme.
+    grow(20 * MIO);
+    await store.retryDownload();
+    expect(store.get().phase).toMatchObject({ name: "file-ready", file: { header: { name: "plan.pdf", size: 20 * MIO } } });
+  });
+
+  it("ne dit pas « rien n'a été ouvert » d'un secret que la page a peut-être déjà ouvert", async () => {
+    const server = new MemorySecretServer();
+    const link = await sendFile(server, 20 * MIO);
+    const { grow } = smallBlobRoom(24 * MIO);
+    const store = pageFor(server, link);
+    await store.check();
+    server.loseNextAnswer = "open";
+    await store.open();
+    expect(store.get().phase).toMatchObject({ name: "sealed", problem: "network" });
+    // Ouvert pour cette page seule, il ne marcherait plus ailleurs, même si la place manque maintenant.
+    grow(-12 * MIO);
+    await store.open();
+    expect(store.get().phase).toMatchObject({ name: "file-failed", why: "no-room" });
   });
 });
 

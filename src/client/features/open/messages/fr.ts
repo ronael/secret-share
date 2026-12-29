@@ -52,6 +52,9 @@ export function openFr(f: Format) {
       /** Dans le navigateur intégré d'une application, qui peut perdre un fichier téléchargé. */
       inApp: (platform: "ios" | "android") =>
         `Cette appli risque de perdre le fichier. Ouvrez plutôt le lien dans ${platform === "ios" ? "Safari" : "Chrome"}.`,
+      /** Vu avant d'ouvrir. Un onglet privé d'un téléphone Android ne garde pas un gros fichier ; un disque plein non plus. */
+      noRoom:
+        "Ce fichier est trop gros pour cet onglet. Il n'a pas été ouvert, et le lien marche toujours. Si vous êtes en navigation privée, ouvrez ce lien dans un onglet normal. Sinon, libérez de la place sur l'appareil et réessayez.",
       open: "Ouvrir le secret",
       opening: "Ouverture…",
       passphraseProblem(problem: PassphraseProblem, attemptsLeft: number | null): string {
@@ -141,6 +144,9 @@ export function openFr(f: Format) {
       /** `size` : la taille chiffrée du fichier, qui allonge le délai. */
       failed: (size: number) =>
         `Le téléchargement s'est arrêté en route. Gardez cette page ouverte et réessayez. Vous avez ${f.duration(receiveWindowSeconds(size))} à partir de l'ouverture du secret.`,
+      /** Le secret est ouvert, mais l'appareil n'a pas pu garder le fichier. */
+      noRoom: (size: number) =>
+        `Cet onglet n'a pas la place de garder le fichier. Fermez d'autres onglets, puis réessayez ici. Vous avez ${f.duration(receiveWindowSeconds(size))} à partir de l'ouverture du secret. Si rien n'y fait, demandez un nouveau lien et ouvrez-\u2060le dans un onglet normal, pas en navigation privée.`,
       risky: "Ce type de fichier peut être dangereux. Ne l'ouvrez que si vous l'attendiez.",
       riskyInside: (extension: string) => `Cette archive contient un type de fichier qui peut être dangereux (.${extension}). Ne l'ouvrez que si vous l'attendiez.`,
       unreadable: "Nous ne pouvons pas voir tout ce que contient cette archive. Ne l'ouvrez que si vous l'attendiez.",

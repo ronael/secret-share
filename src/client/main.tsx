@@ -12,6 +12,7 @@ import {
   parseRequestFragment,
 } from "../crypto";
 import { type PageName, projectConfig, publicPages } from "../project/config/index";
+import { hasRoomFor } from "../shared/blob-room";
 import { newReaderToken } from "../shared/protocol";
 import type { Route } from "./app/App";
 import { type KeptLink, type KeptReader, type KeptRequest, readArrival } from "./app/arrival";
@@ -144,7 +145,13 @@ function openSecret(fragment: string, state: Omit<KeptLink, "link">): Route {
       return unseal(passphrase);
     },
     link.hasPassphrase,
-    { peek: () => peekSecret(fetcher, link), resumed: tried },
+    {
+      peek: () => peekSecret(fetcher, link),
+      resumed: tried,
+      // Seuls Chrome et les navigateurs bâtis sur lui limitent cette place à une part de la mémoire de l'appareil ; ce
+      // sont aussi les seuls à dire quelle mémoire il a. Ailleurs, l'essai en occuperait pour rien.
+      hasRoom: "deviceMemory" in navigator ? hasRoomFor : null,
+    },
   );
   // Une fin (déjà ouvert, expiré, refusé) n'a plus rien à reprendre.
   store.subscribe(({ phase }) => {
