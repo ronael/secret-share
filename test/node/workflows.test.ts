@@ -29,10 +29,10 @@ function scriptOf(workflow: string, step: string): string {
   return rest.slice(0, end === -1 ? undefined : end).map((line) => line.slice(indent.length)).join("\n");
 }
 
+/** Sans langue, comme chez GitHub : sous Linux, bash se plaint à voix haute de celle que la machine n'a pas. */
 const ENV = {
   PATH: [join(bench, "bin"), dirname(process.execPath), process.env.PATH].join(":"),
   HOME: bench,
-  LC_ALL: "fr_FR.UTF-8",
   GIT_CONFIG_GLOBAL: "/dev/null",
   GIT_CONFIG_SYSTEM: "/dev/null",
   GIT_AUTHOR_NAME: "exemple",
@@ -247,12 +247,14 @@ describe("répétition du nettoyage d'urgence", () => {
 describe("pull request : les commits relus avec les règles de la base", () => {
   const script = scriptOf("ci.yml", "Review the commits with the rules of the base");
   const reviewer = (name: string) => readFileSync(join(root, "scripts", name), "utf8");
+  /** Relit ce qui sépare ces deux commits. Le relecteur, lui, répond en français. */
+  const reviewed = (base: string) => play(script, {}, { LANG: "fr_FR.UTF-8", BASE: base, HEAD_SHA: git("rev-parse", "HEAD") });
 
   it("refuse une branche qui vide le relecteur pour passer", () => {
     const base = commit("Pose les règles", { "scripts/review-commits.mjs": reviewer("review-commits.mjs"), "scripts/language.mjs": reviewer("language.mjs") });
     commit("Simplifie la relecture", { "scripts/review-commits.mjs": "process.exit(0);\n" });
     git("commit", "--quiet", "--allow-empty", "--message", "wip");
-    const { status, said, summary } = play(script, {}, { BASE: base, HEAD_SHA: git("rev-parse", "HEAD") });
+    const { status, said, summary } = reviewed(base);
     expect(status).toBe(1);
     expect(said).toContain("« wip » : le titre dit en une phrase");
     expect(summary).toContain("garde-fous : scripts/review-commits.mjs");
@@ -263,6 +265,6 @@ describe("pull request : les commits relus avec les règles de la base", () => {
     const base = commit("Avant les règles", { "LISEZMOI.md": "1", "scripts/language.mjs": "export const say = (fr) => fr;\n" });
     commit("Pose les règles", { "scripts/review-commits.mjs": reviewer("review-commits.mjs"), "scripts/language.mjs": reviewer("language.mjs") });
     git("commit", "--quiet", "--allow-empty", "--message", "wip");
-    expect(play(script, {}, { BASE: base, HEAD_SHA: git("rev-parse", "HEAD") })).toMatchObject({ status: 1, said: expect.stringContaining("« wip » : le titre dit en une phrase") });
+    expect(reviewed(base)).toMatchObject({ status: 1, said: expect.stringContaining("« wip » : le titre dit en une phrase") });
   });
 });
