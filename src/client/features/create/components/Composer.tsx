@@ -11,6 +11,7 @@ import { cn } from "../../../design-system/cn";
 import { Collapse } from "../../../design-system/Collapse";
 import { Crossfade } from "../../../design-system/Crossfade";
 import { FIELD_TEXT, SECRET_FIELD } from "../../../design-system/Field";
+import { focusAboveKeyboard } from "../../../design-system/focus-above-keyboard";
 import { Icon } from "../../../design-system/Icon";
 import { ENTER, EXIT } from "../../../design-system/motion";
 import { Notice } from "../../../design-system/Notice";
@@ -139,7 +140,7 @@ export function Composer({ handle, variant, store, state: latest, sealingText, o
   // Activer la phrase de passe amène tout de suite dans son champ.
   const passphraseWasOn = useRef(state.passphraseOn);
   useEffect(() => {
-    if (state.passphraseOn && !passphraseWasOn.current) passphraseRef.current?.focus();
+    if (state.passphraseOn && !passphraseWasOn.current) focusAboveKeyboard(passphraseRef.current);
     passphraseWasOn.current = state.passphraseOn;
   }, [state.passphraseOn]);
 

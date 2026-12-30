@@ -1,5 +1,6 @@
 import { type RefObject, useEffect, useRef } from "react";
 import { Collapse } from "../../../design-system/Collapse";
+import { focusAboveKeyboard } from "../../../design-system/focus-above-keyboard";
 import { SwitchRow } from "../../../design-system/SwitchRow";
 import { useMessages } from "../../../i18n/context";
 import { createMessages } from "../messages";
@@ -37,7 +38,7 @@ export function PhotoSettings({ store, state, working, error, inputRef }: PhotoS
   // Demander un filigrane amène tout de suite dans son champ.
   const wasOn = useRef(state.watermarkOn);
   useEffect(() => {
-    if (state.watermarkOn && !wasOn.current) inputRef.current?.focus();
+    if (state.watermarkOn && !wasOn.current) focusAboveKeyboard(inputRef.current);
     wasOn.current = state.watermarkOn;
   }, [state.watermarkOn, inputRef]);
 
