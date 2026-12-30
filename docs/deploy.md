@@ -147,9 +147,9 @@ A copy has nothing to publish: the original's tool works with it, through `--sit
 Deploying the site does not publish it. That is up to you. Raise `cliConfig.version` in `src/project/config/index.ts`, merge that change like any other, wait for a green CI on `main`, then, from a clean clone of that commit:
 
 ```bash
-pnpm build && npm publish ./dist/cli
+pnpm build && npm stage publish ./dist/cli
 ```
 
-Don't forget the `./`, or npm would look for a GitHub repository named `dist/cli`.
+Don't forget the `./`, or npm would look for a GitHub repository named `dist/cli`. You need npm 11.15 or later.
 
-The first time, also add `npm install -g readonce` to the tool's two READMEs. The command is not there yet, because someone else could take that name before you, and it would then install their package.
+Nobody can install that version yet: it waits for your approval. Check it first, because a published version can never be replaced: `npm stage download`, followed by the identifier shown, gives you back the archive npm received. Then approve it with `npm stage approve` and the same identifier: npm shows a link, where you confirm with your two-factor authentication.

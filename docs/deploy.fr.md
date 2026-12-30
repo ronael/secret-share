@@ -147,9 +147,9 @@ Une copie n'a rien à publier : l'outil de l'original marche avec elle, par `--
 La mise en ligne du site ne le publie pas, c'est à vous de le faire. Augmentez `cliConfig.version` dans `src/project/config/index.ts`, fusionnez ce changement comme les autres, attendez la CI verte sur `main`, puis, depuis un clone propre de ce commit :
 
 ```bash
-pnpm build && npm publish ./dist/cli
+pnpm build && npm stage publish ./dist/cli
 ```
 
-N'oubliez pas le `./`, sinon npm chercherait un dépôt GitHub nommé `dist/cli`.
+N'oubliez pas le `./`, sinon npm chercherait un dépôt GitHub nommé `dist/cli`. Il faut npm 11.15 ou plus récent.
 
-La première fois, ajoutez aussi `npm install -g readonce` aux deux README de l'outil. La commande n'y est pas encore, parce que quelqu'un d'autre pourrait prendre ce nom avant vous, et elle installerait alors son paquet.
+Personne ne peut encore installer cette version : elle attend votre accord. Vérifiez-la d'abord, car une version publiée ne se remplace plus : `npm stage download`, suivi de l'identifiant affiché, vous rend l'archive que npm a reçue. Approuvez-la ensuite avec `npm stage approve` et le même identifiant : npm affiche un lien, où vous validez avec votre double authentification.
