@@ -61,6 +61,7 @@
     "DO_JURISDICTION": "eu"
   },
 
-  // Pas de journal par requête : ni adresse IP ni chemin conservés.
-  "observability": { "enabled": true, "logs": { "invocation_logs": false } }
+  // Pas de journal par requête : ni adresse IP ni chemin conservés. Pas de traces non plus : elles
+  // nommeraient l'objet R2 de chaque lecture, donc l'identifiant du secret.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false }, "traces": { "enabled": false } }
 }

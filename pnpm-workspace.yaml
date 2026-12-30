@@ -1,8 +1,23 @@
-# Réglages de pnpm pour ce dépôt.
+# Réglages de pnpm pour ce dépôt. test/node/guards.test.ts refuse qu'ils s'affaiblissent.
 
-# Une version publiée depuis moins de sept jours n'est pas installée : c'est le
-# temps qu'il faut, en général, pour repérer et retirer une publication piégée.
+# Une version publiée depuis moins de sept jours n'est pas choisie : c'est le temps qu'il faut, en
+# général, pour repérer et retirer une publication piégée. pnpm 10 ne le vérifie qu'en choisissant une
+# version, pas en installant pnpm-lock.yaml tel quel : un verrou qui change se relit donc.
 minimumReleaseAge: 10080
+
+# Une version publiée avec moins de garanties que les précédentes est refusée : c'est souvent le signe
+# d'un compte volé. Une exception nomme sa version exacte.
+trustPolicy: no-downgrade
+trustPolicyExclude:
+  # Publiée sans attestation le 13 novembre 2024, après des versions qui en avaient une.
+  - undici-types@6.21.0
+
+# Une dépendance de nos dépendances ne vient que du registre, jamais d'un dépôt git ni d'une archive.
+blockExoticSubdeps: true
+
+# Un paquet qui se met à vouloir lancer un script fait échouer l'installation (package.json, « pnpm »,
+# nomme les deux qui en ont le droit).
+strictDepBuilds: true
 
 # Rien ne s'installe sans être écrit dans package.json, pas même une dépendance
 # « pair » qu'un paquet réclame.

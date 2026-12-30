@@ -31,11 +31,11 @@ jobs:
       - name: Verify that the latest deployment was approved, then check it out
         id: deployed
         env:
-          # deployConfig.signingKeyFingerprint ; test/node/config.test.ts vérifie l'accord.
-          SIGNING_KEY: 00551BF996DFC328C84943D7DFB25E0E323255A3
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=$(git describe --tags --match 'deploy-*' --abbrev=0 HEAD 2>/dev/null || true)
+          # Le nom que pose scripts/deploy.mjs : la date et l'heure.
+          digits=[0-9][0-9][0-9][0-9]
+          tag=$(git describe --tags --match "deploy-$digits$digits-$digits" --abbrev=0 HEAD 2>/dev/null || true)
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           if [ -z "$tag" ]; then
             # Sans domaine, rien n'est encore en ligne. Avec un domaine, l'étiquette a disparu.
@@ -46,35 +46,31 @@ jobs:
             echo "::error::Aucune étiquette deploy-… : le site en ligne n'est plus comparé à rien."
             exit 1
           fi
-          # La clé et la règle viennent de main, lues avant de changer de commit : une
-          # étiquette forgée ne peut pas apporter les siennes.
-          export GNUPGHOME="$(mktemp -d)"
-          gpg --batch --quiet --import .github/deploy-key.asc
-          if git verify-tag --raw "$tag" 2> "$RUNNER_TEMP/signature" \
-            && grep -Eq "^\[GNUPG:\] VALIDSIG .* $SIGNING_KEY\$" "$RUNNER_TEMP/signature"; then
-            echo "Dernier déploiement : $tag, signé par la clé $SIGNING_KEY."
-          else
-            # Depuis le 24 décembre 2026, la mise en ligne part de GitHub (deploy.yml) : une
-            # personne que l'environnement « production » demandait doit l'avoir approuvée.
-            sha=$(git rev-parse "$tag^{commit}")
-            approved=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/runs?head_sha=$sha&event=workflow_dispatch&per_page=100" \
-                --jq '.workflow_runs[] | select(.head_branch == "main") | .id' \
-              | while read -r id; do
-                  gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/approvals" \
-                    --jq '.[] | select(.state == "approved" and any(.environments[]; .name == "production")) | .user.login'
-                done | head -n 1)
-            if [ -z "$approved" ]; then
-              cat "$RUNNER_TEMP/signature"
-              echo "::error::$tag n'a été ni approuvée sur GitHub, ni signée par la clé de déploiement."
-              exit 1
-            fi
-            echo "Dernier déploiement : $tag, approuvé sur GitHub par $approved."
+          # La règle vient de main, lue avant de changer de commit : une étiquette forgée ne peut pas
+          # apporter la sienne. Une personne que l'environnement « production » demandait doit avoir
+          # approuvé la mise en ligne de ce commit (deploy.yml).
+          sha=$(git rev-parse "refs/tags/$tag^{commit}")
+          # Une question à la fois, jamais dans un tube : quand GitHub refuse, `gh api` écrit son erreur à la place
+          # de la réponse, et elle passerait pour un nom. Ici, `bash -e` s'arrête à la première.
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/runs?head_sha=$sha&event=workflow_dispatch&per_page=100" \
+            --jq '.workflow_runs[] | select(.head_branch == "main") | .id')
+          approved=
+          for id in $runs; do
+            who=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/approvals" \
+              --jq '[.[] | select(.state == "approved" and any(.environments[]; .name == "production")) | .user.login][0] // empty')
+            approved=${approved:-$who}
+          done
+          if [ -z "$approved" ]; then
+            echo "::error::$tag n'a pas été approuvée sur GitHub : quelqu'un d'autre l'a posée, ou GitHub a effacé l'approbation, au bout de 90 jours (docs/deploy.fr.md)."
+            exit 1
           fi
-          git checkout --quiet "$tag"
+          echo "Dernier déploiement : $tag, approuvé sur GitHub par $approved."
+          git checkout --quiet "$sha"
       - if: steps.deployed.outputs.tag != ''
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+          package-manager-cache: false
       - if: steps.deployed.outputs.tag != ''
         run: |
           corepack enable

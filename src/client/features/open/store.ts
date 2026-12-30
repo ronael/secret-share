@@ -2,6 +2,7 @@ import { CryptoError, type FileHeader, normalizePassphrase } from "../../../cryp
 import { ApiError } from "../../core/http";
 import { type ServiceProblem, serviceProblem } from "../../core/service-problem";
 import { createStore, type Store } from "../../core/store";
+import { diskName } from "../../../shared/disk-name";
 import type { GoneReason } from "../../../shared/protocol";
 import type { SecretInfo, SecretState } from "../../../shared/secret-state";
 import type { ReceivedFile, UnsealedSecret, UnsealFn } from "./usecases/open-secret";
@@ -80,6 +81,9 @@ export const CHECK_PATIENCE_MS = 700;
 
 const SEALED: OpenPhase = { name: "sealed", problem: null, attemptsLeft: null };
 
+/** Le nom reçu prend ici, et ici seulement, sa forme définitive : la page juge, montre et enregistre le même. */
+const named = (header: FileHeader): FileHeader => ({ ...header, name: diskName(header.name) });
+
 export interface OpenStoreOptions {
   /** Vérification sans consommer ; sans elle, le pli s'affiche aussitôt. */
   peek?: PeekFn | null;
@@ -113,10 +117,10 @@ export function createOpenStore(unseal: UnsealFn | DeadLink, hasPassphrase: bool
         // Une mise à jour par point de pourcentage suffit à l'affichage.
         if (received - lastShown < file.size / 100 && received < file.size) return;
         lastShown = received;
-        store.set((state) => ({ ...state, phase: { name: "file-downloading", size: file.size, received, header } }));
+        store.set((state) => ({ ...state, phase: { name: "file-downloading", size: file.size, received, header: header === null ? null : named(header) } }));
       });
       // Le serveur garde sa copie jusqu'à l'enregistrement : `pendingFile` le lui dira.
-      store.set((state) => ({ ...state, phase: { name: "file-ready", file: decrypted, saved: false, erased: false } }));
+      store.set((state) => ({ ...state, phase: { name: "file-ready", file: { ...decrypted, header: named(decrypted.header) }, saved: false, erased: false } }));
     } catch (error) {
       if (error instanceof CryptoError) {
         pendingFile = null;

@@ -79,7 +79,8 @@ export function FilesAnnouncement({ files }: { files: readonly File[] }) {
   const [said, setSaid] = useState({ files, text: "" });
   if (said.files !== files) setSaid({ files, text: changeBetween(said.files, files, t, format) });
   return (
-    <p aria-live="polite" className="sr-only">
+    // Elle nomme des fichiers : la traduction du navigateur les enverrait à un service en ligne.
+    <p aria-live="polite" translate="no" className="sr-only">
       {said.text}
     </p>
   );

@@ -68,6 +68,11 @@ export function askFr(f: Format) {
     checking: "Vérification…",
     ready: { lead: "La demande est prête", soft: "à être envoyée." },
     waiting: { lead: "Pas encore de réponse.", soft: "Elle arrivera ici." },
+    /** On est venu par un lien privé : le sien, gardé de côté, ou celui qu'un autre a donné pour lire la réponse aussi. */
+    given: {
+      title: "C'est vous qui avez fait cette demande\u00a0?",
+      body: "Ce lien privé permet de lire la réponse. Si quelqu'un vous l'a donné, cette personne pourra la lire aussi. Créez plutôt votre propre demande.",
+    },
     link: {
       label: "Lien à envoyer",
       qr: "QR code",
@@ -99,8 +104,11 @@ export function askFr(f: Format) {
         text: "Rouvrez le lien que vous avez envoyé, puis tapez-\u2060la.",
         action: "Choisir",
         change: "Changer",
-        /** À la place de `text`, quand quelqu'un qui a le lien envoyé s'est trompé trop de fois. */
-        spent: "Votre phrase est bloquée après trop d'erreurs. Choisissez-\u2060en une autre.",
+        /**
+         * À la place de `text`. Trop d'erreurs, ou trop d'essais en tout, justes compris : le serveur ne dit pas
+         * lequel des deux, et la demande refuserait peut-être aussi une autre phrase.
+         */
+        spent: "Votre phrase de passe ne marche plus. Copiez plutôt votre lien privé.",
         doneAnnouncement: "Phrase de passe enregistrée.",
         /** Le nom sous lequel le gestionnaire de mots de passe la retient : chaque demande a la sienne. */
         name: (expiry: string) => `Demande qui expire ${expiry}`,
@@ -135,6 +143,9 @@ export function askFr(f: Format) {
             return "Cet appareil ne le permet pas. Choisissez un autre moyen.";
           case "too-short":
             return `Elle est trop courte et se devinerait vite. Mettez au moins ${crypto.passphraseAdvisedLength}\u00a0caractères.`;
+          case "used-up":
+            // Dit d'une passkey comme d'une phrase, sans promettre qu'une autre serait acceptée.
+            return "Nous ne pouvons pas l'ajouter à cette demande. Copiez plutôt votre lien privé.";
           default:
             return watched(problem);
         }
@@ -179,7 +190,7 @@ export function askFr(f: Format) {
           return {
             lead: "Ce lien n'est plus sûr.",
             soft: "Une appli l'a modifié.",
-            body: "En le modifiant, elle nous a envoyé la clé qu'il contient. Par prudence, créez une nouvelle demande et envoyez le nouveau lien à la personne. Dites-\u2060lui de ne plus répondre au premier.",
+            body: "En le modifiant, elle nous a envoyé la clé qu'il contient. Par prudence, créez une nouvelle demande et envoyez le nouveau lien à la personne. Dites-\u2060lui de ne plus répondre au premier. Si elle y a déjà répondu, demandez-\u2060lui d'effacer sa réponse avec son lien de suivi.",
           };
         case "unreadable":
           return {

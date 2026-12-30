@@ -34,15 +34,16 @@ export function service() {
     return store;
   };
   const actions = (link: OwnerLink | null) => ({ asking: createAsking(requests, ORIGIN, link), returning: createReturning(requests, passkeys) });
-  /** `copied` faux : l'onglet s'en souvient, mais on ne l'a pas mis de côté. */
-  const askPage = async (privateLink: string, copied = true): Promise<AskStore> => {
-    const store = createAskStore(actions(parsed(parseOwnerFragment(hashOf(privateLink)))), "return", copied);
+  /** Sans `copied`, on vient par ce lien. Avec, c'est l'onglet qui se souvient de la demande, et de l'avoir mis de côté ou non. */
+  const askPage = async (privateLink: string, copied?: boolean): Promise<AskStore> => {
+    const owned = actions(parsed(parseOwnerFragment(hashOf(privateLink))));
+    const store = copied === undefined ? createAskStore(owned, "link") : createAskStore(owned, "return", copied);
     await store.check();
     return store;
   };
   const newPage = (arrival: "start" | "damaged" | "exposed" = "start") => createAskStore(actions(null), arrival);
-  const deposit = (text: string) =>
-    createSecret(secrets, { kind: "text", text }, { origin: ORIGIN, archiveName: String, ttlSeconds: requestSeconds, passphrase: null });
+  const deposit = (secret: string | File) =>
+    createSecret(secrets, typeof secret === "string" ? { kind: "text", text: secret } : { kind: "files", files: [secret] }, { origin: ORIGIN, archiveName: String, ttlSeconds: requestSeconds, passphrase: null });
   const read = async (fragment: string) => createUnsealer(secrets, parsed(parseLinkFragment(fragment)))(null);
   return { secrets, requests, passkeys, answerPage, askPage, newPage, deposit, read };
 }

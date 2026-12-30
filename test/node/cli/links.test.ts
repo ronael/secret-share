@@ -76,6 +76,10 @@ it("ne se sert d'une instance qu'à une adresse sûre et entière", () => {
   for (const refused of ["pli.example", "http://pli.example", "http://localhost.example", "ftp://pli.example", ""]) {
     expect(secureOrigin(refused), refused).toBeNull();
   }
+  // Un réseau local n'est pas cet ordinateur : d'autres y écoutent. Et « 10. » commence aussi un nom public.
+  for (const host of ["192.168.1.10:8787", "10.0.0.1", "10.pli.example", "nas.local", "[fe80::1]"]) {
+    expect(secureOrigin(`http://${host}`), host).toBeNull();
+  }
   // Sans « // », c'est peut-être un fichier : « send * » en prendrait le nom, « --site=https:pli.example », pour l'option.
   for (const fileName of ["https:pli.example", "https:pli.example?.pdf", "https:\\\\pli.example"]) expect(secureOrigin(fileName), fileName).toBeNull();
 });

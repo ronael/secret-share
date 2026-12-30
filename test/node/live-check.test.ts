@@ -8,7 +8,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildProblem, checkHar, compareToBuild, openDoorProblems, plainHttpProblem, UNKNOWN_ADDRESS } from "../../scripts/live-check.mjs";
+import { buildProblem, checkHar, compareToBuild, FULL_DAY, openDoorProblems, plainHttpProblem, sendSecret, stage, UNKNOWN_ADDRESS } from "../../scripts/live-check.mjs";
 import { UNKNOWN_PAGE_FILE } from "../../scripts/pages.mjs";
 import { buildFollowLink, buildLink, buildOwnerLink, buildRequestLink, newMasterSecret } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
@@ -118,6 +118,7 @@ describe("contrôle du site en ligne", () => {
     ["link", "<https://ailleurs.example/x.css>; rel=stylesheet"],
     ["set-cookie", "suivi=1"],
     ["report-to", '{"group":"ailleurs","max_age":604800,"endpoints":[{"url":"https://ailleurs.example"}]}'],
+    ["content-security-policy-report-only", "script-src 'none'; report-uri https://ailleurs.example"],
   ])("signale un en-tête que le code n'envoie pas : %s", async (name, value) => {
     const origin = await serve({ "/": PAGE, "/assets/app.js": SCRIPT }, { ...HEADERS, [name]: value });
     expect(await checkSite(origin)).toEqual([expect.stringContaining(name)]);
@@ -136,6 +137,35 @@ describe("contrôle du site en ligne", () => {
       server?.close();
       expect(await plainHttpProblem(await serve({ "/": "" }, { location }, 301), secure), location).not.toBeNull();
     }
+  });
+});
+
+describe("création refusée pour aujourd'hui", () => {
+  /** La page où l'on crée, réduite à ce qu'y fait le contrôle : le lien ne vient jamais, et le site a répondu cela. */
+  function creation(status: number, headers: Record<string, string> = {}, path = "/api/new/text") {
+    const listeners: ((response: object) => void)[] = [];
+    const answer = { url: () => `https://coffre.example${path}`, status: () => status, headers: () => headers };
+    const sender = {
+      on: (_event: string, listener: (response: object) => void) => listeners.push(listener),
+      goto: async () => undefined,
+      getByLabel: () => ({ fill: async () => undefined }),
+      getByRole: () => ({ click: async () => listeners.forEach((listener) => listener(answer)) }),
+      getByText: () => ({ textContent: () => Promise.reject(new Error("Timeout 30000ms exceeded.")) }),
+    };
+    return stage("création d'un texte", () => sendSecret(sender as never, "https://coffre.example", "essai"));
+  }
+
+  it.each([
+    ["la journée est pleine", 503, { "retry-after": "3600" }],
+    ["cette connexion a pris sa part", 429, { "retry-after": "3600" }],
+    ["Cloudflare n'a plus de requêtes à donner", 429, {}],
+  ])("se dit à part quand %s : le site n'y est pour rien", async (_, status, headers) => {
+    expect(await creation(status, headers)).toBe(FULL_DAY);
+  });
+
+  it("reste un défaut du site quand le service échoue, ou quand autre chose est refusé", async () => {
+    expect(await creation(503)).toBe("création d'un texte : Timeout 30000ms exceeded.");
+    expect(await creation(429, {}, "/assets/app.js")).toBe("création d'un texte : Timeout 30000ms exceeded.");
   });
 });
 
@@ -262,13 +292,15 @@ describe("contrôle d'une visite, sur son export HAR", () => {
     const { checkHar: check } = await import("../../scripts/live-check.mjs");
     vi.doUnmock("../../src/project/config");
 
-    const cleaning = { ...SECURE, "Clear-Site-Data": '"cache", "storage"' };
+    // Les en-têtes sans celui-là, même le jour où le réglage est vraiment allumé : la CI doit alors rester verte.
+    const ordinary = Object.fromEntries(Object.entries(SECURE).filter(([name]) => name !== "Clear-Site-Data"));
+    const cleaning = { ...ordinary, "Clear-Site-Data": '"cache", "storage"' };
     const visit = Object.fromEntries(Object.entries(VISIT).map(([url, response]) => [url, { ...response, headers: cleaning, _transferSize: 591 }]));
-    const again = (response: Response) => check(har(visit, `${ORIGIN}/`, { [`${ORIGIN}/assets/app.js`]: { text: SCRIPT, ...response } }), MANIFEST, ORIGIN);
+    const again = (response: Response) => check(har(visit, `${ORIGIN}/`, { [`${ORIGIN}/assets/app.js`]: { text: SCRIPT, headers: ordinary, ...response } }), MANIFEST, ORIGIN);
     expect(await again({ _transferSize: 0 })).toEqual({ problems: [], checked: 2 });
     // Venu du site, le même fichier doit le porter ; et une copie garde tous les autres.
     expect((await again({ _transferSize: 591 })).problems).toEqual([expect.stringContaining("Clear-Site-Data")]);
-    const weakened = { ...SECURE, "Content-Security-Policy": "default-src *" };
+    const weakened = { ...ordinary, "Content-Security-Policy": "default-src *" };
     expect((await again({ headers: weakened, _transferSize: 0 })).problems).toEqual([expect.stringContaining("Content-Security-Policy")]);
   });
 

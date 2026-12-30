@@ -45,9 +45,15 @@ You need a GitHub account, a domain name and, on your computer, Node and pnpm (s
    - Untick “Allow administrators to bypass configured protection rules”.
    - Under “Deployment branches and tags”, allow only the `main` branch.
 
+   Also create the repository's two rules, written in `.github/rulesets`: `main` then moves only through a pull request whose checks are all green, for you as for anyone else, and nobody moves or deletes a `deploy-…` tag.
+
+   ```bash
+   for rules in main deploy-tags; do gh api "repos/<you>/<repository>/rulesets" --input ".github/rulesets/$rules.json"; done
+   ```
+
    Then create a Cloudflare API token from the “Edit Cloudflare Workers” template, limited to the account and to the domain's zone, with an expiry date. Paste it straight into this environment's secrets, named `CLOUDFLARE_API_TOKEN`, and keep it nowhere else. Whoever controls your GitHub account can approve a deployment in your place: protect it with a passkey too.
 7. Activate R2 in the Cloudflare dashboard: it goes through a checkout, once, and the first 10 gigabytes are free. Then create the storage there, a bucket named `secret-share-blobs`, as in `wrangler.jsonc`, with the “European Union (EU)” jurisdiction. Every deployment applies the rule in `r2-lifecycle.json` to it: the storage itself deletes anything older than 8 days. It is only a safety net, since the Worker erases each secret much earlier.
-8. Commit, push, wait for a green CI.
+8. Commit to a branch, push it, open a pull request, then merge it once the CI is green.
 9. Run the dry run. It reads your settings, your repository and the CI, and names the original's values left in the settings, in `.github` or in the code of conduct. It tries neither the `production` environment nor your Cloudflare account: if one of them then stops the deployment, nothing is online yet, so fix it and run the same command again.
 
    ```bash
@@ -60,7 +66,7 @@ You need a GitHub account, a domain name and, on your computer, Node and pnpm (s
    pnpm deploy:prod
    ```
 
-   The script starts the “Deploy” workflow on GitHub and gives the address of its page, which shows what is about to go out. Approve it with “Review deployments”, then “Approve and deploy”. Wait for the end before opening the site, because a brand-new address that is looked up too early stays unreachable from your network for half an hour.
+   The script starts the “Deploy” workflow on GitHub and gives the address of its page, which shows what is about to go out. GitHub first builds the files, for a minute or two, then asks for your approval. Give it with “Review deployments”, then “Approve and deploy”. Wait for the end before opening the site, because a brand-new address that is looked up too early stays unreachable from your network for half an hour.
 
    The first time, the deployment also reserves a `workers.dev` name, taken from your domain and public. Cloudflare requires one from every account before any upload, even if the site never uses it.
 10. The dashboard goes last, once the site is live and checked. Then create the passkey that opens it:
@@ -69,8 +75,8 @@ You need a GitHub account, a domain name and, on your computer, Node and pnpm (s
     pnpm passkey
     ```
 
-    Approve the “Passkey link” workflow right away, like the deployment: the link then shows in your terminal, and works once, within the hour after the command. Open it in the browser where you want to create the passkey.
-11. Enable the daily check, “Live site integrity”, on its own page in the Actions tab: GitHub turns it off separately on a fork. Before the deployment, it would fail every day.
+    The command shows a setting, a long string of letters and digits, and the title of the “Passkey link” workflow, on GitHub, must carry the same one. If it does not, reject it: that link would come from someone else, and would open the dashboard to them. If they are identical, approve right away: the link then shows in your terminal, and works once, within the hour after the command. Open it in the browser where you want to create the passkey.
+11. Enable the scheduled checks, each on its own page in the Actions tab, because GitHub turns them off separately on a fork: “Live site integrity”, “Repository protections” and “Sabotage”. Before the deployment, the first one would fail every day.
 12. The site answers only over HTTPS and asks browsers never to call it any other way. To make that true from the very first visit, submit the domain to <https://hstspreload.org>. Do it only if all its subdomains will stay on HTTPS: getting out takes months.
 13. On launch day, set `projectConfig.preview.indexed` back to `true`: the pages stop asking search engines to ignore them, and the build gives them the list, in `sitemap.xml`. The title, the description and the image, one per language, that a messaging app shows when a link is pasted come from the same config; after changing that title or the site's colors, redraw the images with `pnpm preview-image`.
 
@@ -80,19 +86,39 @@ If Cloudflare refuses the European jurisdiction for Durable Objects on your plan
 
 Every deployment of the site also carries a private dashboard, at `https://dashboard.<domain>`. It first says, in one sentence, whether anything needs your attention: the site no longer answers, visitors run into errors, the daily check failed or stopped, the daily limit is close, usage is out of the ordinary. It then shows the usage of the last thirty days, in numbers only, and erases a reported link without opening it. Its page queries GitHub without an account, which requires a public repository.
 
-It opens with the passkey. There is no password and no account to create. You create it once, and your password manager or your device keeps it. If you lose it, or want to change it, `pnpm passkey` gives a new link, to approve like the first one. The new passkey replaces the old one and closes the open sessions. The link's code never leaves your computer: GitHub, whose log is public, sees only its hash.
+It opens with the passkey. There is no password and no account to create. You create it once, and your password manager or your device keeps it. If you lose it, or want to change it, `pnpm passkey` gives a new link, to approve like the first one. The new passkey replaces the old one and closes the open sessions. Only the dashboard receives the link's code: GitHub, whose log is public, sees only its hash.
 
 ## Later versions
 
-Commit, push to `main`, wait for a green CI, then run `pnpm deploy:prod`. Without a computer, the “Run workflow” button of the “Deploy” workflow, in the Actions tab, does the same. Before you approve it, the run's page shows the commits since the last deployment.
+Every change goes through a pull request, merged once the CI is green. Then run `pnpm deploy:prod`. Without a computer, the “Run workflow” button of the “Deploy” workflow, in the Actions tab, does the same.
 
-Once approved, the deployment refuses to go out if `main` has moved on since the launch, if the previous one was not approved, or if the files it builds differ from the CI's. Otherwise, it deploys, checks the live site and creates a `deploy-…` tag. If the check fails, it puts the previous version back. If it stops along the way, run it again: the same version goes out.
+Before you approve it, the run's page shows every commit since the last deployment, then the files to review: those that encrypt, keep the secrets, show them, or decide what is tested and deployed. If the CI is not green, if it did not run every test, if nobody approved the previous deployment, or if `main` no longer descends from it, the page says so, and you are not asked for anything.
+
+GitHub has this page written by the version that is waiting for your approval. So if someone else, or an agent, was able to merge into `main`, do not rely on it alone: open the comparison GitHub draws itself, `https://github.com/<owner>/<repository>/compare/<tag>...main`, from the latest `deploy-…` tag in the “Tags” tab.
+
+Once approved, the deployment makes these checks again. It also refuses to go out if `main` has moved on since the launch, or if a single file to send, built by a machine that does not have the Cloudflare token, differs from the CI's. It then deploys, checks the live site and creates a `deploy-…` tag. If the check fails, it puts the last approved version back. When the site only refuses to create the test secrets, because its day is full, the new version stays and the log says so: otherwise, filling the day would be enough to keep a fix from going out. If it stops along the way, start a new one: the same version goes out.
 
 `pnpm deploy:prod` is a script in your copy of the repository. If someone else may have pushed code to it, look at what is coming before you pull it (`git fetch`, then `git diff HEAD origin/main`), or use the Actions tab: nothing then runs on your computer.
 
-Every day, `.github/workflows/integrity.yml` checks that the latest deployment was approved, rebuilds it, compares it with the live site and tries two test secrets there. If anything fails, GitHub warns you by email.
+Every day, `.github/workflows/integrity.yml` checks that the latest deployment was approved, rebuilds it, compares it with the live site and tries two test secrets there. `.github/workflows/protections.yml` checks that the rules and the environment of step 6 are still in place. If anything fails, GitHub warns you by email.
 
-GitHub may delete a run after 90 days, and its approval with it. The daily check would then fail, and the next deployment would be refused. So deploy the site again at least every two months, even with nothing changed. Past that, remove the `deploy-…` tags from GitHub, as in step 3: the deployment then starts over like the first one.
+GitHub deletes a run after 90 days, and its approval with it. The daily check would then fail, and the next deployment would be refused. So “Repository protections” fails from day 75 on: deploy the site again then, even with nothing changed. Past 90 days, start over as the first time. Suspend the rule that protects the `deploy-…` tags (“Settings”, “Rules”, “Rulesets”), remove every one that GitHub has, then put the rule back:
+
+```bash
+git ls-remote --tags --refs origin 'refs/tags/deploy-*' | cut -f 2 | OWNER_APPROVED="starting over after 90 days" xargs git push origin --delete
+```
+
+## If a coding agent works in your copy
+
+Agents (Claude Code, Codex and others) read their instructions in [AGENTS.md](../AGENTS.md), written in French. Every instruction that can be checked is, by the linter, a test, a git hook or the CI. Run `pnpm hooks` once per clone: before every commit and every push, git looks for a forgotten secret, reads the messages, lists what a person must review, then runs `pnpm check`. The CI does that review again on every pull request, with the rules of `main` and not those of the branch.
+
+One door cannot be closed from the repository: the `gh` command. Signed in to your account, it can approve a deployment in your place. So can an agent running on your computer, then, or a tampered package that `pnpm check` would run. Give it an access that cannot:
+
+1. On GitHub, under “Settings”, “Developer settings”, “Fine-grained tokens”, create a token limited to this repository, with an expiry date.
+2. Grant it “Read and write” for Contents, Pull requests, Issues and Actions, and nothing for Deployments, Administration, Environments, Secrets or Workflows. It can then push a branch, open a pull request and start a workflow, but neither approve it, nor lift a protection, nor change the CI.
+3. Sign `gh` in with this token (`gh auth login --with-token`), then, under “Settings”, “Applications”, revoke the previous access of “GitHub CLI”.
+
+You then approve each deployment from your phone or your browser. A change in `.github/workflows` needs your own access: push it yourself.
 
 ## Getting the original's fixes
 
@@ -118,7 +144,7 @@ If there is a conflict, keep your values. Then deploy as usual.
 
 A copy has nothing to publish: the original's tool works with it, through `--site https://<domain>` or the `READONCE_SITE` variable, and the one `pnpm build` prepares in `dist/cli` already knows your domain. To publish yours anyway, first give it a name of its own, in `cliConfig.command`, and rewrite `src/cli/README.md` and `src/cli/README.fr.md`: npm refuses a name that is taken.
 
-Deploying the site does not publish it. That is up to you. Raise `cliConfig.version` in `src/project/config/index.ts`, push to `main`, wait for a green CI, then, from a clean clone of that commit:
+Deploying the site does not publish it. That is up to you. Raise `cliConfig.version` in `src/project/config/index.ts`, merge that change like any other, wait for a green CI on `main`, then, from a clean clone of that commit:
 
 ```bash
 pnpm build && npm publish ./dist/cli

@@ -30,8 +30,9 @@ describe("exemples officiels de la norme WebAuthn", () => {
     const [passkey, signed] = [example.passkey, signedOf(example)];
     expect(await isSignedBy(passkey, signed)).toBe(true);
     for (const part of ["authenticatorData", "clientData", "signature"] as const) {
-      const last = signed[part].byteLength - 1;
-      expect(await isSignedBy(passkey, { ...signed, [part]: flipped(signed[part], last) }), part).toBe(false);
+      const changed = { ...signed, [part]: flipped(signed[part], signed[part].byteLength - 1) };
+      expect(await isSignedBy(passkey, changed), part).toBe(false);
+      expect(await signedChallenge(changed, passkey, PLACE), part).toBeNull();
     }
     const { passkey: other } = example === TPM ? RECOGNIZED : TPM;
     expect(await isSignedBy(other, signed)).toBe(false);
@@ -67,6 +68,8 @@ describe("échange qui ne tient pas", () => {
     "une réponse coupée": { cutAt: 36 },
     "un autre domaine": { rpId: "example.com" },
     "une autre page": { client: { origin: "https://example.com" } },
+    "la même page, sur un autre port": { client: { origin: "https://example.org:8443" } },
+    "un site dont l'adresse commence comme la nôtre": { client: { origin: "https://example.org.example.com" } },
     "dans un cadre": { client: { crossOrigin: true } },
     "dans le cadre d'un site nommé": { client: { topOrigin: "https://example.com" } },
     "sans défi": { client: { challenge: undefined } },

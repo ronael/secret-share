@@ -24,9 +24,9 @@ export function newSecretId(): string {
 }
 
 /**
- * Tire au hasard le jeton d'une page qui ouvre un secret. Elle le garde, avec le lien, dans
- * l'état de son onglet le temps de tout recevoir : si la connexion lâche en route, ou si la
- * page est rechargée, il prouve que c'est bien elle qui redemande le contenu.
+ * Tire au hasard le jeton d'une page qui ouvre un secret. Elle le garde dans l'état de son
+ * onglet le temps de tout recevoir : si la connexion lâche en route, ou si la page est
+ * rechargée, il prouve que c'est bien elle qui redemande le contenu. Sans le lien, il n'ouvre rien.
  */
 export function newReaderToken(): string {
   return toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
@@ -167,8 +167,8 @@ type RequestGoneState = { state: "gone"; reason?: RequestGoneReason };
 /**
  * Par quoi la personne qui a fait une demande peut la retrouver sans son lien privé
  * (src/crypto/spare-key.ts). `passkey` : le double de sa clé, que seule sa passkey ouvre.
- * `passphrase` : il en existe un autre, que le serveur ne donne que contre un jeton ; faux, trop de
- * jetons faux l'ont effacé.
+ * `passphrase` : il en existe un autre, que le serveur ne donne que contre un jeton ; faux, trop
+ * d'essais l'ont effacé.
  */
 export interface SpareKeys {
   passkey?: string;
@@ -206,7 +206,10 @@ export type CancelResponse = { state: "answered" } | RequestGoneState;
 /** Un double de la clé du lien privé, et ce qui l'ouvrira. `tokenHash` : l'empreinte du jeton tiré de la phrase de passe. */
 export type SpareKey = { kind: "passkey"; spareKey: string } | { kind: "passphrase"; spareKey: string; tokenHash: string };
 
-/** Dépose ce double, avec le jeton du lien privé. Un nouveau remplace l'ancien de la même sorte. */
+/**
+ * Dépose ce double, avec le jeton du lien privé. Un nouveau remplace l'ancien de la même sorte. Une phrase dont
+ * les essais sont épuisés, ou trop de dépôts et d'essais sur cette demande : l'erreur « conflict ».
+ */
 export type SpareKeyRequest = OwnerRequest & SpareKey;
 export type SpareKeyResponse = { state: "kept" } | RequestGoneState;
 

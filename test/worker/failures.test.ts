@@ -2,14 +2,14 @@
  * Les erreurs du service : comptées pour le tableau de bord, selon ce que voulait le visiteur, sans
  * rien qui dise qui, ni quel secret, et sans jamais aggraver la panne qu'elles racontent.
  */
-import { createExecutionContext, runInDurableObject } from "cloudflare:test";
+import { createExecutionContext, listDurableObjectIds, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { newRequest } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
 import { toBase64Url } from "../../src/shared/base64url";
 import { FAILED_ACTIONS, type FailedAction, failedActions, type Failures, NO_FAILURES } from "../../src/shared/daily-totals";
-import { ANSWER_BYTES, ENCRYPTED_RECORD_BYTES } from "../../src/shared/layout";
+import { ANSWER_BYTES, ENCRYPTED_RECORD_BYTES, TEXT_CIPHERTEXT_BYTES } from "../../src/shared/layout";
 import { newSecretId, SECRET_ID_HEADER, type StartedFileResponse } from "../../src/shared/protocol";
 import worker, { createWorker } from "../../src/worker/index";
 import { dailyBudget } from "../../src/worker/objects";
@@ -19,12 +19,18 @@ import {
   type CallInit,
   type CallResult,
   createTextSecret,
+  expireNow,
+  inside,
   LOCAL,
   openSecret,
   postJson,
   randomToken,
+  refuseWrites,
   REMOTE,
+  replaceStorage,
+  storedRecord,
   storedState,
+  stubFor,
   withdraw,
 } from "./support";
 
@@ -171,6 +177,44 @@ describe("erreurs du service", () => {
     expect((await openSecret(secret.id, secret.token)).response.status).toBe(200);
   });
 
+  it("ferment la création quand c'est le compteur du jour qui manque : rien ne se crée sans être compté", async () => {
+    const broken = failing("compteur en panne");
+    const counter = { idFromName: String, get: () => ({ reserve: broken, reserveRequest: broken, receive: broken, countFailure: broken }) };
+    const init = { bindings: { DAILY_BUDGET: counter } };
+    const common = { tokenHash: randomToken(), ttlSeconds: 3600 };
+    const id = await startFile();
+    const boxes = await listDurableObjectIds(env.SECRET_BOX);
+    await unavailable(postJson("/api/new/text", { ...common, ciphertext: toBase64Url(new Uint8Array(TEXT_CIPHERTEXT_BYTES)) }, init));
+    await unavailable(postJson("/api/new/file", { ...common, size: ENCRYPTED_RECORD_BYTES, partCount: 1 }, init));
+    await unavailable(postJson("/api/new/request", (await newRequest()).sealed, init));
+    expect(await listDurableObjectIds(env.SECRET_BOX)).toHaveLength(boxes.length);
+
+    // Un morceau non plus n'entre pas : c'est alors l'objet du fichier qui demande au compteur.
+    const waiting = await storedRecord(id);
+    await runInDurableObject(stubFor(id), (instance) => {
+      Object.assign(instance, { env: { ...env, DAILY_BUDGET: counter } });
+    });
+    await unavailable(putPart(id));
+    expect(await storedRecord(id)).toEqual(waiting);
+  });
+
+  it("se voient encore quand le jour ne peut plus rien écrire : c'est là qu'il y en a le plus", async () => {
+    const budget = env.DAILY_BUDGET.get(env.DAILY_BUDGET.idFromName("écritures épuisées"));
+    const spies = await runInDurableObject(budget, (_instance, { storage }) => [
+      vi.spyOn(storage.kv, "put").mockImplementation(() => {
+        throw new Error("quota épuisé");
+      }),
+      vi.spyOn(storage, "setAlarm").mockRejectedValue(new Error("quota épuisé")),
+    ]);
+    for (const action of ["open", "create", "open"] as const) await budget.countFailure(action).catch(() => undefined);
+    expect(await budget.totals()).toMatchObject({ creations: 0, failures: { ...NO_FAILURES, open: 2, create: 1 } });
+    // Dès que l'objet écrit de nouveau, la suivante emporte celles-là.
+    for (const spy of spies) spy.mockRestore();
+    await budget.countFailure("download");
+    const kept = await runInDurableObject(budget, (_instance, { storage }) => storage.kv.get("failures"));
+    expect(kept).toEqual({ ...NO_FAILURES, open: 2, create: 1, download: 1 });
+  });
+
   it("n'écrivent plus rien une fois leur compte plein : une panne n'épuise pas les écritures du jour", async () => {
     const budget = env.DAILY_BUDGET.get(env.DAILY_BUDGET.idFromName("jour de panne"));
     await budget.countFailure("open");
@@ -196,5 +240,28 @@ describe("erreurs du service", () => {
     await breakStorage(secret.id, "get");
     await unavailable(postJson("/api/open", { token: secret.token, readerToken: randomToken() }, { id: secret.id, base: REMOTE }));
     expect(logged.mock.calls).toEqual([["Erreur inattendue (open)", "Error"]]);
+  });
+
+  it("ne sortent d'un objet qu'avec leur genre : le message de R2 peut contenir l'identifiant du secret", async () => {
+    // Ce que lance un objet entre tel quel dans les journaux de Cloudflare.
+    const [text, file] = [newSecretId(), newSecretId()];
+    const [sealed, cut, expired] = [await createTextSecret("à ouvrir"), await createTextSecret("coupé en route"), await createTextSecret("échu")];
+    await expireNow(expired.id);
+    await refuseWrites(expired.id);
+    const named = (id: string) => () => Promise.reject(new TypeError(`${id} : R2 ne répond pas`));
+    for (const id of [text, file, sealed.id, expired.id]) await replaceStorage(id, { put: named(id), get: named(id), delete: named(id), createMultipartUpload: named(id) });
+    await replaceStorage(cut.id, { get: () => Promise.resolve({ arrayBuffer: named(cut.id) }) });
+    const common = { tokenHash: randomToken(), followHash: null, ttlSeconds: 3600 };
+    const asks = [
+      () => inside(text, (box) => box.createText({ id: text, ...common, ciphertext: new Uint8Array(TEXT_CIPHERTEXT_BYTES) })),
+      () => inside(file, (box) => box.createFile({ id: file, ...common, size: ENCRYPTED_RECORD_BYTES, partCount: 1 })),
+      () => inside(sealed.id, (box) => box.open(sealed.token, randomToken())),
+      () => inside(cut.id, (box) => box.open(cut.token, randomToken())),
+      () => runDurableObjectAlarm(stubFor(expired.id)),
+    ];
+    for (const ask of asks) {
+      const thrown = await ask().then(() => null, (error: Error) => error);
+      expect([thrown?.message, thrown?.cause]).toEqual(["R2 : TypeError", undefined]);
+    }
   });
 });

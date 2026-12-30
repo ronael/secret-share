@@ -1,0 +1,82 @@
+# Essaie le filet : introduit une à une les fautes de test/sabotages/, et échoue si un contrôle en laisse
+# passer une. Un test affaibli dans une pull request se voit donc dans la même pull request. Chaque semaine
+# aussi, parce que le code change sous les tests. Répète aussi le nettoyage d'urgence. Linux seulement.
+name: Sabotage
+
+on:
+  pull_request:
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sabotage-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  faults:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # Chaque faute du parcours dans Chrome le rejoue en entier : quatre machines se les partagent.
+        faults: [crypto, worker, client, dashboard, cli, chain, --e2e --part 1/4, --e2e --part 2/4, --e2e --part 3/4, --e2e --part 4/4]
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - env:
+          FAULTS: ${{ matrix.faults }}
+        run: pnpm sabotage $FAULTS
+
+  # Le jour d'une intrusion, le site repart avec `clearSiteData` allumé (docs/security.fr.md). Un contrôle qui n'y
+  # passerait pas retiendrait la réparation, ou donnerait envie de s'en passer : on le répète d'avance.
+  emergency:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      # Ce jour-là, il est déjà allumé, et il n'y a rien à changer. Éteint sous un autre nom, le commit échoue.
+      - name: Turn the emergency cleanup on
+        run: |
+          if ! grep -q 'clearSiteData: true' src/project/config/index.ts; then
+            sed -i.bak 's/clearSiteData: false/clearSiteData: true/' src/project/config/index.ts
+            rm src/project/config/index.ts.bak
+            git -c user.name=sabotage -c user.email=sabotage@coffre.example commit --quiet --all --message "Nettoie les navigateurs"
+          fi
+      - run: pnpm check
+      - run: pnpm e2e
+
+  # Un seul nom à exiger sur GitHub, quel que soit le nombre de listes. Sans « always() », ce job serait
+  # sauté après un échec, et GitHub compte comme réussi un contrôle sauté.
+  sabotage:
+    needs: [faults, emergency]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ needs.faults.result }} ${{ needs.emergency.result }}
+        run: test "$RESULTS" = "success success"

@@ -6,15 +6,19 @@ import { projectConfig } from "../../src/project/config";
 import { fromBase64Url, toBase64Url } from "../../src/shared/base64url";
 import { TEXT_CIPHERTEXT_BYTES } from "../../src/shared/layout";
 import { type CreatedResponse, isSecretId, newSecretId, type OpenResponse, type StatusResponse } from "../../src/shared/protocol";
+import { afterAnswers } from "./after-answers";
 import {
   breakStorage,
   call,
   confirmReceived,
+  contents,
   createTextSecret,
   expireNow,
+  inside,
   openSecret,
   postJson,
   randomToken,
+  refuseWrites,
   replaceStorage,
   type StoredSecret,
   storedState,
@@ -39,6 +43,7 @@ describe("secret texte", () => {
     const page = randomToken();
     const first = await openSecret(secret.id, secret.token, page);
     expect(first.response.status).toBe(200);
+    expect(first.response.headers.get("Cache-Control")).toBe("no-store");
     expect(await textIn(first, secret)).toBe("le code du portail : 4721");
     const second = await openSecret(secret.id, secret.token);
     expect(second.response.status).toBe(404);
@@ -68,14 +73,27 @@ describe("secret texte", () => {
     const secret = await createTextSecret("intercepté");
     const page = randomToken();
     await openSecret(secret.id, secret.token, page);
-    // Le bon jeton a déjà été donné : les suivants ne comptent plus, et n'effacent rien.
-    for (let attempt = 0; attempt <= projectConfig.limits.openAttempts; attempt++) {
-      expect((await openSecret(secret.id, randomToken(), page)).json()).toEqual({ error: "bad-token" });
+    for (const attemptsLeft of [4, 3, 2, 1, 0]) {
+      expect((await openSecret(secret.id, randomToken(), page)).json()).toEqual({ error: "bad-token", attemptsLeft });
+      // Le destinataire, lui, lit toujours que quelqu'un l'a ouvert avant lui.
+      expect((await status(secret.id)).json()).toEqual({ state: "gone", reason: "opened" });
+      expect((await openSecret(secret.id, secret.token)).json()).toEqual({ error: "gone", reason: "opened" });
     }
-    expect((await status(secret.id)).json()).toEqual({ state: "gone", reason: "opened" });
-    expect((await openSecret(secret.id, secret.token)).json()).toEqual({ error: "gone", reason: "opened" });
-    // Une phrase de passe retapée de travers après une coupure ne coûte donc pas le secret.
+  });
+
+  it("ne laisse que cinq essais à qui rouvre l'onglet d'une autre personne, qui garde de quoi redemander", async () => {
+    const secret = await createTextSecret("ouvert sur un ordinateur partagé");
+    const page = randomToken();
+    // Une erreur avant de l'ouvrir ne compte plus ensuite : la page a montré qu'elle connaît la phrase.
+    for (const attemptsLeft of [4, 3, 2, 1]) expect((await openSecret(secret.id, randomToken(), page)).json()).toEqual({ error: "bad-token", attemptsLeft });
+    await openSecret(secret.id, secret.token, page);
+    // Une phrase retapée de travers après une coupure ne coûte pas le secret…
+    for (const attemptsLeft of [4, 3, 2, 1]) expect((await openSecret(secret.id, randomToken(), page)).json()).toEqual({ error: "bad-token", attemptsLeft });
     expect((await openSecret(secret.id, secret.token, page)).response.status).toBe(200);
+    // … mais la relire ne rend pas d'essais : au cinquième, le contenu s'efface.
+    expect((await openSecret(secret.id, randomToken(), page)).json()).toEqual({ error: "bad-token", attemptsLeft: 0 });
+    expect(await env.BLOBS.head(key(secret.id))).toBeNull();
+    expect((await openSecret(secret.id, secret.token, page)).json()).toEqual({ error: "gone", reason: "opened" });
   });
 
   it("laisse 15 minutes pour le recevoir, même ouvert juste avant son échéance", async () => {
@@ -84,7 +102,18 @@ describe("secret texte", () => {
     const page = randomToken();
     await openSecret(secret.id, secret.token, page);
     const { alarm } = await runInDurableObject(stubFor(secret.id), async (_instance, { storage }) => ({ alarm: await storage.getAlarm() }));
-    expect(Math.round(((alarm ?? 0) - Date.now()) / 1000)).toBe(projectConfig.limits.receiveWindowSeconds);
+    expect(Math.round(((alarm ?? 0) - Date.now()) / 1000)).toBe(15 * 60);
+  });
+
+  it("ne gagne pas de temps quand la page le redemande : ce délai court depuis l'ouverture", async () => {
+    const secret = await createTextSecret("rechargé sans fin");
+    const page = randomToken();
+    await openSecret(secret.id, secret.token, page);
+    // Il reste une minute, la page se recharge : il en reste toujours une.
+    await expireNow(secret.id, Date.now() + 60_000);
+    const before = await contents(secret.id);
+    expect((await openSecret(secret.id, secret.token, page)).response.status).toBe(200);
+    expect(await contents(secret.id)).toEqual(before);
   });
 
   it("s'efface à la fin de ce délai, et ne dit qu'à cette page que personne d'autre ne l'a lu", async () => {
@@ -94,6 +123,7 @@ describe("secret texte", () => {
     await expireNow(secret.id);
     // Même si l'alarme tarde, il ne se lit plus.
     expect((await openSecret(secret.id, secret.token, page)).json()).toEqual({ error: "gone", reason: "unreceived" });
+    await afterAnswers.done();
     expect(await env.BLOBS.head(key(secret.id))).toBeNull();
     expect((await openSecret(secret.id, secret.token)).json()).toEqual({ error: "gone", reason: "opened" });
 
@@ -121,11 +151,34 @@ describe("secret texte", () => {
 
   it("reste intact si R2 ne répond pas au moment de l'ouvrir", async () => {
     const secret = await createTextSecret("toujours scellé");
+    const before = await contents(secret.id);
     await breakStorage(secret.id, "get");
     expect((await openSecret(secret.id, secret.token)).response.status).toBe(503);
-    expect(await storedState(secret.id)).toBe("ready");
+    // Pas un essai de moins : le jeton était bon.
+    expect(await contents(secret.id)).toEqual(before);
     await breakStorage(secret.id);
     expect(await textIn(await openSecret(secret.id, secret.token), secret)).toBe("toujours scellé");
+  });
+
+  it("refuse pareil le bon jeton et un faux quand l'objet ne peut plus rien écrire, sans même lire R2", async () => {
+    // Un essai que rien n'a compté se recommencerait sans fin : ni la réponse, ni le temps que prend R2 ne doivent dire lequel était bon.
+    const secret = await createTextSecret("compté, ou refusé");
+    let reads = 0;
+    await replaceStorage(secret.id, {
+      get(name: string) {
+        reads += 1;
+        return env.BLOBS.get(name);
+      },
+    });
+    const allowWrites = await refuseWrites(secret.id);
+    for (const token of [randomToken(), secret.token]) {
+      const refused = await openSecret(secret.id, token);
+      expect([refused.response.status, refused.json()]).toEqual([503, { error: "unavailable" }]);
+    }
+    expect(reads).toBe(0);
+    allowWrites();
+    expect((await openSecret(secret.id, randomToken())).json()).toEqual({ error: "bad-token", attemptsLeft: 4 });
+    expect(await textIn(await openSecret(secret.id, secret.token), secret)).toBe("compté, ou refusé");
   });
 
   it("ne se donne plus si l'échéance passe pendant que R2 répond", async () => {
@@ -140,7 +193,34 @@ describe("secret texte", () => {
     });
     // Entre-temps, l'expéditeur a pu lire « expiré sans avoir été lu » : cela doit rester vrai.
     expect((await openSecret(secret.id, secret.token)).json()).toEqual({ error: "gone", reason: "expired" });
+    await afterAnswers.done();
     expect(await BLOBS.head(key(secret.id))).toBeNull();
+  });
+
+  it.each([
+    ["R2 le range après que l'alarme a tout effacé", async (id: string, put: () => Promise<R2Object | null>) => {
+      await expireNow(id);
+      expect(await runDurableObjectAlarm(stubFor(id))).toBe(true);
+      return put();
+    }],
+    ["l'alarme l'efface sans pouvoir l'écrire, juste après que R2 l'a rangé", async (id: string, put: () => Promise<R2Object | null>) => {
+      const stored = await put();
+      await expireNow(id);
+      const allowWrites = await refuseWrites(id);
+      await expect(runDurableObjectAlarm(stubFor(id))).rejects.toThrow("quota épuisé");
+      allowWrites();
+      return stored;
+    }],
+  ])("n'est pas dit créé, et ne laisse rien dans R2, si l'échéance de sa création passe et que %s", async (_, store) => {
+    const id = newSecretId();
+    const { BLOBS } = env;
+    await replaceStorage(id, {
+      put: (name: string, value: Uint8Array) => store(id, () => BLOBS.put(name, value)),
+      delete: (name: string) => BLOBS.delete(name),
+    });
+    const { tokenHash } = await deriveSecretKeys(newMasterSecret());
+    expect(await stubFor(id).createText({ id, tokenHash, followHash: null, ttlSeconds: 3600, ciphertext: new Uint8Array(TEXT_CIPHERTEXT_BYTES) })).toEqual({ status: "conflict" });
+    expect([await storedState(id), await BLOBS.head(key(id))]).toEqual(["gone", null]);
   });
 
   it("renvoie l'identifiant du secret et l'échéance demandée", async () => {
@@ -167,6 +247,22 @@ describe("secret texte", () => {
     }
     expect((await openSecret(secret.id, secret.token)).json()).toEqual({ error: "gone", reason: "attempts" });
     expect(await env.BLOBS.head(key(secret.id))).toBeNull();
+  });
+
+  it("compte un à un des jetons faux arrivés ensemble, et le bon arrive alors trop tard", async () => {
+    const secret = await createTextSecret("deviné à plusieurs");
+    const guesses = await inside(secret.id, (box) => Promise.all(Array.from({ length: 20 }, () => box.open(randomToken(), randomToken()))));
+    const left = guesses.flatMap((guess) => (guess.status === "bad-token" ? [Number(guess.attemptsLeft)] : []));
+    expect(left.toSorted((a, b) => b - a)).toEqual([4, 3, 2, 1, 0]);
+    expect((await openSecret(secret.id, secret.token)).json()).toEqual({ error: "gone", reason: "attempts" });
+  });
+
+  it("reste à la page qui l'ouvre, même si un jeton faux était parti juste avant", async () => {
+    const secret = await createTextSecret("ouvert pendant un essai faux");
+    const answers = await inside(secret.id, (box) => Promise.all([box.open(randomToken(), randomToken()), box.open(secret.token, randomToken())]));
+    expect(answers).toMatchObject([{ status: "bad-token", attemptsLeft: 4 }, { status: "text" }]);
+    // Compter cet essai ne remet pas le secret à ouvrir : une autre page l'obtiendrait à son tour.
+    expect((await openSecret(secret.id, secret.token)).json()).toEqual({ error: "gone", reason: "opened" });
   });
 
   it("est effacé à l'échéance par l'alarme", async () => {
@@ -245,6 +341,7 @@ describe("état d'un secret avant ouverture", () => {
   it("dit qu'un texte attend, avec son échéance, sans rien consommer", async () => {
     const before = Date.now();
     const secret = await createTextSecret("toujours là", 3600);
+    const stored = await contents(secret.id);
     for (let check = 0; check < 3; check++) {
       const { response, json } = await status(secret.id);
       expect(response.status).toBe(200);
@@ -255,7 +352,8 @@ describe("état d'un secret avant ouverture", () => {
       expect(body.size).toBeNull();
       expect(body.expiresAt).toBeGreaterThanOrEqual(before + 3600 * 1000);
     }
-    // Les vérifications n'ont rien coûté : le secret s'ouvre, puis disparaît.
+    // Les vérifications n'ont rien écrit, ni rien coûté : le secret s'ouvre, puis disparaît.
+    expect(await contents(secret.id)).toEqual(stored);
     expect((await openSecret(secret.id, secret.token)).response.status).toBe(200);
     // Une question, pas une action : toujours 200, l'état est dans la réponse.
     const after = await status(secret.id);
@@ -268,8 +366,8 @@ describe("état d'un secret avant ouverture", () => {
     const secret = await createTextSecret("bientôt périmé");
     await expireNow(secret.id);
     expect((await status(secret.id)).json()).toEqual({ state: "gone", reason: "expired" });
-    // Lire l'état n'a rien effacé : c'est l'ouverture qui constate l'échéance.
-    expect(await storedState(secret.id)).toBe("ready");
+    // Échu, il n'a plus rien à perdre : cette question l'a effacé, sans attendre l'alarme.
+    expect(await storedState(secret.id)).toBe("gone");
   });
 
   it("ne rend pas d'essai à une phrase de passe refusée", async () => {

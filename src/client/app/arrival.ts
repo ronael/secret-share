@@ -29,19 +29,29 @@ export interface KeptLink {
   alone: boolean;
 }
 
+/**
+ * De même, pour la réponse à une demande où l'on est revenu par le lien envoyé, qui reste dans l'adresse : on est
+ * peut-être chez quelqu'un d'autre, qui rouvrira cet onglet. Seul, ce jeton n'ouvre rien : il ne sert qu'à la
+ * personne qui se fait reconnaître de nouveau.
+ */
+export type KeptReader = Pick<KeptLink, "reader">;
+
 /** Une demande dont on attend la réponse. */
 export interface KeptRequest {
   /** Son lien privé, sans l'adresse du site. */
   request: string;
   /** On l'a copié, ou c'est par lui qu'on est arrivé : fermer l'onglet ne perd rien. */
   copied: boolean;
+  /** C'est par lui qu'on est arrivé : la demande est peut-être celle d'un autre, qui l'a donné. */
+  byPrivateLink: boolean;
 }
 
 export type Arrival =
   | { kind: "secret"; fragment: string; kept: KeptLink | null }
   | { kind: "follow"; fragment: string }
-  | { kind: "answer"; fragment: string }
-  | { kind: "request"; fragment: string; copied: boolean }
+  /** `reader` : c'est sa propre demande, et on avait commencé à en ouvrir la réponse. */
+  | { kind: "answer"; fragment: string; reader: string | null }
+  | { kind: "request"; fragment: string; copied: boolean; byPrivateLink: boolean }
   /** Une application a récrit le « # » en « %23 » : la clé n'était plus à l'abri, elle est partie au serveur avec l'adresse. */
   | { kind: "exposed"; link: "secret" | "request" }
   /** Aucun lien : la page de cette adresse. */
@@ -71,8 +81,14 @@ function keptLink(state: unknown): KeptLink | null {
 }
 
 function keptRequest(state: unknown): KeptRequest | null {
-  const { request, copied } = fieldsOf(state);
-  return typeof request === "string" ? { request, copied: copied === true } : null;
+  const { request, copied, byPrivateLink } = fieldsOf(state);
+  return typeof request === "string" ? { request, copied: copied === true, byPrivateLink: byPrivateLink === true } : null;
+}
+
+/** Lu même sans recharger la page : ce jeton ne montre rien de plus, et le perdre perdrait la réponse. */
+function keptReader(state: unknown): string | null {
+  const { reader } = fieldsOf(state);
+  return isToken(reader) ? reader : null;
 }
 
 /** Ce que l'onglet avait gardé pour cette adresse, et pour elle seule. */
@@ -83,13 +99,14 @@ function resumed({ pathname, state }: Visit): Arrival | null {
   }
   if (!Object.values(projectConfig.pages.request).some(({ path }) => path === pathname)) return null;
   const kept = keptRequest(state);
-  return kept === null ? null : { kind: "request", fragment: kept.request, copied: kept.copied };
+  return kept === null ? null : { kind: "request", fragment: kept.request, copied: kept.copied, byPrivateLink: kept.byPrivateLink };
 }
 
-function followed(fragment: string): Arrival {
+/** `state` : ce que l'onglet avait gardé à l'adresse de ce lien. */
+function followed(fragment: string, state: unknown = null): Arrival {
   if (isFollowFragment(fragment)) return { kind: "follow", fragment };
-  if (isRequestFragment(fragment)) return { kind: "answer", fragment };
-  if (isOwnerFragment(fragment)) return { kind: "request", fragment, copied: true };
+  if (isRequestFragment(fragment)) return { kind: "answer", fragment, reader: keptReader(state) };
+  if (isOwnerFragment(fragment)) return { kind: "request", fragment, copied: true, byPrivateLink: true };
   return { kind: "secret", fragment, kept: null };
 }
 
@@ -104,10 +121,11 @@ export function readArrival(visit: Visit): { arrival: Arrival; address: string |
   }
   const here = pathname + search;
   if (hash !== "") {
-    const arrival = followed(hash);
+    const arrival = followed(hash, state);
     const stays = arrival.kind === "follow" || arrival.kind === "answer";
     if (!stays) return { arrival, address: here };
-    return { arrival, address: state === null ? null : here + hash };
+    const resumes = arrival.kind === "answer" && arrival.reader !== null;
+    return { arrival, address: state === null || resumes ? null : here + hash };
   }
   const back = visit.resuming ? resumed(visit) : null;
   if (back !== null) return { arrival: back, address: null };

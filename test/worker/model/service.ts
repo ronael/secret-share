@@ -87,11 +87,11 @@ export class Service {
     }
   }
 
-  /** Ce que garde l'objet à cette adresse : l'heure de son alarme, et le nom de chaque donnée. */
+  /** Ce que garde l'objet à cette adresse : l'heure de son alarme, et le nom de chaque donnée, rangée à part ou dans un enregistrement. */
   kept(): Promise<{ alarm: number | null; fields: string[] }> {
     return runInDurableObject(stubFor(this.id), async (_instance, { storage }) => {
-      const records = [RECORD_KEY, REQUEST_KEY].flatMap((key) => Object.entries(storage.kv.get<object>(key) ?? {}));
-      return { alarm: await storage.getAlarm(), fields: records.flatMap(([name, value]) => (value === null ? [] : [name])) };
+      const entries = [...storage.kv.list<object>()].flatMap(([key, value]): [string, unknown][] => ([RECORD_KEY, REQUEST_KEY].includes(key) ? Object.entries(value) : [[key, value]]));
+      return { alarm: await storage.getAlarm(), fields: entries.flatMap(([name, value]) => (value === null ? [] : [name])) };
     });
   }
 

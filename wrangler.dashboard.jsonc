@@ -41,5 +41,5 @@
   },
 
   // Pas de journal par requête, comme pour le site.
-  "observability": { "enabled": true, "logs": { "invocation_logs": false } }
+  "observability": { "enabled": true, "logs": { "invocation_logs": false }, "traces": { "enabled": false } }
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { splitFileName } from "../../src/client/design-system/file-name";
 import { isRiskyFile } from "../../src/client/features/open/risky-file";
 import { cleanFileName } from "../../src/crypto";
+import { diskName } from "../../src/shared/disk-name";
 
 describe("nom d'un fichier reçu", () => {
   it("garde l'extension à part, même derrière une longue suite d'espaces", () => {
@@ -9,6 +10,29 @@ describe("nom d'un fichier reçu", () => {
     expect(splitFileName(`rapport.pdf${" ".repeat(200)}.exe`)).toEqual([`rapport.pdf${" ".repeat(200)}`, ".exe"]);
     expect(splitFileName(".bashrc")).toEqual([".bashrc", ""]);
     expect(splitFileName("sans-extension")).toEqual(["sans-extension", ""]);
+    // Une phrase n'est pas une extension : jamais coupée, elle déborderait.
+    expect(splitFileName("Compte rendu. Suite de la réunion de lundi")).toEqual(["Compte rendu. Suite de la réunion de lundi", ""]);
+  });
+
+  it("garde aussi à part les plus longues des extensions dangereuses, que personne ne connaît par cœur", () => {
+    const long = "msixbundle appxbundle appinstaller application settingcontent-ms library-ms searchconnector-ms sparseimage applescript mobileconfig flatpakref";
+    const hidden = `Facture.pdf${" ".repeat(200)}`;
+    for (const extension of long.split(" ")) {
+      expect(isRiskyFile(`${hidden}.${extension}`), extension).toBe(true);
+      expect(splitFileName(`${hidden}.${extension}`)).toEqual([hidden, `.${extension}`]);
+    }
+  });
+
+  it("prend la forme que tout disque accepte : aucun navigateur n'a plus à l'arranger", () => {
+    for (const forbidden of '/\\:*?"<>|') expect(diskName(`facture.exe${forbidden}`), forbidden).toBe("facture.exe_");
+    expect(diskName("Facture.exe\ud800.pdf")).toBe("Facture.exe\ufffd.pdf");
+    for (const name of ["contrat signé (v2).pdf", "Rapport d'été.tar.gz", "plage \ud83c\udf34.jpg", ".bashrc", "日本語"]) expect(diskName(name)).toBe(name);
+  });
+
+  it("se raccourcit sans perdre son extension, ni en gagner une que son auteur n'a pas montrée", () => {
+    expect(diskName(`${"é".repeat(200)}.pdf`)).toBe(`${"é".repeat(118)}.pdf`);
+    expect(diskName(`${"é".repeat(200)}.tar.gz`)).toBe(`${"é".repeat(116)}.tar.gz`);
+    for (const type of [".command", ".zip"]) expect(diskName(`${"a".repeat(240 - type.length)}${type}${"x".repeat(130)}`)).not.toContain(".");
   });
 
   it("prévient d'un fichier qui agit à l'ouverture, quelle que soit la casse, et de rien d'autre", () => {
@@ -35,6 +59,21 @@ describe("nom d'un fichier reçu", () => {
       "ade adp apk appx appxbundle bat cab chm cmd com cpl diagcab diagcfg diagpkg dll dmg ex ex_ exe hta img ins iso isp jar jnlp js jse lib lnk " +
       "mde mjs msc msi msix msixbundle msp mst nsh pif ps1 scr sct shb sys vb vbe vbs vhd vxd wsc wsf wsh xll";
     for (const extension of blocked.split(" ")) expect(isRiskyFile(`fichier.${extension}`), extension).toBe(true);
+  });
+
+  it("prévient aussi, dans chaque famille, des types que cette liste oublie", () => {
+    const families = {
+      raccourci: "website rdp",
+      "image disque": "sparsebundle cdr toast",
+      "document à macros": "vsdm vssm vstm vsd vss vst xlm xlw",
+      "requête d'Excel": "slk iqy oqy dqy rqy",
+      "page web": "webarchive",
+    };
+    for (const [family, extensions] of Object.entries(families)) {
+      for (const extension of extensions.split(" ")) expect(isRiskyFile(`fichier.${extension}`), `${family} : ${extension}`).toBe(true);
+    }
+    // Une clé publique SSH porte la même extension qu'un document Publisher, et c'est elle qu'on s'envoie ici.
+    for (const name of ["id_ed25519.pub", "plan.vsdx"]) expect(isRiskyFile(name), name).toBe(false);
   });
 
   it("ne se laisse pas cacher une extension derrière des points, des espaces ou de l'invisible", () => {

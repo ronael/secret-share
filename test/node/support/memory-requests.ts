@@ -22,19 +22,22 @@ import {
   type SpareKeys,
   type UnlockResponse,
 } from "../../../src/shared/protocol";
-import type { MemorySecretServer } from "./memory-server";
+import { expectOnly, type MemorySecretServer } from "./memory-server";
 
 interface StoredRequest extends NewRequestRequest {
   answer: string | null;
   expiresAt: number;
   gone: RequestGoneReason | null;
   passkey: string | null;
-  passphrase: { spareKey: string; tokenHash: string; attemptsLeft: number } | "spent" | null;
+  /** Sans double, ses essais sont épuisés. */
+  passphrase: { spareKey: string | null; tokenHash: string; attemptsLeft: number } | null;
+  /** Les essais qui restaient à chaque phrase déjà déposée, sous l'empreinte de son jeton. */
+  attempts: Map<string, number>;
 }
 
 /** Ce que tout le monde voit des moyens de revenir : le double de la phrase, lui, ne sort que contre son jeton. */
 function waysOf({ passkey, passphrase }: StoredRequest): SpareKeys {
-  return { ...(passkey === null ? {} : { passkey }), ...(passphrase === null ? {} : { passphrase: passphrase !== "spent" }) };
+  return { ...(passkey === null ? {} : { passkey }), ...(passphrase === null ? {} : { passphrase: passphrase.spareKey !== null }) };
 }
 
 async function sha256(text: string): Promise<string> {
@@ -72,10 +75,11 @@ export class MemoryRequestServer implements RequestKeeper, SpareKeeper, AnswerDe
   }
 
   async create(request: NewRequestRequest): Promise<CreatedResponse> {
+    expectOnly(request, "ownerHash", "answerHash", "invitation", "keyring");
     this.reached();
     const id = newSecretId();
     const expiresAt = Date.now() + projectConfig.limits.requestSeconds * 1000;
-    this.requests.set(id, { ...request, answer: null, expiresAt, gone: null, passkey: null, passphrase: null });
+    this.requests.set(id, { ...request, answer: null, expiresAt, gone: null, passkey: null, passphrase: null, attempts: new Map() });
     return { id, expiresAt };
   }
 
@@ -87,8 +91,10 @@ export class MemoryRequestServer implements RequestKeeper, SpareKeeper, AnswerDe
     return answer === null ? { state: "waiting", expiresAt, invitation, ...waysOf(request) } : { state: "answered", ...waysOf(request) };
   }
 
-  async answer(id: string, { token, answer }: AnswerRequest): Promise<AnswerResponse | { state: "taken" }> {
+  async answer(id: string, sent: AnswerRequest): Promise<AnswerResponse | { state: "taken" }> {
+    expectOnly(sent, "token", "answer");
     this.reached();
+    const { token, answer } = sent;
     const request = this.found(id);
     if ("state" in request) return request;
     if ((await sha256(token)) !== request.answerHash) throw new ApiError("bad-token", 403);
@@ -107,13 +113,21 @@ export class MemoryRequestServer implements RequestKeeper, SpareKeeper, AnswerDe
   }
 
   async keepSpareKey(id: string, spare: SpareKeyRequest): Promise<SpareKeyResponse> {
+    expectOnly(spare, "token", "kind", "spareKey", ...(spare.kind === "passphrase" ? ["tokenHash"] : []));
     this.reached();
     const request = this.found(id);
     if ("state" in request) return request;
     if ((await sha256(spare.token)) !== request.ownerHash) throw new ApiError("bad-token", 403);
     const { spareKey } = spare;
     if (spare.kind === "passkey") request.passkey = spareKey;
-    else request.passphrase = { spareKey, tokenHash: spare.tokenHash, attemptsLeft: projectConfig.limits.openAttempts };
+    else {
+      // Une phrase qui revient, même après une autre, ne regagne aucun essai ; une fois bloquée, elle ne revient pas.
+      const { passphrase, attempts } = request;
+      if (passphrase !== null) attempts.set(passphrase.tokenHash, passphrase.attemptsLeft);
+      const attemptsLeft = attempts.get(spare.tokenHash) ?? projectConfig.limits.openAttempts;
+      if (attemptsLeft === 0) throw new ApiError("conflict", 409);
+      request.passphrase = { spareKey, tokenHash: spare.tokenHash, attemptsLeft };
+    }
     return { state: "kept" };
   }
 
@@ -122,10 +136,10 @@ export class MemoryRequestServer implements RequestKeeper, SpareKeeper, AnswerDe
     const request = this.found(id);
     if ("state" in request) return request;
     const { passphrase } = request;
-    if (passphrase === null || passphrase === "spent") return { state: "wrong", attemptsLeft: 0 };
+    if (passphrase === null || passphrase.spareKey === null) return { state: "wrong", attemptsLeft: 0 };
     if ((await sha256(token)) === passphrase.tokenHash) return { state: "unlocked", spareKey: passphrase.spareKey };
     passphrase.attemptsLeft -= 1;
-    if (passphrase.attemptsLeft === 0) request.passphrase = "spent";
+    if (passphrase.attemptsLeft === 0) passphrase.spareKey = null;
     return { state: "wrong", attemptsLeft: passphrase.attemptsLeft };
   }
 

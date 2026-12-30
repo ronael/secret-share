@@ -6,15 +6,18 @@ import { projectConfig } from "../../src/project/config";
 import { ENCRYPTED_RECORD_BYTES, FILE_CIPHERTEXT_MAX_BYTES, PART_BYTES, partCountFor } from "../../src/shared/layout";
 import { type CreatedResponse, newSecretId, type StartedFileResponse, type StatusResponse } from "../../src/shared/protocol";
 import { receiveWindowSeconds } from "../../src/shared/receive-window";
-import { RECORD_KEY } from "../../src/worker/secret-box";
+import { RECORD_KEY, type SecretBox } from "../../src/worker/secret-box";
+import { afterAnswers } from "./after-answers";
 import {
   breakStorage,
   call,
   confirmReceived,
   expireNow,
+  inside,
   openSecret,
   postJson,
   randomToken,
+  refuseWrites,
   replaceStorage,
   storedRecord,
   storedState,
@@ -60,6 +63,14 @@ function opaque(length: number): Uint8Array {
   return bytes;
 }
 
+/** Un fichier d'un seul bloc, déposé en entier : il attend qu'on l'ouvre. */
+async function depositFile(keys: SecretKeys): Promise<string> {
+  const id = await startFile(keys, ENCRYPTED_RECORD_BYTES);
+  await putPart(id, 1, opaque(ENCRYPTED_RECORD_BYTES));
+  expect((await completeFile(id)).response.status).toBe(201);
+  return id;
+}
+
 /** Une page ouvre le fichier ; rend son jeton, qui autorise le téléchargement. */
 async function openFile(id: string, keys: SecretKeys): Promise<string> {
   const readerToken = randomToken();
@@ -103,6 +114,8 @@ describe("secret fichier", () => {
     const transfer = await download(id, page);
     expect(transfer.response.status).toBe(200);
     expect(transfer.response.headers.get("Content-Type")).toBe("application/octet-stream");
+    // Le navigateur n'en garde pas de copie, qui survivrait à celle du serveur.
+    expect(transfer.response.headers.get("Cache-Control")).toBe("no-store");
 
     const decryptor = new FileDecryptor(keys);
     await decryptor.push(transfer.body);
@@ -117,6 +130,30 @@ describe("secret fichier", () => {
     expect(await env.BLOBS.head(key(id))).toBeNull();
     expect((await download(id, page)).response.status).toBe(404);
     expect((await openSecret(id, keys.token)).response.status).toBe(404);
+  });
+
+  it("ne s'ouvre que pour une page, même si plusieurs arrivent au même instant, et elle seule le télécharge", async () => {
+    const keys = await deriveSecretKeys(newMasterSecret());
+    const id = await depositFile(keys);
+    const pages = Array.from({ length: 5 }, randomToken);
+    const answers = await inside(id, (box) => Promise.all(pages.map((page) => box.open(keys.token, page))));
+    expect(answers.filter(({ status }) => status === "file")).toHaveLength(1);
+    for (const refused of answers.filter(({ status }) => status !== "file")) expect(refused).toEqual({ status: "gone", reason: "opened" });
+    const downloads = await Promise.all(pages.map((page) => download(id, page)));
+    expect(downloads.filter(({ response }) => response.status === 200)).toHaveLength(1);
+  });
+
+  it("refuse pareil le bon jeton et un faux quand l'objet ne peut plus rien écrire", async () => {
+    // Un texte attend R2 avant de s'ouvrir, un fichier non : text.test.ts dit pourquoi c'est important.
+    const keys = await deriveSecretKeys(newMasterSecret());
+    const id = await depositFile(keys);
+    const allowWrites = await refuseWrites(id);
+    for (const token of [randomToken(), keys.token]) {
+      const refused = await openSecret(id, token);
+      expect([refused.response.status, refused.json()]).toEqual([503, { error: "unavailable" }]);
+    }
+    allowWrites();
+    await openFile(id, keys);
   });
 
   it("répond pareil si le navigateur redemande la fin d'un envoi, puis plus rien une fois ouvert", async () => {
@@ -199,6 +236,15 @@ describe("secret fichier", () => {
     expect((await openSecret(id, keys.token)).json()).toEqual({ error: "gone" });
   });
 
+  it("compte un à un des envois arrivés ensemble : pas un de plus que permis", async () => {
+    const id = await startFile(await deriveSecretKeys(newMasterSecret()), ENCRYPTED_RECORD_BYTES);
+    // Un morceau et l'assemblage, à cinq envois chacun : dix en tout. Chacun attend le compteur du jour, et les autres arrivent pendant ce temps.
+    const send = (box: SecretBox) => box.beginPart(1, ENCRYPTED_RECORD_BYTES, projectConfig.limits.daily);
+    const replies = await inside(id, (box) => Promise.all(Array.from({ length: 14 }, () => send(box))));
+    expect(replies.filter(({ status }) => status === "ok")).toHaveLength(10);
+    expect(replies.filter(({ status }) => status === "gone")).toHaveLength(4);
+  });
+
   it("reprend un assemblage que R2 a manqué, pas sans fin", async () => {
     const keys = await deriveSecretKeys(newMasterSecret());
     const upload = async () => {
@@ -256,6 +302,87 @@ describe("secret fichier", () => {
     expect(await BLOBS.head(key(id))).toBeNull();
   });
 
+  it("n'oublie pas non plus un fichier signalé pendant l'assemblage, si R2 manque son effacement", async () => {
+    const id = await startFile(await deriveSecretKeys(newMasterSecret()), ENCRYPTED_RECORD_BYTES);
+    await putPart(id, 1, opaque(ENCRYPTED_RECORD_BYTES));
+    const { BLOBS } = env;
+    const seen = { tooEarly: false, reported: false, missed: false };
+    await replaceStorage(id, {
+      async delete(name: string) {
+        if ((await BLOBS.head(name)) !== null) {
+          seen.missed = true;
+          throw new Error("R2 ne répond pas");
+        }
+        // Parti avant que le fichier arrive, il n'a rien à effacer. Sa réponse, la dernière, ne doit pas faire oublier le fichier.
+        seen.tooEarly = true;
+        while (!seen.missed) await scheduler.wait(1);
+      },
+      resumeMultipartUpload: (name: string, uploadId: string) => ({
+        abort: () => Promise.reject(new Error("assemblage en cours")),
+        async complete(parts: R2UploadedPart[]) {
+          void stubFor(id).neutralize().then(() => (seen.reported = true));
+          while (!seen.tooEarly && !seen.reported) await scheduler.wait(1);
+          return BLOBS.resumeMultipartUpload(name, uploadId).complete(parts);
+        },
+      }),
+    });
+    expect((await completeFile(id)).response.status).toBe(404);
+    while (!seen.reported) await scheduler.wait(1);
+    expect(await BLOBS.head(key(id))).not.toBeNull();
+
+    await breakStorage(id);
+    expect((await call("/api/status", { id, origin: null })).json()).toEqual({ state: "gone", reason: "attempts" });
+    await afterAnswers.done();
+    expect(await BLOBS.head(key(id))).toBeNull();
+  });
+
+  it("ne vide pas un fichier que R2 vient d'assembler quand l'échéance passe au même instant, sans que rien ne puisse s'écrire", async () => {
+    const keys = await deriveSecretKeys(newMasterSecret());
+    const id = await startFile(keys, ENCRYPTED_RECORD_BYTES);
+    const data = opaque(ENCRYPTED_RECORD_BYTES);
+    await putPart(id, 1, data);
+    const { BLOBS } = env;
+    await replaceStorage(id, {
+      delete: (name: string) => BLOBS.delete(name),
+      resumeMultipartUpload: (name: string, uploadId: string) => ({
+        abort: () => Promise.reject(new Error("déjà assemblé")),
+        async complete(parts: R2UploadedPart[]) {
+          const object = await BLOBS.resumeMultipartUpload(name, uploadId).complete(parts);
+          await expireNow(id);
+          const allowWrites = await refuseWrites(id);
+          await expect(runDurableObjectAlarm(stubFor(id))).rejects.toThrow("quota épuisé");
+          // Le quota revient, à minuit UTC par exemple, avant que l'objet n'ait la réponse de R2.
+          allowWrites();
+          return object;
+        },
+      }),
+    });
+    expect((await completeFile(id)).response.status).toBe(201);
+    expect((await download(id, await openFile(id, keys))).body).toEqual(data);
+  });
+
+  it("abandonne un envoi que R2 n'ouvre qu'après l'échéance", async () => {
+    const id = newSecretId();
+    const opened: string[] = [];
+    const { BLOBS } = env;
+    await replaceStorage(id, {
+      delete: (name: string) => BLOBS.delete(name),
+      resumeMultipartUpload: (name: string, uploadId: string) => BLOBS.resumeMultipartUpload(name, uploadId),
+      async createMultipartUpload(name: string) {
+        // L'alarme ne trouve encore rien à effacer.
+        await expireNow(id);
+        expect(await runDurableObjectAlarm(stubFor(id))).toBe(true);
+        const upload = await BLOBS.createMultipartUpload(name);
+        opened.push(upload.uploadId);
+        return upload;
+      },
+    });
+    const { tokenHash } = await deriveSecretKeys(newMasterSecret());
+    expect(await stubFor(id).createFile({ id, tokenHash, followHash: null, ttlSeconds: 3600, size: ENCRYPTED_RECORD_BYTES, partCount: 1 })).toEqual({ status: "conflict" });
+    expect(opened).toHaveLength(1);
+    await expect(BLOBS.resumeMultipartUpload(key(id), opened[0] ?? "").uploadPart(1, opaque(ENCRYPTED_RECORD_BYTES))).rejects.toThrow("does not exist");
+  });
+
   it("refuse une taille invalide ou trop grande et un nombre de morceaux faux", async () => {
     const keys = await deriveSecretKeys(newMasterSecret());
     expect((await announceFile(keys, ENCRYPTED_RECORD_BYTES + 1)).response.status).toBe(400);
@@ -288,10 +415,15 @@ describe("secret fichier", () => {
   it("abandonne un envoi resté inachevé à l'échéance", async () => {
     const keys = await deriveSecretKeys(newMasterSecret());
     const id = await startFile(keys, 2 * ENCRYPTED_RECORD_BYTES);
+    const { uploadId = "" } = (await storedRecord(id)) as { uploadId?: string };
+    const upload = env.BLOBS.resumeMultipartUpload(key(id), uploadId);
+    await upload.uploadPart(1, opaque(2 * ENCRYPTED_RECORD_BYTES));
     await expireNow(id);
     expect(await runDurableObjectAlarm(stubFor(id))).toBe(true);
     expect(await storedState(id)).toBe("gone");
     expect((await putPart(id, 1, opaque(2 * ENCRYPTED_RECORD_BYTES))).response.status).toBe(404);
+    // R2 aussi l'a oublié, avec ce qui était déjà arrivé.
+    await expect(upload.uploadPart(1, opaque(2 * ENCRYPTED_RECORD_BYTES))).rejects.toThrow("does not exist");
   });
 
   it("efface le fichier ouvert mais jamais téléchargé à la fin du délai", async () => {
@@ -308,5 +440,17 @@ describe("secret fichier", () => {
     expect(late.json()).toEqual({ error: "gone", reason: "unreceived" });
     // Pour toute autre page, il est « ouvert », pas « expiré sans être lu ».
     expect((await openSecret(id, keys.token)).json()).toEqual({ error: "gone", reason: "opened" });
+  });
+
+  it("ne se télécharge plus une fois ce délai passé, même si l'alarme tarde", async () => {
+    const keys = await deriveSecretKeys(newMasterSecret());
+    const id = await depositFile(keys);
+    const page = await openFile(id, keys);
+    await expireNow(id);
+    const late = await download(id, page);
+    expect(late.response.status).toBe(404);
+    expect(late.json()).toEqual({ error: "gone", reason: "unreceived" });
+    await afterAnswers.done();
+    expect(await env.BLOBS.head(key(id))).toBeNull();
   });
 });

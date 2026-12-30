@@ -1,7 +1,9 @@
 /** Un lien signalé : le reconnaître où qu'il soit, n'en garder que l'identifiant, et l'effacer une fois. */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildFollowLink, buildLink, buildOwnerLink, buildRequestLink, newFollowToken, newMasterSecret } from "../../../src/crypto";
+import { askWorker } from "../../../src/dashboard/client/core/http";
 import { SourceError } from "../../../src/dashboard/client/core/problem";
+import { HttpEraser } from "../../../src/dashboard/client/features/report/adapters/http-eraser";
 import type { Erasure } from "../../../src/dashboard/client/features/report/ports";
 import { createReportStore } from "../../../src/dashboard/client/features/report/store";
 import { findReported } from "../../../src/dashboard/client/features/report/usecases/find-reported";
@@ -40,6 +42,7 @@ describe("lien signalé", () => {
 });
 
 describe("effacement d'un lien signalé", () => {
+  afterEach(() => vi.unstubAllGlobals());
   const ERASED: Erasure = { erased: true, reason: null };
 
   /** Un service qui répond dans cet ordre, et note ce qu'on lui a demandé. */
@@ -64,6 +67,18 @@ describe("effacement d'un lien signalé", () => {
     expect(store.get()).toEqual({ name: "done", reported: { kind: "secret", id }, erasure: ERASED });
     store.reset();
     expect(store.get()).toEqual({ name: "waiting", unreadable: false });
+  });
+
+  it("n'envoie que l'identifiant, dans le corps de la demande : une adresse finit dans des journaux", async () => {
+    const fetched = vi.fn<typeof fetch>(async () => Response.json(ERASED));
+    vi.stubGlobal("fetch", fetched);
+    const store = createReportStore(new HttpEraser(askWorker));
+    store.read(`On m'a envoyé ${link}`, true);
+    await store.erase();
+    expect(store.get().name).toBe("done");
+    const [[url, init] = []] = fetched.mock.calls;
+    expect([url, init?.method, init?.body]).toEqual(["/api/neutralize", "POST", `{"id":"${id}"}`]);
+    expect(init?.headers).toEqual({ "Content-Type": "application/json" });
   });
 
   it("ne se plaint d'un texte sans lien qu'une fois qu'il est fini", () => {

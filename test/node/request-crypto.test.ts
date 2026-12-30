@@ -25,7 +25,7 @@ import {
 } from "../../src/crypto";
 import { hpkeOpen, hpkeSeal, importPrivateKey, newKeyPair } from "../../src/crypto/hpke";
 import { fromBase64Url, toBase64Url } from "../../src/shared/base64url";
-import { ANSWER_BYTES, INVITATION_BYTES, KEYRING_BYTES, PUBLIC_KEY_BYTES } from "../../src/shared/layout";
+import { PUBLIC_KEY_BYTES } from "../../src/shared/layout";
 import { newSecretId } from "../../src/shared/protocol";
 
 const ORIGIN = "https://pli.exemple";
@@ -43,6 +43,11 @@ function tampered(encoded: string): string {
   const middle = changed.length >> 1;
   changed[middle] = (changed[middle] ?? 0) ^ 1;
   return toBase64Url(changed);
+}
+
+/** K, l'empreinte d'une clé publique que porte le lien de demande, d'après la documentation. */
+function linkKeyOf(publicKey: Uint8Array): Uint8Array<ArrayBuffer> {
+  return new Uint8Array(createHash("sha256").update("secret-share/request/v1/link-key").update(publicKey).digest());
 }
 
 /** Une invitation que le lien sait déchiffrer, mais pour une clé qui n'est peut-être pas la bonne. */
@@ -156,15 +161,18 @@ describe("demande de secret", () => {
     await expect(openAnswer(id, await openKeyring(other.ownerKey, other.sealed.keyring), answer)).rejects.toThrow(CryptoError);
   });
 
-  it("n'envoie au serveur que des tailles fixes, et aucune des deux clés", async () => {
+  it("n'envoie au serveur que des tailles fixes et deux empreintes, jamais une clé, même la publique", async () => {
     const request = await newRequest();
-    expect(fromBase64Url(request.sealed.invitation)).toHaveLength(INVITATION_BYTES);
-    expect(fromBase64Url(request.sealed.keyring)).toHaveLength(KEYRING_BYTES);
-    expect(fromBase64Url(await answered(request, newSecretId(), deposited()))).toHaveLength(ANSWER_BYTES);
-    const sent = JSON.stringify(request.sealed);
-    for (const key of [request.requestKey, request.ownerKey]) expect(sent).not.toContain(toBase64Url(key));
-    expect(request.sealed.answerHash).toBe((await answerToken(request.requestKey)).tokenHash);
-    expect(request.sealed.ownerHash).toBe((await ownerToken(request.ownerKey)).tokenHash);
+    const { invitation, keyring } = request.sealed;
+    expect(fromBase64Url(invitation)).toHaveLength(93);
+    expect(fromBase64Url(keyring)).toHaveLength(125);
+    expect(fromBase64Url(await answered(request, newSecretId(), deposited()))).toHaveLength(155);
+    const { tokenHash: answerHash } = await answerToken(request.requestKey);
+    const { tokenHash: ownerHash } = await ownerToken(request.ownerKey);
+    expect(request.sealed).toEqual({ ownerHash, answerHash, invitation, keyring });
+    // De la clé publique se déduit K, celle du lien envoyé : elle ne part que chiffrée.
+    const publicKey = await acceptInvitation(request.requestKey, invitation);
+    for (const key of [request.requestKey, request.ownerKey, publicKey]) expect(JSON.stringify(request.sealed)).not.toContain(toBase64Url(key));
   });
 
   it("refuse une clé que le lien ne reconnaît pas : le serveur ne peut pas se glisser entre les deux", async () => {
@@ -175,10 +183,21 @@ describe("demande de secret", () => {
     await expect(acceptInvitation(request.requestKey, invitation)).rejects.toThrow("Cette clé n'est pas celle de la demande");
   });
 
+  it("compare cette clé au lien en entier : un octet qui diffère, où qu'il soit, suffit à la refuser", async () => {
+    // Quelqu'un qui tirerait des clés jusqu'à ce que presque tout concorde lirait la réponse.
+    const { publicKey } = await newKeyPair();
+    const right = linkKeyOf(publicKey);
+    expect(await acceptInvitation(right, await invitationFor(right, publicKey))).toEqual(publicKey);
+    for (const index of right.keys()) {
+      const almost = right.with(index, (right[index] ?? 0) ^ 1);
+      await expect(acceptInvitation(almost, await invitationFor(almost, publicKey)), `octet ${index}`).rejects.toThrow("Cette clé n'est pas celle de la demande");
+    }
+  });
+
   it("refuse une demande dont la clé n'en est pas une, avant qu'on y écrive un secret que personne ne lirait", async () => {
     // Fabriquée sans la page : 65 octets quelconques, et un lien qui en porte bien l'empreinte.
     const publicKey = new Uint8Array([4, ...crypto.getRandomValues(new Uint8Array(64))]);
-    const requestKey = new Uint8Array(createHash("sha256").update("secret-share/request/v1/link-key").update(publicKey).digest());
+    const requestKey = linkKeyOf(publicKey);
     await expect(acceptInvitation(requestKey, await invitationFor(requestKey, publicKey))).rejects.toThrow("Cette clé n'en est pas une");
   });
 
@@ -263,12 +282,8 @@ describe("liens d'une demande", () => {
     const toSend = new URL(buildRequestLink(ORIGIN, request)).hash;
     const toKeep = new URL(buildOwnerLink(ORIGIN, owner)).hash;
     // Valeurs figées : si elles changent, les liens déjà envoyés ne marchent plus.
-    expect([toSend, toKeep]).toMatchInlineSnapshot(`
-      [
-        "#d1.4DMitiiOCu-ef8XwyqDKQw.AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8.GFv6",
-        "#r1.4DMitiiOCu-ef8XwyqDKQw.AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8.KbBj",
-      ]
-    `);
+    expect(toSend).toBe("#d1.4DMitiiOCu-ef8XwyqDKQw.AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8.GFv6");
+    expect(toKeep).toBe("#r1.4DMitiiOCu-ef8XwyqDKQw.AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8.KbBj");
     expect(parseRequestFragment(toSend)).toEqual(request);
     expect(parseOwnerFragment(toKeep.slice(1))).toEqual(owner);
     expect(parseOwnerFragment(toSend)).toBeNull();

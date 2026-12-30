@@ -8,6 +8,7 @@ import { createFollowed, type Followed } from "../../src/client/features/follow/
 import { createUnsealer } from "../../src/client/features/open/usecases/open-secret";
 import { type FollowLink, parseFollowFragment, parseLinkFragment } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
+import { toBase64Url } from "../../src/shared/base64url";
 import { newReaderToken } from "../../src/shared/protocol";
 import type { SecretState } from "../../src/shared/secret-state";
 import { MemorySecretServer } from "./support/memory-server";
@@ -47,16 +48,20 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 describe("lien de suivi d'un secret envoyé", () => {
   it("ne contient rien qui ouvre le secret, et le serveur n'en garde que l'empreinte", async () => {
+    const draws = vi.spyOn(crypto, "getRandomValues");
     const { server, created, link, follow } = await sent();
     expect(follow.id).toBe(link.id);
     const key = new URL(created.link).hash.split(".")[2] ?? "";
     expect(key).toHaveLength(43);
     expect(created.followLink).not.toContain(key);
     expect(created.link).not.toContain(follow.token);
+    // Tiré de la clé, ou le même que celui d'ouverture, il laisserait le destinataire se faire passer pour l'expéditeur.
+    expect(draws.mock.results.map(({ value }) => toBase64Url(value as Uint8Array))).toContain(follow.token);
     expect(JSON.stringify(server.secrets.get(link.id))).not.toContain(follow.token);
   });
 

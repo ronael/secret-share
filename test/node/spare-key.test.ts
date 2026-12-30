@@ -2,7 +2,6 @@
 import { createDecipheriv, hash, hkdfSync, pbkdf2Sync } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { CryptoError, newMasterSecret, openWithPasskey, openWithPassphrase, passphraseLock, sealForPasskey, sealForPassphrase } from "../../src/crypto";
-import { projectConfig } from "../../src/project/config";
 import { fromBase64Url, toBase64Url } from "../../src/shared/base64url";
 import { SPARE_KEY_BYTES } from "../../src/shared/layout";
 
@@ -66,7 +65,7 @@ describe("double de la clé du lien privé", () => {
     expect(decrypt(Buffer.concat([requestKey, value]), "passkey", await sealForPasskey(requestKey, value, ownerKey))).toEqual(ownerKey);
 
     const lock = await passphraseLock(requestKey, "quatre mots au hasard");
-    const stretched = pbkdf2Sync("quatre mots au hasard", derive(requestKey, "passphrase-salt", 16), projectConfig.crypto.pbkdf2Iterations, 32, "sha256");
+    const stretched = pbkdf2Sync("quatre mots au hasard", derive(requestKey, "passphrase-salt", 16), 600_000, 32, "sha256");
     const ikm = Buffer.concat([requestKey, stretched]);
     const token = derive(ikm, "passphrase-token");
     expect(lock.token).toBe(token.toString("base64url"));

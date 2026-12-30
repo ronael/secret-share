@@ -123,7 +123,7 @@ const CREATE_PROBLEMS: Record<CreateProblem, true> = {
 const PASSPHRASE_PROBLEMS: Record<PassphraseProblem, true> = { "passphrase-required": true, "bad-passphrase": true };
 const WATCH_PROBLEMS: Record<WatchProblem, true> = { refused: true, ...SERVICE_PROBLEMS };
 const PASSKEY_REFUSALS: Record<PasskeyRefusal, true> = { cancelled: true, unsupported: true };
-const SPARE_PROBLEMS: Record<SpareProblem, true> = { "too-short": true, ...PASSKEY_REFUSALS, ...WATCH_PROBLEMS };
+const SPARE_PROBLEMS: Record<SpareProblem, true> = { "too-short": true, "used-up": true, ...PASSKEY_REFUSALS, ...WATCH_PROBLEMS };
 const CLAIM_PROBLEMS: ClaimProblem[] = [
   ...Object.keys({ "other-passkey": true, ...PASSKEY_REFUSALS, ...WATCH_PROBLEMS }).map((name) => ({ name }) as ClaimProblem),
   ...[0, 1, 4].map((attemptsLeft) => ({ name: "wrong-passphrase" as const, attemptsLeft })),
@@ -277,6 +277,26 @@ describe("dictionnaires", () => {
     expect(quota("en", reopening + 1)).toContain("still there");
     expect(quota("en", reopening)).toContain("this secret will have expired by then");
     expect(quota("en", null)).toContain("unless it expires before then");
+  });
+
+  it("disent d'un moyen refusé, ou d'une phrase qui n'ouvre plus rien, qu'il reste le lien privé", () => {
+    // Le serveur ne dit pas si la phrase a usé ses essais, ou si la demande n'accepte plus rien : la page ne parle
+    // donc ni d'erreurs, ni d'une autre phrase, qui serait peut-être refusée aussi.
+    for (const [locale, way, untrue] of [["fr", "lien privé", /erreur|autre/i], ["en", "private link", /mistake|another/i]] as const) {
+      const { problem, passphrase } = build(askMessages, locale).ways;
+      for (const text of [problem("used-up"), passphrase.spent]) {
+        expect(text).toContain(way);
+        expect(text).not.toMatch(untrue);
+      }
+    }
+  });
+
+  it("disent, d'un lien dont la clé est partie dans l'adresse, de faire effacer ce qui attend encore", () => {
+    // Un nouveau lien ne ferme pas l'ancien : qui a vu passer cette adresse peut toujours s'en servir.
+    for (const [locale, advice] of [["fr", /effacer [^.]* avec son lien de suivi/], ["en", /erase [^.]* with their status link/]] as const) {
+      expect(build(openMessages, locale).end({ name: "invalid-link", reason: "exposed" }).body).toMatch(advice);
+      expect(build(askMessages, locale).end({ name: "exposed" }).body).toMatch(advice);
+    }
   });
 
   it("ne mettent en cause la connexion que si rien n'est revenu du serveur", () => {

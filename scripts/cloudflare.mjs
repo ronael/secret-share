@@ -39,9 +39,19 @@ export function takeSecret(name) {
   return value || undefined;
 }
 
-/** De quoi agir sur le compte. Le jeton ne va qu'à l'environnement de wrangler ; il n'est jamais affiché. */
+/**
+ * De quoi agir sur le compte. Le jeton ne va qu'à l'environnement de wrangler ; il n'est jamais affiché.
+ * wrangler lit aussi le fichier .env du dossier, où une seule ligne suffirait à envoyer ce jeton
+ * ailleurs : l'adresse de Cloudflare, posée ici, l'emporte sur lui.
+ */
 export function cloudflareEnv(accountId, token) {
-  return { ...process.env, CLOUDFLARE_API_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: accountId, WRANGLER_SEND_METRICS: "false" };
+  return {
+    ...process.env,
+    CLOUDFLARE_API_TOKEN: token,
+    CLOUDFLARE_ACCOUNT_ID: accountId,
+    CLOUDFLARE_API_BASE_URL: "https://api.cloudflare.com/client/v4",
+    WRANGLER_SEND_METRICS: "false",
+  };
 }
 
 const wrangler = join(root, "node_modules", ".bin", "wrangler");

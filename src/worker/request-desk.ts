@@ -22,8 +22,16 @@ import { tombstoneDeadline } from "./tombstone";
 /** Les doubles de la clé du lien privé, déposés après coup par qui a fait la demande. */
 interface SpareKeyRecords {
   readonly passkey?: string;
-  /** « spent » : trop de jetons faux ont effacé ce double. Il reste à le dire à qui comptait dessus. */
+  /** « spent » : les essais sont épuisés, et ce double est effacé. Il reste à le dire à qui comptait dessus. */
   readonly passphrase?: { readonly spareKey: string; readonly tokenHash: string; readonly attemptsLeft: number } | "spent";
+  /**
+   * Les essais qui restaient à chaque phrase remplacée ou épuisée, sous l'empreinte de son jeton : elle en regagnerait
+   * sinon cinq en revenant. `usesLeft` borne cette liste. Elle est à part pour que la version d'avant, si elle revient
+   * en ligne, lise encore `passphrase`.
+   */
+  readonly formerPhrases?: Readonly<Record<string, number>>;
+  /** Dépôts et essais encore permis ; absent tant qu'il n'y en a eu aucun. */
+  readonly usesLeft?: number;
 }
 
 type LiveRequest = NewRequestRequest & SpareKeyRecords & { readonly deadline: number } & (
@@ -41,7 +49,7 @@ export type CollectResult =
   | (SpareKeys & { expiresAt: number; keyring: string } & ({ status: "waiting" } | { status: "answered"; answer: string }))
   | Refused;
 export type CancelResult = { status: "answered" } | Refused;
-export type SpareKeyResult = { status: "kept" } | Refused;
+export type SpareKeyResult = { status: "kept" | "conflict" } | Refused;
 export type UnlockResult = { status: "unlocked"; spareKey: string } | { status: "bad-token"; attemptsLeft: number } | RequestGone;
 
 /** L'empreinte d'un jeton : le serveur n'a gardé qu'elle. */
@@ -49,6 +57,14 @@ const printOf = (token: string) => sha256(fromBase64Url(token));
 
 /** Jetons de phrase faux avant que le double de la clé ne s'efface : autant que pour ouvrir un secret. */
 const ATTEMPTS = projectConfig.limits.openAttempts;
+
+/** Ce qu'il restera à cette demande de dépôts et d'essais, après celui-ci. */
+const usesLeftAfter = ({ usesLeft = projectConfig.limits.spareKeyUses }: SpareKeyRecords): number => usesLeft - 1;
+
+/** Les essais qui restent à chaque phrase déjà déposée, celle du moment comprise. */
+function attemptsByPhrase({ passphrase, formerPhrases = {} }: SpareKeyRecords): Readonly<Record<string, number>> {
+  return passphrase === undefined || passphrase === "spent" ? formerPhrases : { ...formerPhrases, [passphrase.tokenHash]: passphrase.attemptsLeft };
+}
 
 /** Clé du seul enregistrement d'une demande. */
 export const REQUEST_KEY = "request";
@@ -72,7 +88,7 @@ export class RequestDesk {
     return deadline;
   }
 
-  /** Ce que voit qui a reçu le lien. Lire n'écrit rien. */
+  /** Ce que voit qui a reçu le lien. Lire n'écrit rien, tant que la demande court. */
   status(): RequestStatusResult {
     const found = this.current();
     if ("status" in found) return found;
@@ -108,21 +124,35 @@ export class RequestDesk {
     return this.end("cancelled");
   }
 
-  /** Garde un double de la clé du lien privé. Un second pour la même sorte remplace le premier, essais compris. */
+  /**
+   * Garde un double de la clé du lien privé, à la place de celui de la même sorte. Déjà là, ou refait pour la même
+   * phrase, il n'écrit rien. Une phrase qui revient n'y regagne aucun essai. « conflict » : elle a usé les siens, ou
+   * la demande, ses dépôts.
+   */
   async keepSpareKey(token: string, spare: SpareKey): Promise<SpareKeyResult> {
     const found = this.allowed(await printOf(token), "ownerHash");
     if ("status" in found) return found;
     const { spareKey } = spare;
+    const { passkey, passphrase } = found;
+    const isKept = spare.kind === "passkey" ? passkey === spareKey : passphrase !== "spent" && passphrase?.tokenHash === spare.tokenHash;
+    if (isKept) return { status: "kept" };
+    const formerPhrases = attemptsByPhrase(found);
+    const attemptsLeft = spare.kind === "passkey" ? ATTEMPTS : (formerPhrases[spare.tokenHash] ?? ATTEMPTS);
+    const usesLeft = usesLeftAfter(found);
+    // Un dépôt accepté laisse toujours de quoi faire les essais d'une phrase.
+    if (attemptsLeft === 0 || usesLeft < ATTEMPTS) return { status: "conflict" };
     await this.save({
       ...found,
-      ...(spare.kind === "passkey" ? { passkey: spareKey } : { passphrase: { spareKey, tokenHash: spare.tokenHash, attemptsLeft: ATTEMPTS } }),
+      usesLeft,
+      ...(spare.kind === "passkey" ? { passkey: spareKey } : { passphrase: { spareKey, tokenHash: spare.tokenHash, attemptsLeft }, formerPhrases }),
     });
     return { status: "kept" };
   }
 
   /**
-   * Rend le double de la clé contre le jeton de la phrase de passe. Le dernier jeton faux l'efface :
-   * cette phrase n'ouvre plus rien, mais la demande reste, avec son lien privé et sa passkey.
+   * Rend le double de la clé contre le jeton de la phrase de passe. Le dernier jeton faux l'efface, comme
+   * le dernier essai que permet la demande : cette phrase n'ouvre plus rien, mais la demande reste, avec
+   * son lien privé et sa passkey.
    */
   async unlock(token: string): Promise<UnlockResult> {
     const presented = await printOf(token);
@@ -130,10 +160,15 @@ export class RequestDesk {
     if ("status" in found) return found;
     const { passphrase } = found;
     if (passphrase === undefined || passphrase === "spent") return { status: "bad-token", attemptsLeft: 0 };
-    if (sameBytes(presented, fromBase64Url(passphrase.tokenHash))) return { status: "unlocked", spareKey: passphrase.spareKey };
-    const attemptsLeft = passphrase.attemptsLeft - 1;
-    await this.save({ ...found, passphrase: attemptsLeft > 0 ? { ...passphrase, attemptsLeft } : "spent" });
-    return { status: "bad-token", attemptsLeft };
+    const { spareKey, tokenHash } = passphrase;
+    const isRight = sameBytes(presented, fromBase64Url(tokenHash));
+    const usesLeft = usesLeftAfter(found);
+    const attemptsLeft = Math.min(passphrase.attemptsLeft - (isRight ? 0 : 1), usesLeft);
+    // Tout essai s'écrit avant d'avoir sa réponse, le bon comme un faux : un objet qui ne peut plus écrire les refuse
+    // donc tous pareil. Seul le bon répondrait sinon encore, et les faux, que rien ne compterait, n'auraient plus de fin.
+    const next: SpareKeyRecords = attemptsLeft > 0 ? { passphrase: { ...passphrase, attemptsLeft } } : { passphrase: "spent", formerPhrases: { ...found.formerPhrases, [tokenHash]: 0 } };
+    await this.save({ ...found, usesLeft, ...next });
+    return isRight ? { status: "unlocked", spareKey } : { status: "bad-token", attemptsLeft };
   }
 
   /** Un lien signalé : la demande s'efface, réponse comprise. Null s'il n'y en a jamais eu ici. */
@@ -155,12 +190,18 @@ export class RequestDesk {
     return true;
   }
 
-  /** La demande si elle court encore, sinon pourquoi elle n'est plus là, que l'alarme ait déjà sonné ou non. */
+  /**
+   * La demande si elle court encore, sinon pourquoi elle n'est plus là, que l'alarme ait déjà sonné ou non. Échue,
+   * elle s'efface ici si l'alarme ne l'a pas fait, comme un secret (`SecretBox.gone`) : dans ce même tour, avant que
+   * la réponse parte.
+   */
   private current(): LiveRequest | RequestGone {
     const record = this.load();
     if (record === null) return { status: "gone", reason: null };
+    const isLate = Date.now() >= record.deadline;
+    if (isLate) this.alarm().catch(() => undefined);
     if (record.state === "gone") return { status: "gone", reason: record.reason };
-    return Date.now() < record.deadline ? record : { status: "gone", reason: "expired" };
+    return isLate ? { status: "gone", reason: "expired" } : record;
   }
 
   /**
@@ -185,8 +226,8 @@ export class RequestDesk {
   }
 
   /**
-   * L'alarme ne se remet que si l'échéance change : la remettre compte comme une écriture. Un script
-   * qui redépose des doubles sans fin viderait sinon les écritures du jour deux fois plus vite.
+   * L'alarme ne se remet que si l'échéance change : la remettre compte comme une écriture, et chaque
+   * double déposé ou essayé en coûterait deux.
    */
   private async save(record: RequestRecord): Promise<void> {
     const before = this.load()?.deadline;

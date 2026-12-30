@@ -28,6 +28,8 @@ readonce open 'https://readoncesecret.com/#v1…' -o .env    # writes it to that
 
 Before opening anything, the tool checks that the secret is still waiting and that there is room to write it. It never replaces a file unless you agree, or add `--force`. It names a received file after the name it was sent with, minus anything that could make it leave the folder. The server erases its copy of a file only once it is on your disk. If the connection drops in the middle, the tool waits and resumes.
 
+Only your account can read the file the tool writes, even when it replaces one that other accounts could read. The tool also refuses to write into a file or a pipe that belongs to another account. If that account is meant to read it, as from a container running as root, give another name, then copy it over: `readonce open '…' -o new && cat new > file && rm new`. Do not send the tool's output straight into that file: the terminal empties it before even knowing whether the link still opens. On Linux or in WSL, a USB stick or a Windows disk does not always keep permissions: the tool then warns you, once the secret is saved. On a Mac, an external disk usually lets every account read it, and the tool cannot tell: save to your home folder instead. On Windows, the tool can neither tell who owns a file nor change its permissions: a new file has those of its folder, and a replaced file keeps its own. There, choose a folder that only you can read, such as your user folder.
+
 ## Ask for a secret
 
 ```sh
@@ -53,7 +55,7 @@ key=$(readonce request --wait -o -) &&
 
 ## Give a key to an agent
 
-An AI agent working in your terminal sometimes needs an API key or a password. If you paste the key into the conversation, it stays there, and goes with it to the company that runs the agent. Have it run `readonce request --wait -o key.txt` instead, and pass on to you the link that appears. You open it in your browser and paste the key there: it arrives encrypted and is written to `key.txt`, which only your account can read, without being shown in the terminal. In a git repository, pick a file that git ignores.
+An AI agent working in your terminal sometimes needs an API key or a password. If you paste the key into the conversation, it stays there, and goes with it to the company that runs the agent. Have it run `readonce request --wait -o key.txt` instead, and pass on to you the link that appears. You open it in your browser and paste the key there: it arrives encrypted and is written to `key.txt`, which only your account can read (on Windows, that depends on the folder), without being shown in the terminal. In a git repository, pick a file that git ignores.
 
 The key is then not in the conversation, but the agent can still read it in that file, because it has the same rights as you on this computer. Without `-o`, the key goes to standard output, and so into the conversation. Give it a key limited to what it has to do, and revoke it when it is done.
 
@@ -86,5 +88,7 @@ A secret is a text or a file, whichever its sender chose. Without `-o`, standard
 ## Trust
 
 The tool doesn't collect or keep anything. It only talks to an instance of the service, over HTTPS, either yours or the one a link leads to. If that is not the one it expects, it tells you first. Its source is in the [same repository](https://github.com/ronael/secret-share/tree/main/src/cli) as the site, and it encrypts with the very same code. `readonce --version` gives the commit it was built from: `pnpm build` on that commit gives back the same file, byte for byte. What the service protects against, and what it does not, is written in [docs/security.md](https://github.com/ronael/secret-share/blob/main/docs/security.md).
+
+The tool always checks the instance's certificate, even if the `NODE_TLS_REJECT_UNAUTHORIZED` variable tells Node to accept any. If you host your own with a certificate signed by your own authority, give Node that authority's certificate: `NODE_EXTRA_CA_CERTS=/path/to/authority.pem`.
 
 MIT license.

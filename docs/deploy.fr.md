@@ -45,9 +45,15 @@ Il vous faut un compte GitHub, un nom de domaine et, sur votre ordinateur, Node 
    - Décochez « Allow administrators to bypass configured protection rules ».
    - Dans « Deployment branches and tags », n'autorisez que la branche `main`.
 
+   Posez aussi les deux règles du dépôt, écrites dans `.github/rulesets` : `main` n'avance plus que par une pull request dont tous les contrôles sont verts, pour vous comme pour les autres, et personne ne déplace ni n'efface une étiquette `deploy-…`.
+
+   ```bash
+   for rules in main deploy-tags; do gh api "repos/<vous>/<dépôt>/rulesets" --input ".github/rulesets/$rules.json"; done
+   ```
+
    Créez ensuite un jeton d'API Cloudflare à partir du modèle « Edit Cloudflare Workers », limité au compte et à la zone du domaine, avec une date d'expiration. Collez-le directement dans les secrets de cet environnement, sous le nom `CLOUDFLARE_API_TOKEN`, et ne le gardez nulle part ailleurs. Qui contrôle votre compte GitHub peut approuver une mise en ligne à votre place : protégez-le, lui aussi, avec une passkey.
 7. Activez R2 dans le tableau de bord de Cloudflare : il passe par un parcours de commande, une seule fois, et les 10 premiers gigaoctets sont gratuits. Créez-y ensuite le stockage, un bucket nommé `secret-share-blobs`, comme dans `wrangler.jsonc`, avec la juridiction « European Union (EU) ». Chaque mise en ligne y pose la règle de `r2-lifecycle.json` : le stockage supprime de lui-même tout ce qui a plus de 8 jours. Ce n'est qu'un filet de sécurité, puisque le Worker efface chaque secret bien avant.
-8. Commitez, poussez, attendez la CI verte.
+8. Commitez sur une branche, poussez-la, ouvrez une pull request, puis fusionnez-la une fois la CI verte.
 9. Lancez la simulation. Elle relit vos réglages, votre dépôt et la CI, et nomme les valeurs de l'original restées dans les réglages, dans `.github` ou dans le code de conduite. Elle n'essaie ni l'environnement `production`, ni votre compte Cloudflare : si l'un des deux arrête ensuite la mise en ligne, rien n'est encore en ligne ; corrigez, puis relancez la même commande.
 
    ```bash
@@ -60,7 +66,7 @@ Il vous faut un compte GitHub, un nom de domaine et, sur votre ordinateur, Node 
    pnpm deploy:prod
    ```
 
-   Le script lance le workflow « Deploy » sur GitHub et donne l'adresse de sa page, qui montre ce qui va partir. Approuvez-le avec « Review deployments », puis « Approve and deploy ». Attendez la fin pour ouvrir le site, car une adresse toute neuve demandée trop tôt reste introuvable une demi-heure sur votre réseau.
+   Le script lance le workflow « Deploy » sur GitHub et donne l'adresse de sa page, qui montre ce qui va partir. GitHub construit d'abord les fichiers, une à deux minutes, puis vous demande votre approbation. Donnez-la avec « Review deployments », puis « Approve and deploy ». Attendez la fin pour ouvrir le site, car une adresse toute neuve demandée trop tôt reste introuvable une demi-heure sur votre réseau.
 
    La première fois, la mise en ligne réserve aussi un nom en `workers.dev`, tiré de votre domaine et public. Cloudflare en exige un de chaque compte avant tout envoi, même si le site ne s'en sert pas.
 10. Le tableau de bord part en dernier, une fois le site en ligne et contrôlé. Créez alors la passkey qui l'ouvre :
@@ -69,8 +75,8 @@ Il vous faut un compte GitHub, un nom de domaine et, sur votre ordinateur, Node 
     pnpm passkey
     ```
 
-    Approuvez tout de suite le workflow « Passkey link », comme la mise en ligne : le lien s'affiche ensuite dans votre terminal, et ne sert qu'une fois, dans l'heure qui suit la commande. Ouvrez-le dans le navigateur où vous voulez créer la passkey.
-11. Activez le contrôle quotidien, « Live site integrity », sur sa propre page de l'onglet Actions : GitHub l'éteint à part sur un fork. Avant la mise en ligne, il échouerait chaque jour.
+    La commande affiche un réglage, une longue suite de lettres et de chiffres, et le titre du workflow « Passkey link », sur GitHub, doit porter le même. Sinon, refusez : ce lien-là viendrait de quelqu'un d'autre, et lui ouvrirait le tableau. S'ils sont identiques, approuvez tout de suite : le lien s'affiche alors dans votre terminal, et ne sert qu'une fois, dans l'heure qui suit la commande. Ouvrez-le dans le navigateur où vous voulez créer la passkey.
+11. Activez les contrôles planifiés, chacun sur sa propre page de l'onglet Actions, parce que GitHub les éteint à part sur un fork : « Live site integrity », « Repository protections » et « Sabotage ». Avant la mise en ligne, le premier échouerait chaque jour.
 12. Le site ne répond qu'en HTTPS et demande aux navigateurs de ne plus jamais l'appeler autrement. Pour que ce soit vrai dès la toute première visite, proposez le domaine sur <https://hstspreload.org>. Faites-le seulement si tous ses sous-domaines resteront en HTTPS : en sortir prend des mois.
 13. Le jour du lancement, remettez `projectConfig.preview.indexed` à `true` : les pages cessent de demander aux moteurs de recherche de les ignorer, et la construction leur en donne la liste, dans `sitemap.xml`. Le titre, la description et l'image, une par langue, qu'affiche une messagerie quand on y colle un lien viennent de la même configuration ; après avoir changé ce titre ou les couleurs du site, redessinez les images avec `pnpm preview-image`.
 
@@ -80,19 +86,39 @@ Si Cloudflare refuse la juridiction européenne des Durable Objects sur votre of
 
 Chaque mise en ligne du site emporte aussi un tableau de bord privé, à l'adresse `https://dashboard.<domaine>`. Il dit d'abord, en une phrase, si quelque chose demande votre attention : le site ne répond plus, des visiteurs rencontrent des erreurs, le contrôle quotidien a échoué ou s'est arrêté, la limite du jour approche, l'usage sort de l'ordinaire. Il montre ensuite l'usage des trente derniers jours, en nombres seulement, et efface un lien signalé sans l'ouvrir. Sa page interroge GitHub sans compte, ce qui demande un dépôt public.
 
-Il s'ouvre avec la passkey. Il n'y a ni mot de passe, ni compte à créer. Vous la créez une fois, et votre gestionnaire de mots de passe ou votre appareil la garde. Si vous la perdez, ou pour en changer, `pnpm passkey` donne un nouveau lien, à approuver comme le premier. La nouvelle remplace l'ancienne et ferme les sessions ouvertes. Le code du lien ne quitte pas votre ordinateur : GitHub, dont le journal est public, n'en voit que l'empreinte.
+Il s'ouvre avec la passkey. Il n'y a ni mot de passe, ni compte à créer. Vous la créez une fois, et votre gestionnaire de mots de passe ou votre appareil la garde. Si vous la perdez, ou pour en changer, `pnpm passkey` donne un nouveau lien, à approuver comme le premier. La nouvelle remplace l'ancienne et ferme les sessions ouvertes. Seul le tableau reçoit le code du lien : GitHub, dont le journal est public, n'en voit que l'empreinte.
 
 ## Les versions suivantes
 
-Commitez, poussez sur `main`, attendez la CI verte, puis lancez `pnpm deploy:prod`. Sans ordinateur, le bouton « Run workflow » du workflow « Deploy », dans l'onglet Actions, fait la même chose. Avant que vous l'approuviez, la page du lancement montre les commits depuis la dernière mise en ligne.
+Chaque changement passe par une pull request, fusionnée une fois la CI verte. Lancez ensuite `pnpm deploy:prod`. Sans ordinateur, le bouton « Run workflow » du workflow « Deploy », dans l'onglet Actions, fait la même chose.
 
-Une fois approuvée, la mise en ligne refuse de partir si `main` a avancé depuis le lancement, si la précédente n'avait pas été approuvée, ou si les fichiers qu'elle construit diffèrent de ceux de la CI. Sinon, elle déploie, contrôle le site en ligne et pose une étiquette `deploy-…`. Si le contrôle échoue, elle remet la version précédente. Si elle s'arrête en route, relancez-la : la même version repart.
+Avant que vous l'approuviez, la page du lancement montre chaque commit depuis la dernière mise en ligne, puis les fichiers à relire : ceux qui chiffrent, qui gardent les secrets, qui les affichent, ou qui décident de ce qui est testé et mis en ligne. Si la CI n'est pas verte, si elle n'a pas joué tous les tests, si personne n'avait approuvé la mise en ligne précédente, ou si `main` n'en descend plus, la page le dit, et rien ne vous est demandé.
+
+GitHub fait écrire cette page par la version qui attend votre accord. Si quelqu'un d'autre, ou un agent, a pu fusionner dans `main`, ne vous fiez donc pas à elle seule : ouvrez la comparaison que GitHub dessine lui-même, `https://github.com/<propriétaire>/<dépôt>/compare/<étiquette>...main`, depuis la dernière étiquette `deploy-…` de l'onglet « Tags ».
+
+Une fois approuvée, la mise en ligne refait ces vérifications. Elle refuse aussi de partir si `main` a avancé depuis le lancement, ou si un seul des fichiers à envoyer, construits par une machine qui n'a pas le jeton Cloudflare, diffère de ceux de la CI. Elle déploie ensuite, contrôle le site en ligne et pose une étiquette `deploy-…`. Si le contrôle échoue, elle remet la dernière version approuvée. Quand le site refuse seulement de créer les secrets de test, parce que sa journée est pleine, la nouvelle version reste et le journal le dit : sinon, il suffirait de remplir la journée pour empêcher une correction de partir. Si elle s'arrête en route, lancez-en une neuve : la même version repart.
 
 `pnpm deploy:prod` est un script de votre copie du dépôt. Si quelqu'un d'autre a pu y pousser du code, regardez ce qui arrive avant de le récupérer (`git fetch`, puis `git diff HEAD origin/main`), ou passez par l'onglet Actions : rien ne tourne alors sur votre ordinateur.
 
-Chaque jour, `.github/workflows/integrity.yml` vérifie que le dernier déploiement a été approuvé, le reconstruit, le compare au site en ligne et y essaie deux secrets de test. En cas d'échec, GitHub vous prévient par courriel.
+Chaque jour, `.github/workflows/integrity.yml` vérifie que le dernier déploiement a été approuvé, le reconstruit, le compare au site en ligne et y essaie deux secrets de test. `.github/workflows/protections.yml` vérifie que les règles et l'environnement de l'étape 6 sont toujours en place. En cas d'échec, GitHub vous prévient par courriel.
 
-GitHub peut effacer un lancement au bout de 90 jours, et son approbation avec lui. Le contrôle quotidien échouerait alors, et la mise en ligne suivante serait refusée. Remettez donc le site en ligne au moins tous les deux mois, même sans rien y changer. Passé ce délai, retirez les étiquettes `deploy-…` de GitHub, comme à l'étape 3 : la mise en ligne repart alors comme la première fois.
+GitHub efface un lancement au bout de 90 jours, et son approbation avec lui. Le contrôle quotidien échouerait alors, et la mise en ligne suivante serait refusée. « Repository protections » échoue donc dès 75 jours : remettez alors le site en ligne, même sans rien y changer. Passé 90 jours, repartez comme la première fois. Suspendez la règle qui protège les étiquettes `deploy-…` (« Settings », « Rules », « Rulesets »), retirez de GitHub toutes celles qu'il a, puis remettez la règle :
+
+```bash
+git ls-remote --tags --refs origin 'refs/tags/deploy-*' | cut -f 2 | OWNER_APPROVED="repartir après 90 jours" xargs git push origin --delete
+```
+
+## Si un agent de code travaille dans votre copie
+
+Les agents (Claude Code, Codex et les autres) lisent leurs consignes dans [AGENTS.md](../AGENTS.md). Chaque consigne qui peut se vérifier l'est, par le linter, un test, un hook git ou la CI. Lancez `pnpm hooks` une fois par clone : avant chaque commit et chaque push, git cherche un secret oublié, relit les messages, liste ce qu'une personne doit relire, puis lance `pnpm check`. La CI refait cette relecture sur chaque pull request, avec les règles de `main` et non celles de la branche.
+
+Une porte ne se ferme pas depuis le dépôt : la commande `gh`. Connectée à votre compte, elle peut approuver une mise en ligne à votre place. Un agent qui tourne sur votre ordinateur le peut donc aussi, comme un paquet piégé que lancerait `pnpm check`. Donnez-lui un accès qui ne le peut pas :
+
+1. Sur GitHub, dans « Settings », « Developer settings », « Fine-grained tokens », créez un jeton limité à ce dépôt, avec une date d'expiration.
+2. Accordez-lui « Read and write » pour Contents, Pull requests, Issues et Actions, et rien pour Deployments, Administration, Environments, Secrets ni Workflows. Il pourra pousser une branche, ouvrir une pull request et lancer un workflow, mais ni l'approuver, ni lever une protection, ni changer la CI.
+3. Connectez `gh` avec ce jeton (`gh auth login --with-token`), puis, dans « Settings », « Applications », révoquez l'ancien accès de « GitHub CLI ».
+
+Vous approuvez alors chaque mise en ligne depuis votre téléphone ou votre navigateur. Un changement dans `.github/workflows` demande votre propre accès : poussez-le vous-même.
 
 ## Recevoir les corrections de l'original
 
@@ -118,7 +144,7 @@ S'il y a un conflit, gardez vos valeurs. Ensuite, mettez le site en ligne comme 
 
 Une copie n'a rien à publier : l'outil de l'original marche avec elle, par `--site https://<domaine>` ou la variable `READONCE_SITE`, et celui que `pnpm build` prépare dans `dist/cli` connaît déjà votre domaine. Pour publier quand même le vôtre, donnez-lui d'abord un nom à lui, dans `cliConfig.command`, et réécrivez `src/cli/README.md` et `src/cli/README.fr.md` : npm refuse un nom déjà pris.
 
-La mise en ligne du site ne le publie pas, c'est à vous de le faire. Augmentez `cliConfig.version` dans `src/project/config/index.ts`, poussez sur `main`, attendez la CI verte, puis, depuis un clone propre de ce commit :
+La mise en ligne du site ne le publie pas, c'est à vous de le faire. Augmentez `cliConfig.version` dans `src/project/config/index.ts`, fusionnez ce changement comme les autres, attendez la CI verte sur `main`, puis, depuis un clone propre de ce commit :
 
 ```bash
 pnpm build && npm publish ./dist/cli

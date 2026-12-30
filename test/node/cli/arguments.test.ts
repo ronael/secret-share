@@ -41,12 +41,19 @@ describe("ligne de commande", () => {
   });
 
   it("refuse une phrase de passe collée à son option, en disant quoi faire", () => {
-    expect(refusal("send", "--passphrase=hunter2")).toContain(cliConfig.env.passphrase);
+    // Un « h » y demanderait l'aide, un « e » une durée : la phrase serait dans l'historique, sans que personne le dise.
+    for (const glued of ["--passphrase=hunter2", "-pmotdepasse", "-phunter2", "-p=hunter2", "-pevian", "-pforce"]) {
+      expect(refusal("send", glued, "a.pdf"), glued).toBe(texts.passphrase.inArgument);
+    }
+    expect(texts.passphrase.inArgument).toContain(cliConfig.env.passphrase);
+    // Deux options réunies, elles, se lisent toujours.
+    for (const together of [["-pe1h"], ["-pe", "1h"]]) expect(parse("send", ...together).options).toEqual({ passphrase: true, expires: "1h" });
   });
 
   it("ne répète jamais ce qui pourrait être un secret", () => {
     for (const args of [["send", "--hunter2"], ["send", "--passphrase=hunter2"], ["open", "--force=hunter2"]]) {
       expect(refusal(...args), args.join(" ")).not.toContain("hunter2");
     }
+    for (const secret of ["--cheval-agrafe-correct", "-motdepasse", "--Expire"]) expect(refusal("send", secret), secret).toBe(`Unknown option. ${texts.seeHelp}`);
   });
 });

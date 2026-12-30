@@ -1,5 +1,7 @@
+import { ApiError } from "../../client/core/http";
 import type { SendEvents } from "../../client/features/create/ports";
 import { projectConfig } from "../../project/config/index";
+import { isValidFileCiphertextSize } from "../../shared/layout";
 import {
   apiPaths,
   type CreatedResponse,
@@ -64,11 +66,13 @@ export class HttpSecretServer implements SecretServer {
 
   /** Coupé en route, le téléchargement repart du début ; `onChunk` ne reçoit que la suite. */
   async download(id: string, readerToken: string, size: number, onChunk: (chunk: Uint8Array) => Promise<void>): Promise<void> {
+    // Le serveur annonce cette taille : piégé, il en donnerait une sans fin.
+    if (!isValidFileCiphertextSize(size)) throw new ApiError("too-large", 200);
     const headers = { ...secretHeader(id), Authorization: `Bearer ${readerToken}` };
     let delivered = 0;
     await this.http.insist(receiving(receiveWindowSeconds(size)), async () => {
       let position = 0;
-      for await (const chunk of await this.http.askBytes({ method: "GET", path: apiPaths.download, headers })) {
+      for await (const chunk of await this.http.askBytes({ method: "GET", path: apiPaths.download, headers }, size)) {
         const fresh = chunk.subarray(Math.max(delivered - position, 0));
         position += chunk.length;
         if (fresh.length === 0) continue;

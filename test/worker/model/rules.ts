@@ -1,12 +1,13 @@
 /** Toutes les règles du modèle, avec celles qui valent pour un secret comme pour une demande. */
 import { answer, cancel, collect, createRequest, keep, look, unlock } from "./request-rules";
 import { complete, create, download, expire, finish, open, part, received, status, withdraw } from "./secret-rules";
-import { type Action, amid, type Around, become, buried, each, isLate, only, type Outcome, type Rule, why, type World } from "./world";
+import { type Action, amid, type Around, ASKING, become, buried, each, isLate, only, type Outcome, type Rule, why, type World } from "./world";
 
-/** Un lien signalé, effacé depuis le tableau de bord. */
+/** Un lien signalé, effacé depuis le tableau de bord. Son fichier peut encore être en route : l'envoi s'arrête là. */
 const neutralize: Rule = (world, around) => {
-  if (world.box.is === "request" && !isLate(world)) return only("true cancelled", buried(world, " cancelled"));
-  if (world.box.is === "sealed" && !isLate(world)) return each("true attempts", finish(world, " attempts", around));
+  const { is } = world.box;
+  if (is === "request" && !isLate(world)) return only("true cancelled", buried(world, " cancelled"));
+  if ((is === "sealed" || is === "sending") && !isLate(world)) return each("true attempts", finish(world, " attempts", around));
   return only(`false${why(world) || " null"}`, world);
 };
 
@@ -48,12 +49,22 @@ const RULES: Readonly<Record<string, Rule>> = {
   r2: (world) => only("", world),
 };
 
+/** Ce qui est échu, ou resté dans R2, s'efface dès qu'on demande ce qu'il devient, comme l'alarme l'aurait fait. La réponse n'en dit rien. */
+function askedLate(reply: string, world: World, around: Around): Outcome[] {
+  const { box } = world;
+  // Si une autre action finissait d'effacer le contenu au même moment, la pierre tombale attend l'alarme, déjà remise.
+  const waiting = box.is === "gone" && box.erased ? amid(around, `ring ${ASKING}`, () => only(reply, world)) : [];
+  return [...each(reply, afterAlarm(world, around)), ...waiting];
+}
+
 /** Tout ce que le service a le droit de répondre à cette action : une seule issue, sauf panne ou actions simultanées. */
 export function outcomes(world: World, action: Action, around: Around): Outcome[] {
   const [verb = "", ...words] = action.split(" ");
   const rule = RULES[verb];
   if (rule === undefined) throw new Error(`action inconnue : ${action}`);
-  return rule(world, around, ...words);
+  const found = rule(world, around, ...words);
+  if (!ASKING.split(" ").includes(verb)) return found;
+  return found.flatMap(([reply, next]) => (isLate(next) || contentStored(next) === null ? askedLate(reply, next, around) : only(reply, next)));
 }
 
 /** Le contenu est-il dans R2 ? Null : l'un et l'autre se défendent, tant que R2 n'a pas confirmé l'avoir effacé. */

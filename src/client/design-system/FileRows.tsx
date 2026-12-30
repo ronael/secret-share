@@ -77,7 +77,7 @@ function Row({ file, removeLabel, onRemove, crossRef, disabled }: RowProps) {
       <div className="flex h-10 items-center gap-3 border-t border-border pr-0.5 pl-4 pointer-coarse:h-11 pointer-coarse:pr-0">
         <span translate="no" title={file.name} className="flex min-w-0 grow text-sm">
           <span className="truncate">{base}</span>
-          <span className="shrink-0">{extension}</span>
+          <span className="max-w-full shrink-0 truncate">{extension}</span>
         </span>
         <span className="shrink-0 text-sm text-muted-foreground tabular-nums">{file.size}</span>
         {/* L'anneau du focus reste dans la ligne : au-delà, elle le couperait. */}

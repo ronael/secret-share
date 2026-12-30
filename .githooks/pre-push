@@ -1,0 +1,20 @@
+#!/bin/sh
+# Avant chaque push : ce que seul le propriétaire décide, chaque commit relu, puis le contrôle complet. La
+# CI relance les deux sur chaque pull request : « --no-verify » n'y échappe pas.
+set -u
+here=$(dirname "$0")
+. "$here/_node.sh"
+
+node "$here/review-commits.mjs" --push
+case $? in
+  0) ;;
+  3) exit 0 ;; # Aucun commit nouveau ne part : un nom de plus, ou un effacement permis.
+  *) exit 1 ;;
+esac
+
+# Depuis un second dossier de travail, git nous dit où est le vrai dépôt (GIT_DIR) : les tests qui s'en font un à eux
+# écriraient dedans.
+unset $(git rev-parse --local-env-vars)
+
+echo "pnpm check…"
+exec corepack pnpm check

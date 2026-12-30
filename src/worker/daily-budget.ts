@@ -76,6 +76,13 @@ function lineShare(used: DailyUsage, limits: DailyLimits, isFile: boolean): numb
 
 export class DailyBudget extends DurableObject<Env> {
   /**
+   * Les actions manquées, quand elles n'ont pas pu s'écrire : le quota d'écritures du jour est épuisé, et c'est
+   * justement là qu'elles se multiplient. Le tableau de bord les lit quand même, tant que l'objet reste en mémoire,
+   * et chacune qui arrive l'y garde.
+   */
+  private unsaved: Failures | null = null;
+
+  /**
    * Compte un secret, ou dit pourquoi la journée le refuse. Un fichier doit tenir dans le volume
    * qui reste (`announcedBytes`, 0 pour un texte), mais ses octets ne comptent qu'en arrivant
    * (`receive`) : annoncer de gros fichiers sans les envoyer ne bloque personne. Une création
@@ -128,12 +135,14 @@ export class DailyBudget extends DurableObject<Env> {
   async countFailure(action: FailedAction): Promise<void> {
     const failures = this.failures();
     if (failedActions(failures) >= projectConfig.limits.countedFailures) return;
-    await this.save(FAILURES_KEY, { ...failures, [action]: failures[action] + 1 });
+    this.unsaved = { ...failures, [action]: failures[action] + 1 };
+    await this.save(FAILURES_KEY, this.unsaved);
+    this.unsaved = null;
   }
 
   /** Les totaux du jour ; null si rien n'y a été compté. Lire n'écrit rien. */
   async totals(): Promise<DayTotals | null> {
-    if (this.isEmpty()) return null;
+    if (this.unsaved === null && this.isEmpty()) return null;
     const { creations, requests, bytes } = this.usage();
     return { creations, requests, bytes, endings: this.endings(), failures: this.failures() };
   }
@@ -148,7 +157,7 @@ export class DailyBudget extends DurableObject<Env> {
   }
 
   private failures(): Failures {
-    return this.ctx.storage.kv.get<Failures>(FAILURES_KEY) ?? NO_FAILURES;
+    return this.unsaved ?? this.ctx.storage.kv.get<Failures>(FAILURES_KEY) ?? NO_FAILURES;
   }
 
   private isEmpty(): boolean {

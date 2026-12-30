@@ -27,7 +27,7 @@ import {
 } from "../shared/protocol";
 import { assetCacheControl, PAGE_CACHE_CONTROL } from "../shared/security-headers";
 import { AccessKeyCache, verifyAccessJwt } from "./access";
-import type { DailyLimits, DailyTerms } from "./daily-budget";
+import type { DailyBudget, DailyLimits, DailyTerms } from "./daily-budget";
 import {
   binaryField,
   errorResponse,
@@ -73,9 +73,21 @@ export interface WorkerOptions {
   readonly daily: DailyLimits;
 }
 
+/** Le compteur du jour, et ce que cette connexion peut y prendre. */
+interface Today {
+  readonly budget: DurableObjectStub<DailyBudget>;
+  readonly terms: DailyTerms;
+}
+
+/**
+ * À demander une fois la demande lue en entier, jamais à son arrivée : son corps peut traîner jusqu'au lendemain, où
+ * elle prendrait une place de plus sous le numéro de la veille.
+ */
+type TodayNow = () => Promise<Today>;
+
 /** Compte le secret dans la journée (`fileBytes` : 0 pour un texte), ou le refuse si elle est pleine, ou si cette connexion y a déjà pris sa part. */
-async function withinDailyBudget(env: Env, fileBytes: number, daily: DailyTerms): Promise<void> {
-  const counted = await dailyBudget(env).reserve(fileBytes, daily);
+async function withinDailyBudget({ budget, terms }: Today, fileBytes: number): Promise<void> {
+  const counted = await budget.reserve(fileBytes, terms);
   if (counted !== true) throw new HttpError(counted);
 }
 
@@ -121,20 +133,20 @@ function announced(body: unknown): { tokenHash: string; followHash: string | nul
   return { tokenHash: tokenField(body, "tokenHash"), followHash, ttlSeconds };
 }
 
-async function newText(request: Request, env: Env, daily: DailyTerms): Promise<Response> {
+async function newText(request: Request, env: Env, today: TodayNow): Promise<Response> {
   const body = await readJson(request);
   const common = announced(body);
   const ciphertext = binaryField(body, "ciphertext");
   if (!isValidTextCiphertextSize(ciphertext.byteLength)) throw new HttpError("invalid-request");
   // Un texte compte pour une création, pas dans le volume : de gros fichiers ne bloquent pas les textes.
-  await withinDailyBudget(env, 0, daily);
+  await withinDailyBudget(await today(), 0);
   const id = newSecretId();
   const result = await box(env, id).createText({ id, ...common, ciphertext });
   if (result.status === "conflict") throw new HttpError("conflict");
   return jsonResponse({ id, expiresAt: result.expiresAt ?? 0 } satisfies CreatedResponse, 201);
 }
 
-async function newFile(request: Request, env: Env, daily: DailyTerms): Promise<Response> {
+async function newFile(request: Request, env: Env, today: TodayNow): Promise<Response> {
   const body = await readJson(request);
   const common = announced(body);
   const size = field(body, "size");
@@ -142,7 +154,7 @@ async function newFile(request: Request, env: Env, daily: DailyTerms): Promise<R
   if (typeof size === "number" && size > FILE_CIPHERTEXT_MAX_BYTES) throw new HttpError("too-large");
   if (typeof size !== "number" || !isValidFileCiphertextSize(size)) throw new HttpError("invalid-request");
   if (partCount !== partCountFor(size)) throw new HttpError("invalid-request");
-  await withinDailyBudget(env, size, daily);
+  await withinDailyBudget(await today(), size);
   const id = newSecretId();
   const result = await box(env, id).createFile({ id, ...common, size, partCount });
   if (result.status === "conflict") throw new HttpError("conflict");
@@ -200,7 +212,7 @@ async function openSecret(request: Request, env: Env, id: string): Promise<Respo
     case "gone":
       throw goneError(result.reason);
     case "bad-token":
-      return errorResponse("bad-token", result.attemptsLeft === null ? {} : { attemptsLeft: result.attemptsLeft });
+      return errorResponse("bad-token", { attemptsLeft: result.attemptsLeft });
     case "text":
       return jsonResponse({ kind: "text", ciphertext: result.ciphertext } satisfies OpenResponse);
     case "file":
@@ -230,9 +242,10 @@ async function withdrawSecret(request: Request, env: Env, id: string): Promise<R
 }
 
 /** Une demande de secret tient sous les mêmes plafonds qu'un secret : elle occupe autant de place, et se répète aussi vite. */
-async function newRequest(request: Request, env: Env, daily: DailyTerms): Promise<Response> {
+async function newRequest(request: Request, env: Env, today: TodayNow): Promise<Response> {
   const input = readNewRequest(await readJson(request));
-  const counted = await dailyBudget(env).reserveRequest(daily);
+  const { budget, terms } = await today();
+  const counted = await budget.reserveRequest(terms);
   if (counted !== true) throw new HttpError(counted);
   return createRequest(env, input);
 }
@@ -245,28 +258,31 @@ const CREATIONS: readonly string[] = [`POST ${apiPaths.newText}`, `POST ${apiPat
 
 async function create(request: Request, url: URL, env: WorkerEnv, options: WorkerOptions): Promise<Response> {
   const asked = `${request.method} ${url.pathname}`;
-  let daily: DailyTerms = options.daily;
+  let today: TodayNow = async () => ({ budget: dailyBudget(env), terms: options.daily });
   if (options.creation === "private") {
     if (!(await isCreator(request, url, env))) throw new HttpError("unauthorized");
   } else {
     const address = request.headers.get("CF-Connecting-IP") ?? "local";
     // Dans la minute, seul le début d'une création compte : les morceaux d'un fichier suivent.
     if (CREATIONS.includes(asked)) await withinCreationLimit(address, env);
-    daily = { ...daily, line: await lineNumber(address, utcDay(Date.now()), request.cf?.country === TOR_COUNTRY) };
+    today = async () => {
+      const day = utcDay(Date.now());
+      return { budget: dailyBudget(env, day), terms: { ...options.daily, line: await lineNumber(address, day, request.cf?.country === TOR_COUNTRY) } };
+    };
   }
   switch (asked) {
     case `POST ${apiPaths.newText}`:
-      return newText(request, env, daily);
+      return newText(request, env, today);
     case `POST ${apiPaths.newFile}`:
-      return newFile(request, env, daily);
+      return newFile(request, env, today);
     case `POST ${apiPaths.newRequest}`:
-      return newRequest(request, env, daily);
+      return newRequest(request, env, today);
     case `POST ${apiPaths.fileComplete}`:
       return completeFile(env, targetId(request));
   }
   const part = PART_PATH.exec(url.pathname)?.[1];
   if (part === undefined || request.method !== "PUT") throw new HttpError("not-found");
-  return uploadPart(request, env, targetId(request), Number(part), daily);
+  return uploadPart(request, env, targetId(request), Number(part), (await today()).terms);
 }
 
 async function route(request: Request, url: URL, env: WorkerEnv, options: WorkerOptions): Promise<Response> {
@@ -360,6 +376,7 @@ export function createWorker(options: WorkerOptions) {
         // En production, seul le type d'erreur est journalisé : un message peut contenir un identifiant.
         const local = env.DEV_SKIP_ACCESS === "1" && isLocal(url);
         const kind = error instanceof Error ? error.name : "inconnue";
+        // oxlint-disable-next-line no-console -- l'action et le type de l'erreur, rien d'autre : sans eux, une panne ne laisserait aucune trace.
         console.error(`Erreur inattendue (${action})`, local ? error : kind);
         return secured(errorResponse("unavailable"), url);
       }

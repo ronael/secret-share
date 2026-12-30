@@ -9,6 +9,9 @@ export class PaperTerminal implements Terminal {
   readonly noted: string[] = [];
   /** Les questions posées ; les réponses viennent dans cet ordre, puis plus personne n'est là. */
   readonly asked: string[] = [];
+  /** Parmi elles, celles dont la réponse ne s'affiche pas. */
+  readonly askedHidden: string[] = [];
+  private readonly progressed: string[] = [];
 
   constructor(
     private readonly answers: string[] = [],
@@ -16,6 +19,11 @@ export class PaperTerminal implements Terminal {
     private readonly piped: string | Uint8Array | null = null,
     readonly showsResult = false,
   ) {}
+
+  /** Tout ce qui a pu se lire à l'écran, en dehors de la sortie standard. */
+  get shown(): string {
+    return [...this.said, ...this.noted, ...this.asked, ...this.progressed].join("\n");
+  }
 
   async result(content: string | Blob): Promise<void> {
     this.output += typeof content === "string" ? content : await content.text();
@@ -29,7 +37,9 @@ export class PaperTerminal implements Terminal {
     this.noted.push(text);
   }
 
-  progress(): void {}
+  progress(line: string | null): void {
+    if (line !== null) this.progressed.push(line);
+  }
 
   async input(maxBytes: number): Promise<Uint8Array | null> {
     if (this.piped === null) return null;
@@ -42,6 +52,7 @@ export class PaperTerminal implements Terminal {
   }
 
   askHidden(question: string): Promise<string | null> {
+    this.askedHidden.push(question);
     return this.ask(question);
   }
 }

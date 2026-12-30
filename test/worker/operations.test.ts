@@ -3,15 +3,15 @@
  * fois, et rien qui dise lequel. Compter ne doit jamais gêner la personne qui ouvre un secret.
  */
 import { createExecutionContext, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import { env } from "cloudflare:workers";
+import { env, WorkerEntrypoint } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
 import { answerToken } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
 import { toBase64Url } from "../../src/shared/base64url";
 import { type DayTotals, type Ending, NO_ENDINGS, NO_FAILURES } from "../../src/shared/daily-totals";
 import { lastUtcDays, utcDay } from "../../src/shared/day";
-import { ANSWER_BYTES } from "../../src/shared/layout";
-import { newSecretId, type StatusResponse } from "../../src/shared/protocol";
+import { ANSWER_BYTES, ENCRYPTED_RECORD_BYTES } from "../../src/shared/layout";
+import { newSecretId, type StartedFileResponse, type StatusResponse } from "../../src/shared/protocol";
 import { USAGE_KEY } from "../../src/worker/daily-budget";
 import { dailyBudget } from "../../src/worker/objects";
 import { DAYS_PER_READ, Operations } from "../../src/worker/operations";
@@ -28,6 +28,7 @@ import {
   postJson,
   randomToken,
   readOnce,
+  replaceStorage,
   type StoredRequest,
   stubFor,
   withdraw,
@@ -154,6 +155,12 @@ describe("totaux du jour", () => {
 });
 
 describe("point d'entrée du tableau de bord", () => {
+  it("n'offre que deux opérations : les totaux, et l'effacement", () => {
+    // Cloudflare laisse le tableau appeler tout ce que porte la classe, même ce que TypeScript dit privé.
+    expect(Object.getOwnPropertyNames(Operations.prototype).toSorted()).toEqual(["constructor", "dailyTotals", "neutralize"]);
+    expect(Object.getPrototypeOf(Operations)).toBe(WorkerEntrypoint);
+  });
+
   it("rend les jours du plus ancien au plus récent, et dit qu'un jour sans rien est inconnu", async () => {
     await createTextSecret("compté");
     const days = await operations().dailyTotals(3);
@@ -177,10 +184,12 @@ describe("point d'entrée du tableau de bord", () => {
   });
 
   it("efface un secret signalé sans l'ouvrir ; le destinataire lit qu'il a été détruit", async () => {
-    const before = await today();
+    const stored = async () => (await env.BLOBS.list()).objects.map(({ key }) => key);
+    const [before, others] = [await today(), new Set(await stored())];
     const secret = await createTextSecret("signalé");
     expect(await operations().neutralize(secret.id)).toEqual({ erased: true, reason: "attempts" });
-    expect(await env.BLOBS.head(projectConfig.storage.textPrefix + secret.id)).toBeNull();
+    // Rien de lui ne reste, même rangé ailleurs.
+    expect((await stored()).filter((key) => !others.has(key))).toEqual([]);
     expect((await openSecret(secret.id, secret.token)).json()).toEqual({ error: "gone", reason: "attempts" });
     // Une seconde demande le dit déjà effacé.
     expect(await operations().neutralize(secret.id)).toEqual({ erased: false, reason: "attempts" });
@@ -195,6 +204,36 @@ describe("point d'entrée du tableau de bord", () => {
     expect(await status(secret.id)).toMatchObject({ state: "sealed" });
     expect((await withdraw(secret.id, secret.followToken)).response.status).toBe(200);
     expect((await openSecret(secret.id, secret.token)).json()).toEqual({ error: "gone", reason: "withdrawn" });
+  });
+
+  it("arrête l'envoi d'un fichier signalé avant d'être arrivé en entier : son lien circule peut-être déjà", async () => {
+    const before = await today();
+    const { json } = await postJson("/api/new/file", { tokenHash: randomToken(), ttlSeconds: 3600, size: ENCRYPTED_RECORD_BYTES, partCount: 1 });
+    const { id } = json() as StartedFileResponse;
+    const headers = { "Content-Type": "application/octet-stream", "Content-Length": String(ENCRYPTED_RECORD_BYTES) };
+    const send = () => call("/api/new/file/parts/1", { id, method: "PUT", headers, body: new Uint8Array(ENCRYPTED_RECORD_BYTES) });
+    expect((await send()).response.status).toBe(204);
+
+    // R2 l'assemble pendant que le signalement arrive : ce qu'il vient de ranger s'efface aussi, et la raison reste.
+    const { BLOBS } = env;
+    await replaceStorage(id, {
+      delete: (key: string) => BLOBS.delete(key),
+      resumeMultipartUpload(key: string, uploadId: string) {
+        const upload = BLOBS.resumeMultipartUpload(key, uploadId);
+        const complete = async (parts: R2UploadedPart[]) => {
+          const whole = await upload.complete(parts);
+          expect(await operations().neutralize(id)).toEqual({ erased: true, reason: "attempts" });
+          return whole;
+        };
+        return { abort: () => upload.abort(), complete };
+      },
+    });
+    expect((await call("/api/new/file/complete", { id, method: "POST" })).response.status).toBe(404);
+    expect((await call("/api/new/file/complete", { id, method: "POST" })).response.status).toBe(404);
+    expect((await send()).response.status).toBe(404);
+    expect(await status(id)).toEqual({ state: "gone", reason: "attempts" });
+    expect(await BLOBS.head(projectConfig.storage.filePrefix + id)).toBeNull();
+    await expectEndings(before, { attempts: 1 });
   });
 
   it("ne touche pas à un secret déjà ouvert : la page qui le reçoit n'y perd rien", async () => {

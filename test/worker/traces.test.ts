@@ -3,22 +3,29 @@
  * Cloudflare garde un objet tant que quelque chose y est écrit, et l'offre gratuite
  * s'arrête à 5 Go en tout : une trace inutile finirait par bloquer le service.
  */
-import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { createExecutionContext, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { projectConfig } from "../../src/project/config";
 import { newSecretId } from "../../src/shared/protocol";
+import { Operations } from "../../src/worker/operations";
+import { afterAnswers } from "./after-answers";
 import {
   breakStorage,
   call,
   confirmReceived,
+  contents,
   createTextSecret,
   expireNow,
+  expireUnnoticed,
   footprint,
   NOTHING,
   openSecret,
   randomToken,
   readOnce,
+  refuseWrites,
+  replaceStorage,
+  type StoredSecret,
   storedState,
   stubFor,
   withdraw,
@@ -26,7 +33,42 @@ import {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** Une page lit le secret et le confirme pendant que R2 n'efface rien, puis R2 se remet à répondre. */
+async function readWhileStorageFails({ id, token }: StoredSecret): Promise<void> {
+  const page = randomToken();
+  await openSecret(id, token, page);
+  await breakStorage(id, "delete");
+  expect((await confirmReceived(id, page)).json()).toEqual({ erased: false });
+  await breakStorage(id);
+}
+
+/** Tout ce qui demande où en est un secret, et ce qu'il répond d'un secret fini pour cette raison. */
+const asksAbout = (reason: string): [ask: (secret: StoredSecret) => Promise<unknown>, answer: object][] => [
+  [async ({ id }) => (await call("/api/status", { id, origin: null })).json(), { state: "gone", reason }],
+  [async ({ id, token }) => (await openSecret(id, token)).json(), { error: "gone", reason }],
+  [async ({ id }) => (await call("/api/download", { id, headers: { Authorization: `Bearer ${randomToken()}` } })).json(), { error: "gone", reason }],
+  [async ({ id, followToken }) => (await withdraw(id, followToken)).json(), { state: "gone", reason }],
+  [({ id }) => new Operations(createExecutionContext(), env).neutralize(id), { erased: false, reason }],
+];
+
 describe("traces laissées dans le stockage", () => {
+  it("ne range dans l'objet que des empreintes, une taille et une échéance : le contenu, même chiffré, n'y entre jamais", async () => {
+    // Cloudflare garde trente jours l'historique d'un objet : ce qui y entre y reste, même effacé aussitôt.
+    const secret = await createTextSecret("jamais dans l'objet");
+    const { id, token, tokenHash } = secret;
+    const sealed = { state: "ready", kind: "text", key: `t/${id}`, tokenHash, followHash: expect.any(String), size: 65_564, attemptsLeft: 5, deadline: expect.any(Number) };
+    expect((await contents(id)).records).toEqual([["record", sealed]]);
+    const page = randomToken();
+    await openSecret(id, token, page);
+    expect((await contents(id)).records).toEqual([["record", { ...sealed, state: "opened", readerHash: expect.any(String) }]]);
+    // Une fois lu : ni sa nature, ni sa taille, ni l'heure.
+    await confirmReceived(id, page);
+    const { records, alarm } = await contents(id);
+    expect(records).toEqual([["record", { state: "gone", cleanup: null, reason: "opened", readerHash: null, deadline: alarm }]]);
+    // Et rien dans une table à part : ces deux-là sont celles du runtime, pour les enregistrements et l'alarme.
+    expect((await footprint(stubFor(id))).tables).toEqual(["_cf_KV", "_cf_METADATA"]);
+  });
+
   it("n'écrit rien pour un lien inconnu, quoi qu'on lui demande", async () => {
     const id = newSecretId();
     const answers = [
@@ -52,8 +94,8 @@ describe("traces laissées dans le stockage", () => {
     const { alarm } = await footprint(stub);
     if (alarm === null) throw new Error("terme attendu");
     expect(alarm % DAY_MS).toBe(0);
-    expect(alarm).toBeGreaterThanOrEqual(openedAt + projectConfig.limits.tombstoneSeconds * 1000);
-    expect(alarm).toBeLessThanOrEqual(Date.now() + projectConfig.limits.tombstoneSeconds * 1000 + DAY_MS);
+    expect(alarm).toBeGreaterThanOrEqual(openedAt + 30 * DAY_MS);
+    expect(alarm).toBeLessThanOrEqual(Date.now() + 31 * DAY_MS);
 
     // Une alarme venue trop tôt n'efface rien.
     expect(await runDurableObjectAlarm(stub)).toBe(true);
@@ -76,6 +118,9 @@ describe("traces laissées dans le stockage", () => {
     await openSecret(secret.id, secret.token, page);
     // La page ne dira pas « effacé » : ce n'est pas encore vrai.
     expect((await confirmReceived(secret.id, page)).json()).toEqual({ erased: false });
+
+    // Qui demande pendant la panne où en est le secret ne repousse pas l'essai suivant d'une heure.
+    expect((await call("/api/status", { id: secret.id, origin: null })).json()).toEqual({ state: "gone", reason: "opened" });
 
     // Fermé à la lecture, mais encore dans R2 : un essai après une minute, puis un par
     // heure, autant qu'il en faut. Plus souvent, une panne épuiserait le quota d'écritures.
@@ -108,6 +153,90 @@ describe("traces laissées dans le stockage", () => {
     await expect(runDurableObjectAlarm(stub)).rejects.toThrow("quota épuisé");
     expect(await env.BLOBS.head(projectConfig.storage.textPrefix + secret.id)).toBeNull();
     expect((await call("/api/status", { id: secret.id, origin: null })).json()).toEqual({ state: "gone", reason: "expired" });
+  });
+
+  it("efface de même, sans rien pouvoir écrire, un contenu lu que R2 avait gardé", async () => {
+    const secret = await createTextSecret("lu pendant une panne de R2");
+    await readWhileStorageFails(secret);
+    await refuseWrites(secret.id);
+    await expect(runDurableObjectAlarm(stubFor(secret.id))).rejects.toThrow("quota épuisé");
+    expect(await env.BLOBS.head(projectConfig.storage.textPrefix + secret.id)).toBeNull();
+  });
+
+  it("efface un secret échu au premier appel, quel qu'il soit, si l'alarme y a renoncé, et répond la même chose", async () => {
+    for (const [index, [ask, answer]] of asksAbout("expired").entries()) {
+      const secret = await createTextSecret("jamais lu");
+      await expireUnnoticed(secret.id);
+      // Si rien ne peut encore s'écrire, il reste là, et ce n'est pas une panne à annoncer.
+      const allowWrites = await refuseWrites(secret.id);
+      expect(await ask(secret), `appel ${index}`).toEqual(answer);
+      expect(await storedState(secret.id), `appel ${index}`).toBe("ready");
+      allowWrites();
+      for (let time = 0; time < 2; time++) expect(await ask(secret), `appel ${index}`).toEqual(answer);
+      await afterAnswers.done();
+      const { records, alarm } = await contents(secret.id);
+      expect(records, `appel ${index}`).toEqual([["record", { state: "gone", cleanup: null, reason: "expired", readerHash: null, deadline: alarm }]]);
+      expect(await env.BLOBS.head(projectConfig.storage.textPrefix + secret.id), `appel ${index}`).toBeNull();
+    }
+  });
+
+  it("reprend au premier appel, quel qu'il soit, l'effacement d'un contenu lu que R2 avait gardé, si l'alarme y a renoncé", async () => {
+    for (const [index, [ask, answer]] of asksAbout("opened").entries()) {
+      const secret = await createTextSecret("lu pendant une panne de R2");
+      await readWhileStorageFails(secret);
+      await runInDurableObject(stubFor(secret.id), (_instance, { storage }) => storage.deleteAlarm());
+      expect(await ask(secret), `appel ${index}`).toEqual(answer);
+      await afterAnswers.done();
+      expect(await env.BLOBS.head(projectConfig.storage.textPrefix + secret.id), `appel ${index}`).toBeNull();
+      const { records, alarm } = await contents(secret.id);
+      expect(records, `appel ${index}`).toEqual([["record", { state: "gone", cleanup: null, reason: "opened", readerHash: null, deadline: alarm }]]);
+    }
+  });
+
+  it("n'attend pas R2 pour dire qu'un secret n'est plus là : le contenu finit de partir après la réponse", async () => {
+    const { BLOBS } = env;
+    const fates = [["expired", ({ id }: StoredSecret) => expireUnnoticed(id)], ["opened", readWhileStorageFails]] as const;
+    for (const [reason, end] of fates) {
+      for (const [index, [ask, answer]] of asksAbout(reason).entries()) {
+        const secret = await createTextSecret("R2 se fait attendre");
+        await end(secret);
+        // Muet tant que la réponse n'est pas là. Au bout de dix secondes, il répond quand même : un appel qui l'attendrait finirait.
+        const storage = { mayAnswer: false, hasAnswered: false };
+        await replaceStorage(secret.id, {
+          async delete(key: string) {
+            const patience = performance.now() + 10_000;
+            while (!storage.mayAnswer && performance.now() < patience) await scheduler.wait(1);
+            await BLOBS.delete(key);
+            storage.hasAnswered = true;
+          },
+        });
+        expect(await ask(secret), `${reason}, appel ${index}`).toEqual(answer);
+        expect(storage.hasAnswered, `${reason}, appel ${index}`).toBe(false);
+        // Ce qui ferme l'accès, lui, est déjà écrit.
+        expect(await storedState(secret.id), `${reason}, appel ${index}`).toBe("gone");
+        storage.mayAnswer = true;
+        await afterAnswers.done();
+        expect(await BLOBS.head(projectConfig.storage.textPrefix + secret.id), `${reason}, appel ${index}`).toBeNull();
+      }
+    }
+  });
+
+  it("efface de même un secret ouvert et jamais confirmé, puis sa pierre tombale à son terme", async () => {
+    const secret = await createTextSecret("ouvert, puis plus de nouvelles");
+    const status = async () => (await call("/api/status", { id: secret.id, origin: null })).json();
+    const page = randomToken();
+    await openSecret(secret.id, secret.token, page);
+    await expireUnnoticed(secret.id);
+    expect(await status()).toEqual({ state: "gone", reason: "opened" });
+    expect(await storedState(secret.id)).toBe("gone");
+    expect((await openSecret(secret.id, secret.token, page)).json()).toEqual({ error: "gone", reason: "unreceived" });
+
+    await afterAnswers.done();
+    await expireUnnoticed(secret.id);
+    expect(await status()).toEqual({ state: "gone", reason: "opened" });
+    await afterAnswers.done();
+    expect(await footprint(stubFor(secret.id))).toEqual(NOTHING);
+    expect(await status()).toEqual({ state: "gone" });
   });
 
   it("n'écrit rien dans le compteur du jour pour une création refusée", async () => {

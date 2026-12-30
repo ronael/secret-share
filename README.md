@@ -54,7 +54,7 @@ It is a single JavaScript file, with no dependency, for Node 22.18 or later. It 
 
 ## Try it locally
 
-You need Node 22.18 or later (`.nvmrc` gives the CI's version), and pnpm through Corepack (`corepack enable`), which picks the version pinned in `package.json`. Since version 25, Node no longer ships Corepack: install it first with `npm install -g corepack`.
+You need Node 22.19, 24.2 or later (`.nvmrc` gives the CI's version), and pnpm through Corepack (`corepack enable`), which picks the version pinned in `package.json`. Since version 25, Node no longer ships Corepack: install it first with `npm install -g corepack`.
 
 ```bash
 pnpm install
@@ -76,7 +76,7 @@ The build is reproducible: from the same commit, anyone gets exactly the same by
 
 `pnpm e2e` also passes texts and files between the command line tool and the site, both ways, dropped connections included. `dist/cli-manifest.json` gives the hash of that tool's files, apart from the site's.
 
-To verify the live version, build the latest deployment, not `main`, which may have moved on since. Every deployment leaves a `deploy-…` tag, created once the live site is checked, and its run of the “Deploy” workflow, in the Actions tab, says who approved it. The tags from before 24 December 2026 are signed, with the public key in `.github/deploy-key.asc`. To compare the site with the latest deployment:
+To verify the live version, build the latest deployment, not `main`, which may have moved on since. Every deployment leaves a `deploy-…` tag, created once the live site is checked, and its run of the “Deploy” workflow, in the Actions tab, says who approved it. To compare the site with the latest deployment:
 
 ```bash
 tag=$(git describe --tags --match 'deploy-*' --abbrev=0)

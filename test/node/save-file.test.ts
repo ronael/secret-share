@@ -4,7 +4,7 @@ import { saveFile } from "../../src/client/core/save-file";
 const content = new Blob(["contenu"]);
 
 /** Un téléphone dont la feuille de partage se termine ainsi. Rend les téléchargements lancés. */
-function phone(share: () => Promise<void>): string[] {
+function phone(share: (data: ShareData) => Promise<void>): string[] {
   const downloads: string[] = [];
   const link = { download: "", click: () => downloads.push(link.download), remove: () => undefined };
   vi.stubGlobal("navigator", { share, canShare: () => true });
@@ -21,6 +21,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 it("confie le fichier à la feuille de partage du téléphone", async () => {
@@ -65,4 +66,17 @@ it("télécharge quand le navigateur refuse la feuille", async () => {
   const downloads = phone(refusal("NotAllowedError"));
   await expect(saveFile(content, "contrat.pdf")).resolves.toBe("downloaded");
   expect(downloads).toEqual(["contrat.pdf"]);
+});
+
+it("ne dit jamais au navigateur le type choisi par l'expéditeur : il ouvrirait une page web, au lieu de l'enregistrer", async () => {
+  const given: (string | undefined)[] = [];
+  phone(({ files }) => {
+    given.push(files?.[0]?.type);
+    return refusal("NotAllowedError")();
+  });
+  const address = vi.spyOn(URL, "createObjectURL");
+  await saveFile(new Blob(["<script>"], { type: "text/html" }), "facture.html");
+  given.push((address.mock.calls[0]?.[0] as Blob | undefined)?.type);
+  // À la feuille de partage, puis au téléchargement qui la remplace.
+  expect(given).toEqual(["application/octet-stream", "application/octet-stream"]);
 });

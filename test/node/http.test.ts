@@ -4,6 +4,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, NETWORK_PROBE_PATH, send } from "../../src/client/core/http";
+import { HttpAnswerDesk } from "../../src/client/features/answer/adapters/http-answer-desk";
+import { HttpRequestKeeper } from "../../src/client/features/ask/adapters/http-request-keeper";
 import { HttpSecretUploader, NETWORK_WAIT_MS } from "../../src/client/features/create/adapters/http-uploader";
 import { HttpSecretFollower } from "../../src/client/features/follow/adapters/http-follower";
 import { HttpSecretFetcher } from "../../src/client/features/open/adapters/http-fetcher";
@@ -141,32 +143,51 @@ describe("connexion qui lâche", () => {
   });
 });
 
-describe("identifiant du secret", () => {
+describe("identifiant d'un secret ou d'une demande", () => {
   it("part dans un en-tête, jamais dans l'adresse, qui finit dans des journaux", async () => {
     const id = newSecretId();
-    const requests = network(
-      answers({ state: "gone" }),
-      answers({ kind: "file", size: 1 }),
-      () => Promise.resolve(new Response(new Uint8Array(1))),
-      answers({ erased: true }),
-      answers({ id, expiresAt: 1 }, 201),
-      answers({ state: "gone" }),
-      answers({ state: "gone" }),
-    );
-    const page = newReaderToken();
-    const fetcher = new HttpSecretFetcher();
-    await fetcher.status(id);
-    await fetcher.open(id, newReaderToken(), page);
-    await fetcher.download(id, page, 1, async () => {});
-    await fetcher.received(id, page);
-    await new HttpSecretUploader().completeFile(id);
-    await new HttpSecretFollower().status(id);
-    await new HttpSecretFollower().withdraw(id, page);
-    expect(requests).toHaveLength(7);
+    const token = newReaderToken();
+    const [secret, sending, followed, answering, asking] = [new HttpSecretFetcher(), new HttpSecretUploader(), new HttpSecretFollower(), new HttpAnswerDesk(), new HttpRequestKeeper()];
+    const calls = [
+      () => secret.status(id),
+      () => secret.open(id, newReaderToken(), token),
+      () => secret.download(id, token, 0, async () => {}),
+      () => secret.received(id, token),
+      () => sending.completeFile(id),
+      () => followed.status(id),
+      () => followed.withdraw(id, token),
+      () => answering.status(id),
+      () => answering.answer(id, { token, answer: "" }),
+      () => answering.withdraw(id, token),
+      () => answering.unlock(id, token),
+      () => asking.collect(id, token),
+      () => asking.cancel(id, token),
+      () => asking.keepSpareKey(id, { token, kind: "passkey", spareKey: "" }),
+    ];
+    const requests = network(...calls.map(() => answers({})));
+    for (const call of calls) await call();
+    expect(requests).toHaveLength(calls.length);
     for (const { path, init } of requests) {
       expect(path).not.toContain(id);
       expect(new Headers(init.headers).get(SECRET_ID_HEADER), path).toBe(id);
     }
+  });
+
+  it("de même pour chaque morceau d'un fichier, que n'envoie pas fetch", async () => {
+    const id = newSecretId();
+    const headers = new Headers();
+    const paths: string[] = [];
+    class Upload extends EventTarget {
+      readonly status = 204;
+      readonly upload = new EventTarget();
+      open = (_method: string, path: string) => paths.push(path);
+      setRequestHeader = (name: string, value: string) => headers.set(name, value);
+      send = () => this.dispatchEvent(new Event("load"));
+    }
+    vi.stubGlobal("XMLHttpRequest", Upload);
+    await new HttpSecretUploader().uploadPart(id, 3, new Uint8Array(1));
+    expect(paths).toEqual(["/api/new/file/parts/3"]);
+    expect(headers.get(SECRET_ID_HEADER)).toBe(id);
   });
 });
 

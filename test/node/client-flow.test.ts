@@ -39,6 +39,9 @@ function sampleFile(size: number, name = "contrat signé.pdf"): File {
   return new File([bytes], name, { type: "application/pdf" });
 }
 
+/** Une empreinte, ou des données chiffrées. */
+const encoded = expect.stringMatching(/^[\w-]+$/);
+
 /** Attend que le store sorte des états de travail. */
 async function settled<S extends { phase: { name: string } }>(get: () => S, busy: string[]): Promise<S> {
   for (let tries = 0; tries < 500 && busy.includes(get().phase.name); tries++) {
@@ -50,7 +53,10 @@ async function settled<S extends { phase: { name: string } }>(get: () => S, busy
 describe("créer puis ouvrir (cas d'usage)", () => {
   it("transmet un texte une seule fois, la clé restant dans le lien", async () => {
     const server = new MemorySecretServer();
+    const announce = vi.spyOn(server, "createText");
     const created = await create(server, "identifiant : marie / mot de passe : 8hT!q2");
+    // Tout ce qui est parti. Un champ de plus, même « pour aider », dirait au serveur ce qu'il ne doit pas savoir.
+    expect(announce.mock.calls).toEqual([[{ tokenHash: encoded, followHash: encoded, ttlSeconds: 3600, ciphertext: encoded }, undefined]]);
     expect(created.link.startsWith(`${PAGE.origin}/#v1.`)).toBe(true);
     expect(created.hasPassphrase).toBe(false);
 
@@ -65,6 +71,14 @@ describe("créer puis ouvrir (cas d'usage)", () => {
     expect(opened).toEqual({ kind: "text", text: "identifiant : marie / mot de passe : 8hT!q2", erased: true });
     expect(server.secrets.get(id)?.ciphertext).toHaveLength(0);
     await expect(openLink(server, created.link)).rejects.toMatchObject({ code: "gone", reason: "opened" });
+  });
+
+  it("tire une clé neuve pour chaque secret d'une même page, même texte et même phrase de passe compris", async () => {
+    const server = new MemorySecretServer();
+    const send = async () => toBase64Url(linkOf((await create(server, "coffre : 1234", "cheval agrafe")).link).master);
+    // Avec la même clé, le destinataire du premier ouvrirait aussi le second : il ne lui manquerait que l'identifiant.
+    const first = await send();
+    expect(await send()).not.toBe(first);
   });
 
   it("demande la bonne phrase de passe et compte les essais", async () => {
@@ -90,6 +104,7 @@ describe("créer puis ouvrir (cas d'usage)", () => {
 
   it("transmet un fichier en plusieurs morceaux et le reconstitue à l'identique", async () => {
     const server = new MemorySecretServer();
+    const announce = vi.spyOn(server, "startFile");
     const file = sampleFile(PART_BYTES + 12_345);
     const progress: number[] = [];
     const created = await createSecret(
@@ -99,6 +114,8 @@ describe("créer puis ouvrir (cas d'usage)", () => {
     );
     expect(progress.at(-1)).toBe(1);
     expect(progress.length).toBeGreaterThanOrEqual(2);
+    // Ni son nom, ni son type : seulement une taille, en blocs entiers.
+    expect(announce.mock.calls).toEqual([[{ tokenHash: encoded, followHash: encoded, ttlSeconds: 3600, size: 129 * 65_552, partCount: 2 }, undefined]]);
 
     const opened = await openLink(server, created.link);
     if (opened.kind !== "file") throw new Error("fichier attendu");
@@ -202,6 +219,22 @@ describe("écran de création (store)", () => {
       { progress: 0, waiting: false },
     ]);
     expect(store.get().phase.name).toBe("done");
+  });
+
+  it("tire une nouvelle clé quand on renvoie un fichier dont l'envoi avait échoué", async () => {
+    const server = new MemorySecretServer();
+    const store = storeWith(server);
+    store.setMode("file");
+    store.addFiles([sampleFile(1000)]);
+    vi.spyOn(server, "completeFile").mockRejectedValueOnce(new ApiError("network", 0));
+    await store.submit();
+    expect(store.get().phase).toEqual({ name: "editing", problem: "network" });
+    await store.submit();
+    expect(store.get().phase.name).toBe("done");
+    // Le serveur a gardé les deux envois. Les nonces d'un fichier ne sont que des numéros : la même clé les ferait
+    // resservir. Elle donnerait aussi le même jeton, donc la même empreinte.
+    const [failed, sent] = [...server.secrets.values()];
+    expect(sent?.tokenHash).not.toBe(failed?.tokenHash);
   });
 
   it("oublie le contenu et la phrase de passe une fois le lien créé", async () => {
@@ -519,6 +552,39 @@ describe("écran d'ouverture (store)", () => {
     expect(await send("facture.pdf", "photo.jpg")).toMatchObject({ name: "file-ready", file: { inside: { found: "nothing" } } });
   });
 
+  it("donne à un fichier reçu, dès que son nom arrive, celui que le disque gardera", async () => {
+    // Le navigateur l'arrangerait seul en l'enregistrant : la page aurait jugé et montré un autre nom que le sien.
+    const received: [written: string, kept: string][] = [
+      ["facture.exe?", "facture.exe_"],
+      ["Facture.exe\ud800.pdf", "Facture.exe\ufffd.pdf"],
+      [`${"é".repeat(200)}.pdf`, `${"é".repeat(118)}.pdf`],
+      ["contrat signé (v2).pdf", "contrat signé (v2).pdf"],
+    ];
+    for (const [written, kept] of received) {
+      const header = { name: written, type: "application/pdf", size: 1 };
+      const store = createOpenStore(
+        async () => ({
+          kind: "file",
+          size: 100,
+          download: async (onProgress) => {
+            onProgress(100, header);
+            return { header, blob: new Blob(["x"]), inside: { found: "nothing" } };
+          },
+          received: async () => true,
+        }),
+        false,
+      );
+      const shown = new Set<string>();
+      store.subscribe(({ phase }) => {
+        if (phase.name === "file-downloading" && phase.header !== null) shown.add(phase.header.name);
+        if (phase.name === "file-ready") shown.add(phase.file.header.name);
+      });
+      await store.open();
+      expect(store.get().phase.name).toBe("file-ready");
+      expect([...shown], written.slice(0, 20)).toEqual([kept]);
+    }
+  });
+
   it("livre quand même une archive dont la liste ne se lit pas : la prévenance ne doit rien faire perdre", async () => {
     const server = new MemorySecretServer();
     const files = [sampleFile(100, "facture.pdf"), sampleFile(100, "photo.jpg")];
@@ -619,8 +685,8 @@ describe("écran d'ouverture (store)", () => {
     await store.open();
     store.setPassphrase("jsute");
     await store.open();
-    // Le serveur ne compte plus les erreurs de la page qui l'a ouvert : rien à annoncer.
-    expect(store.get().phase).toEqual({ name: "sealed", problem: "bad-passphrase", attemptsLeft: null });
+    // La page qui l'a ouvert a de nouveau cinq essais, et non plus autant qu'elle veut.
+    expect(store.get().phase).toEqual({ name: "sealed", problem: "bad-passphrase", attemptsLeft: 4 });
     store.setPassphrase("juste");
     await store.open();
     expect(store.get().phase).toEqual({ name: "text", text: "gardé", erased: true });

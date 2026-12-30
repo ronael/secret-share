@@ -33,9 +33,10 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 
 /**
  * Le code n'envoie jamais ces en-têtes. Ils mènent ailleurs, chargent autre chose, suivent le
- * visiteur ou font partir de son navigateur des rapports vers un autre site.
+ * visiteur ou font partir de son navigateur des rapports vers un autre site : une règle « pour essayer »
+ * (`…-report-only`) n'interdit rien, mais dit chaque visite à l'adresse qu'elle nomme.
  */
-const UNWANTED_HEADERS = ["refresh", "link", "speculation-rules", "set-cookie", "nel", "report-to", "reporting-endpoints"];
+const UNWANTED_HEADER = /^(?:refresh|link|speculation-rules|set-cookie|nel|report-to|reporting-endpoints|.+-report-only)$/;
 
 /** Ce que voit un visiteur anglophone. Un changement de ces textes casse scripts/e2e.mjs, donc la CI, avant toute mise en ligne. */
 const SCREEN = {
@@ -126,8 +127,8 @@ function comparison(manifest, secure) {
       wrongHeaders.add(name);
       problems.push(say(`${path} : en-tête ${name} absent ou différent de celui du code`, `${path}: ${name} header missing or different from the code's`));
     }
-    for (const name of UNWANTED_HEADERS) {
-      if (!response.headers.has(name) || wrongHeaders.has(name)) continue;
+    for (const name of response.headers.keys()) {
+      if (!UNWANTED_HEADER.test(name) || wrongHeaders.has(name)) continue;
       wrongHeaders.add(name);
       problems.push(say(`${path} : en-tête ${name} ajouté par quelqu'un d'autre que le code`, `${path}: ${name} header added by something other than the code`));
     }
@@ -371,12 +372,35 @@ export function creationPage(origin) {
   return new URL(creation === "private" ? paths.create : paths.open, origin).href;
 }
 
+/**
+ * Le problème que rend une création refusée parce que la journée du service est pleine, ou que Cloudflare n'a plus de
+ * requêtes à donner. Le site sert alors ce qu'il doit, et n'importe qui peut le mettre dans cet état : une mise en ligne
+ * ne doit pas s'en défaire, ou personne ne pourrait plus rien corriger tant qu'il dure (scripts/deploy.mjs).
+ */
+export const FULL_DAY = say(
+  "le site refuse toute création pour l'instant : trop de secrets ou de requêtes aujourd'hui. Les secrets de test n'ont pas été essayés",
+  "the site refuses every creation for now: too many secrets or requests today. The test secrets were not tried",
+);
+
+/** Vrai si cette réponse refuse une création sans que le service ait échoué : une panne, elle, ne dit pas quand revenir. */
+function isRefusedForToday(response) {
+  if (!new URL(response.url()).pathname.startsWith("/api/new/")) return false;
+  return response.status() === 429 || (response.status() === 503 && response.headers()["retry-after"] !== undefined);
+}
+
 /** Crée le lien depuis cette page, où `fill` met le secret, et le rend. */
 async function createLink(sender, origin, fill) {
+  let refused = false;
+  sender.on("response", (response) => {
+    refused ||= isRefusedForToday(response);
+  });
   await sender.goto(creationPage(origin));
   await fill();
   await sender.getByRole("button", { name: SCREEN.create, exact: true }).click();
-  const link = ((await sender.getByText(/#v\d+\./).textContent()) ?? "").trim();
+  const shown = await sender.getByText(/#v\d+\./).textContent().catch((error) => {
+    throw refused ? new Error(FULL_DAY) : error;
+  });
+  const link = (shown ?? "").trim();
   if (!link.startsWith(`${origin}/#`)) throw new Error(say(`lien inattendu : ${link}`, `unexpected link: ${link}`));
   return link;
 }
@@ -420,7 +444,7 @@ export async function stage(name, action) {
     await action();
     return null;
   } catch (error) {
-    return `${name} : ${firstLine(error)}`;
+    return error.message === FULL_DAY ? FULL_DAY : `${name} : ${firstLine(error)}`;
   }
 }
 
@@ -475,7 +499,7 @@ async function fileTrip(browser, origin, userAgent) {
  */
 async function roundTrip(browser, origin, userAgent) {
   const problems = [await textTrip(browser, origin, userAgent), await fileTrip(browser, origin, userAgent)];
-  return problems.filter((problem) => problem !== null);
+  return [...new Set(problems.filter((problem) => problem !== null))];
 }
 
 /** En ligne, une création réservée n'admet pas ce contrôle, qui n'a pas de compte ; en local, elle le laisse passer. */
@@ -557,8 +581,9 @@ async function checkHarFile(file, address) {
   }
   console.log(
     say(
-      `Export conforme\u00a0: les ${checked}\u00a0fichiers que ce navigateur a reçus de ${origin} ont l'empreinte de la construction et les en-têtes du code.`,
-      `The export matches: the ${checked} files this browser received from ${origin} carry the build's fingerprint and the code's headers.`,
+      // Chrome et Edge en retirent les cookies : l'un d'eux serait passé ici sans être vu.
+      `Export conforme\u00a0: les ${checked}\u00a0fichiers que ce navigateur a reçus de ${origin} ont l'empreinte de la construction et les en-têtes du code. Un cookie ne s'y verrait que dans un export «\u00a0avec données sensibles\u00a0» (docs/security.fr.md).`,
+      `The export matches: the ${checked} files this browser received from ${origin} carry the build's fingerprint and the code's headers. A cookie would only show in an export "with sensitive data" (docs/security.md).`,
     ),
   );
 }

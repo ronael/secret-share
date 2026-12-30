@@ -13,6 +13,9 @@ export interface Setup {
   readonly expiresAt: number;
 }
 
+/** L'horloge du poste qui tire un lien, celle de GitHub et celle de Cloudflare peuvent différer un peu. */
+export const CLOCK_SKEW_MS = 5 * 60_000;
+
 export function writeSetup({ codeHash, expiresAt }: Setup): string {
   return `${codeHash}.${expiresAt}`;
 }

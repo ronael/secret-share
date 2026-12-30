@@ -10,7 +10,7 @@ import type { PasskeyReader, SpareUnlocker } from "../ports";
 export interface Ways {
   /** « elsewhere » : elle a une passkey, mais ce navigateur ne sait pas s'en servir. */
   passkey: boolean | "elsewhere";
-  /** « spent » : après trop d'essais faux, elle n'ouvre plus rien. */
+  /** « spent » : après trop d'essais, elle n'ouvre plus rien. */
   passphrase: boolean | "spent";
 }
 

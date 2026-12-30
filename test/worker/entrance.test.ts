@@ -5,13 +5,14 @@
 import { runInDurableObject } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dashboardPaths, totalsPath } from "../../src/dashboard/protocol";
-import { dashboardConfig } from "../../src/project/config";
+import { Doorkeeper } from "../../src/dashboard/worker/doorkeeper";
 import { Operations } from "../../src/worker/operations";
 import { ask, type Asked, cookieOf, creationOf, door, files, forgetEverything, type Link, movedIn, newLink, post, signatureOf } from "./dashboard-support";
 import { SoftPasskey } from "./soft-passkey";
 import { footprint, LOCAL, NOTHING, randomToken, REMOTE } from "./support";
 
 const MINUTE = 60_000;
+const WEEK = 7 * 24 * 60 * MINUTE;
 
 const statusOf = async (response: Promise<Response>) => (await response).status;
 
@@ -38,25 +39,33 @@ afterEach(() => {
 
 const wait = (ms: number) => vi.setSystemTime(Date.now() + ms);
 
-/** Lance `slow`, l'arrête au moment de vérifier une signature, laisse finir `fast`, puis le reprend. */
-async function overtake<T>(slow: () => Promise<T>, fast: () => Promise<unknown>): Promise<T> {
-  const verify = crypto.subtle.verify.bind(crypto.subtle);
-  let resume = () => {};
-  const resumed = new Promise<void>((resolve) => {
-    resume = resolve;
-  });
-  const stopped = new Promise<void>((resolve) => {
-    vi.spyOn(crypto.subtle, "verify").mockImplementationOnce(async (...asked) => {
-      resolve();
-      await resumed;
-      return verify(...asked);
-    });
-  });
-  const result = slow();
-  await stopped;
-  await fast();
-  resume();
-  return result;
+/**
+ * Ce que répond le tableau à une demande seule, et quand une autre passe en entier pendant l'un de ses calculs :
+ * le premier, puis le suivant, jusqu'au dernier. `meet` prépare les deux, toutes neuves à chaque fois.
+ */
+async function answersTo(meet: () => Promise<{ slow: () => Promise<number>; fast: () => Promise<unknown> }>): Promise<{ alone: number; overtaken: Set<number> }> {
+  const { subtle } = crypto;
+  const overtaken = new Set<number>();
+  for (let nth = 1; ; nth++) {
+    const { slow, fast } = await meet();
+    let calculations = 0;
+    const meanwhile = async (calculated: Promise<unknown>) => {
+      calculations += 1;
+      if (calculations === nth) await fast();
+      return calculated;
+    };
+    const calculate = (name: string | symbol) => (...asked: unknown[]) => {
+      const result: unknown = Reflect.apply(Reflect.get(subtle, name), subtle, asked);
+      // Comparer deux empreintes répond aussitôt : personne ne passe pendant ce temps.
+      return result instanceof Promise ? meanwhile(result) : result;
+    };
+    const spy = vi.spyOn(crypto, "subtle", "get").mockReturnValue(new Proxy(subtle, { get: (_, name) => calculate(name) }));
+    const answer = await slow();
+    spy.mockRestore();
+    // Elle n'a pas fait tant de calculs : l'autre n'est pas passée.
+    if (calculations < nth) return { alone: answer, overtaken };
+    overtaken.add(answer);
+  }
 }
 
 describe("sans passkey", () => {
@@ -64,10 +73,21 @@ describe("sans passkey", () => {
     const totals = vi.spyOn(Operations.prototype, "dailyTotals");
     const stranger = { base: REMOTE, setup: (await newLink()).setup };
     const signature = { id: "AAAA", authenticatorData: "AAAA", clientData: "AAAA", signature: "AAAA" };
-    for (const cookie of [undefined, "dashboard=", `dashboard=${randomToken()}`, `__Host-dashboard=${randomToken()}; autre=1`]) {
-      expect(await view({ ...stranger, ...(cookie && { cookie }) }), cookie).toBe(CLOSED);
-      for (const path of [dashboardPaths.site, "/api/inconnu", dashboardPaths.enter]) expect(await statusOf(ask(path, { ...stranger, ...(cookie && { cookie }) })), path).toBe(401);
-      expect(await statusOf(post(dashboardPaths.neutralize, { id: "AAAAAAAAAAAAAAAAAAAAAA" }, { ...stranger, ...(cookie && { cookie }) }))).toBe(401);
+    const paths = Object.values(dashboardPaths);
+    const claims: Asked[] = [
+      {},
+      { cookie: "dashboard=" },
+      { cookie: `dashboard=${randomToken()}` },
+      { cookie: `__Host-dashboard=${randomToken()}; autre=1` },
+      // Rien n'est vérifié devant ce Worker : un en-tête de Cloudflare Access, n'importe qui l'écrit.
+      { headers: { "Cf-Access-Jwt-Assertion": "e30.e30.AAAA", "Cf-Access-Authenticated-User-Email": "moi@exemple.test" } },
+      { headers: { Authorization: `Bearer ${randomToken()}` } },
+    ];
+    for (const claim of claims) {
+      const asked = { ...stranger, ...claim };
+      expect(await view(asked), JSON.stringify(claim)).toBe(CLOSED);
+      for (const path of [...paths, "/api/inconnu"]) expect(await statusOf(ask(path, asked)), path).toBe(401);
+      for (const path of paths.filter((each) => !each.startsWith("/api/entrance/"))) expect(await statusOf(post(path, { id: "AAAAAAAAAAAAAAAAAAAAAA" }, asked)), path).toBe(401);
     }
     expect(await statusOf(post(dashboardPaths.challenge, {}, stranger))).toBe(404);
     expect(await statusOf(post(dashboardPaths.challenge, { code: randomToken() }, stranger))).toBe(404);
@@ -106,14 +126,49 @@ describe("création de la passkey", () => {
     expect(await askToCreate(link)).toBe(404);
   });
 
-  it("ne crée qu'une passkey avec un lien ouvert deux fois au même moment", async () => {
+  it("refuse un lien d'avant le dernier utilisé, qu'il ait servi ou non, même encore dans l'heure", async () => {
+    const prepared = async (link: Link) => ({ link, creation: await creationOf(await SoftPasskey.make(), link) });
+    const [used, unopened] = [await prepared(await newLink()), await prepared(await newLink())];
+    expect(await statusOf(post(dashboardPaths.passkey, used.creation, used.link))).toBe(204);
+    wait(1);
+    const { cookie } = await movedIn();
+    // Une demande reçue avant que le réglage change porte encore l'ancien.
+    for (const { link, creation } of [used, unopened]) {
+      expect(await askToCreate(link)).toBe(404);
+      expect(await statusOf(post(dashboardPaths.passkey, creation, link))).toBe(404);
+    }
+    expect(await view({ cookie })).toBe(OPEN);
+  });
+
+  it("refuse aussi le dernier lien utilisé d'un tableau qui n'en a gardé que l'empreinte, et en accepte un neuf", async () => {
     const link = await newLink();
-    const [slow, fast] = [await creationOf(await SoftPasskey.make(), link), await creationOf(await SoftPasskey.make(), link)];
-    const overtaken = await overtake(
-      () => statusOf(post(dashboardPaths.passkey, slow, link)),
-      async () => expect(await statusOf(post(dashboardPaths.passkey, fast, link))).toBe(204),
-    );
-    expect(overtaken).toBe(404);
+    // Ce que range la version en ligne le 24 décembre 2026 (étiquette deploy-20261224-1412).
+    await runInDurableObject(door(), (_instance, { storage }) => storage.kv.put("used-code", link.setup.split(".")[0]));
+    expect(await askToCreate(link)).toBe(404);
+    expect(await askToCreate(await newLink())).toBe(200);
+  });
+
+  it("ne crée qu'une passkey avec un lien ouvert deux fois au même moment", async () => {
+    const answers = await answersTo(async () => {
+      const link = await newLink();
+      const [slow, fast] = [await creationOf(await SoftPasskey.make(), link), await creationOf(await SoftPasskey.make(), link)];
+      return {
+        slow: () => statusOf(post(dashboardPaths.passkey, slow, link)),
+        fast: async () => expect(await statusOf(post(dashboardPaths.passkey, fast, link))).toBe(204),
+      };
+    });
+    expect(answers).toEqual({ alone: 204, overtaken: new Set([404]) });
+  });
+
+  it("ne crée rien avec un lien pendant qu'un plus récent sert", async () => {
+    const answers = await answersTo(async () => {
+      wait(1);
+      const older = await newLink();
+      const creation = await creationOf(await SoftPasskey.make(), older);
+      wait(1);
+      return { slow: () => statusOf(post(dashboardPaths.passkey, creation, older)), fast: movedIn };
+    });
+    expect(answers).toEqual({ alone: 204, overtaken: new Set([404]) });
   });
 
   it("refuse un lien trop vieux, inconnu, ou que le tableau n'attend pas", async () => {
@@ -124,9 +179,22 @@ describe("création de la passkey", () => {
       expect(await statusOf(post(dashboardPaths.challenge, { code: link.code }, { ...(setup !== undefined && { setup }) })), setup).toBe(404);
       expect(await statusOf(post(dashboardPaths.passkey, creation, { ...(setup !== undefined && { setup }) })), setup).toBe(404);
     }
-    wait(dashboardConfig.setupLinkSeconds * 1000 + 1);
+    wait(60 * MINUTE + 1);
     expect(await askToCreate(link)).toBe(404);
     expect(await statusOf(post(dashboardPaths.passkey, creation, link))).toBe(404);
+  });
+
+  it("refuse un lien qui durerait plus d'une heure : pnpm passkey n'en écrit pas, un jeton volé le pourrait", async () => {
+    const { code, setup } = await newLink();
+    const [codeHash] = setup.split(".");
+    // Une heure, et ce que deux horloges peuvent avoir d'écart.
+    const lasting = (minutes: number) => ({ code, setup: `${codeHash}.${Date.now() + minutes * MINUTE}` });
+    expect(await askToCreate(lasting(64))).toBe(200);
+    const creation = await creationOf(await SoftPasskey.make(), lasting(64));
+    for (const link of [lasting(66), { code, setup: `${codeHash}.9999999999999` }]) {
+      expect(await askToCreate(link)).toBe(404);
+      expect(await statusOf(post(dashboardPaths.passkey, creation, link))).toBe(404);
+    }
   });
 
   it("refuse une passkey qui ne répond pas à notre défi, ou trop tard", async () => {
@@ -165,13 +233,21 @@ describe("entrée avec la passkey", () => {
   });
 
   it("n'ouvre qu'une fois quand une demande en double la même, ou quand la passkey change entre-temps", async () => {
-    const { soft } = await movedIn();
     const enter = (signature: unknown) => statusOf(post(dashboardPaths.enter, signature));
-    const twice = await signatureOf(soft);
-    expect(await overtake(() => enter(twice), async () => expect(await enter(twice)).toBe(204))).toBe(403);
-    wait(1);
-    const lost = await signatureOf(soft);
-    expect(await overtake(() => enter(lost), movedIn)).toBe(403);
+    const { soft } = await movedIn();
+    const doubled = await answersTo(async () => {
+      // Chaque défi est plus récent que le dernier qui a servi.
+      wait(1);
+      const twice = await signatureOf(soft);
+      return { slow: () => enter(twice), fast: async () => expect(await enter(twice)).toBe(204) };
+    });
+    expect(doubled).toEqual({ alone: 204, overtaken: new Set([403]) });
+    const replaced = await answersTo(async () => {
+      wait(1);
+      const lost = await signatureOf((await movedIn()).soft);
+      return { slow: () => enter(lost), fast: movedIn };
+    });
+    expect(replaced).toEqual({ alone: 204, overtaken: new Set([403]) });
   });
 
   it("refuse un défi qui a trop attendu, ou qui n'est pas de nous", async () => {
@@ -194,7 +270,7 @@ describe("entrée avec la passkey", () => {
     const [{ soft }, link] = [await movedIn(), await newLink()];
     const signature = await signatureOf(soft);
     for (const origin of [null, "https://ailleurs.example", "http://localhost:8788"]) {
-      for (const path of [dashboardPaths.challenge, dashboardPaths.enter, dashboardPaths.leave]) expect(await statusOf(post(path, signature, { origin })), `${origin} ${path}`).toBe(403);
+      for (const path of [dashboardPaths.challenge, dashboardPaths.enter, dashboardPaths.passkey, dashboardPaths.leave]) expect(await statusOf(post(path, signature, { origin })), `${origin} ${path}`).toBe(403);
     }
     for (const changed of [{ id: 1 }, { signature: undefined }, { clientData: "é" }, { authenticatorData: "A" }]) {
       expect(await statusOf(post(dashboardPaths.enter, { ...signature, ...changed })), JSON.stringify(changed)).toBe(400);
@@ -207,7 +283,7 @@ describe("entrée avec la passkey", () => {
 describe("session du tableau de bord", () => {
   it("se ferme au bout d'une semaine", async () => {
     const { cookie } = await movedIn();
-    wait(dashboardConfig.sessionSeconds * 1000 - 1);
+    wait(WEEK - 1);
     expect(await view({ cookie })).toBe(OPEN);
     wait(1);
     expect(await view({ cookie })).toBe(CLOSED);
@@ -224,22 +300,34 @@ describe("session du tableau de bord", () => {
     expect(await view({ cookie: laptop })).toBe(OPEN);
   });
 
+  it("reste ouverte, et le dit, quand le portier n'a pas pu la fermer", async () => {
+    const { cookie } = await movedIn();
+    vi.spyOn(console, "error").mockReturnValue();
+    vi.spyOn(Doorkeeper.prototype, "leave").mockRejectedValueOnce(new Error("portier en panne"));
+    const left = await ask(dashboardPaths.leave, { method: "POST", cookie });
+    // Oublier le cookie ferait croire la session finie, alors qu'une copie ouvrirait encore.
+    expect([left.status, left.headers.get("Set-Cookie")]).toEqual([503, null]);
+    expect(await view({ cookie })).toBe(OPEN);
+  });
+
   it("tient dans un cookie que la page ne lit pas et que le site public ne reçoit pas", async () => {
     const link = await newLink();
     const response = await post(dashboardPaths.passkey, await creationOf(await SoftPasskey.make(), link, REMOTE), { base: REMOTE, ...link });
     const [cookie = "", ...rules] = (response.headers.get("Set-Cookie") ?? "").split("; ");
     expect(cookie).toMatch(/^__Host-dashboard=[\w-]{43}$/);
-    expect(rules).toEqual(["Path=/", `Max-Age=${dashboardConfig.sessionSeconds}`, "HttpOnly", "SameSite=Lax", "Secure"]);
+    expect(rules).toEqual(["Path=/", "Max-Age=604800", "HttpOnly", "SameSite=Lax", "Secure"]);
     expect(await view({ base: REMOTE, cookie: `autre=1; ${cookie}` })).toBe(OPEN);
     // Sans son préfixe, un cookie a pu être posé par un autre sous-domaine : il ne compte pas.
     expect(await view({ base: REMOTE, cookie: cookie.replace("__Host-", "") })).toBe(CLOSED);
   });
 
-  it("ne garde que des empreintes : ni le jeton de la session, ni le code du lien", async () => {
+  it("ne garde que des empreintes : ni le jeton des sessions, ni le code du lien", async () => {
     const [soft, link] = [await SoftPasskey.make(), await newLink()];
-    const token = cookieOf(await post(dashboardPaths.passkey, await creationOf(soft, link), link)).split("=")[1] ?? "";
+    const created = await post(dashboardPaths.passkey, await creationOf(soft, link), link);
+    const entered = await post(dashboardPaths.enter, await signatureOf(soft));
+    const tokens = [created, entered].map((response) => cookieOf(response).split("=")[1] ?? "");
     const kept = await runInDurableObject(door(), (_instance, { storage }) => Object.fromEntries(storage.kv.list()));
-    expect(Object.keys(kept).toSorted()).toEqual(["challenge-key", "passkey", "sessions", "used-code"]);
-    for (const secret of [token, link.code]) expect(JSON.stringify(kept)).not.toContain(secret);
+    expect(Object.keys(kept).toSorted()).toEqual(["challenge-key", "last-challenge", "passkey", "sessions", "used-code", "used-expires-at"]);
+    for (const secret of [...tokens, link.code]) expect(JSON.stringify(kept)).not.toContain(secret);
   });
 });
