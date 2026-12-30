@@ -1,0 +1,468 @@
+/**
+ * Les photos qu'on envoie : ce qu'elles disent sans le montrer, et ce qu'il en reste une fois ces informations
+ * retirées. Chaque fichier est monté ici octet par octet, et le résultat attendu écrit en toutes lettres.
+ */
+import { deflateSync, inflateSync } from "node:zlib";
+import { describe, expect, it } from "vitest";
+import { FileChangedError } from "../../src/client/features/create/read-file";
+import { undatedName } from "../../src/client/features/create/photo/undated-name";
+import { readPhoto } from "../../src/client/features/create/photo/read-photo";
+import { isMarked, turnFor } from "../../src/client/features/create/photo/redraw";
+import { crc32 } from "../../src/client/features/create/zip";
+import { bytes, exif, JPEG, latin1, profile, segment, sideOnly, talkative, u16, u32, u32le } from "./support/photos";
+
+const photo = (content: Uint8Array<ArrayBuffer>, name = "photo.jpg") => new File([content], name, { type: "image/jpeg" });
+const contentOf = async (blob: Blob | null) => (blob === null ? null : new Uint8Array(await blob.arrayBuffer()));
+
+async function readOnce(content: Uint8Array<ArrayBuffer>) {
+  const found = await readPhoto(photo(content));
+  return found === null ? null : { clues: [...found.clues].toSorted(), cleaned: await contentOf(found.cleaned) };
+}
+
+/** Ce que la page trouve dans un fichier, et ce qu'il en reste. */
+async function read(content: Uint8Array<ArrayBuffer>) {
+  const found = await readOnce(content);
+  const cleaned = found?.cleaned ?? null;
+  // Nettoyée, une photo ne dit plus rien à qui la relit, et ne change plus.
+  expect(cleaned === null ? null : await readOnce(cleaned)).toEqual(cleaned === null ? null : { clues: [], cleaned });
+  return found;
+}
+
+describe("photo : ce qui en est une", () => {
+  it("se reconnaît à ses premiers octets, jamais à son nom ni à son type", async () => {
+    for (const other of [bytes("%PDF-1.7 "), bytes("GIF89a", 0, 0, 0, 0, 0, 0), bytes("PK", 3, 4, "0123456789"), bytes(u32(24), "ftypisom", u32(0), "isommp42"), bytes("RIFF", u32le(4), "WAVE"), bytes(0xff), bytes()]) {
+      expect(await readPhoto(photo(other)), String.fromCharCode(...other)).toBeNull();
+    }
+  });
+});
+
+describe("photo : l'image à redessiner", () => {
+  it("commence par assez d'octets d'un seul tenant : Firefox n'en lit pas plus pour reconnaître une image", async () => {
+    const reading = await readPhoto(photo(talkative()));
+    const start = await reading?.image.stream().getReader().read();
+    // « RIFF », une longueur, « WEBP » : la plus longue des signatures.
+    expect(start?.value?.length).toBeGreaterThanOrEqual(12);
+    expect(await contentOf(reading?.image ?? null)).toEqual(JPEG.PLAIN);
+  });
+
+  it("se remet droite, quel que soit le sens où l'appareil l'a rangée", () => {
+    // Une image de 4 sur 2, rangée couchée. La norme (Exif 2.32, « Orientation ») dit de quel côté vont sa première
+    // ligne et sa première colonne : voici donc où arrivent ses deux coins du haut, à gauche puis à droite.
+    const corners = [
+      [[0, 0], [4, 0]],
+      [[4, 0], [0, 0]],
+      [[4, 2], [0, 2]],
+      [[0, 2], [4, 2]],
+      [[0, 0], [0, 4]],
+      [[2, 0], [2, 4]],
+      [[2, 4], [2, 0]],
+      [[0, 4], [0, 0]],
+    ];
+    for (const [index, expected] of corners.entries()) {
+      const [a, b, c, d, e, f] = turnFor(index + 1, 4, 2);
+      const placed = [[0, 0], [4, 0]].map(([x = 0, y = 0]) => [a * x + c * y + e, b * x + d * y + f]);
+      expect(placed, `sens ${index + 1}`).toEqual(expected);
+    }
+  });
+});
+
+describe("photo : le filigrane relu", () => {
+  /** Quatre points gris, rouge, vert, bleu et opacité chacun ; le texte passe sur les deux premiers. */
+  const pixels = (...grays: number[]) => Uint8ClampedArray.from(grays.flatMap((gray) => [gray, gray, gray, 255]));
+  const [bare, expected] = [pixels(120, 120, 120, 120), pixels(174, 72, 120, 120)];
+
+  it("est là quand l'image rendue est celle qu'on attendait, au grain du JPEG près", () => {
+    expect(isMarked(bare, expected, expected)).toBe(true);
+    expect(isMarked(bare, expected, pixels(169, 80, 117, 125))).toBe(true);
+  });
+
+  it("manque quand l'image rendue est la photo nue, ou qu'un texte invisible n'y change rien", () => {
+    expect(isMarked(bare, expected, bare)).toBe(false);
+    expect(isMarked(bare, expected, pixels(124, 116, 123, 118))).toBe(false);
+    expect(isMarked(bare, bare, bare)).toBe(false);
+  });
+
+  it("ne suffit pas si l'image rendue n'est pas la photo", () => {
+    expect(isMarked(bare, expected, pixels(174, 72, 255, 255))).toBe(false);
+    for (const blank of [0, 255]) expect(isMarked(bare, expected, pixels(blank, blank, blank, blank)), String(blank)).toBe(false);
+  });
+});
+
+describe("photo JPEG", () => {
+  const { START, TABLES, IMAGE, END, PLAIN } = JPEG;
+
+  it("ne change rien à une photo qui ne dit rien de plus que son image", async () => {
+    expect(await read(PLAIN)).toEqual({ clues: [], cleaned: PLAIN });
+  });
+
+  it("perd le lieu, la date et l'appareil, sans qu'un octet de l'image change", async () => {
+    const found = await read(bytes(START, segment(0xe1, bytes("Exif", 0, 0, exif())), TABLES, IMAGE, END));
+    expect(found).toEqual({ clues: ["date", "device", "other", "place"], cleaned: PLAIN });
+  });
+
+  it("dit seulement ce qu'elle contient", async () => {
+    const clues = async (parts: Parameters<typeof exif>[0]) => (await read(bytes(START, segment(0xe1, bytes("Exif", 0, 0, exif(parts))), IMAGE, END)))?.clues;
+    expect(await clues({ place: false })).toEqual(["date", "device", "other"]);
+    expect(await clues({ date: false, device: false })).toEqual(["other", "place"]);
+    expect(await clues({ place: false, date: false, device: false })).toEqual(["other"]);
+  });
+
+  it("garde le sens de l'image, et lui seul : sans lui, elle arriverait couchée", async () => {
+    const side = segment(0xe1, bytes("Exif", 0, 0, sideOnly(6)));
+    expect(side).toHaveLength(36);
+    const found = await read(bytes(START, segment(0xe1, bytes("Exif", 0, 0, exif({ orientation: 6 }))), TABLES, IMAGE, END));
+    expect(found?.cleaned).toEqual(bytes(START, side, TABLES, IMAGE, END));
+    // Deux fois des notes : les navigateurs suivent les premières, même quand elles ne disent aucun sens.
+    const notes = (orientation: number) => segment(0xe1, bytes("Exif", 0, 0, exif({ orientation })));
+    expect((await read(bytes(START, notes(1), notes(6), TABLES, IMAGE, END)))?.cleaned).toEqual(PLAIN);
+    expect((await read(bytes(START, notes(6), notes(3), TABLES, IMAGE, END)))?.cleaned).toEqual(bytes(START, side, TABLES, IMAGE, END));
+    // Une valeur qui n'existe pas ne se recopie pas : elle ne dit aucun sens.
+    expect((await read(bytes(START, segment(0xe1, bytes("Exif", 0, 0, exif({ orientation: 77 }))), TABLES, IMAGE, END)))?.cleaned).toEqual(PLAIN);
+  });
+
+  it("ne garde que ce qui dessine l'image : tout morceau inconnu s'en va", async () => {
+    const colors = segment(0xe2, bytes("ICC_PROFILE", 0, 1, 1, profile({ name: "Display P3", device: false })));
+    const adobe = segment(0xee, bytes("Adobe", 0, 100, 0, 0, 0, 0, 1));
+    const found = await read(
+      bytes(
+        START,
+        segment(0xe0, bytes("JFIF", 0, 1, 2, 1, 0, 72, 0, 72, 2, 1, "vignet")),
+        segment(0xe0, "JFXX vignette"),
+        segment(0xe1, bytes("http://ns.adobe.com/xap/1.0/", 0, '<x exif:GPSLatitude="48,51.5N" tiff:Model="Neuf" photoshop:DateCreated="2026-12-24"/>')),
+        colors,
+        segment(0xe2, bytes("MPF", 0, "seconde image")),
+        segment(0xe7, "inconnu"),
+        segment(0xeb, "JP c2pa"),
+        segment(0xed, "Photoshop 3.0 auteur"),
+        adobe,
+        segment(0xfe, "commentaire"),
+        TABLES,
+        IMAGE,
+        END,
+      ),
+    );
+    expect(found?.clues).toEqual(["date", "device", "other", "place"]);
+    // La vignette de l'en-tête montre parfois l'image d'avant le recadrage : il n'en reste que la mesure.
+    expect(found?.cleaned).toEqual(bytes(START, segment(0xe0, bytes("JFIF", 0, 1, 2, 1, 0, 72, 0, 72, 0, 0)), colors, adobe, TABLES, IMAGE, END));
+  });
+
+  it("perd ce qui suit la fin de l'image : la vidéo d'une photo animée, qu'elle annonce, ou ce qu'un recadrage a laissé", async () => {
+    expect(await read(bytes(PLAIN, "le bas de la photo"))).toEqual({ clues: ["other"], cleaned: PLAIN });
+    for (const before of [0, 262_142, 600_000]) {
+      const found = await read(bytes(PLAIN, new Uint8Array(before), u32(24), "ftypmp42 trois secondes de film"));
+      expect(found, String(before)).toEqual({ clues: ["other", "video"], cleaned: PLAIN });
+    }
+  });
+
+  it("garde les couleurs d'un écran, sans son nom, son numéro de série ni ses dates", async () => {
+    const part = (order: number, count: number, content: Uint8Array) => segment(0xe2, bytes("ICC_PROFILE", 0, order, count, content));
+    const [said, silent] = [profile(), profile({ clear: true })];
+    expect(await read(bytes(START, part(1, 1, said), TABLES, IMAGE, END))).toEqual({ clues: ["other"], cleaned: bytes(START, part(1, 1, silent), TABLES, IMAGE, END) });
+    // Trop long pour un seul morceau, il est coupé n'importe où, parfois au milieu d'un nom.
+    const cut = (content: Uint8Array) => bytes(part(1, 3, content.subarray(0, 50)), part(2, 3, content.subarray(50, 215)), part(3, 3, content.subarray(215)));
+    expect((await read(bytes(START, cut(said), TABLES, IMAGE, END)))?.cleaned).toEqual(bytes(START, cut(silent), TABLES, IMAGE, END));
+    // Un nom que tout le monde partage ne dit rien de personne ; avec un numéro de série, si.
+    const shared = bytes(START, part(1, 1, profile({ name: "Display P3", device: false })), TABLES, IMAGE, END);
+    expect(await read(shared)).toEqual({ clues: [], cleaned: shared });
+    expect((await read(bytes(START, part(1, 1, profile({ name: "Display P3" })), TABLES, IMAGE, END)))?.cleaned).toEqual(
+      bytes(START, part(1, 1, profile({ name: "Display P3", clear: true })), TABLES, IMAGE, END),
+    );
+    // Abîmé, aucun lecteur ne le suit : il n'en reste rien.
+    const broken = [bytes("trop court"), said.subarray(0, 180), bytes(said.subarray(0, 36), "????", said.subarray(40))];
+    for (const content of broken) expect((await read(bytes(START, part(1, 1, content), TABLES, IMAGE, END)))?.cleaned).toEqual(bytes(START, part(1, 1, new Uint8Array(content.length)), TABLES, IMAGE, END));
+  });
+
+  it("se lit comme la lisent les navigateurs, quand des octets traînent entre deux morceaux", async () => {
+    for (const stray of [bytes(7), bytes("reste"), bytes(0xff, 0, 9), bytes(0xff, 0xff, 0xff)]) {
+      expect(await read(bytes(START, TABLES, stray, IMAGE, END)), String(stray)).toEqual({ clues: ["other"], cleaned: PLAIN });
+    }
+  });
+
+  it("suit une image écrite en plusieurs passages, et accepte qu'il lui manque sa fin", async () => {
+    const twice = bytes(START, TABLES, IMAGE, segment(0xc4, "codes"), IMAGE);
+    expect(await read(bytes(twice, END))).toEqual({ clues: [], cleaned: bytes(twice, END) });
+    expect(await read(twice)).toEqual({ clues: [], cleaned: twice });
+  });
+
+  it("trouve la fin d'une grande image, où que tombent ses octets", async () => {
+    // Lue par fenêtres : une marque peut être à cheval sur deux.
+    for (const length of [262_143, 262_144, 262_145, 600_000]) {
+      const scan = bytes(segment(0xda, "balayage"), new Uint8Array(length).fill(7));
+      const found = await read(bytes(START, scan, END, "reste"));
+      expect(found?.clues, String(length)).toEqual(["other"]);
+      expect(found?.cleaned?.length, String(length)).toBe(2 + scan.length + 2);
+    }
+  });
+
+  it("ne prétend pas avoir nettoyé une photo qu'elle n'a pas su lire", async () => {
+    for (const broken of [bytes(START, 0xff, "n'importe quoi"), bytes(START, END, "rien avant la fin"), bytes(START, 0xff, 0xe1, u16(9000), "coupé"), bytes(START, 0xff, 0xe1, u16(1), "x")]) {
+      expect(await read(broken)).toEqual({ clues: [], cleaned: null });
+    }
+  });
+});
+
+describe("photo PNG", () => {
+  const chunk = (type: string, content: Uint8Array | string = "") => {
+    const body = bytes(type, content);
+    return bytes(u32(content.length), body, u32(crc32(body)));
+  };
+  const START = bytes(0x89, "PNG", 13, 10, 26, 10);
+  const HEAD = chunk("IHDR", "0123456789012");
+  const IMAGE = bytes(chunk("IDAT", "pixels"), chunk("IDAT", "suite"));
+  /** Un profil de couleurs y a un nom, puis il est compressé. */
+  const colors = (name: string, content: Uint8Array) => chunk("iCCP", bytes(name, 0, 0, Uint8Array.from(deflateSync(content))));
+  const SHARED = colors("Display P3", profile({ name: "Display P3", device: false }));
+  const PLAIN = bytes(START, HEAD, SHARED, IMAGE, chunk("IEND"));
+
+  it("ne garde que ce qui dessine l'image, ni texte, ni date, ni ce qui suit la fin", async () => {
+    expect(await read(PLAIN)).toEqual({ clues: [], cleaned: PLAIN });
+    const found = await read(
+      bytes(START, HEAD, SHARED, chunk("eXIf", exif()), chunk("tEXt", bytes("Author", 0, "Camille")), chunk("sPLT", bytes("Palette de Camille", 0, 8)), chunk("tIME", "1234567"), IMAGE, chunk("caBX", "origine"), chunk("IEND"), "le bas de la capture, avant recadrage"),
+    );
+    expect(found).toEqual({ clues: ["date", "device", "other", "place"], cleaned: PLAIN });
+  });
+
+  it("garde le sens de l'image, dans un morceau neuf", async () => {
+    const found = await read(bytes(START, HEAD, chunk("eXIf", exif({ orientation: 8 })), IMAGE, chunk("IEND")));
+    expect(found?.cleaned).toEqual(bytes(START, HEAD, chunk("eXIf", sideOnly(8)), IMAGE, chunk("IEND")));
+  });
+
+  it("garde les couleurs d'un écran, sans son nom ni son numéro de série", async () => {
+    const found = await read(bytes(START, HEAD, colors("Bureau de Camille", profile()), IMAGE, chunk("IEND")));
+    expect(found?.clues).toEqual(["other"]);
+    const [before, after] = [START.length + HEAD.length, IMAGE.length + 12];
+    const kept = found?.cleaned?.subarray(before, -after) ?? bytes();
+    const named = "ICC Profile\0\0";
+    expect(new TextDecoder("latin1").decode(kept.subarray(4, 8 + named.length))).toBe(`iCCP${named}`);
+    const content = kept.subarray(8, -4);
+    expect(Uint8Array.from(inflateSync(content.subarray(named.length)))).toEqual(profile({ clear: true }));
+    // La longueur et la somme de contrôle sont celles du nouveau contenu ; le reste n'a pas bougé.
+    expect(kept).toEqual(chunk("iCCP", content));
+    expect(found?.cleaned).toEqual(bytes(START, HEAD, kept, IMAGE, chunk("IEND")));
+    // Un profil qui ne se décompresse pas ne sert à aucun lecteur : il s'en va.
+    expect((await read(bytes(START, HEAD, chunk("iCCP", bytes("Bureau de Camille", 0, 0, "abîmé")), IMAGE, chunk("IEND"))))?.cleaned).toEqual(bytes(START, HEAD, IMAGE, chunk("IEND")));
+  });
+
+  it("lit aussi ce qu'écrit une application de retouche", async () => {
+    const found = await read(bytes(START, HEAD, chunk("iTXt", bytes("XML:com.adobe.xmp", 0, 0, 0, 0, 0, '<x xmp:CreateDate="2026-12-24"/>')), IMAGE, chunk("IEND")));
+    expect(found?.clues).toEqual(["date", "other"]);
+  });
+
+  it("ne prétend pas avoir nettoyé une image coupée", async () => {
+    expect(await read(bytes(START, HEAD, IMAGE.subarray(0, 12)))).toEqual({ clues: [], cleaned: null });
+  });
+});
+
+describe("photo WebP", () => {
+  const chunk = (type: string, content: Uint8Array) => bytes(type, u32le(content.length), content, content.length % 2 === 1 ? 0 : []);
+  const file = (...chunks: Uint8Array[]) => bytes("RIFF", u32le(4 + chunks.reduce((sum, { length }) => sum + length, 0)), "WEBP", ...chunks);
+  /** L'en-tête dit ce que contient le fichier : 0x08 des informations, 0x04 un texte d'application, 0x20 des couleurs. */
+  const head = (flags: number) => chunk("VP8X", bytes(flags, 0, 0, 0, 1, 2, 3, 4, 5, 6));
+  const COLORS = chunk("ICCP", profile({ name: "Display P3", device: false }));
+  const IMAGE = chunk("VP8 ", bytes("image"));
+
+  it("perd ses informations, et l'en-tête ne les annonce plus", async () => {
+    const found = await read(bytes(file(head(0x2c), COLORS, IMAGE, chunk("EXIF", exif()), chunk("XMP ", bytes("<x/>")), chunk("C2PA", bytes("origine"))), "reste"));
+    expect(found).toEqual({ clues: ["date", "device", "other", "place"], cleaned: file(head(0x20), COLORS, IMAGE) });
+  });
+
+  it("ne change rien à une image simple, et garde le sens d'une autre", async () => {
+    expect(await read(file(IMAGE))).toEqual({ clues: [], cleaned: file(IMAGE) });
+    const found = await read(file(head(0x08), IMAGE, chunk("EXIF", bytes("Exif", 0, 0, exif({ orientation: 3 })))));
+    expect(found?.cleaned).toEqual(file(head(0x08), IMAGE, chunk("EXIF", sideOnly(3))));
+  });
+});
+
+describe("photo WebP : ce qui se cache dans ses morceaux", () => {
+  const chunk = (type: string, content: Uint8Array) => bytes(type, u32le(content.length), content, content.length % 2 === 1 ? 0 : []);
+  const file = (...chunks: Uint8Array[]) => bytes("RIFF", u32le(4 + bytes(...chunks).length), "WEBP", ...chunks);
+  const IMAGE = chunk("VP8 ", bytes("image"));
+
+  it("garde les couleurs d'un écran, sans son nom ni son numéro de série", async () => {
+    const found = await read(file(chunk("ICCP", profile()), IMAGE));
+    expect(found).toEqual({ clues: ["other"], cleaned: file(chunk("ICCP", profile({ clear: true })), IMAGE) });
+  });
+
+  it("ne garde de chaque image d'une suite que ce qui la dessine", async () => {
+    const frame = (...parts: Uint8Array[]) => chunk("ANMF", bytes("place et durée..", ...parts));
+    const [alpha, start] = [chunk("ALPH", bytes("voile")), chunk("ANIM", bytes("fond!!"))];
+    const found = await read(file(start, frame(alpha, IMAGE, chunk("EXIF", exif()), chunk("XMP ", bytes("Camille"))), frame(IMAGE)));
+    expect(found).toEqual({ clues: ["date", "device", "other", "place"], cleaned: file(start, frame(alpha, IMAGE), frame(IMAGE)) });
+    expect(await read(file(start, frame(alpha, IMAGE), frame(IMAGE)))).toMatchObject({ clues: [] });
+  });
+
+  it("ne garde de l'en-tête étendu que ses dix octets", async () => {
+    const said = [0, 0, 0, 0, 1, 2, 3, 4, 5, 6];
+    const found = await read(file(chunk("VP8X", bytes(said, "Camille")), IMAGE));
+    expect(found).toEqual({ clues: ["other"], cleaned: file(chunk("VP8X", bytes(said)), IMAGE) });
+  });
+
+  it("se lit comme la lisent les navigateurs, quand elle annonce un octet de trop", async () => {
+    // Le dernier octet, qui ne sert qu'à tomber juste, est compté sans être écrit.
+    const short = file(IMAGE).subarray(0, -1);
+    expect((await read(Uint8Array.from(short)))?.cleaned).toEqual(bytes("RIFF", u32le(4 + IMAGE.length - 1), "WEBP", IMAGE.subarray(0, -1)));
+    expect(await read(Uint8Array.from(short.subarray(0, -1)))).toEqual({ clues: [], cleaned: null });
+  });
+});
+
+describe("photo HEIC ou AVIF", () => {
+  const box = (type: string, ...content: Parameters<typeof bytes>) => {
+    const body = bytes(...content);
+    return bytes(u32(body.length + 8), type, body);
+  };
+  const item = (id: number, type: string, name = "", content = "") => box("infe", 2, 0, 0, 0, u16(id), u16(0), type, name, 0, content);
+  const FTYP = box("ftyp", "heic", u32(0), "mif1heic");
+
+  /** Ce que lit un répertoire, puis le nom de l'application qui l'a écrit. */
+  const handler = (name: string | Uint8Array) => box("hdlr", u32(0), u32(0), "pict", new Uint8Array(12), name);
+
+  /** Une image et ce que l'appareil y a joint, rangés à la suite ; un répertoire dit où commence chacun. */
+  function heic({ inside = false, middle = [] as Uint8Array[], last = [] as Uint8Array[], colors = [] as Uint8Array[] } = {}, clear = false) {
+    const image = bytes("les pixels de l'image");
+    const details = bytes(u32(0), exif());
+    const text = bytes('<x tiff:Model="Neuf"/>');
+    const contents = [image, details, text];
+    // Des notes vides, mais bien formées, à la place de celles de l'appareil ; des zéros à la place du reste.
+    const cleared = [image, bytes(u32(0), sideOnly(1), new Uint8Array(details.length - 30)), new Uint8Array(text.length)];
+    const kept = clear ? cleared : contents;
+    const names = [item(1, "hvc1", clear ? "       " : "Camille"), item(2, "Exif"), item(3, "mime", "", "application/rdf+xml\0")];
+    const directory = (offsets: number[]) =>
+      box(
+        "meta",
+        u32(0),
+        handler(clear ? new Uint8Array(9) : "Retouche\0"),
+        box("pitm", u32(0), u16(1)),
+        box("iinf", u32(0), u16(names.length), ...names),
+        box("iprp", box("ipco", ...colors, box("ispe", u32(0), u32(4), u32(3)), box("udes", u32(0), clear ? new Uint8Array(9) : "légende\0\0"), box("free", clear ? new Uint8Array(5) : "reste"))),
+        // Des adresses et des longueurs sur quatre octets ; le mode 1 compte depuis « idat », dans ce répertoire.
+        box("iloc", 1, 0, 0, 0, 0x44, 0x00, u16(contents.length), ...contents.map((content, index) => bytes(u16(index + 1), u16(inside && index > 0 ? 1 : 0), u16(0), u16(1), u32(offsets[index] ?? 0), u32(content.length)))),
+        ...(inside ? [box("idat", ...kept.slice(1))] : []),
+      );
+    const data = FTYP.length + directory([0, 0, 0]).length + bytes(...middle).length + 8;
+    const offsets = inside ? [data, 0, details.length] : [data, data + image.length, data + image.length + details.length];
+    return bytes(FTYP, directory(offsets), ...middle, box("mdat", ...(inside ? [image] : kept)), ...last);
+  }
+
+  it("voit ses informations effacées sur place, sans que l'image bouge", async () => {
+    for (const inside of [false, true]) {
+      const found = await read(heic({ inside }));
+      expect(found?.clues, String(inside)).toEqual(["date", "device", "other", "place"]);
+      expect(found?.cleaned, String(inside)).toEqual(heic({ inside }, true));
+    }
+  });
+
+  it("perd aussi la vidéo d'une photo animée, et ce que la page ne connaît pas", async () => {
+    const moving = await read(heic({ last: [box("mpvd", "trois secondes de film")] }));
+    expect(moving).toEqual({ clues: ["date", "device", "other", "place", "video"], cleaned: heic({}, true) });
+    // Au milieu du fichier, la place reste, vide : tout ce qui suit garde son adresse.
+    const found = await read(heic({ middle: [box("uuid", "origine")] }));
+    expect(found?.cleaned).toEqual(heic({ middle: [box("free", new Uint8Array(7))] }, true));
+  });
+
+  it("garde les couleurs d'un écran, sans son nom ni son numéro de série", async () => {
+    for (const kind of ["prof", "rICC"]) {
+      const found = await read(heic({ colors: [box("colr", kind, profile())] }));
+      expect(found?.cleaned, kind).toEqual(heic({ colors: [box("colr", kind, profile({ clear: true }))] }, true));
+    }
+    // Des couleurs données par trois nombres, sans profil.
+    expect((await read(heic({ colors: [box("colr", "nclx", "abcdefg")] })))?.cleaned).toEqual(heic({ colors: [box("colr", "nclx", "abcdefg")] }, true));
+  });
+
+  it("se lit comme la lisent les navigateurs, quand quelques zéros la suivent", async () => {
+    for (const length of [1, 7, 8, 40]) expect((await read(heic({ last: [new Uint8Array(length)] })))?.cleaned, String(length)).toEqual(heic({}, true));
+  });
+
+  it("ne prétend pas avoir nettoyé un format qu'elle ne sait pas suivre", async () => {
+    const strange = (from: string, to: string) => {
+      const file = heic();
+      file.set(latin1(to), new TextDecoder("latin1").decode(file).indexOf(from));
+      return file;
+    };
+    const broken = {
+      "une suite d'images": bytes(FTYP, box("moov", "une suite d'images")),
+      "une boîte plus longue que le fichier": bytes(FTYP, u32(900), "meta"),
+      "un fichier coupé": bytes(heic().subarray(0, 400)),
+      "une image d'un genre inconnu": strange("hvc1", "zzz1"),
+      // Un JPEG entier, avec tout ce qu'il peut dire.
+      "une image rangée en JPEG": strange("hvc1", "jpeg"),
+      "une note d'un genre inconnu": strange("Exif", "zzzz"),
+      "une propriété inconnue": strange("ispe", "zzzz"),
+    };
+    for (const [what, content] of Object.entries(broken)) expect(await read(content), what).toEqual({ clues: [], cleaned: null });
+  });
+});
+
+describe("photo : le reste", () => {
+  it("n'est lue qu'une fois, et dit quel fichier a bougé", async () => {
+    const file = photo(bytes(0xff, 0xd8, 0xff, 0xd9));
+    expect(readPhoto(file)).toBe(readPhoto(file));
+    const moved = Object.defineProperty(photo(bytes(0xff, 0xd8), "déplacée.jpg"), "slice", {
+      value: () => ({ arrayBuffer: () => Promise.reject(new DOMException("introuvable", "NotFoundError")) }),
+    });
+    await expect(readPhoto(moved)).rejects.toThrow(FileChangedError);
+  });
+
+  it("perd la date que son nom répète", () => {
+    const names: [string, string][] = [
+      ["IMG_20261224_184207.jpg", "IMG.jpg"],
+      ["PXL_20261224_174207123.jpg", "PXL.jpg"],
+      ["20261224_184207.jpg", "photo.jpg"],
+      ["IMG-20261224-WA0012.jpg", "IMG-WA0012.jpg"],
+      ["WhatsApp Image 2026-12-24 at 18.42.07.jpeg", "WhatsApp Image.jpeg"],
+      ["Capture d’écran 2026-12-24 à 18.42.07.png", "Capture d’écran.png"],
+      ["photo_2026-12-24_18-42-07.jpg", "photo.jpg"],
+      ["Screenshot_20261224-184207_Chrome.png", "Screenshot_Chrome.png"],
+      ["Screenshot 2026-12-24 at 6.42.07\u202fPM.png", "Screenshot.png"],
+      ["FB_IMG_1798134127345.jpg", "FB_IMG.jpg"],
+      ["1798134127345.png", "photo.png"],
+      // Oppo, Realme, OnePlus ; un drone ; WeChat ; sans les secondes ; par une application de scan ; par Photo Booth.
+      ["IMG20261224184207.jpg", "IMG.jpg"],
+      ["DJI_20261224184207_0001_D.JPG", "DJI_0001_D.JPG"],
+      ["微信图片_20261224184207.jpg", "微信图片.jpg"],
+      ["DSC_0001_BURST20261224184207123_COVER.jpg", "DSC_0001_BURST_COVER.jpg"],
+      ["IMG_20261224_1842.jpg", "IMG.jpg"],
+      ["CamScanner 12-24-2026 18.42.jpg", "CamScanner.jpg"],
+      ["Photo le 24-12-2026 à 18.42.jpg", "Photo le.jpg"],
+      ["Photo on 12-24-26 at 6.42 PM.jpg", "Photo on.jpg"],
+      ["photo_5@24-12-2026_18-42-07.jpg", "photo_5.jpg"],
+      ["Picsart_26-12-24_18-42-07-123.jpg", "Picsart.jpg"],
+      ["Photo 24-12-2026 18 42 07.jpg", "Photo.jpg"],
+      // Avec le fuseau horaire, qui dit à peu près où l'on était.
+      ["2026-12-24T18_42_07Z.jpg", "photo.jpg"],
+      ["scan 2026-12-24T18-42-07.123+01_00.png", "scan.png"],
+      ["photo 2026-12-24T18:42:07-05:00 recto.jpg", "photo recto.jpg"],
+      ["IMG_20261224_184207+0100.jpg", "IMG.jpg"],
+      ["IMG_20261224_184207-0002.jpg", "IMG-0002.jpg"],
+      // Une capture, selon l'ordinateur et sa langue.
+      ["Screenshot 2026-12-24 184207.png", "Screenshot.png"],
+      ["Screenshot from 2026-12-24 18-42-07.png", "Screenshot from.png"],
+      ["Screenshot 2026-12-24 at 18-42-07 Accueil.png", "Screenshot Accueil.png"],
+      ["screencapture-exemple-fr-2026-12-24-18_42_07.png", "screencapture-exemple-fr.png"],
+      ["Skärmavbild 2026-12-24 kl. 18.42.07.png", "Skärmavbild.png"],
+      ["Captura de ecrã 2026-12-24, às 18.42.07.png", "Captura de ecrã.png"],
+      ["Captura de pantalla 2026-12-24 a la(s) 18.42.07.png", "Captura de pantalla.png"],
+      ["Captura de pantalla 2026-12-24 a las 6.42.07 p. m..png", "Captura de pantalla.png"],
+      ["Schermata 2026-12-24 alle ore 18.42.07.png", "Schermata.png"],
+      ["Näyttökuva 2026-12-24 kello 18.42.07.png", "Näyttökuva.png"],
+      ["Képernyőfotó 2026-12-24 - 18.42.07.png", "Képernyőfotó.png"],
+      ["Στιγμιότυπο 2026-12-24, 6.42.07 μ.μ..png", "Στιγμιότυπο.png"],
+      ["スクリーンショット 2026-12-24 午後6.42.07.png", "スクリーンショット.png"],
+      ["截屏2026-12-24 下午6.42.07.png", "截屏.png"],
+      ["스크린샷 2026-12-24 오후 6.42.07.png", "스크린샷.png"],
+      ["ภาพถ่ายหน้าจอ 2569-12-24 เวลา 18.42.07.png", "ภาพถ่ายหน้าจอ.png"],
+      ["צילום מסך 2026-12-24 ב-18.42.07.png", "צילום מסך.png"],
+      ["لقطة الشاشة 2026-12-24 في 6.42.07 م.png", "لقطة الشاشة.png"],
+      // Plusieurs dates ; ou pas d'extension.
+      ["IMG_20261224_184207_IMG_20261225_101112.jpg", "IMG_IMG.jpg"],
+      ["dji_fly_20261224_184207_0123_1798134127345_photo.jpg", "dji_fly_0123_photo.jpg"],
+      ["2026-12-24 permis IMG_20261224_184207.jpg", "2026-12-24 permis IMG.jpg"],
+      ["WhatsApp Image 2026-12-24 at 18.42.07", "WhatsApp Image"],
+      ["photo.20261224_184207", "photo"],
+    ];
+    for (const [name, undated] of names) expect(undatedName(name), name).toBe(undated);
+    // Repassé, le nom ne bouge plus : la liste montre celui que l'autre recevra.
+    for (const [name, undated] of names) expect(undatedName(undated), name).toBe(undated);
+    // Une date seule, quelqu'un l'a écrite : elle se voit, et elle sert peut-être. Un numéro, lui, n'est pas une date.
+    for (const name of ["2026-12-24 permis recto.jpg", "loyer 2026-12.png", "commande 1234567890123.jpg", "IMG_4521.HEIC", "permis.jpg", "dossier 20269999.jpg", "facture 00012345678.png", "scan 300dpi.jpg", "loyer 2026-12-24 1200.jpg", "24-12-2026 permis.jpg", "permis 2026-12-24 (2).jpg", "06-12-34-12-45.jpg", "plan 1.50 x 2.30.jpg", "20261224 page 2.jpg"]) expect(undatedName(name), name).toBe(name);
+  });
+});

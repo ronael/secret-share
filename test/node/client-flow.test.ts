@@ -20,6 +20,9 @@ import { readZip } from "./support/zip-reader";
 /** Ce que la page ajoute d'elle-même à chaque envoi. */
 const PAGE = { origin: "https://pli.exemple", archiveName: (count: number) => `${count} fichiers.zip` };
 
+/** Aucun de ces envois ne demande de filigrane : photo-sending.test.ts les couvre. */
+const noPhoto = () => Promise.reject(new Error("aucun filigrane demandé"));
+
 function linkOf(url: string): SecretLink {
   const link = parseLinkFragment(new URL(url).hash);
   if (link === null) throw new Error(`lien invalide : ${url}`);
@@ -178,7 +181,7 @@ describe("créer puis ouvrir (cas d'usage)", () => {
 
 describe("écran de création (store)", () => {
   function storeWith(server: MemorySecretServer) {
-    return createCreateStore((content, options) => createSecret(server, content, { ...options, ...PAGE }));
+    return createCreateStore((content, options) => createSecret(server, content, { ...options, ...PAGE }), noPhoto);
   }
 
   it("signale un contenu vide ou trop long sans rien envoyer", async () => {

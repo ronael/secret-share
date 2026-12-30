@@ -1,0 +1,106 @@
+/**
+ * Un PNG : des morceaux à la suite, chacun avec sa longueur, son nom, son contenu et une somme de contrôle.
+ * Spécification : PNG, troisième édition (W3C).
+ */
+import type { Bytes } from "../../../../crypto";
+import { crc32 } from "../zip";
+import { orientationOnly, readExif } from "./exif";
+import { lettersOf, type PhotoFile, startsWith, UnreadablePhotoError, WINDOW_BYTES } from "./photo-file";
+import { cleanedProfile } from "./profile";
+import { cluesInText, Keeping, type Piece, rewritten, type Stripped } from "./stripped";
+
+/** Huit octets : le premier n'est pas une lettre, puis « PNG » et deux fins de ligne, qu'un transfert abîmé changerait. */
+const START_BYTES = 8;
+
+export const isPng = (start: Bytes) => start[0] === 0x89 && startsWith(start.subarray(1), "PNG\r\n\x1a\n");
+
+/** L'image, sa palette, ses couleurs, sa mesure, ses mouvements. Tout autre morceau s'en va, même inconnu. */
+const DRAWING = new Set("IHDR PLTE IDAT IEND tRNS cHRM gAMA sBIT sRGB cICP mDCV cLLI bKGD hIST pHYs acTL fcTL fdAT".split(" "));
+
+/** Le nom que portera un profil de couleurs nettoyé : le sien est parfois celui de l'écran. */
+const PROFILE_NAME = "ICC Profile";
+/** Un profil tient en quelques milliers d'octets. Bien plus long, décompressé, il remplirait la mémoire. */
+const PROFILE_MAX_BYTES = 4 * 1024 * 1024;
+
+/** Devant le contenu, la longueur et le nom ; derrière, la somme. */
+const HEAD_BYTES = 8;
+const SUM_BYTES = 4;
+
+function chunk(type: string, content: Bytes): Bytes {
+  const out = new Uint8Array(HEAD_BYTES + content.length + SUM_BYTES);
+  const view = new DataView(out.buffer);
+  view.setUint32(0, content.length);
+  out.set(new TextEncoder().encode(type), 4);
+  out.set(content, HEAD_BYTES);
+  view.setUint32(HEAD_BYTES + content.length, crc32(out.subarray(4, HEAD_BYTES + content.length)));
+  return out;
+}
+
+/** Des octets passés au travers d'un (dé)compresseur du navigateur. */
+async function through(content: Bytes, stream: CompressionStream | DecompressionStream): Promise<Bytes> {
+  const reader = new Blob([content]).stream().pipeThrough(stream).getReader();
+  const parts: Bytes[] = [];
+  let length = 0;
+  for (let { value } = await reader.read(); value !== undefined; { value } = await reader.read()) {
+    parts.push(value);
+    length += value.length;
+    if (length > PROFILE_MAX_BYTES) throw new UnreadablePhotoError();
+  }
+  return new Uint8Array(await new Blob(parts).arrayBuffer());
+}
+
+/** Le profil de couleurs, compressé derrière son nom. S'il ne se décompresse pas, il ne sert à aucun lecteur, et s'en va. */
+async function keepColors(keeping: Keeping, piece: Piece, content: Bytes): Promise<void> {
+  let profile: Bytes;
+  try {
+    // Après le nom, un zéro, puis la façon de compresser : il n'y en a qu'une.
+    profile = await through(content.subarray(content.indexOf(0) + 2), new DecompressionStream("deflate"));
+  } catch {
+    return;
+  }
+  const cleaned = cleanedProfile(profile);
+  if (cleaned === profile) {
+    keeping.keep(piece);
+    return;
+  }
+  const [named, packed] = [new TextEncoder().encode(`${PROFILE_NAME}\0\0`), await through(cleaned, new CompressionStream("deflate"))];
+  const colors = new Uint8Array(named.length + packed.length);
+  colors.set(named);
+  colors.set(packed, named.length);
+  keeping.keep(chunk("iCCP", colors));
+}
+
+/** Un morceau qui ne dessine rien : ce qu'il dit, et le sens de l'image s'il le donne. */
+function readNote(keeping: Keeping, type: string, at: number, bytes: Bytes, content: Bytes): void {
+  if (type === "eXIf") {
+    const { clues, orientation } = readExif(content);
+    keeping.learn(clues);
+    keeping.turn(orientation, rewritten(at, bytes, chunk(type, orientationOnly(orientation))));
+  } else {
+    keeping.learn(type === "tIME" ? ["date"] : cluesInText(content));
+  }
+}
+
+export async function readPng(photo: PhotoFile): Promise<Stripped> {
+  const keeping = new Keeping();
+  let at = START_BYTES;
+  keeping.keep({ from: 0, to: at });
+  for (let type = ""; type !== "IEND"; ) {
+    const head = await photo.bytes(at, HEAD_BYTES);
+    const length = new DataView(head.buffer, head.byteOffset).getUint32(0);
+    type = lettersOf(head.subarray(4));
+    const end = at + HEAD_BYTES + length + SUM_BYTES;
+    if (end > photo.size) throw new UnreadablePhotoError();
+    if (DRAWING.has(type)) {
+      keeping.keep({ from: at, to: end });
+    } else if (type === "iCCP") {
+      await keepColors(keeping, { from: at, to: end }, await photo.bytes(at + HEAD_BYTES, length));
+    } else {
+      const bytes = await photo.bytes(at, Math.min(end - at, WINDOW_BYTES));
+      readNote(keeping, type, at, bytes, bytes.subarray(HEAD_BYTES, HEAD_BYTES + length));
+    }
+    at = end;
+  }
+  // La fin de l'image : ce qui suit n'est pas elle. Un recadrage y a déjà laissé le bas de la capture.
+  return keeping;
+}

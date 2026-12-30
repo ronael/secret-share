@@ -1,0 +1,349 @@
+/**
+ * Une photo, du choix à la réception : ce que la page en dit, ce qui part vraiment, et ce qui l'empêche de
+ * partir. Le contenu reçu est relu de l'autre côté du lien, pas dans l'état de l'écran.
+ */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createCreateStore } from "../../src/client/features/create/store";
+import { whatPhotosTell } from "../../src/client/features/create/photo/leaving";
+import { FileChangedError } from "../../src/client/features/create/read-file";
+import { createSecret } from "../../src/client/features/create/usecases/create-secret";
+import type { StampPhoto } from "../../src/client/features/create/usecases/prepare-files";
+import { createUnsealer } from "../../src/client/features/open/usecases/open-secret";
+import { parseLinkFragment } from "../../src/crypto";
+import { projectConfig } from "../../src/project/config";
+import { MemorySecretServer } from "./support/memory-server";
+import { bytes, JPEG, segment, talkative } from "./support/photos";
+import { readZip } from "./support/zip-reader";
+
+const PAGE = { origin: "https://pli.exemple", archiveName: (count: number) => `${count} fichiers.zip` };
+
+const file = (content: Uint8Array<ArrayBuffer>, name: string, type = "image/jpeg") => new File([content], name, { type });
+const holiday = () => file(talkative(), "IMG_20261224_184207.jpg");
+const contract = () => file(bytes("%PDF-1.7 contrat"), "contrat 20261224_184207.pdf", "application/pdf");
+/** Commence comme une photo, et ne se laisse pas lire. */
+const strange = () => file(bytes(JPEG.START, 0xff, "n'importe quoi"), "étrange.jpg");
+
+/** Une photo redessinée, avec ce qu'un navigateur y ajoute parfois de lui-même. */
+const REDRAWN = bytes(JPEG.START, segment(0xda, "photo et son filigrane"), 9, JPEG.END);
+const redrawn = () => new Blob([bytes(JPEG.START, segment(0xe1, bytes("Exif", 0, 0, "notes du navigateur")), REDRAWN.subarray(2))]);
+
+function pageWith(stampPhoto: StampPhoto = () => Promise.reject(new Error("aucun filigrane demandé"))) {
+  const server = new MemorySecretServer();
+  const store = createCreateStore((content, options) => createSecret(server, content, { ...options, ...PAGE }), stampPhoto);
+  store.setMode("file");
+  /** Choisit des fichiers, et attend que la page ait lu les photos. */
+  const choose = async (...files: File[]) => {
+    store.addFiles(files);
+    await vi.waitFor(() => expect(files.every((one) => store.get().photos.has(one) || one.type !== "image/jpeg")).toBe(true));
+  };
+  /** Envoie, puis ouvre le lien : ce que reçoit l'autre. */
+  const received = async () => {
+    await store.submit();
+    const { phase } = store.get();
+    if (phase.name !== "done") throw new Error(`lien non créé : ${JSON.stringify(phase)}`);
+    const link = parseLinkFragment(new URL(phase.result.link).hash);
+    if (link === null) throw new Error("lien illisible");
+    const opened = await createUnsealer(server, link)(null);
+    if (opened.kind !== "file") throw new Error("un fichier était attendu");
+    const { header, blob } = await opened.download(() => undefined);
+    return { name: header.name, type: header.type, content: new Uint8Array(await blob.arrayBuffer()) };
+  };
+  return { server, store, choose, received };
+}
+
+/** Un fichier qu'on réenregistre après l'avoir choisi. Firefox ne le dit pas : il lit ce qui a pris sa place. */
+function rewritable(content: Uint8Array<ArrayBuffer>, name: string) {
+  let now = content;
+  const slice = (start: number, end: number) => new Blob([now.slice(start, end)]);
+  return { chosen: Object.defineProperty(file(content, name), "slice", { value: slice }), save: (next: Uint8Array<ArrayBuffer>) => (now = next) };
+}
+
+afterEach(() => vi.restoreAllMocks());
+
+describe("photo envoyée : ce qu'elle dit sans le montrer", () => {
+  it("part sans rien de tout cela, jusque dans son nom", async () => {
+    const { choose, received } = pageWith();
+    await choose(holiday());
+    expect(await received()).toEqual({ name: "IMG.jpg", type: "image/jpeg", content: JPEG.PLAIN });
+  });
+
+  it("part nettoyée même envoyée aussitôt choisie, sans que la page ait eu le temps de la lire", async () => {
+    const { store, received } = pageWith();
+    store.addFiles([holiday()]);
+    expect(store.get().photos.size).toBe(0);
+    expect(await received()).toMatchObject({ name: "IMG.jpg", content: JPEG.PLAIN });
+  });
+
+  it("part telle quelle si la personne le veut", async () => {
+    const { store, choose, received } = pageWith();
+    await choose(holiday());
+    store.setPhotosCleaned(false);
+    expect(await received()).toEqual({ name: "IMG_20261224_184207.jpg", type: "image/jpeg", content: talkative() });
+  });
+
+  it("ne touche pas aux autres fichiers de l'envoi", async () => {
+    const { choose, received } = pageWith();
+    await choose(holiday(), contract(), holiday());
+    const { name, content } = await received();
+    expect(name).toBe("3 fichiers.zip");
+    expect(readZip(content).map((one) => [one.name, new Uint8Array(one.content)])).toEqual([
+      ["IMG.jpg", JPEG.PLAIN],
+      ["contrat 20261224_184207.pdf", bytes("%PDF-1.7 contrat")],
+      ["IMG (2).jpg", JPEG.PLAIN],
+    ]);
+  });
+
+  it("dit ce que disent les photos choisies, leur nom compris, et combien sont concernées", async () => {
+    const { store, choose } = pageWith();
+    const tell = () => {
+      const { photos, telling, others, clues } = whatPhotosTell(store.get().files, store.get().photos);
+      return { photos, telling, others, clues: [...clues].toSorted() };
+    };
+    const [silent, dated] = [file(JPEG.PLAIN, "permis.jpg"), file(JPEG.PLAIN, "IMG-20261224-WA0012.jpg")];
+    await choose(silent, contract());
+    expect(tell()).toEqual({ photos: 1, telling: 0, others: 1, clues: [] });
+    await choose(dated);
+    expect(tell()).toEqual({ photos: 2, telling: 1, others: 1, clues: ["date"] });
+    await choose(holiday());
+    expect(tell()).toEqual({ photos: 3, telling: 2, others: 1, clues: ["date", "device", "other", "place"] });
+    store.removeFile(silent);
+    expect(store.get().photos.has(silent)).toBe(false);
+    expect(tell()).toMatchObject({ photos: 2, telling: 2 });
+    // Illisible, elle en dit peut-être plus qu'elle ne montre : elle compte, sans que la page sache quoi en dire.
+    const { store: other, choose: chooseThere } = pageWith();
+    await chooseThere(strange());
+    expect(whatPhotosTell(other.get().files, other.get().photos)).toEqual({ photos: 1, telling: 1, others: 0, clues: new Set() });
+  });
+
+  it("ne part pas quand on n'a pas su la nettoyer, et la page le dit dès qu'elle est choisie", async () => {
+    const { server, store, choose, received } = pageWith();
+    const odd = strange();
+    await choose(holiday(), odd);
+    const refused = { name: "editing", problem: "photo-not-cleaned", fileName: "étrange.jpg" };
+    expect(store.get().phase).toEqual(refused);
+    await store.submit();
+    expect(store.get().phase).toEqual(refused);
+    // Un autre problème ne reste pas caché derrière : le retirer suffit.
+    store.removeFile(odd);
+    expect(store.get().phase).toEqual({ name: "editing", problem: null });
+    await choose(odd);
+    expect(store.get().phase).toEqual(refused);
+    expect(server.secrets.size).toBe(0);
+    store.setPhotosCleaned(false);
+    expect(store.get().phase).toEqual({ name: "editing", problem: null });
+    expect((await received()).name).toBe("2 fichiers.zip");
+  });
+
+  it("ne part pas non plus quand on l'envoie avant que la page l'ait lue", async () => {
+    const { server, store } = pageWith();
+    store.addFiles([strange()]);
+    await store.submit();
+    expect(store.get().phase).toEqual({ name: "editing", problem: "photo-not-cleaned", fileName: "étrange.jpg" });
+    expect(server.secrets.size).toBe(0);
+  });
+
+  it("ne part pas si elle a changé depuis qu'on l'a choisie, même quand le navigateur n'en dit rien", async () => {
+    for (const watermark of [null, "Copie"]) {
+      const { server, store, choose } = pageWith(async () => redrawn());
+      const { chosen, save } = rewritable(JPEG.PLAIN, "permis.jpg");
+      await choose(chosen);
+      store.setWatermarkOn(watermark !== null);
+      store.setWatermark(watermark ?? "");
+      // Recadrée entre-temps, par exemple : l'application y a remis le lieu et la date.
+      save(talkative());
+      await store.submit();
+      expect(store.get().phase).toEqual({ name: "editing", problem: "file-changed", fileName: "permis.jpg" });
+      expect(server.secrets.size).toBe(0);
+    }
+  });
+
+  it("est nommée comme dans la liste quand elle change pendant l'envoi", async () => {
+    // Une fois prêtes, plusieurs photos portent le même nom : la liste les numérote, et le message aussi.
+    const store = createCreateStore(async (content) => {
+      throw content.kind === "files" ? new FileChangedError(content.files[1] as File) : new Error("des fichiers étaient attendus");
+    }, () => Promise.reject(new Error("aucun filigrane demandé")));
+    store.setMode("file");
+    store.addFiles([holiday(), holiday(), contract()]);
+    await vi.waitFor(() => expect(store.get().photos.size).toBe(2));
+    await store.submit();
+    expect(store.get().phase).toEqual({ name: "editing", problem: "file-changed", fileName: "IMG (2).jpg" });
+  });
+
+  it("se nettoie de nouveau d'elle-même quand on remplace celle qu'on voulait envoyer telle quelle", async () => {
+    const { store, choose, received } = pageWith();
+    const [first, second] = [holiday(), holiday()];
+    await choose(first, second);
+    store.setPhotosCleaned(false);
+    // Tant qu'il en reste une, le choix tient ; il ne vaut pas pour la suivante.
+    store.removeFile(first);
+    expect(store.get().photosCleaned).toBe(false);
+    store.removeFile(second);
+    expect(store.get().photosCleaned).toBe(true);
+    await choose(holiday());
+    expect(await received()).toMatchObject({ name: "IMG.jpg", content: JPEG.PLAIN });
+    store.startOver();
+    await choose(first);
+    store.setPhotosCleaned(false);
+    store.sendTextAsFile("secret.txt");
+    expect(store.get().photosCleaned).toBe(true);
+  });
+
+  it("n'efface pas un autre message en finissant de lire les photos", async () => {
+    const { store, choose } = pageWith();
+    const chosen = choose(holiday());
+    store.refuseFolder();
+    await chosen;
+    expect(store.get().phase).toEqual({ name: "editing", problem: "folder" });
+    // Passé au texte entre-temps, on n'y lit pas ce qui ne va pas avec une photo.
+    const { store: other, choose: chooseThere } = pageWith();
+    const strangeOne = chooseThere(strange());
+    other.setMode("text");
+    await strangeOne;
+    expect(other.get().phase).toEqual({ name: "editing", problem: null });
+  });
+});
+
+describe("photo envoyée : le filigrane", () => {
+  it("part redessinée, avec le texte demandé, sans les notes de l'appareil ni celles du navigateur", async () => {
+    const stamp = vi.fn<StampPhoto>(async () => redrawn());
+    const { store, choose, received } = pageWith(stamp);
+    await choose(holiday(), contract());
+    store.setWatermarkOn(true);
+    store.setWatermark("  Copie pour l'agence  ");
+    const { content } = await received();
+    expect(readZip(content).map((one) => [one.name, new Uint8Array(one.content)])).toEqual([
+      ["IMG.jpg", REDRAWN],
+      ["contrat 20261224_184207.pdf", bytes("%PDF-1.7 contrat")],
+    ]);
+    expect(stamp.mock.calls.map(([, text]) => text)).toEqual(["Copie pour l'agence"]);
+  });
+
+  it("devient un JPEG, nom et type compris", async () => {
+    const { store, choose, received } = pageWith(async () => redrawn());
+    await choose(file(talkative(), "permis recto.HEIC", "image/jpeg"));
+    store.setWatermarkOn(true);
+    store.setWatermark("Copie");
+    expect(await received()).toEqual({ name: "permis recto.jpg", type: "image/jpeg", content: REDRAWN });
+  });
+
+  it("convient aussi à une photo qu'on ne savait pas nettoyer, puisqu'elle est redessinée", async () => {
+    const { store, choose, received } = pageWith(async () => redrawn());
+    await choose(strange());
+    store.setWatermarkOn(true);
+    expect(store.get().phase).toEqual({ name: "editing", problem: null });
+    store.setWatermark("Copie");
+    expect((await received()).content).toEqual(REDRAWN);
+  });
+
+  it("est sur toutes les photos, ou rien ne part", async () => {
+    for (const failure of [() => Promise.reject(new Error("dessin illisible")), async () => new Blob([bytes("pas une photo")]), async () => new Blob([bytes(JPEG.START, 0xff, "abîmée")])]) {
+      const stamp = vi.fn<StampPhoto>(failure);
+      stamp.mockImplementationOnce(async () => redrawn());
+      const { server, store, choose } = pageWith(stamp);
+      await choose(holiday(), file(talkative(), "verso.jpg"));
+      store.setWatermarkOn(true);
+      store.setWatermark("Copie");
+      const started = vi.spyOn(server, "startFile");
+      await store.submit();
+      expect(store.get().phase).toEqual({ name: "editing", problem: "photo-not-stamped", fileName: "verso.jpg" });
+      expect(started).not.toHaveBeenCalled();
+    }
+  });
+
+  it("nomme la photo en cause comme la liste la montre, même quand plusieurs ont perdu leur date", async () => {
+    const stamp = vi.fn<StampPhoto>(() => Promise.reject(new Error("dessin illisible")));
+    stamp.mockImplementationOnce(async () => redrawn());
+    const { store, choose } = pageWith(stamp);
+    await choose(holiday(), holiday());
+    store.setWatermarkOn(true);
+    store.setWatermark("Copie");
+    await store.submit();
+    expect(store.get().phase).toEqual({ name: "editing", problem: "photo-not-stamped", fileName: "IMG (2).jpg" });
+  });
+
+  it("demande son texte avant d'envoyer, et ne le demande plus s'il ne reste aucune photo", async () => {
+    const { server, store, choose } = pageWith(async () => redrawn());
+    const picture = holiday();
+    await choose(picture, contract());
+    store.setWatermarkOn(true);
+    store.setWatermark("   ");
+    await store.submit();
+    expect(store.get().phase).toEqual({ name: "editing", problem: "watermark-empty" });
+    expect(server.secrets.size).toBe(0);
+    store.setWatermark("Copie");
+    expect(store.get().phase).toEqual({ name: "editing", problem: null });
+    store.setWatermark("");
+    store.removeFile(picture);
+    await store.submit();
+    expect(store.get().phase.name).toBe("done");
+  });
+
+  it("demande son texte même quand la page n'a pas encore lu la photo", async () => {
+    const stamp = vi.fn<StampPhoto>(async () => redrawn());
+    const { server, store } = pageWith(stamp);
+    store.setWatermarkOn(true);
+    store.addFiles([holiday()]);
+    await store.submit();
+    expect(store.get().phase).toEqual({ name: "editing", problem: "watermark-empty" });
+    expect(stamp).not.toHaveBeenCalled();
+    expect(server.secrets.size).toBe(0);
+  });
+
+  it("n'accuse plus un texte qu'on vient de changer", async () => {
+    const { store, choose } = pageWith(() => Promise.reject(new Error("texte invisible")));
+    await choose(holiday());
+    store.setWatermarkOn(true);
+    store.setWatermark("\u200b\u200b");
+    await store.submit();
+    expect(store.get().phase).toMatchObject({ problem: "photo-not-stamped" });
+    store.setWatermark("Copie");
+    expect(store.get().phase).toEqual({ name: "editing", problem: null });
+  });
+
+  it("dit quand les photos, une fois redessinées, deviennent trop lourdes", async () => {
+    // Tient tout juste avec la photo d'avant ; plus avec celle d'après.
+    const heavy = Object.defineProperty(new File([new Uint8Array(256 * 1024)], "film.bin"), "size", { value: projectConfig.limits.fileMaxBytes - 3000 });
+    const { server, store, choose } = pageWith(async () => new Blob([bytes(JPEG.START, segment(0xda, new Uint8Array(5000)), JPEG.END)]));
+    await choose(heavy, holiday());
+    expect(store.get().phase).toEqual({ name: "editing", problem: null });
+    store.setWatermarkOn(true);
+    store.setWatermark("Copie");
+    await store.submit();
+    expect(store.get().phase).toEqual({ name: "editing", problem: "stamped-too-large" });
+    expect(server.secrets.size).toBe(0);
+  });
+
+  it("s'arrête quand on annule pendant qu'il se dessine, et rien ne part", async () => {
+    const stamp = vi.fn<StampPhoto>((_, __, signal) => new Promise((_resolve, reject) => signal?.addEventListener("abort", () => reject(signal.reason as Error))));
+    const { server, store, choose } = pageWith(stamp);
+    await choose(holiday());
+    store.setWatermarkOn(true);
+    store.setWatermark("Copie");
+    const sending = store.submit();
+    // La durée d'un dessin ne se devine pas : aucun pourcentage.
+    expect(store.get().phase).toEqual({ name: "working", progress: null, waiting: false });
+    await vi.waitFor(() => expect(stamp).toHaveBeenCalledOnce());
+    store.cancel();
+    await sending;
+    expect(store.get().phase).toEqual({ name: "editing", problem: null });
+    // Annulé plus tôt encore, pendant qu'on relit la photo : il ne commence même pas.
+    const again = store.submit();
+    store.cancel();
+    await again;
+    expect(store.get().phase).toEqual({ name: "editing", problem: null });
+    expect(stamp).toHaveBeenCalledOnce();
+    expect(server.secrets.size).toBe(0);
+  });
+
+  it("s'oublie une fois le lien créé, comme la photo", async () => {
+    const { store, choose } = pageWith(async () => redrawn());
+    await choose(holiday());
+    store.setWatermarkOn(true);
+    store.setWatermark("Copie pour Camille");
+    await store.submit();
+    expect(store.get()).toMatchObject({ files: [], watermark: "", phase: { name: "done" } });
+    expect(store.get().photos.size).toBe(0);
+    store.startOver();
+    expect(store.get()).toMatchObject({ photosCleaned: true, watermarkOn: false, watermark: "" });
+  });
+});

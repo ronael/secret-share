@@ -5,6 +5,7 @@ import { Button } from "../../../design-system/Button";
 import { Collapse } from "../../../design-system/Collapse";
 import { CopyButton } from "../../../design-system/CopyButton";
 import { Crossfade } from "../../../design-system/Crossfade";
+import { focusAboveKeyboard } from "../../../design-system/focus-above-keyboard";
 import { IconRow } from "../../../design-system/IconRow";
 import { NewPassphrase, type PassphraseCopy } from "../../../design-system/NewPassphrase";
 import { selectText } from "../../../design-system/select-text";
@@ -111,7 +112,7 @@ function PassphraseRow({ store, info, done, adding }: SpareRowProps & { info: Op
   const panelId = useId();
   const busy = adding?.busy ?? false;
   useEffect(() => {
-    if (open) input.current?.focus();
+    if (open) focusAboveKeyboard(input.current);
   }, [open]);
 
   function close() {

@@ -1,7 +1,15 @@
 import { projectConfig } from "../../../../project/config/index";
 import type { Format } from "../../../i18n/format";
+import type { Clue } from "../photo/read-photo";
 import type { CreateMessages } from "./fr";
 import { nextUtcDay } from "../../../../shared/day";
+
+/** "where and when it was taken, and with which device": only what was found. */
+function whatTheyTell(clues: ReadonlySet<Clue>, taken: string): string | null {
+  const when = [...(clues.has("place") ? ["where"] : []), ...(clues.has("date") ? ["when"] : [])].join(" and ");
+  if (when === "") return clues.has("device") ? `which device ${taken} with` : null;
+  return clues.has("device") ? `${when} ${taken}, and with which device` : `${when} ${taken}`;
+}
 
 /** Creating a secret, in English. */
 export function createEn(f: Format): CreateMessages {
@@ -36,6 +44,30 @@ export function createEn(f: Format): CreateMessages {
           return count === 1 ? `One file, ${size}.` : `${count} files, ${size} in total.`;
         },
       },
+      photos: {
+        clean: "Remove hidden information",
+        tells(meant, clues) {
+          const several = meant === "several";
+          const subject = { only: "This photo", one: "One of these photos", several: "These photos" }[meant];
+          const told = whatTheyTell(clues, several ? "they were taken" : "it was taken");
+          const film = clues.has("video") ? " There's a short video in there too." : "";
+          if (told !== null) return `${subject} ${several ? "say" : "says"} ${told}.${film}`;
+          if (clues.size === 0) return `${subject} may contain information you can't see.`;
+          return `${subject} ${several ? "contain" : "contains"} information you can't see.${film}`;
+        },
+        cleanAnyway: "With a watermark, it's always removed.",
+        othersAsTheyAre: "Other files are sent as they are.",
+        watermark: "Watermark",
+        watermarkHint: "A line of text across the photo, to say who it's for.",
+        watermarkHintSeveral: "A line of text across each photo, to say who it's for.",
+        watermarkText: "Watermark text",
+        watermarkPlaceholder: "Copy for Martin Estates",
+        watermarkLimits: "It repeats all over the photo. It discourages people from reusing it, but can't stop them.",
+        othersUnmarked: "Other files are sent without a watermark.",
+        preview: "Preview of the photo with its watermark",
+        previewSeveral: "Preview of the first photo with its watermark",
+        cannotOpen: "This browser can't open this photo, so it won't be able to add a watermark. Take a screenshot of the photo, and choose that instead.",
+      },
       asFile: "Send it as a file",
       asFileName: "secret.txt",
       ttl: "Link lasts",
@@ -54,6 +86,7 @@ export function createEn(f: Format): CreateMessages {
       reveal: "Show the passphrase",
       local: "Encrypted before it's sent, readable only once.",
       cancel: "Cancel",
+      preparing: "Preparing…",
       sending: "Sending",
       waiting: "The connection dropped. Sending will resume by itself if it comes back within a minute.",
       encrypting: "Encrypting…",
@@ -76,6 +109,14 @@ export function createEn(f: Format): CreateMessages {
           return "You can't send a whole folder. Open it and drop its files here, or zip the folder first.";
         case "file-changed":
           return `“${fileName}” has changed, or is no longer where it was. Remove it from the list, then add it again.`;
+        case "photo-not-cleaned":
+          return `We couldn't remove the hidden information from “${fileName}”. Take this file off the list, or turn the option off to send it as it is.`;
+        case "photo-not-stamped":
+          return `We couldn't add the watermark to “${fileName}”, and nothing was sent. Try another browser, or choose a screenshot of this photo instead.`;
+        case "stamped-too-large":
+          return `With their watermark, these photos add up to more than ${f.size(limits.fileMaxBytes)}. Remove one or more.`;
+        case "watermark-empty":
+          return "Type the watermark text, or turn this option off.";
         case "passphrase-empty":
           return "Type a passphrase, or turn this option off.";
         case "session-expired":

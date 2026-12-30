@@ -15,6 +15,8 @@ readonce send photos/*.jpg                 # en envoie plusieurs, réunis dans u
 vault read -field=key db | readonce send   # envoie ce qu'une commande affiche
 ```
 
+L'outil envoie chaque fichier tel quel : une photo garde donc le lieu, la date et l'appareil qui y sont notés, alors que le site les retire avant l'envoi.
+
 La sortie standard reçoit le lien et rien d'autre : `readonce send contrat.pdf | pbcopy` le copie. La sortie d'erreur reçoit un second lien, celui de suivi. Gardez-le, car `readonce status` s'en sert pour dire si le secret a été ouvert, et `readonce erase` pour l'effacer avant.
 
 Ne tapez jamais un secret en argument. Il resterait dans l'historique du terminal, et tout programme de l'ordinateur pourrait le lire pendant que la commande tourne. L'outil le refuse, comme il refuse `--passphrase=…`.

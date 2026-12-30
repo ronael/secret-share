@@ -1,5 +1,5 @@
 import { AnimatePresence, m } from "motion/react";
-import { type RefObject, useEffect, useId, useImperativeHandle, useRef } from "react";
+import { type RefObject, useEffect, useId, useImperativeHandle, useMemo, useRef } from "react";
 import { flushSync } from "react-dom";
 import { projectConfig } from "../../../../project/config/index";
 import { useLast } from "../../../core/use-last";
@@ -11,19 +11,22 @@ import { cn } from "../../../design-system/cn";
 import { Collapse } from "../../../design-system/Collapse";
 import { Crossfade } from "../../../design-system/Crossfade";
 import { FIELD_TEXT, SECRET_FIELD } from "../../../design-system/Field";
+import { focusAboveKeyboard } from "../../../design-system/focus-above-keyboard";
 import { Icon } from "../../../design-system/Icon";
 import { ENTER, EXIT } from "../../../design-system/motion";
 import { Notice } from "../../../design-system/Notice";
 import { Segmented } from "../../../design-system/Segmented";
-import { Switch } from "../../../design-system/Switch";
+import { SwitchRow } from "../../../design-system/SwitchRow";
 import { TextArea } from "../../../design-system/TextArea";
 import { useFormat, useMessages } from "../../../i18n/context";
 import { createMessages } from "../messages";
-import { problemPlace } from "../problems";
+import { leavingFiles } from "../photo/leaving";
+import { namesFile, problemPlace } from "../problems";
 import type { CreateMode, CreatePhase, CreateState, CreateStore } from "../store";
 import { filesUsage, textUsage } from "../usage";
 import { FilesAnnouncement, FilesField } from "./FilesField";
 import { PassphraseField } from "./PassphraseField";
+import { PhotoSettings } from "./PhotoSettings";
 
 /** Le compteur n'apparaît qu'à l'approche de la limite. */
 const COUNTER_FROM = 0.75;
@@ -81,9 +84,11 @@ export function Composer({ handle, variant, store, state: latest, sealingText, o
   const c = t.composer;
   const format = useFormat();
   const place = problem === null ? null : problemPlace(problem);
+  const { files, photos, photosCleaned, watermarkOn } = state;
+  const leaving = useMemo(() => leavingFiles(files, photos, { cleaned: photosCleaned, watermark: watermarkOn ? "" : null }), [files, photos, photosCleaned, watermarkOn]);
   const message =
     phase.name === "editing" && problem !== null
-      ? t.problem(problem, { mode, bytes: filesUsage(state.files).bytes, fileName: phase.fileName ?? "" })
+      ? t.problem(problem, { mode, bytes: filesUsage(leaving).bytes, fileName: phase.fileName ?? "" })
       : null;
   const modes = [
     { value: "text", label: c.modes.text, icon: "text" },
@@ -101,9 +106,8 @@ export function Composer({ handle, variant, store, state: latest, sealingText, o
   const ids = useId();
   const contentProblemId = `${ids}-contenu`;
   const counterId = `${ids}-taille`;
-  const passphraseId = `${ids}-phrase`;
-  const passphraseHintId = `${ids}-phrase-aide`;
   const passphraseRef = useRef<HTMLInputElement>(null);
+  const watermarkRef = useRef<HTMLInputElement>(null);
 
   // Un oubli signalé ramène dans le champ à corriger, prêt à être repris. Chaque refus apporte une
   // nouvelle `phase` : le même oubli, une seconde fois, y ramène aussi.
@@ -111,6 +115,7 @@ export function Composer({ handle, variant, store, state: latest, sealingText, o
   const fileRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (place === "content") (mode === "text" ? textRef.current : fileRef.current)?.focus();
+    else if (place === "watermark") watermarkRef.current?.focus();
     else if (place === "passphrase") passphraseRef.current?.focus();
   }, [phase, place, mode]);
 
@@ -135,10 +140,11 @@ export function Composer({ handle, variant, store, state: latest, sealingText, o
   // Activer la phrase de passe amène tout de suite dans son champ.
   const passphraseWasOn = useRef(state.passphraseOn);
   useEffect(() => {
-    if (state.passphraseOn && !passphraseWasOn.current) passphraseRef.current?.focus();
+    if (state.passphraseOn && !passphraseWasOn.current) focusAboveKeyboard(passphraseRef.current);
     passphraseWasOn.current = state.passphraseOn;
   }, [state.passphraseOn]);
 
+  const preparing = phase.name === "working" && phase.progress === null;
   const fileProgress = mode !== "file" ? null : phase.name === "working" ? phase.progress : phase.name === "done" ? 1 : null;
   const embedded = variant === "embedded";
 
@@ -215,7 +221,8 @@ export function Composer({ handle, variant, store, state: latest, sealingText, o
             <div className="px-4 pt-3 pb-4 sm:px-5 sm:pt-4 sm:pb-5">
               <FilesField
                 inputRef={fileRef}
-                files={state.files}
+                files={files}
+                leaving={leaving}
                 onAdd={onFiles}
                 onRemove={(file) => store.removeFile(file)}
                 disabled={working}
@@ -230,7 +237,7 @@ export function Composer({ handle, variant, store, state: latest, sealingText, o
         <Notice
           id={contentProblemId}
           message={place === "content" ? message : null}
-          namesFile={problem === "file-changed"}
+          namesFile={namesFile(problem)}
           action={
             problem === "text-too-long" ? (
               <Button
@@ -249,7 +256,7 @@ export function Composer({ handle, variant, store, state: latest, sealingText, o
           }
           className="px-4 pt-1 pb-4 sm:px-5"
         />
-        {working ? null : <FilesAnnouncement files={state.files} />}
+        {working ? null : <FilesAnnouncement files={files} leaving={leaving} />}
         {/* Toujours là : un lecteur d'écran annonce le message dès qu'il y apparaît. */}
         <div role="status">
           <Collapse open={phase.name === "working" && phase.waiting}>
@@ -260,6 +267,8 @@ export function Composer({ handle, variant, store, state: latest, sealingText, o
           </Collapse>
         </div>
       </AutoHeight>
+
+      <PhotoSettings store={store} state={state} working={working} error={place === "watermark" ? message : null} inputRef={watermarkRef} />
 
       {variant === "answer" ? null : (
         <div className="@container border-t border-border px-4 sm:px-5">
@@ -273,30 +282,16 @@ export function Composer({ handle, variant, store, state: latest, sealingText, o
               disabled={working}
             />
           </div>
-          <div className="border-t border-border py-3">
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <label htmlFor={passphraseId} className="text-[0.9375rem] font-medium">
-                  {c.passphrase}
-                </label>
-                <p id={passphraseHintId} className="text-sm text-muted-foreground">
-                  {c.passphraseHint}
-                </p>
-              </div>
-              <Switch
-                id={passphraseId}
-                checked={state.passphraseOn}
-                onChange={(on) => store.setPassphraseOn(on)}
-                disabled={working}
-                aria-describedby={passphraseHintId}
-              />
-            </div>
-            <Collapse open={state.passphraseOn}>
-              <div className="pt-3 pb-1">
-                <PassphraseField store={store} state={state} working={working} error={place === "passphrase" ? message : null} inputRef={passphraseRef} />
-              </div>
-            </Collapse>
-          </div>
+          <SwitchRow
+            label={c.passphrase}
+            hint={c.passphraseHint}
+            checked={state.passphraseOn}
+            onChange={(on) => store.setPassphraseOn(on)}
+            disabled={working}
+            divided
+          >
+            <PassphraseField store={store} state={state} working={working} error={place === "passphrase" ? message : null} inputRef={passphraseRef} />
+          </SwitchRow>
         </div>
       )}
 
@@ -325,7 +320,7 @@ export function Composer({ handle, variant, store, state: latest, sealingText, o
           type="submit"
           icon="lock"
           busy={working}
-          busyLabel={mode === "file" ? c.sending : c.encrypting}
+          busyLabel={mode === "file" ? (preparing ? c.preparing : c.sending) : c.encrypting}
           progress={fileProgress}
           progressLabel={fileProgress === null ? undefined : format.percent(fileProgress)}
           className={BAR_ACTION}

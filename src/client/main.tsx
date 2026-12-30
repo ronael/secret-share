@@ -30,6 +30,7 @@ import { createAsking } from "./features/ask/usecases/ask-secret";
 import { createReturning } from "./features/ask/usecases/prepare-return";
 import { HttpSecretUploader } from "./features/create/adapters/http-uploader";
 import { createMessages } from "./features/create/messages";
+import { stampPhoto } from "./features/create/photo/redraw";
 import { createCreateStore } from "./features/create/store";
 import { createSecret } from "./features/create/usecases/create-secret";
 import { HttpSecretFollower } from "./features/follow/adapters/http-follower";
@@ -257,7 +258,7 @@ function answerRequest(fragment: string): Route {
 /** Un secret à écrire. `imposed` : ce que la personne n'a pas à choisir. */
 function newSecret(imposed: { ttlSeconds?: number; passphrase?: null } = {}) {
   const uploader = new HttpSecretUploader();
-  const store = createCreateStore((content, options) => createSecret(uploader, content, { ...options, ...imposed, origin, archiveName }));
+  const store = createCreateStore((content, options) => createSecret(uploader, content, { ...options, ...imposed, origin, archiveName }), stampPhoto);
   store.subscribe(({ phase }, before) => {
     // Le voyant ne reste pas vert à côté d'une erreur : il redemande.
     if (before.phase.name === "working" && phase.name === "editing" && phase.problem !== null) void service.doubt();

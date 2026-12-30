@@ -53,11 +53,13 @@ export function crc32(bytes: Uint8Array, seen = 0): number {
   return ~value >>> 0;
 }
 
-async function checksum(file: File, signal: AbortSignal | undefined): Promise<number> {
+/** Celle d'un fichier entier, lu bout par bout. */
+export async function checksum(file: File, signal?: AbortSignal): Promise<number> {
   let sum = 0;
   for (let start = 0; start < file.size; start += READ_BYTES) {
+    const bytes = await readSlice(file, start, Math.min(start + READ_BYTES, file.size));
     signal?.throwIfAborted();
-    sum = crc32(await readSlice(file, start, Math.min(start + READ_BYTES, file.size)), sum);
+    sum = crc32(bytes, sum);
   }
   return sum;
 }
@@ -103,7 +105,7 @@ function verified(file: File, sum: number): Section["read"] {
   return async (start, end) => {
     const bytes = await readSlice(file, start, end);
     seen = crc32(bytes, seen);
-    if (end === file.size && seen !== sum) throw new FileChangedError(file.name);
+    if (end === file.size && seen !== sum) throw new FileChangedError(file);
     return bytes;
   };
 }

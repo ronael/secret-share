@@ -15,6 +15,8 @@ readonce send photos/*.jpg                 # sends several, together in a .zip a
 vault read -field=key db | readonce send   # sends what a command prints
 ```
 
+The tool sends every file as it is: a photo keeps the place, the date and the device noted in it, whereas the site removes them before sending.
+
 Standard output gets the link and nothing else, so `readonce send contract.pdf | pbcopy` copies it. Standard error gets a second link, the status link. Keep that one: `readonce status` uses it to tell whether the secret was opened, and `readonce erase` to erase it before that.
 
 Never type a secret as an argument. It would stay in your terminal's history, and any program on the computer could read it while the command runs. The tool refuses it, as it refuses `--passphrase=…`.
