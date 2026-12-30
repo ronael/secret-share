@@ -52,7 +52,7 @@ readonce request --wait -o key.txt         # asks someone for a secret, and writ
 
 The result goes to standard output on its own, an exit code tells what happened, and a secret given as an argument is refused, because it would stay in the history. [src/cli/README.md](src/cli/README.md) lists every command, including the one that [gives a key to an AI agent](src/cli/README.md#give-a-key-to-an-agent) without pasting it into the conversation, and [docs/security.md](docs/security.md#from-a-terminal) says what differs from the page.
 
-It is a single JavaScript file, with no dependency, for Node 22.18 or later. It is not on npm yet: after `pnpm build`, run `node dist/cli/readonce.mjs`.
+Install it with `npm install -g readonce`. It is a single JavaScript file, with no dependency, for Node 22.18 or later. To check first that it really comes from this repository, follow [docs/security.md](docs/security.md#from-a-terminal). You can also build it yourself: after `pnpm build`, run `node dist/cli/readonce.mjs`.
 
 ## Try it locally
 

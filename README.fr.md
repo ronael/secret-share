@@ -52,7 +52,7 @@ readonce request --wait -o cle.txt         # demande un secret à quelqu'un, et 
 
 Le résultat sort seul sur la sortie standard, un code de sortie dit ce qui s'est passé, et un secret donné en argument est refusé, parce qu'il resterait dans l'historique. [src/cli/README.fr.md](src/cli/README.fr.md) donne toutes les commandes, dont celle qui sert à [donner une clé à un agent d'IA](src/cli/README.fr.md#donner-une-clé-à-un-agent) sans la coller dans la conversation, et [docs/security.fr.md](docs/security.fr.md#depuis-un-terminal) ce qui change par rapport à la page.
 
-C'est un seul fichier JavaScript, sans dépendance, pour Node 22.18 ou plus récent. Il n'est pas encore sur npm : après `pnpm build`, lancez `node dist/cli/readonce.mjs`.
+Installez-le avec `npm install -g readonce`. C'est un seul fichier JavaScript, sans dépendance, pour Node 22.18 ou plus récent. Pour vérifier d'abord qu'il vient bien de ce dépôt, suivez [docs/security.fr.md](docs/security.fr.md#depuis-un-terminal). Vous pouvez aussi le construire vous-même : après `pnpm build`, lancez `node dist/cli/readonce.mjs`.
 
 ## Essayer en local
 

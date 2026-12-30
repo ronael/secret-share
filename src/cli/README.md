@@ -4,7 +4,13 @@
 
 `readonce` sends or requests a password, some text or a file from a terminal, through a link that works only once. Your computer encrypts everything before sending it. The key stays in the link, and the server never receives it. This is the command line tool of [readoncesecret.com](https://readoncesecret.com): a link created here opens in any browser, and the other way round.
 
-It needs Node 22.18 or later. It's a single JavaScript file, with no dependencies.
+## Install
+
+```sh
+npm install -g readonce
+```
+
+It needs Node 22.18 or later. It's a single JavaScript file, with no dependencies. To check first that the package really comes from the public repository, follow [docs/security.md](https://github.com/ronael/secret-share/blob/main/docs/security.md#from-a-terminal).
 
 ## Send
 
