@@ -9,11 +9,20 @@ const ABOUT_CONTENT: ReadonlySet<CreateProblem> = new Set<CreateProblem>([
   "too-many-files",
   "folder",
   "file-changed",
+  "photo-not-cleaned",
+  "photo-not-stamped",
+  "stamped-too-large",
 ]);
 
-/** Où afficher le problème : sous le contenu, sous la phrase de passe, ou près du bouton. */
-export function problemPlace(problem: CreateProblem): "content" | "passphrase" | "general" {
+/** Ceux dont le message nomme un fichier. */
+const NAMING: ReadonlySet<CreateProblem | null> = new Set<CreateProblem>(["file-changed", "photo-not-cleaned", "photo-not-stamped"]);
+
+export const namesFile = (problem: CreateProblem | null): boolean => NAMING.has(problem);
+
+/** Où afficher le problème : sous le contenu, sous le champ en cause, ou près du bouton. */
+export function problemPlace(problem: CreateProblem): "content" | "watermark" | "passphrase" | "general" {
   if (ABOUT_CONTENT.has(problem)) return "content";
+  if (problem === "watermark-empty") return "watermark";
   if (problem === "passphrase-empty") return "passphrase";
   return "general";
 }

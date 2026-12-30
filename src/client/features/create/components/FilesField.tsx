@@ -2,8 +2,8 @@ import { type RefObject, useMemo, useState } from "react";
 import { FilePicker } from "../../../design-system/FilePicker";
 import type { Format } from "../../../i18n/format";
 import { useFormat, useMessages } from "../../../i18n/context";
-import { archiveEntries } from "../archive-entries";
 import { type CreateMessages, createMessages } from "../messages";
+import { shownNames } from "../photo/leaving";
 import { filesUsage } from "../usage";
 
 /** Deux fichiers peuvent porter le même nom : c'est un numéro qui les distingue à l'écran. */
@@ -15,13 +15,10 @@ function idOf(file: File): number {
   return id;
 }
 
-/** Le nom de chacun à l'écran : à plusieurs, celui qu'il aura dans l'archive. */
-function shownNames(files: readonly File[]): string[] {
-  return files.length > 1 ? archiveEntries(files).map((entry) => entry.name) : files.map((file) => file.name);
-}
-
 export interface FilesFieldProps {
   files: readonly File[];
+  /** Les mêmes, dans le même ordre, tels qu'ils partiront : c'est leur nom et leur poids que l'on montre. */
+  leaving: readonly File[];
   onAdd: (files: File[]) => void;
   onRemove: (file: File) => void;
   disabled: boolean;
@@ -33,17 +30,17 @@ export interface FilesFieldProps {
 }
 
 /** Les fichiers à transmettre : un seul part tel quel, plusieurs partent réunis dans une archive. */
-export function FilesField({ files, onAdd, onRemove, ...rest }: FilesFieldProps) {
+export function FilesField({ files, leaving, onAdd, onRemove, ...rest }: FilesFieldProps) {
   const t = useMessages(createMessages).composer.file;
   const format = useFormat();
   const picked = useMemo(() => {
-    const names = shownNames(files);
-    return files.map((file, index) => ({ id: idOf(file), name: names[index] ?? "", size: format.size(file.size) }));
-  }, [files, format]);
+    const names = shownNames(leaving);
+    return files.map((file, index) => ({ id: idOf(file), name: names[index] ?? "", size: format.size((leaving[index] ?? file).size) }));
+  }, [files, leaving, format]);
   return (
     <FilePicker
       files={picked}
-      bundle={{ name: t.archiveName(files.length), size: format.size(filesUsage(files).bytes) }}
+      bundle={{ name: t.archiveName(files.length), size: format.size(filesUsage(leaving).bytes) }}
       onAdd={onAdd}
       onRemove={(id) => {
         const file = files.find((each) => idOf(each) === id);
@@ -63,21 +60,26 @@ export function FilesField({ files, onAdd, onRemove, ...rest }: FilesFieldProps)
   );
 }
 
+/** Une liste de fichiers, et la même telle qu'elle partira. */
+type Listed = Pick<FilesFieldProps, "files" | "leaving">;
+
 /** Ce qui vient d'arriver ou de partir, puis ce qu'il y a en tout. */
-function changeBetween(before: readonly File[], after: readonly File[], t: CreateMessages["composer"]["file"], format: Format): string {
-  const missingFrom = (files: readonly File[], others: readonly File[]) => shownNames(files).filter((_, index) => !others.includes(files[index] as File));
+function changeBetween(before: Listed, after: Listed, t: CreateMessages["composer"]["file"], format: Format): string {
+  const missingFrom = (list: Listed, other: Listed) => shownNames(list.leaving).filter((_, index) => !other.files.includes(list.files[index] as File));
   const [added = "", ...alsoAdded] = missingFrom(after, before);
   const [removed = ""] = missingFrom(before, after);
   const change = added === "" ? t.removed(removed) : t.added(1 + alsoAdded.length, added);
-  return `${change} ${t.total(after.length, format.size(filesUsage(after).bytes))}`;
+  return `${change} ${t.total(after.files.length, format.size(filesUsage(after.leaving).bytes))}`;
 }
 
 /** À l'écran, la liste montre ce qui change. Un lecteur d'écran, lui, l'entend dire ici, où que soit le focus. */
-export function FilesAnnouncement({ files }: { files: readonly File[] }) {
+export function FilesAnnouncement({ files, leaving }: Listed) {
   const t = useMessages(createMessages).composer.file;
   const format = useFormat();
-  const [said, setSaid] = useState({ files, text: "" });
-  if (said.files !== files) setSaid({ files, text: changeBetween(said.files, files, t, format) });
+  const [said, setSaid] = useState({ files, leaving, text: "" });
+  if (said.files !== files) setSaid({ files, leaving, text: changeBetween(said, { files, leaving }, t, format) });
+  // Lue après coup, une photo change parfois de nom : c'est sous celui-là qu'on dira son départ.
+  else if (said.leaving !== leaving) setSaid({ ...said, leaving });
   return (
     // Elle nomme des fichiers : la traduction du navigateur les enverrait à un service en ligne.
     <p aria-live="polite" translate="no" className="sr-only">

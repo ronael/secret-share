@@ -9,9 +9,10 @@
 // s'y ouvre pas. Quelqu'un répond à une demande de secret, et la personne qui l'a faite lit la réponse en
 // revenant par le lien envoyé, avec une passkey. Un texte et un fichier au nom trompeur se lisent sur un
 // téléphone. Au clavier seul, un refus se redit à chaque essai, et le focus ne se perd pas. Le voyant du
-// service n'est vert que si le Worker vient de le dire. Tout du long,
-// rien d'un secret ne doit rester dans une page, ni en sortir (traces.mjs). Lancé par la CI
-// (.github/workflows/ci.yml) ; en local, `pnpm e2e` demande Google Chrome.
+// service n'est vert que si le Worker vient de le dire. Une photo part sans le lieu, la date ni l'appareil
+// qu'elle portait ; un filigrane est sur chacune, ou rien ne part. Tout du long, rien d'un secret ne doit
+// rester dans une page, ni en sortir (traces.mjs). Lancé par la CI (.github/workflows/ci.yml) ; en local,
+// `pnpm e2e` demande Google Chrome.
 import { randomBytes } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -20,6 +21,7 @@ import { chromium } from "playwright-core";
 import { DASHBOARD_HEADERS } from "../src/dashboard/headers.ts";
 import { GITHUB_API } from "../src/dashboard/protocol.ts";
 import { isPublished, pageTitle, projectConfig, publicPages } from "../src/project/config/index.ts";
+import { bytes as joined, exif, segment, sideOnly } from "../test/node/support/photos.ts";
 import { readZip } from "../test/node/support/zip-reader.ts";
 import { say } from "./language.mjs";
 import { checkHar, checkLiveSite, creationPage, declareCheck, sendSecret, stage, UNKNOWN_ADDRESS, visitor } from "./live-check.mjs";
@@ -74,6 +76,17 @@ const FILES = {
   tooBig: /^This file is too big for this tab\. It hasn't been opened/,
   noRoom: /^This tab doesn't have room to keep the file\./,
   retry: "Try again",
+};
+
+/** Ce que voit un visiteur anglophone qui envoie des photos : ce qu'elles disent, leur filigrane, et ce qui les retient. */
+const PHOTOS = {
+  tells: "This photo says where and when it was taken, and with which device.",
+  watermark: "Watermark",
+  text: "Watermark text",
+  preview: "Preview of the first photo with its watermark",
+  archive: "2 files.zip",
+  unread: /^We couldn't remove the hidden information from/,
+  unmarked: /^We couldn't add the watermark to/,
 };
 
 /** Ce que voient, en anglais, la personne qui demande un secret, celle qui lui répond, et une troisième, arrivée après. */
@@ -737,6 +750,127 @@ async function littleRoomProblem(origin) {
   }
 }
 
+/** Dans la page : une photo rangée couchée, d'une couleur par quart, pour savoir où va chacun. */
+async function drawPhoto() {
+  const canvas = Object.assign(document.createElement("canvas"), { width: 1200, height: 800 });
+  const context = canvas.getContext("2d");
+  for (const [index, color] of ["#e02020", "#20e020", "#2020e0", "#e0e020"].entries()) {
+    context.fillStyle = color;
+    context.fillRect((index % 2) * 600, Math.floor(index / 2) * 400, 600, 400);
+  }
+  const photo = await new Promise((drawn) => canvas.toBlob(drawn, "image/jpeg", 0.9));
+  return [...new Uint8Array(await photo.arrayBuffer())];
+}
+
+/** Dans la page : la couleur de chaque quart d'une image, de gauche à droite puis de haut en bas, et ce qu'en recouvre autre chose. */
+async function lookAtQuarters(content) {
+  const image = await createImageBitmap(new Blob([Uint8Array.from(content)]));
+  const canvas = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height });
+  const context = canvas.getContext("2d");
+  context.drawImage(image, 0, 0);
+  const [width, height] = [image.width / 2, image.height / 2];
+  const quarters = [0, 1, 2, 3].map((index) => {
+    const { data } = context.getImageData((index % 2) * width, Math.floor(index / 2) * height, width, height);
+    const counts = {};
+    for (let at = 0; at < data.length; at += 4) {
+      const color = [data[at], data[at + 1], data[at + 2]].map((value) => value >> 6).join("");
+      counts[color] = (counts[color] ?? 0) + 1;
+    }
+    const [[color, count]] = Object.entries(counts).toSorted(([, one], [, other]) => other - one);
+    return { color, covered: 1 - count / (width * height) };
+  });
+  return { size: `${image.width}x${image.height}`, colors: quarters.map(({ color }) => color).join(), covered: quarters.map(({ covered }) => covered) };
+}
+
+/** Dans la page : une image demandée revient vide, comme sur un iPhone à court de mémoire, qui n'en dit rien. */
+function returnBlankImages() {
+  const { toBlob } = HTMLCanvasElement.prototype;
+  HTMLCanvasElement.prototype.toBlob = function (...asked) {
+    toBlob.apply(Object.assign(document.createElement("canvas"), { width: this.width, height: this.height }), asked);
+  };
+}
+
+/** Une photo part sans ce que l'appareil y a noté ; puis deux, avec un texte en travers de chacune. Si l'une ne peut pas l'avoir, rien ne part. */
+async function photosProblem(origin) {
+  const browser = await openBrowser();
+  const photo = (name, content) => ({ name, mimeType: "image/jpeg", buffer: Buffer.from(content) });
+  const choose = async (page, ...photos) => {
+    await page.getByRole("group", { name: FILES.modes }).getByText(FILES.mode, { exact: true }).click();
+    await page.getByLabel(FILES.input).setInputFiles(photos);
+  };
+  const receive = async (link) => {
+    const reader = await visitor(browser);
+    await reader.goto(link);
+    await press(reader, FILES.open);
+    const save = reader.getByRole("button", { name: FILES.save, exact: true });
+    const [download] = await Promise.all([reader.waitForEvent("download"), save.click()]);
+    return { reader, name: download.suggestedFilename(), content: await readFile(await download.path()) };
+  };
+  try {
+    return await stage(say("photos", "photos"), async () => {
+      const [sender, cramped] = [await visitor(browser), await visitor(browser)];
+      await sender.goto(creationPage(origin));
+      await declareCheck(sender);
+      const drawn = Uint8Array.from(await sender.evaluate(drawPhoto));
+      const noted = (notes) => joined(drawn.subarray(0, 2), segment(0xe1, joined("Exif", 0, 0, notes)), drawn.subarray(2));
+      const taken = noted(exif({ orientation: 6 }));
+
+      const word = secretWord("plage");
+      await choose(sender, photo(`${word}-20261224_184207.jpg`, taken));
+      await sender.getByText(PHOTOS.tells, { exact: true }).waitFor();
+      await expectTraces(sender);
+      await press(sender, FILES.create);
+      const plain = await receive(await linkShownBy(sender, "v"));
+      if (plain.name !== `${word}.jpg`) throw new Error(say(`photo nommée ${plain.name}`, `photo named ${plain.name}`));
+      // Il ne reste des notes de l'appareil que le sens de l'image, et l'image n'a pas changé d'un octet.
+      if (!plain.content.equals(noted(sideOnly(6)))) throw new Error(say("la photo garde ce qu'elle disait, ou son image a changé", "the photo keeps what it said, or its image changed"));
+
+      await press(sender, READING.again);
+      await choose(sender, photo(`${secretWord("recto")}.jpg`, taken), photo(`${secretWord("verso")}.jpg`, taken));
+      await sender.getByRole("switch", { name: PHOTOS.watermark }).click();
+      const text = sender.getByLabel(PHOTOS.text);
+      await expectSecretField(text);
+      // Des caractères qui ne se voient pas ne marqueraient rien.
+      await text.fill("\u200b\u200b");
+      await press(sender, FILES.create);
+      await sender.getByText(PHOTOS.unmarked).waitFor();
+      await text.fill(secretWord("Copy for"));
+      await sender.getByRole("img", { name: PHOTOS.preview }).waitFor();
+      await expectTraces(sender);
+      await press(sender, FILES.create);
+      const marked = await receive(await linkShownBy(sender, "v"));
+      if (marked.name !== PHOTOS.archive) throw new Error(say(`archive nommée ${marked.name}`, `archive named ${marked.name}`));
+      for (const { name, content } of readZip(marked.content)) {
+        const { size, colors, covered } = await marked.reader.evaluate(lookAtQuarters, [...content]);
+        // Remise droite : le bas passe à gauche. Dans chaque quart, le texte couvre un peu de l'image, jamais tout.
+        const upright = size === "800x1200" && colors === "003,300,330,030";
+        const lines = covered.every((share) => share > 0.03 && share < 0.5);
+        if (!upright || !lines || content.includes("Exif")) {
+          throw new Error(say(`filigrane manquant ou photo de travers : ${name}, ${size}, ${colors}, ${covered}`, `missing watermark or photo askew: ${name}, ${size}, ${colors}, ${covered}`));
+        }
+      }
+
+      let asked = 0;
+      cramped.on("request", (request) => (asked += request.url().includes("/api/new") ? 1 : 0));
+      await cramped.addInitScript(returnBlankImages);
+      await cramped.goto(creationPage(origin));
+      await choose(cramped, photo(`${secretWord("abîmée")}.jpg`, [0xff, 0xd8, 0xff, 0, 1, 2, 3]));
+      await cramped.getByText(PHOTOS.unread).waitFor();
+      await expectTraces(cramped);
+      await press(cramped, READING.remove);
+      await choose(cramped, photo(`${secretWord("permis")}.jpg`, taken));
+      await cramped.getByRole("switch", { name: PHOTOS.watermark }).click();
+      await cramped.getByLabel(PHOTOS.text).fill(secretWord("Copy for"));
+      await press(cramped, FILES.create);
+      await cramped.getByText(PHOTOS.unmarked).waitFor();
+      await expectTraces(cramped);
+      if (asked > 0) throw new Error(say("une photo est partie sans son filigrane", "a photo left without its watermark"));
+    });
+  } finally {
+    await browser.close();
+  }
+}
+
 /** Un texte trop long, refusé, puis envoyé comme fichier : le lien s'affiche, animations comprises. */
 async function longTextProblem(origin) {
   const browser = await openBrowser();
@@ -989,7 +1123,7 @@ const problems = [];
 try {
   const { origin } = await service.url;
   const counted = [withdrawalProblem, publicPagesProblem, checkLiveSite, recordedVisitProblems];
-  const others = [severalFilesProblem, littleRoomProblem, longTextProblem, requestProblem, phoneProblem, keyboardProblem, serviceLightProblem];
+  const others = [severalFilesProblem, littleRoomProblem, photosProblem, longTextProblem, requestProblem, phoneProblem, keyboardProblem, serviceLightProblem];
   // Pendant un sabotage (scripts/sabotage.mjs), les écrans où passe un secret viennent d'abord, et le tableau de bord,
   // dont les comptes supposent l'autre ordre, attend le parcours ordinaire.
   const journeys = firstOnly ? [...others.toReversed(), ...counted] : [...counted, dashboardProblem, ...others];
@@ -1011,7 +1145,7 @@ if (problems.length > 0) {
 const dashboard = firstOnly ? "" : say(", tableau de bord juste, ouvert par sa seule passkey", ", the dashboard, opened by its passkey alone, counted right");
 console.log(
   say(
-    `Parcours réussi : fichiers conformes, un texte et un fichier ouverts une fois, puis refusés, un autre secret effacé avant d'être lu, pages lisibles sans JavaScript et muettes avant leur script, visite enregistrée conforme${dashboard}, trois fichiers arrivés tels quels dans une archive, un fichier trop gros pour l'onglet refusé sans être ouvert, un voyant du service qui ne ment pas${isPublished("request") ? ", une réponse lue par la personne qui l'avait demandée" : ""}, et rien d'un secret resté dans une page, ni sorti d'elle.`,
-    `Run passed: files match, a text and a file opened once, then were refused, another secret was erased before being read, pages read without JavaScript and stay blank until their script, the recorded visit matches${dashboard}, three files arrived intact in one archive, a file too big for the tab was refused without being opened, the service light told the truth${isPublished("request") ? ", an answer was read by the person who had asked for it" : ""}, and nothing of a secret stayed in a page or left it.`,
+    `Parcours réussi : fichiers conformes, un texte et un fichier ouverts une fois, puis refusés, un autre secret effacé avant d'être lu, pages lisibles sans JavaScript et muettes avant leur script, visite enregistrée conforme${dashboard}, trois fichiers arrivés tels quels dans une archive, un fichier trop gros pour l'onglet refusé sans être ouvert, des photos sans ce qu'elles ne montraient pas et un filigrane sur chacune, un voyant du service qui ne ment pas${isPublished("request") ? ", une réponse lue par la personne qui l'avait demandée" : ""}, et rien d'un secret resté dans une page, ni sorti d'elle.`,
+    `Run passed: files match, a text and a file opened once, then were refused, another secret was erased before being read, pages read without JavaScript and stay blank until their script, the recorded visit matches${dashboard}, three files arrived intact in one archive, a file too big for the tab was refused without being opened, photos left without what they did not show and with a watermark on each, the service light told the truth${isPublished("request") ? ", an answer was read by the person who had asked for it" : ""}, and nothing of a secret stayed in a page or left it.`,
   ),
 );

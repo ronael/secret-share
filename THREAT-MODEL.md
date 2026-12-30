@@ -59,6 +59,7 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
 - N10 Épuiser les 100 000 requêtes par jour de l'offre gratuite, même depuis une seule connexion. Reason: Cloudflare les compte avant que le Worker réponde ; seule une règle de débit de la zone, ou l'offre payante, l'arrête. Source: `docs/security.fr.md`.
 
 - N11 Qui peut fusionner dans `main` écrit aussi la page qu'on lit avant d'approuver. Reason: GitHub lance le workflow de la version à approuver ; la comparaison qu'il dessine lui-même n'en dépend pas, et le guide y renvoie. Source: `docs/deploy.fr.md`.
+- N12 Ce que garde une photo nettoyée : les couleurs propres à l'écran d'une capture, sans son nom ni son numéro, et les autres images d'un HEIC. Une vidéo, un PDF ou un TIFF, qui partent tels quels. Un filigrane qu'un logiciel de retouche efface. Reason: annoncé. Source: `docs/security.fr.md`.
 
 ## Validation
 
@@ -172,6 +173,16 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
   - I54 Le même commit donne partout les mêmes octets. Enforced: `scripts/build.mjs` `commitOf`.
   - I55 Aucun paquet ne lance de script à l'installation hors d'une courte liste ; pnpm ne choisit pas une version de moins de sept jours, et un verrou qui change se relit paquet par paquet. Enforced: `pnpm-workspace.yaml` `minimumReleaseAge`.
 - sinks: `wrangler deploy`, étiquettes `deploy-…`, attestations
+
+### S8 Les photos
+- paths: `src/client/features/create/photo/**`, `src/client/features/create/usecases/prepare-files.ts`
+- reached by: P2, P3
+- input: une photo choisie, son nom, ce qu'un appareil ou une application y a écrit, le texte d'un filigrane
+- invariants:
+  - I56 Une photo part sans ce qu'elle dit sans le montrer (le lieu, la date, l'appareil, l'écran d'une capture), jusque dans son nom, à moins que la personne ne choisisse de le laisser ; on n'en garde que ce qui dessine l'image : un morceau inconnu s'en va aussi. Modifiée depuis qu'on l'a choisie, elle ne part pas. Enforced: `src/client/features/create/photo/read-photo.ts` `assembled`.
+  - I57 Une photo que la page n'a pas su nettoyer ne part jamais comme si elle l'était : la page la nomme, et rien ne part. Enforced: `src/client/features/create/usecases/prepare-files.ts` `photo-not-cleaned`.
+  - I58 Un filigrane demandé est sur chaque photo, ou rien ne part ; la page relit l'image qu'elle a dessinée avant de l'envoyer, et le texte doit s'y voir. Enforced: `src/client/features/create/photo/redraw.ts` `isMarked`.
+- sinks: le fichier à chiffrer
 
 ## Global invariants
 

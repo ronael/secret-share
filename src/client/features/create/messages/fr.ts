@@ -1,5 +1,6 @@
 import { projectConfig } from "../../../../project/config/index";
 import type { Format } from "../../../i18n/format";
+import type { Clue } from "../photo/read-photo";
 import type { CreateMode, CreateProblem } from "../store";
 import { nextUtcDay } from "../../../../shared/day";
 
@@ -9,6 +10,16 @@ export interface ProblemContext {
   /** Taille de ce qui partirait, archive comprise. */
   bytes: number;
   fileName: string;
+}
+
+/** Les photos en cause : la seule choisie, une parmi d'autres, ou plusieurs. */
+export type PhotosMeant = "only" | "one" | "several";
+
+/** « où et quand elle a été prise, et avec quel appareil » : seulement ce que l'on a trouvé. */
+function whatTheyTell(clues: ReadonlySet<Clue>, taken: string): string | null {
+  const when = [...(clues.has("place") ? ["où"] : []), ...(clues.has("date") ? ["quand"] : [])].join(" et ");
+  if (when === "") return clues.has("device") ? `avec quel appareil ${taken}` : null;
+  return clues.has("device") ? `${when} ${taken}, et avec quel appareil` : `${when} ${taken}`;
 }
 
 /** Les textes de la création, en français : la référence des autres langues. */
@@ -48,6 +59,36 @@ export function createFr(f: Format) {
           return count === 1 ? `Un fichier, ${size}.` : `${count} fichiers, ${size} en tout.`;
         },
       },
+      /** Sous les fichiers, dès qu'il y a une photo parmi eux. */
+      photos: {
+        clean: "Retirer les informations cachées",
+        /** Ce que la page a lu dans les photos choisies. */
+        tells(meant: PhotosMeant, clues: ReadonlySet<Clue>): string {
+          const several = meant === "several";
+          const subject = { only: "Cette photo", one: "Une de ces photos", several: "Ces photos" }[meant];
+          const told = whatTheyTell(clues, several ? "elles ont été prises" : "elle a été prise");
+          // Une photo animée perd sa vidéo avec le reste.
+          const film = clues.has("video") ? " Une courte vidéo s'y trouve aussi." : "";
+          if (told !== null) return `${subject} ${several ? "disent" : "dit"} ${told}.${film}`;
+          // On n'a pas su la lire : on ne dit pas ce qu'on ignore.
+          const maybe = clues.size === 0 ? " peut-être" : "";
+          return `${subject} ${several ? "contiennent" : "contient"}${maybe} des informations qui ne se voient pas.${film}`;
+        },
+        /** Un filigrane est demandé : la photo est redessinée, et n'emporte rien d'autre. */
+        cleanAnyway: "Avec un filigrane, elles sont toujours retirées.",
+        othersAsTheyAre: "Les autres fichiers partent tels quels.",
+        watermark: "Filigrane",
+        watermarkHint: "Un texte en travers de la photo, pour dire à qui elle est destinée.",
+        watermarkHintSeveral: "Un texte en travers de chaque photo, pour dire à qui elle est destinée.",
+        watermarkText: "Texte du filigrane",
+        watermarkPlaceholder: "Copie pour l'agence Martin",
+        /** Ce qu'il fait, et ce qu'il ne fait pas : personne ne doit s'y fier plus qu'il ne faut. */
+        watermarkLimits: "Il se répète sur toute la photo. Il décourage de la réutiliser, sans l'empêcher.",
+        othersUnmarked: "Les autres fichiers partent sans filigrane.",
+        preview: "Aperçu de la photo avec son filigrane",
+        previewSeveral: "Aperçu de la première photo avec son filigrane",
+        cannotOpen: "Ce navigateur ne sait pas ouvrir cette photo, et ne pourra pas y poser de filigrane. Faites-⁠en une capture d'écran, et choisissez-⁠la à sa place.",
+      },
       /** Un texte trop long pour partir tel quel : le bouton qui en fait un fichier, et le nom de ce fichier. */
       asFile: "L'envoyer comme fichier",
       asFileName: "secret.txt",
@@ -69,6 +110,8 @@ export function createFr(f: Format) {
       reveal: "Afficher la phrase de passe",
       local: "Chiffré avant l'envoi, lisible une seule fois.",
       cancel: "Annuler",
+      /** Pendant qu'un filigrane se dessine, avant l'envoi. */
+      preparing: "Préparation…",
       sending: "Envoi",
       waiting: "La connexion est coupée. L'envoi reprendra tout seul si elle revient dans la minute.",
       encrypting: "Chiffrement…",
@@ -93,6 +136,14 @@ export function createFr(f: Format) {
           return "On ne peut pas envoyer un dossier entier. Déposez les fichiers qu'il contient, ou compressez-\u2060le d'abord en .zip.";
         case "file-changed":
           return `«\u00a0${fileName}\u00a0» a changé, ou n'est plus à sa place. Retirez-\u2060le de la liste, puis ajoutez-\u2060le de nouveau.`;
+        case "photo-not-cleaned":
+          return `On n'a pas su retirer les informations cachées de « ${fileName} ». Retirez ce fichier de la liste, ou désactivez l'option pour l'envoyer tel quel.`;
+        case "photo-not-stamped":
+          return `Le filigrane n'a pas pu être posé sur « ${fileName} », et rien n'est parti. Essayez avec un autre navigateur, ou choisissez une capture d'écran de cette photo.`;
+        case "stamped-too-large":
+          return `Avec leur filigrane, ces photos dépassent ${f.size(limits.fileMaxBytes)} en tout. Retirez-⁠en une ou plusieurs.`;
+        case "watermark-empty":
+          return "Écrivez le texte du filigrane, ou désactivez cette option.";
         case "passphrase-empty":
           return "Écrivez une phrase de passe, ou désactivez cette option.";
         case "session-expired":

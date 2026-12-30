@@ -19,6 +19,8 @@ Le navigateur tire une clé de 32 octets au hasard et chiffre le contenu en AES
 
 Le serveur tire l'adresse d'un secret au hasard, et la personne qui crée le secret ne peut pas la choisir. Un lien qui a déjà servi ne peut donc pas resservir à livrer autre chose.
 
+Une photo part sans le lieu, la date ni l'appareil qui y sont notés. On peut aussi lui mettre un filigrane, par exemple pour dire à qui est destinée la copie d'une pièce d'identité. Tout cela se passe dans le navigateur, avant le chiffrement.
+
 On peut ajouter une phrase de passe, qui complète la clé (PBKDF2-SHA-256, 600 000 itérations). Quelqu'un qui n'a que le lien ne peut alors pas lire le secret, qui est détruit après 5 essais faux.
 
 Quand on suit un lien, la page demande d'abord au serveur si le secret est toujours là. S'il a déjà été lu ou s'il a expiré, elle le dit tout de suite, sans qu'on ait à cliquer. Si la connexion lâche pendant l'ouverture, la même page peut réessayer pendant 15 minutes, davantage pour un gros fichier (27 minutes pour 100 Mo). Sur toute autre page, le secret est déjà ouvert. Le serveur efface le contenu dès que la page confirme l'avoir reçu, ou au bout de ce délai. Un texte ouvert se masque dès que la page n'est plus à l'écran, et il faut un clic pour le revoir.

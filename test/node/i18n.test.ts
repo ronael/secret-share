@@ -15,6 +15,8 @@ import { askMessages } from "../../src/client/features/ask/messages";
 import type { AskEnd, SpareProblem } from "../../src/client/features/ask/store";
 import { compareMessages } from "../../src/client/features/compare/messages";
 import { createMessages } from "../../src/client/features/create/messages";
+import type { PhotosMeant } from "../../src/client/features/create/messages/fr";
+import type { Clue } from "../../src/client/features/create/photo/read-photo";
 import type { CreateMode, CreateProblem } from "../../src/client/features/create/store";
 import { followMessages } from "../../src/client/features/follow/messages";
 import type { FollowEnd } from "../../src/client/features/follow/store";
@@ -122,9 +124,15 @@ const CREATE_PROBLEMS: Record<CreateProblem, true> = {
   "too-many-files": true,
   folder: true,
   "file-changed": true,
+  "photo-not-cleaned": true,
+  "photo-not-stamped": true,
+  "stamped-too-large": true,
+  "watermark-empty": true,
   "passphrase-empty": true,
   ...CREATION_PROBLEMS,
 };
+const PHOTOS_MEANT = Object.keys({ only: true, one: true, several: true } satisfies Record<PhotosMeant, true>) as PhotosMeant[];
+const PHOTO_CLUES: Clue[][] = [["place"], ["date"], ["device"], ["place", "date"], ["place", "device"], ["date", "device"], ["place", "date", "device", "other"], ["date", "video", "other"], ["video", "other"], ["other"], []];
 const PASSPHRASE_PROBLEMS: Record<PassphraseProblem, true> = { "passphrase-required": true, "bad-passphrase": true };
 const WATCH_PROBLEMS: Record<WatchProblem, true> = { refused: true, ...SERVICE_PROBLEMS };
 const PASSKEY_REFUSALS: Record<PasskeyRefusal, true> = { cancelled: true, unsupported: true };
@@ -181,6 +189,7 @@ function everyText(locale: Locale): Texts {
       ...[0, 1, 3].map((count) => file.total(count, "1 KB")),
     ],
     counter: [create.composer.over("1 KB"), create.composer.usage("1 KB", "64 KB")],
+    photos: PHOTOS_MEANT.flatMap((meant) => PHOTO_CLUES.map((clues) => create.composer.photos.tells(meant, new Set(clues)))),
     sealed: [
       open.sealed.label({ kind: "text", expiresAt: 0 }),
       open.sealed.label({ kind: "file", expiresAt: 0, approxBytes: 5_000_000 }),
@@ -273,6 +282,26 @@ describe("dictionnaires", () => {
       late: `${late.lead} ${late.soft}`,
       open: open.sealed.open,
     });
+  });
+
+  it("disent d'une photo ce qu'on y a trouvé, et rien de plus", () => {
+    const [fr, en] = [build(createMessages, "fr").composer.photos, build(createMessages, "en").composer.photos];
+    const all = new Set<Clue>(["place", "date", "device", "other"]);
+    expect(fr.tells("only", all)).toBe("Cette photo dit où et quand elle a été prise, et avec quel appareil.");
+    expect(en.tells("only", all)).toBe("This photo says where and when it was taken, and with which device.");
+    expect(fr.tells("one", new Set(["date"]))).toBe("Une de ces photos dit quand elle a été prise.");
+    expect(en.tells("one", new Set(["date"]))).toBe("One of these photos says when it was taken.");
+    expect(fr.tells("several", new Set(["device"]))).toBe("Ces photos disent avec quel appareil elles ont été prises.");
+    expect(en.tells("several", new Set(["device"]))).toBe("These photos say which device they were taken with.");
+    expect(fr.tells("only", new Set(["other"]))).toBe("Cette photo contient des informations qui ne se voient pas.");
+    expect(en.tells("several", new Set(["other"]))).toBe("These photos contain information you can't see.");
+    // La vidéo d'une photo animée s'en va avec le reste : autant le savoir avant.
+    expect(fr.tells("several", new Set(["date", "video", "other"]))).toBe("Ces photos disent quand elles ont été prises. Une courte vidéo s'y trouve aussi.");
+    expect(en.tells("only", new Set(["video", "other"]))).toBe("This photo contains information you can't see. There's a short video in there too.");
+    // On n'a pas su la lire : rien ne dit qu'elle en contient.
+    expect(fr.tells("only", new Set())).toBe("Cette photo contient peut-être des informations qui ne se voient pas.");
+    expect(fr.tells("several", new Set())).toBe("Ces photos contiennent peut-être des informations qui ne se voient pas.");
+    expect(en.tells("only", new Set())).toBe("This photo may contain information you can't see.");
   });
 
   it("disent ce que pèsent des fichiers trop lourds, et ce qu'il faut en retirer", () => {
