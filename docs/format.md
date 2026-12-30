@@ -164,8 +164,11 @@ JSON over HTTPS, on the site's own address. A JSON body needs `Content-Type: app
 | `POST /api/request/cancel` | `{token: ownerToken}` | `{state: "gone", reason?}`, or `{state: "answered"}` when it is too late |
 | `POST /api/request/spare-key` | `{token: ownerToken, kind: "passkey", spareKey}` or `{token: ownerToken, kind: "passphrase", spareKey, tokenHash}` | `{state: "kept"}` or `{state: "gone", reason?}` |
 | `POST /api/request/unlock` | `{token: passphraseToken}` | `{state: "unlocked", spareKey}` or `{state: "gone", reason?}` |
+| `GET /api/service` | none, and no `Secret-Id` | `{state: "ready"}`, `{state: "limited"}` or `{state: "full"}` |
 
 `tokenHash`, `followHash`, `ownerHash` and `answerHash` are the SHA-256 of `openToken`, of the follow token, of `ownerToken` and of `answerToken`; for `spare-key`, `tokenHash` is the one of `passphraseToken`. `expiresAt` is in milliseconds since 1970. `size` is always the number of encrypted bytes, and `null` for a text.
+
+`service` is about no secret in particular: it says what the site still accepts before midnight UTC. Everything (`ready`), everything but the largest files (`limited`), or nothing new (`full`); what is already waiting opens in all three cases. If it answers `unavailable`, the site is down.
 
 ### Creating
 

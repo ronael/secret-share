@@ -10,6 +10,7 @@
  * qu'une taille arrondie à 64 Kio près.
  */
 import { projectConfig } from "../project/config/index";
+import { keepInBlob } from "../shared/blob-room";
 import {
   ENCRYPTED_RECORD_BYTES,
   FILE_HEADER_MAX_BYTES,
@@ -230,7 +231,7 @@ export class FileDecryptor {
     ) {
       throw new CryptoError("corrupt", "Fichier chiffré incomplet");
     }
-    this.flush();
+    await this.flush();
     return { header, blob: new Blob(this.blobs, { type: header.type || "application/octet-stream" }) };
   }
 
@@ -262,19 +263,19 @@ export class FileDecryptor {
     const contentEnd = this.prefixLength + this.header.size;
     const from = Math.max(offset, this.prefixLength);
     const to = Math.min(offset + recordBytes, contentEnd);
-    if (to > from) this.collect(plain.subarray(from - offset, to - offset));
+    if (to > from) await this.collect(plain.subarray(from - offset, to - offset));
   }
 
-  private collect(bytes: Bytes): void {
+  private async collect(bytes: Bytes): Promise<void> {
     this.chunks.push(bytes);
     this.chunkBytes += bytes.length;
     this.collectedBytes += bytes.length;
-    if (this.chunkBytes >= BLOB_FLUSH_BYTES) this.flush();
+    if (this.chunkBytes >= BLOB_FLUSH_BYTES) await this.flush();
   }
 
-  private flush(): void {
+  private async flush(): Promise<void> {
     if (this.chunks.length === 0) return;
-    this.blobs.push(new Blob(this.chunks));
+    this.blobs.push(await keepInBlob(this.chunks));
     this.chunks = [];
     this.chunkBytes = 0;
   }

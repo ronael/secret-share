@@ -34,7 +34,7 @@ const SCREEN = {
   open: "Open the secret",
   save: "Save the file",
   opened: /^This link has been used/,
-  withdrawn: /^This secret was withdrawn/,
+  withdrawn: /^This secret was erased\s+by the person who sent it\./,
   checkAgain: "Check again",
   wasOpened: /^Your secret was opened\./,
 };

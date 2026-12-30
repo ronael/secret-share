@@ -19,8 +19,8 @@ import { selectText } from "../../../design-system/select-text";
 import { Slab } from "../../../design-system/Slab";
 import { StepHeading } from "../../../design-system/StepHeading";
 import { Swap } from "../../../design-system/Swap";
-import { useFormat, useMessages } from "../../../i18n/context";
-import { type EndPhase, type OpenMessages, openMessages } from "../messages";
+import { useFormat, useLocale, useMessages } from "../../../i18n/context";
+import { type EndCopy, type EndPhase, type OpenMessages, openMessages, type Source } from "../messages";
 import { aboutPassphrase, type OpenPhase, type OpenState, type OpenStore } from "../store";
 import { downloaded, FilePanel, type FilePhase } from "./FilePanel";
 import { LinkHelp } from "./LinkHelp";
@@ -50,23 +50,28 @@ export function isEnd(phase: OpenPhase): phase is EndPhase {
   return phase.name === "gone" || phase.name === "corrupt" || phase.name === "invalid-link";
 }
 
+/** Pourquoi il n'y a plus rien à ouvrir, dit à qui a reçu un lien, ou à qui avait fait une demande. */
+export function endOf(phase: EndPhase, source: Source, t: OpenMessages): EndCopy {
+  return source === "sent" ? t.end(phase) : t.answerEnd(phase);
+}
+
 /** Le titre de chaque étape ; chacun tient en deux lignes sur un ordinateur. */
-function headingFor(phase: EnvelopePhase, asked: boolean, t: OpenMessages): { key: string; lead: string; soft: string } {
+function headingFor(phase: EnvelopePhase, source: Source, t: OpenMessages): { key: string; lead: string; soft: string } {
   const { headings } = t;
   switch (phase.name) {
     case "sealed":
     case "opening":
-      return { key: "scelle", ...(asked ? headings.answer : headings.sealed) };
+      return { key: "scelle", ...(source === "sent" ? headings.sealed : headings.answer) };
     case "text":
       return { key: "texte", lead: headings.text, soft: phase.erased ? headings.erased : headings.toErase };
     case "file-downloading":
       return { key: "arrive", ...headings.downloading };
     case "file-failed":
-      return { key: "coupe", ...headings.failed };
+      return { key: phase.why, ...(phase.why === "no-room" ? headings.noRoom : headings.failed) };
     case "file-ready":
       return { key: "pret", lead: headings.ready, soft: phase.erased ? headings.erased : headings.toErase };
     default: {
-      const { lead, soft } = t.end(phase);
+      const { lead, soft } = endOf(phase, source, t);
       return { key: "reason" in phase ? phase.reason : phase.name, lead, soft };
     }
   }
@@ -77,10 +82,10 @@ function headingFor(phase: EnvelopePhase, asked: boolean, t: OpenMessages): { ke
  * restent en place et changent de contenu, pour qu'on voie le secret s'ouvrir là où il
  * était scellé ; et s'il n'y a plus rien à ouvrir, c'est là aussi qu'on dit pourquoi.
  */
-export function Envelope({ store, state, asked, firstView }: { store: OpenStore; state: OpenState; asked: boolean; firstView: boolean }) {
+export function Envelope({ store, state, source, firstView }: { store: OpenStore; state: OpenState; source: Source; firstView: boolean }) {
   const phase = state.phase as EnvelopePhase;
   const t = useMessages(openMessages);
-  const heading = headingFor(phase, asked, t);
+  const heading = headingFor(phase, source, t);
   const step = STEPS[phase.name];
   const formId = useId();
   const secretRef = useRef<HTMLParagraphElement>(null);
@@ -117,7 +122,7 @@ export function Envelope({ store, state, asked, firstView }: { store: OpenStore;
                 onLineRefused={() => setOutcome("refused")}
               />
             ) : isEnd(phase) ? (
-              <EndPanel body={t.end(phase).body} />
+              <EndPanel body={endOf(phase, source, t).body} />
             ) : (
               <FilePanel phase={phase as FilePhase} info={state.info} />
             )}
@@ -130,21 +135,46 @@ export function Envelope({ store, state, asked, firstView }: { store: OpenStore;
           {isEnd(phase) ? (
             // La marge du bas laisse voir le contour du bouton pendant que la hauteur s'ajuste.
             <div className="mt-6 pb-1">
-              <ButtonLink href={projectConfig.paths.open} {...IN_PLACE} variant="secondary" size="lg" iconEnd="arrow-right" className="max-sm:w-full">
-                {t.discover}
-              </ButtonLink>
+              <EndLink asked={source !== "sent"} />
             </div>
           ) : (
-            <Footer store={store} state={state} phase={phase} formId={formId} secretRef={secretRef} outcome={outcome} setOutcome={setOutcome} />
+            <Footer
+              store={store}
+              state={state}
+              source={source}
+              phase={phase}
+              formId={formId}
+              secretRef={secretRef}
+              outcome={outcome}
+              setOutcome={setOutcome}
+            />
           )}
         </Crossfade>
       </AutoHeight>
 
       {/* Le temps de décider d'ouvrir : une fois le secret ouvert, la question ne se pose plus. */}
       <Collapse open={step === "scelle"}>
-        <LinkHelp asked={asked} />
+        <LinkHelp asked={source !== "sent"} />
       </Collapse>
     </section>
+  );
+}
+
+/** Il n'y a plus rien à ouvrir : qui attendait une réponse peut refaire sa demande, les autres découvrir le service. */
+function EndLink({ asked }: { asked: boolean }) {
+  const locale = useLocale();
+  const t = useMessages(openMessages);
+  return (
+    <ButtonLink
+      href={asked ? projectConfig.pages.request[locale].path : projectConfig.paths.open}
+      {...IN_PLACE}
+      variant="secondary"
+      size="lg"
+      iconEnd="arrow-right"
+      className="max-sm:w-full"
+    >
+      {asked ? t.anotherRequest : t.discover}
+    </ButtonLink>
   );
 }
 
@@ -153,6 +183,7 @@ type Outcome = "done" | "shared" | "refused";
 interface FooterProps {
   store: OpenStore;
   state: OpenState;
+  source: Source;
   phase: Exclude<EnvelopePhase, EndPhase>;
   formId: string;
   secretRef: RefObject<HTMLParagraphElement | null>;
@@ -161,7 +192,7 @@ interface FooterProps {
 }
 
 /** Le bouton de l'étape, et la phrase à lire avant de le presser. */
-function Footer({ store, state, phase, formId, secretRef, outcome, setOutcome }: FooterProps) {
+function Footer({ store, state, source, phase, formId, secretRef, outcome, setOutcome }: FooterProps) {
   const t = useMessages(openMessages);
   const step = STEPS[phase.name];
   // Un fichier reçu mais pas encore enregistré serait perdu pour de bon.
@@ -177,13 +208,13 @@ function Footer({ store, state, phase, formId, secretRef, outcome, setOutcome }:
     case "opening": {
       const inApp = state.info?.kind === "file" ? inAppBrowser(navigator.userAgent) : null;
       if (inApp !== null) {
-        note = t.sealed.inApp(inApp);
+        note = t.sealed.inApp(inApp, source);
         noteIcon = "alert";
       } else {
-        note = state.info?.kind === "file" ? t.sealed.whereFile : t.sealed.whereText;
+        note = t.sealed.where(state.info?.kind ?? "text", source);
       }
       if (phase.name === "sealed" && phase.problem !== null && !aboutPassphrase(phase.problem)) {
-        error = t.sealed.serviceProblem(phase.problem, state.info?.expiresAt ?? null);
+        error = phase.problem === "no-room" ? t.sealed.noRoom(source) : t.sealed.serviceProblem(phase.problem, state.info?.expiresAt ?? null, state.lostTry);
       }
       action = (
         <Button
@@ -230,7 +261,7 @@ function Footer({ store, state, phase, formId, secretRef, outcome, setOutcome }:
     }
     case "file-failed":
       note = "";
-      error = t.file.failed(phase.size);
+      error = phase.why === "no-room" ? t.file.noRoom(phase.size, source) : t.file.failed(phase.size);
       actionId = "reessayer";
       action = (
         <Button size="lg" icon="retry" onClick={() => void store.retryDownload()} className={BAR_ACTION}>

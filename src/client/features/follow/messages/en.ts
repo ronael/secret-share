@@ -3,7 +3,7 @@ import { nextUtcDay } from "../../../../shared/day";
 import type { Format } from "../../../i18n/format";
 import type { FollowMessages } from "./fr";
 
-/** Following a secret you created, in English. */
+/** Following a secret you sent, in English. */
 export function followEn(f: Format): FollowMessages {
   const { limits } = projectConfig;
   return {
@@ -11,7 +11,7 @@ export function followEn(f: Format): FollowMessages {
     sent: { lead: "Your answer was sent.", soft: "You're all done." },
     waiting: {
       lead: "Not opened yet.",
-      soft: "The link still works.",
+      soft: "The secret is still waiting.",
       label(info) {
         if (info.kind === "text") return "Encrypted text";
         return info.approxBytes < 1_000_000 ? "Encrypted file" : `Encrypted file, about ${f.size(info.approxBytes)}`;
@@ -30,34 +30,34 @@ export function followEn(f: Format): FollowMessages {
         case "server":
           return "The service is having a problem. Try again in a moment.";
         case "throttled":
-          return "There's too much traffic from your connection. Try again in a minute.";
+          return "This site has had too many visits from your internet connection in a short time. Wait a minute, then try again.";
         case "blocked":
-          return "The service blocked your connection. Try again in a moment, or from another one.";
+          return "This site is blocking visits from your internet connection, to protect itself from abuse. Try again later, or from a different connection.";
         case "quota":
-          return `The service has reached its daily limit. Come back ${f.deadline(nextUtcDay(Date.now()))}.`;
+          return `The service has had too many visits today. It reopens ${f.deadline(nextUtcDay(Date.now()))}.`;
         case "refused":
           return "The server doesn't recognize this status link. Nothing was erased.";
       }
     },
     keepLink: {
       title: "To come back here",
-      body: "Keep this status link to yourself. It lets you erase the secret, but not read it.",
+      body: "To see later whether the secret was opened, or to erase it, keep this status link. Don't give it to anyone.",
       copy: "Copy the status link",
       copied: "Copied",
       copiedAnnouncement: "Status link copied.",
-      copyRefused: "Couldn't copy the link. It's selected below, so you can copy it yourself.",
+      copyRefused: "Couldn't copy the link. It's shown below, already selected. To copy it, press and hold it, or press Ctrl\u00a0+\u00a0C (Command\u00a0+\u00a0C on a Mac).",
     },
     withdraw: {
       title: "Sent to the wrong person?",
       body: "As long as nobody has opened the secret, you can erase it.",
       action: "Erase the secret",
       confirmTitle: "Erase it for good?",
-      confirmBody: "Nobody will be able to open the link you sent.",
+      confirmBody: "Nobody will be able to open this secret.",
       confirm: "Yes, erase it",
       keep: "Keep it",
       busy: "Erasing…",
     },
-    another: "Create another secret",
+    another: "Send another secret",
     end(phase) {
       if (phase.name === "damaged") {
         return {
@@ -71,7 +71,7 @@ export function followEn(f: Format): FollowMessages {
         case "unreceived":
           return {
             lead: "Your secret was opened.",
-            soft: "Its link no longer works.",
+            soft: "It opens only once.",
             body: "We don't know who opened it. Ask the person you sent it to if it was them. If it wasn't, change the password or code right away.",
           };
         case "expired":
@@ -84,19 +84,19 @@ export function followEn(f: Format): FollowMessages {
           return {
             lead: "Your secret was erased",
             soft: "before anyone read it.",
-            body: `We erase a secret after ${limits.openAttempts}\u00a0wrong passphrases, or when someone reports it to us. Ask the person you sent it to if those attempts were theirs. If not, someone else may have had the link.`,
+            body: `Either someone tried to open it ${limits.openAttempts}\u00a0times without success, for example with the wrong passphrase, or the link was reported to us. Ask the person you sent it to if those attempts were theirs. If not, someone else may have had the link.`,
           };
         case "withdrawn":
           return {
-            lead: "The link no longer works.",
-            soft: "Nobody opened it.",
-            body: "We're erasing the secret. If someone tries the link, the page will tell them you withdrew it.",
+            lead: "Your secret can't be opened",
+            soft: "by anyone anymore.",
+            body: "Nobody had opened it. We're erasing it from our servers. If someone tries to open it, the page will tell them you erased it.",
           };
         case "unknown":
           return {
             lead: "There's no record left",
             soft: "of this secret.",
-            body: `We keep a note of what happened to a secret, without its content, for ${f.duration(limits.tombstoneSeconds)}. This one was opened, expired or was erased longer ago than that.`,
+            body: `It was opened, expired or was erased more than ${f.duration(limits.tombstoneSeconds)} ago. After that, we keep no record of it.`,
           };
       }
     },

@@ -22,11 +22,13 @@ import {
   newSecretId,
   type OpenResponse,
   type ReceivedResponse,
+  type ServiceResponse,
   type StartedFileResponse,
   type StatusResponse,
 } from "../shared/protocol";
 import { assetCacheControl, PAGE_CACHE_CONTROL } from "../shared/security-headers";
 import { AccessKeyCache, verifyAccessJwt } from "./access";
+import { Availability } from "./availability";
 import type { DailyBudget, DailyLimits, DailyTerms } from "./daily-budget";
 import {
   binaryField,
@@ -71,6 +73,11 @@ export interface WorkerOptions {
   readonly creation: "public" | "private";
   /** Plafond de tout le service, par jour : voir `projectConfig.limits.daily`. */
   readonly daily: DailyLimits;
+}
+
+/** Ses réglages, et ce qu'il retient d'une requête à l'autre. */
+interface Assembled extends WorkerOptions {
+  readonly availability: Availability;
 }
 
 /** Le compteur du jour, et ce que cette connexion peut y prendre. */
@@ -292,7 +299,7 @@ async function create(request: Request, url: URL, env: WorkerEnv, options: Worke
   return uploadPart(request, env, targetId(request), Number(part), (await today()).terms);
 }
 
-async function route(request: Request, url: URL, env: WorkerEnv, options: WorkerOptions): Promise<Response> {
+async function route(request: Request, url: URL, env: WorkerEnv, options: Assembled): Promise<Response> {
   const { pathname } = url;
   const { method } = request;
 
@@ -300,6 +307,8 @@ async function route(request: Request, url: URL, env: WorkerEnv, options: Worker
     if (method !== "GET" && !isSameOrigin(request, url)) throw new HttpError("forbidden");
     if (pathname.startsWith("/api/new/")) return create(request, url, env, options);
     switch (`${method} ${pathname}`) {
+      case `GET ${apiPaths.service}`:
+        return jsonResponse({ state: await options.availability.state(env) } satisfies ServiceResponse);
       case `GET ${apiPaths.status}`:
         return secretStatus(env, targetId(request));
       case `POST ${apiPaths.open}`:
@@ -370,12 +379,13 @@ async function countFailure(env: Env, action: FailedAction): Promise<void> {
 
 /** Le Worker, pour un mode de création donné ; les tests essaient les deux. */
 export function createWorker(options: WorkerOptions) {
+  const assembled: Assembled = { ...options, availability: new Availability(options.daily) };
   return {
     async fetch(request: Request, env: WorkerEnv, ctx: ExecutionContext): Promise<Response> {
       const url = new URL(request.url);
       if (url.protocol === "http:" && !isLocal(url)) return secured(inHttps(url), url);
       try {
-        return secured(await route(request, url, env, options), url);
+        return secured(await route(request, url, env, assembled), url);
       } catch (error) {
         if (error instanceof HttpError) return secured(errorResponse(error.code, error.extra), url);
         const action = actionOf(url.pathname);

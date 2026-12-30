@@ -46,6 +46,10 @@ export class HttpSecretFetcher implements SecretFetcher {
         received += result.value.byteLength;
         await onChunk(result.value);
       }
+    } catch (error) {
+      // Rien ne lira la suite : inutile de la faire venir.
+      void reader.cancel().catch(() => undefined);
+      throw error;
     } finally {
       reader.releaseLock();
     }

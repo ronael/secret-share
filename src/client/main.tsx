@@ -12,6 +12,7 @@ import {
   parseRequestFragment,
 } from "../crypto";
 import { type PageName, projectConfig, publicPages } from "../project/config/index";
+import { hasRoomFor } from "../shared/blob-room";
 import { newReaderToken } from "../shared/protocol";
 import type { Route } from "./app/App";
 import { type KeptLink, type KeptReader, type KeptRequest, readArrival } from "./app/arrival";
@@ -40,6 +41,8 @@ import { createSealPreview } from "./features/landing/usecases/seal-preview";
 import { HttpSecretFetcher } from "./features/open/adapters/http-fetcher";
 import { createOpenStore } from "./features/open/store";
 import { createUnsealer, peekSecret } from "./features/open/usecases/open-secret";
+import { HttpServiceDesk } from "./features/service/adapters/http-service-desk";
+import { createServiceStore } from "./features/service/store";
 import { createFormat } from "./i18n/format";
 import { arrivalLocale, isLocale, type Locale, regionalTag } from "./i18n/locale";
 
@@ -123,6 +126,9 @@ const passkeys = new BrowserPasskeys(() => {
   return askMessages[language](format).ways.passkey.name(format.fullDate(Date.now()));
 });
 
+/** Le voyant de l'accueil et du pied de page. Il ne demande rien tant qu'il n'est pas à l'écran. */
+const service = createServiceStore(new HttpServiceDesk());
+
 // --- Les écrans d'un lien ----------------------------------------------------
 
 /** Un secret à ouvrir. `state` : ce que l'onglet en savait déjà, s'il est rechargé. */
@@ -144,7 +150,13 @@ function openSecret(fragment: string, state: Omit<KeptLink, "link">): Route {
       return unseal(passphrase);
     },
     link.hasPassphrase,
-    { peek: () => peekSecret(fetcher, link), resumed: tried },
+    {
+      peek: () => peekSecret(fetcher, link),
+      resumed: tried,
+      // Seuls Chrome et les navigateurs bâtis sur lui limitent cette place à une part de la mémoire de l'appareil ; ce
+      // sont aussi les seuls à dire quelle mémoire il a. Ailleurs, l'essai en occuperait pour rien.
+      hasRoom: "deviceMemory" in navigator ? hasRoomFor : null,
+    },
   );
   // Une fin (déjà ouvert, expiré, refusé) n'a plus rien à reprendre.
   store.subscribe(({ phase }) => {
@@ -245,7 +257,12 @@ function answerRequest(fragment: string): Route {
 /** Un secret à écrire. `imposed` : ce que la personne n'a pas à choisir. */
 function newSecret(imposed: { ttlSeconds?: number; passphrase?: null } = {}) {
   const uploader = new HttpSecretUploader();
-  return createCreateStore((content, options) => createSecret(uploader, content, { ...options, ...imposed, origin, archiveName }));
+  const store = createCreateStore((content, options) => createSecret(uploader, content, { ...options, ...imposed, origin, archiveName }));
+  store.subscribe(({ phase }, before) => {
+    // Le voyant ne reste pas vert à côté d'une erreur : il redemande.
+    if (before.phase.name === "working" && phase.name === "editing" && phase.problem !== null) void service.doubt();
+  });
+  return store;
 }
 
 // --- Les pages ---------------------------------------------------------------
@@ -320,4 +337,4 @@ routes.subscribe((route) => moveTo(pageOf(route)));
 
 const container = document.getElementById("app");
 if (container === null) throw new Error("Élément #app introuvable");
-mount(container, { routes, locale, preferred });
+mount(container, { routes, service, locale, preferred });

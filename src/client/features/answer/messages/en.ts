@@ -15,30 +15,30 @@ export function answerEn(f: Format): AnswerMessages {
       case "server":
         return "The service is having a problem. Try again in a moment.";
       case "throttled":
-        return "There's too much traffic from your connection. Try again in a minute.";
+        return "This site has had too many visits from your internet connection in a short time. Wait a minute, then try again.";
       case "blocked":
-        return "The service blocked your connection. Try again in a moment, or from another one.";
+        return "This site is blocking visits from your internet connection, to protect itself from abuse. Try again later, or from a different connection.";
       case "quota":
-        return `The service has reached its daily limit. Come back ${f.deadline(nextUtcDay(Date.now()))}.`;
+        return `The service has had too many visits today. It reopens ${f.deadline(nextUtcDay(Date.now()))}.`;
       case "refused":
-        return "The server doesn't recognize this link.";
+        return "The server doesn't recognize this link. Open it again from the original message.";
     }
   };
   const spent =
     "There were too many attempts, and your passphrase no longer works. You can still use your private link, or your passkey if you added one. Without either, create a new request.";
   return {
     checking: "Checking…",
-    writing: { title: "Someone is asking you for a secret", lead: "Someone is asking you", soft: "for a secret." },
+    writing: { title: "Someone is asking you for a password or a file", lead: "Someone is asking you", soft: "for a password or a file." },
     caution: {
       title: "Do you know the person who sent you this link?",
-      body: "We don't know who they are. If you're not sure, call them at a number you already had. A bank, a government agency or a delivery company will never ask you for a password this way. And never share a code you got by text.",
+      body: "We don't know who they are. If you're not sure, call them at a number you already have. A bank, a government agency or a delivery company will never ask you for a password this way. And never share a code you got by text.",
     },
     unreachable: { lead: "We can't check", soft: "right now.", retry: "Try again" },
     problem: watched,
     undelivered: {
-      lead: "It may not have arrived.",
+      lead: "Sending may have failed.",
       soft: "You can try again.",
-      label: "Encrypted secret, ready to go again",
+      label: "Encrypted secret, ready to send again",
       retry: "Try again",
       retrying: "Sending…",
       problem(problem) {
@@ -48,11 +48,11 @@ export function answerEn(f: Format): AnswerMessages {
           case "server":
             return "The service is having a problem. Try again in a moment without closing this page. Your secret isn't lost.";
           case "throttled":
-            return "There's too much traffic from your connection. Try again in a minute, without closing this page.";
+            return "This site has had too many visits from your internet connection in a short time. Wait a minute, then try again without closing this page.";
           case "blocked":
-            return "The service refused to send it. Try again in a moment, without closing this page.";
+            return "This site is blocking visits from your internet connection, to protect itself from abuse. Try again later, without closing this page.";
           case "quota":
-            return `The service has reached its daily limit. Keep this page open, and try again ${f.deadline(nextUtcDay(Date.now()))}.`;
+            return `The service has had too many visits today. It reopens ${f.deadline(nextUtcDay(Date.now()))}. Keep this page open, and try again then.`;
           case "refused":
             return "The server doesn't recognize this link. Ask the person who sent it for a new one.";
         }
@@ -60,12 +60,12 @@ export function answerEn(f: Format): AnswerMessages {
     },
     own: {
       waiting: {
-        question: "Is this your request?",
-        body: "Nobody has answered yet. Get back to your request with your passkey, or with the passphrase you chose.",
+        question: "Did you create this request?",
+        body: "Nobody has answered yet. You can reopen your request here.",
       },
       answered: {
-        question: "Is this your request?",
-        body: "Open the answer with your passkey or your passphrase.",
+        question: "Did you create this request?",
+        body: "You can open the answer here, if nobody has opened it yet.",
       },
       spent,
       elsewhere: "This browser can't use your passkey. Open this link in another one, such as Safari or Chrome.",
@@ -78,9 +78,9 @@ export function answerEn(f: Format): AnswerMessages {
       problem(problem) {
         switch (problem.name) {
           case "cancelled":
-            return "Nothing was opened. Try again whenever you like.";
+            return "Nothing was opened. Try again on a device that has your passkey.";
           case "unsupported":
-            return "This device doesn't allow it. Try from another one, or with your private link.";
+            return "This browser can't use a passkey here. Try another one, or use your private link.";
           case "other-passkey":
             return "This passkey doesn't belong to this request. Try another one.";
           case "wrong-passphrase":
@@ -104,36 +104,42 @@ export function answerEn(f: Format): AnswerMessages {
           return {
             lead: "This link isn't safe.",
             soft: "Nothing was sent.",
-            body: "This link doesn't match the request we have on record. Someone else could have read your answer. Tell the person who sent it to you, and ask them for a new one.",
+            body: "It doesn't match the request we have on record. If you had answered, someone else could have read your answer. Tell the person who sent it to you, and ask them for a new link.",
           };
         case "closed":
           break;
       }
-      const lost = phase.lost ? "Your secret wasn't sent. " : "";
+      const lost = phase.lost ? "Your secret wasn't delivered. " : "";
       switch (phase.reason) {
         case "answered":
           return {
             lead: "This link has been used",
             soft: "to send an answer.",
-            body: `${lost}If that answer isn't yours, someone answered in your place. Tell the person who sent you this link, and ask them for a new one.`,
+            body: phase.lost
+              ? "Your secret wasn't delivered, because an answer had already arrived. If it isn't yours, tell the person who sent you this link, and ask them for a new one."
+              : "If you were the one asked to answer and you haven't, someone answered in your place. Tell the person who sent you this link, and ask them for a new one.",
           };
-        case "cancelled":
+        case "cancelled": {
+          const answered = phase.lost
+            ? ""
+            : " If you had already answered, change the password you sent, and erase your answer with your status link if nobody has opened it yet.";
           return {
             lead: "The request is canceled.",
-            soft: "You can close this tab.",
-            body: `${lost}The person who sent you this link canceled it, or we erased it after a report. If you don't know this person, don't answer any other link from them.`,
+            soft: "Nobody can answer it now.",
+            body: `${lost}The person who sent you this link canceled their request, or we erased it because someone reported it to us. If you don't know this person, don't open anything else from them.${answered}`,
           };
+        }
         case "expired":
           return {
-            lead: "It's too late",
-            soft: "to answer.",
-            body: `${lost}The request stayed open for ${life}. If the person who sent you this link still needs this secret, ask them for a new link.`,
+            lead: "This request is closed.",
+            soft: "Nobody can answer it now.",
+            body: `${lost}A request stays open for ${life}, or until the first answer. If the person who sent you this link still needs your answer, ask them for a new link.`,
           };
         case "unknown":
           return {
             lead: "There's no record left",
             soft: "of this request.",
-            body: `${lost}It ended a long time ago. If the person who sent you this link still needs this secret, ask them for a new link.`,
+            body: `${lost}This request ended a long time ago. If the person who sent you this link still needs your answer, ask them for a new link.`,
           };
       }
     },

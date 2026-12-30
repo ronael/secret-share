@@ -60,7 +60,7 @@ export function terminalFr(f: Format) {
       "    waiting    attend toujours         expired    a expiré",
       "    opened     secret ouvert           answered   demande qui a sa réponse",
       "    attempts   trop d'essais           cancelled  demande annulée",
-      "    withdrawn  secret retiré           unknown    aucune trace",
+      "    withdrawn  secret effacé           unknown    aucune trace",
       "",
       "Pour les scripts",
       row(env.passphrase, "la phrase de passe, au lieu de la demander"),

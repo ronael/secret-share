@@ -72,7 +72,7 @@ Some agents cannot leave a command running. They can run `readonce request`, giv
 | 2 | the command is mistyped, or something is missing |
 | 3 | the link was already used: someone opened the secret, or answered the request |
 | 4 | the secret or the request expired |
-| 5 | the secret was erased before being read, by its sender or after five wrong passphrases, or the request was cancelled |
+| 5 | the secret was erased before being read, by its sender or after five failed attempts, or the request was cancelled |
 | 6 | the link or its content is damaged, or the link leads nowhere |
 | 7 | the passphrase is wrong, or missing |
 | 8 | the server is not responding, or is down |
@@ -81,7 +81,7 @@ Some agents cannot leave a command running. They can run `readonce request`, giv
 | 11 | nobody has answered the request yet |
 | 130 | interrupted with Ctrl+C |
 
-`readonce status` always ends with 0 when the server answered, and prints one word: `waiting`, `opened`, `expired`, `attempts` (erased after too many tries), `withdrawn` or `unknown`. For a request, it is `waiting`, `answered`, `cancelled`, `expired` or `unknown`.
+`readonce status` always ends with 0 when the server answered, and prints one word: `waiting`, `opened`, `expired`, `attempts` (erased after too many tries), `withdrawn` (erased by the sender) or `unknown`. For a request, it is `waiting`, `answered`, `cancelled`, `expired` or `unknown`.
 
 A secret is a text or a file, whichever its sender chose. Without `-o`, standard output receives the text, or else the name of the file saved in the current folder. In a script, give `-o -` to get the content either way, or `-o path` to write it there.
 

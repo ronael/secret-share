@@ -19,8 +19,8 @@ import { DurableObject } from "cloudflare:workers";
 import { projectConfig } from "../project/config/index";
 import { type Countries, type DayTotals, type Ending, type FailedAction, failedActions, type Failures, NO_ENDINGS, NO_FAILURES, secretsAndRequests } from "../shared/daily-totals";
 import { DAY_MS, nextUtcDay } from "../shared/day";
-import { PART_BYTES } from "../shared/layout";
-import type { ErrorCode } from "../shared/protocol";
+import { FILE_CIPHERTEXT_MAX_BYTES, PART_BYTES } from "../shared/layout";
+import type { ErrorCode, ServiceState } from "../shared/protocol";
 import { LINE_NUMBERS } from "./line";
 
 export interface DailyLimits {
@@ -84,6 +84,11 @@ export function countedBytes(bytes: number): number {
   return bytes + Math.max(0, projectConfig.limits.countedPartMinBytes - lastPart);
 }
 
+/** Reste-t-il de la place aujourd'hui pour un secret de plus, de tant d'octets (0 pour un texte) ? */
+function hasRoom(used: DailyUsage, limits: DailyLimits, bytes: number): boolean {
+  return secretsAndRequests(used) + 1 <= limits.creations && used.bytes + countedBytes(bytes) <= limits.bytes;
+}
+
 /** La journée, avec ceci en plus : dans son total, puis dans la part des contrôles automatiques, ou dans celle du pays d'où un visiteur l'a créé. */
 function withMore(used: DayRecord, more: Partial<DailyUsage>, { check = false, country }: DailyTerms): DayRecord {
   const plus = (to: DailyUsage): DailyUsage => ({
@@ -124,7 +129,7 @@ export class DailyBudget extends DurableObject<Env> {
    */
   async reserve(announcedBytes: number, terms: DailyTerms): Promise<true | DailyRefusal> {
     const used = this.usage();
-    if (secretsAndRequests(used) + 1 > terms.creations || used.bytes + countedBytes(announcedBytes) > terms.bytes) return "daily-limit";
+    if (!hasRoom(used, terms, announcedBytes)) return "daily-limit";
     return this.take(withMore(used, { creations: 1 }, terms), terms.line, lineShare(used, terms, announcedBytes > 0));
   }
 
@@ -173,6 +178,14 @@ export class DailyBudget extends DurableObject<Env> {
     this.unsaved = { ...failures, [action]: failures[action] + 1 };
     await this.save(FAILURES_KEY, this.unsaved);
     this.unsaved = null;
+  }
+
+  /** Ce que la journée peut encore recevoir, sans dire combien. Lire n'écrit rien. */
+  async serviceState(limits: DailyLimits): Promise<ServiceState> {
+    const used = this.usage();
+    if (!hasRoom(used, limits, 0)) return "full";
+    // Le plus gros fichier permis doit encore passer : sinon, on ne peut plus dire que tout passe.
+    return hasRoom(used, limits, FILE_CIPHERTEXT_MAX_BYTES) ? "ready" : "limited";
   }
 
   /** Les totaux du jour ; null si rien n'y a été compté. Lire n'écrit rien. */

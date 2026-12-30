@@ -19,13 +19,13 @@ export function answerFr(f: Format) {
       case "server":
         return "Le service a un problème. Réessayez dans un moment.";
       case "throttled":
-        return "Il y a trop de trafic depuis votre connexion. Réessayez dans une minute.";
+        return "Ce site a reçu trop de visites depuis votre connexion internet en peu de temps. Attendez une minute, puis réessayez.";
       case "blocked":
-        return "Le service a bloqué votre connexion. Réessayez dans un moment, ou depuis une autre.";
+        return "Ce site bloque en ce moment les visites depuis votre connexion internet, pour se protéger des abus. Réessayez plus tard, ou depuis une autre connexion.";
       case "quota":
-        return `Le service a atteint sa limite du jour. Revenez ${f.deadline(nextUtcDay(Date.now()))}.`;
+        return `Le service a reçu trop de visites aujourd'hui. Il rouvre ${f.deadline(nextUtcDay(Date.now()))}.`;
       case "refused":
-        return "Le serveur ne reconnaît pas ce lien.";
+        return "Le serveur ne reconnaît pas ce lien. Rouvrez-\u2060le depuis le message d'origine.";
     }
   };
   const spent =
@@ -34,7 +34,7 @@ export function answerFr(f: Format) {
     /** La réponse du serveur tarde. */
     checking: "Vérification…",
     /** Une seule phrase, coupée en deux lignes : la question « qui demande ? » vient juste en dessous. */
-    writing: { title: "On vous demande un secret", lead: "On vous demande", soft: "un secret." },
+    writing: { title: "On vous demande un fichier ou un mot de passe", lead: "On vous demande un fichier", soft: "ou un mot de passe." },
     caution: {
       title: "Connaissez-vous la personne qui vous a envoyé ce lien\u00a0?",
       // « que vous aviez déjà » : le numéro écrit dans le message est peut-être celui d'un escroc.
@@ -45,10 +45,10 @@ export function answerFr(f: Format) {
     problem: watched,
     /** La réponse est peut-être arrivée quand même : seule la confirmation s'est perdue. */
     undelivered: {
-      lead: "L'envoi a pu échouer.",
+      lead: "L'envoi a peut-\u2060être échoué.",
       soft: "Vous pouvez réessayer.",
       /** Dans le pli, au-dessus du cachet. */
-      label: "Secret chiffré, prêt à repartir",
+      label: "Secret chiffré, prêt à être renvoyé",
       retry: "Réessayer",
       retrying: "Envoi…",
       problem(problem: WatchProblem): string {
@@ -58,11 +58,11 @@ export function answerFr(f: Format) {
           case "server":
             return "Le service a un problème. Réessayez dans un moment sans fermer cette page, votre secret n'est pas perdu.";
           case "throttled":
-            return "Il y a trop de trafic depuis votre connexion. Réessayez dans une minute, sans fermer cette page.";
+            return "Ce site a reçu trop de visites depuis votre connexion internet en peu de temps. Attendez une minute, puis réessayez sans fermer cette page.";
           case "blocked":
-            return "Le service a refusé cet envoi. Réessayez dans un moment, sans fermer cette page.";
+            return "Ce site bloque en ce moment les visites depuis votre connexion internet, pour se protéger des abus. Réessayez plus tard, sans fermer cette page.";
           case "quota":
-            return `Le service a atteint sa limite du jour. Gardez cette page ouverte, et réessayez ${f.deadline(nextUtcDay(Date.now()))}.`;
+            return `Le service a reçu trop de visites aujourd'hui. Il rouvre ${f.deadline(nextUtcDay(Date.now()))}. Gardez cette page ouverte, et réessayez à ce moment-\u2060là.`;
           case "refused":
             return "Le serveur ne reconnaît pas ce lien. Demandez-\u2060en un nouveau à la personne qui vous l'a envoyé.";
         }
@@ -70,14 +70,15 @@ export function answerFr(f: Format) {
     },
     /** La personne qui a fait la demande rouvre le lien qu'elle a envoyé : elle peut la retrouver. */
     own: {
-      /** Tant que personne n'a répondu : la page sert d'abord à qui l'on demande. */
+      /** Tant que personne n'a répondu : la page sert d'abord à qui l'on demande. Les moyens s'affichent dessous, on ne les nomme pas ici : il n'y en a parfois qu'un. */
       waiting: {
         question: "C'est vous qui avez fait cette demande\u00a0?",
-        body: "Personne n'a encore répondu. Retrouvez votre demande avec votre passkey, ou avec la phrase de passe que vous avez choisie.",
+        body: "Personne n'a encore répondu. Vous pouvez rouvrir votre demande ici.",
       },
       answered: {
         question: "C'est vous qui avez fait cette demande\u00a0?",
-        body: "Ouvrez la réponse avec votre passkey ou votre phrase de passe.",
+        // La demande reste « répondue » même une fois sa réponse lue : la page ne sait pas s'il reste quelque chose à ouvrir.
+        body: "Vous pouvez ouvrir la réponse ici, si personne ne l'a encore ouverte.",
       },
       /** À la place de `body` : la phrase n'ouvre plus rien. */
       spent,
@@ -92,9 +93,9 @@ export function answerFr(f: Format) {
       problem(problem: ClaimProblem): string {
         switch (problem.name) {
           case "cancelled":
-            return "Rien n'a été ouvert. Réessayez quand vous voulez.";
+            return "Rien n'a été ouvert. Réessayez sur un appareil où se trouve votre passkey.";
           case "unsupported":
-            return "Cet appareil ne le permet pas. Essayez depuis un autre, ou avec votre lien privé.";
+            return "Ce navigateur ne permet pas d'utiliser une passkey ici. Essayez dans un autre, ou avec votre lien privé.";
           case "other-passkey":
             return "Cette passkey n'est pas celle de cette demande. Essayez avec une autre.";
           case "wrong-passphrase":
@@ -119,37 +120,46 @@ export function answerFr(f: Format) {
           return {
             lead: "Ce lien n'est pas sûr.",
             soft: "Rien n'a été envoyé.",
-            body: "Ce lien ne correspond pas à la demande enregistrée chez nous. Quelqu'un d'autre aurait pu lire votre réponse. Prévenez la personne qui vous l'a envoyé, et demandez-\u2060lui-\u2060en un nouveau.",
+            body: "Il ne correspond pas à la demande enregistrée chez nous. Si vous aviez répondu, quelqu'un d'autre aurait pu lire votre réponse. Prévenez la personne qui vous l'a envoyé, et demandez-\u2060lui un nouveau lien.",
           };
         case "closed":
           break;
       }
-      const lost = phase.lost ? "Votre secret n'est pas parti. " : "";
+      const lost = phase.lost ? "Votre secret n'a pas été transmis. " : "";
       switch (phase.reason) {
         case "answered":
           return {
             lead: "Ce lien a déjà servi",
             soft: "à envoyer une réponse.",
-            body: `${lost}Si cette réponse n'est pas de vous, quelqu'un a répondu à votre place. Prévenez la personne qui vous a envoyé ce lien, et demandez-\u2060lui-\u2060en un nouveau.`,
+            // Lu aussi par qui a fait la demande, et revient par ce lien : cette réponse n'est pas de lui, et tout va bien.
+            body: phase.lost
+              ? "Votre secret n'a pas été transmis, car une réponse était déjà arrivée. Si elle n'est pas de vous, prévenez la personne qui vous a envoyé ce lien, et demandez-\u2060lui un nouveau lien."
+              : "Si c'était à vous de répondre et que vous ne l'avez pas fait, quelqu'un a répondu à votre place. Prévenez la personne qui vous a envoyé ce lien, et demandez-\u2060lui un nouveau lien.",
           };
-        case "cancelled":
+        case "cancelled": {
+          // Une demande qui a sa réponse ne s'annule plus que sur signalement : ce qu'on y a répondu est peut-être chez un escroc.
+          const answered = phase.lost
+            ? ""
+            : " Si vous lui aviez déjà répondu, changez le mot de passe que vous aviez envoyé, et effacez votre réponse avec votre lien de suivi si personne ne l'a encore ouverte.";
           return {
             lead: "Demande annulée.",
-            soft: "Vous n'avez rien à faire.",
-            // Un lien signalé s'annule aussi : il ne faut pas renvoyer vers un escroc qui l'aurait envoyé.
-            body: `${lost}La personne qui vous a envoyé ce lien l'a annulée, ou nous l'avons effacée après un signalement. Si vous ne connaissez pas cette personne, ne répondez à aucun autre lien de sa part.`,
+            soft: "On ne peut plus y répondre.",
+            // De même, on ne renvoie pas vers la personne qui a envoyé ce lien.
+            body: `${lost}La personne qui vous a envoyé ce lien a annulé sa demande, ou nous l'avons effacée parce que quelqu'un nous l'a signalée. Si vous ne connaissez pas cette personne, n'ouvrez plus rien de sa part.${answered}`,
           };
+        }
         case "expired":
           return {
-            lead: "Il est trop tard",
-            soft: "pour répondre.",
-            body: `${lost}La demande est restée ouverte ${life}. Si la personne qui vous a envoyé ce lien attend toujours ce secret, demandez-\u2060lui un nouveau lien.`,
+            // Elle a pu se fermer plus tôt, par une réponse qui a expiré depuis : on ne dit pas qu'elle est restée ouverte tout ce temps.
+            lead: "Cette demande est fermée.",
+            soft: "On ne peut plus y répondre.",
+            body: `${lost}Une demande reste ouverte ${life}, ou jusqu'à la première réponse. Si la personne qui vous a envoyé ce lien attend toujours votre réponse, demandez-\u2060lui un nouveau lien.`,
           };
         case "unknown":
           return {
             lead: "Il ne reste aucune trace",
             soft: "de cette demande.",
-            body: `${lost}Elle est terminée depuis longtemps. Si la personne qui vous a envoyé ce lien attend toujours ce secret, demandez-\u2060lui un nouveau lien.`,
+            body: `${lost}Cette demande est terminée depuis longtemps. Si la personne qui vous a envoyé ce lien attend toujours votre réponse, demandez-\u2060lui un nouveau lien.`,
           };
       }
     },

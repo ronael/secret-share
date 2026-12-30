@@ -41,6 +41,7 @@ export function isToken(value: unknown): value is string {
 }
 
 export const apiPaths = {
+  service: "/api/service",
   newText: "/api/new/text",
   newFile: "/api/new/file",
   filePart: (partNumber: number) => `/api/new/file/parts/${partNumber}`,
@@ -68,6 +69,22 @@ export const SECRET_ID_HEADER = "Secret-Id";
  */
 export function secretHeader(id: string): Record<string, string> {
   return { [SECRET_ID_HEADER]: id };
+}
+
+/**
+ * Ce que le service peut encore recevoir avant minuit UTC : tout (« ready ») ; tout, sauf les plus gros
+ * fichiers (« limited ») ; rien de nouveau (« full »), mais ce qui attend s'ouvre encore. Une panne n'en
+ * fait pas partie : c'est l'erreur « unavailable ».
+ */
+export const SERVICE_STATES = ["ready", "limited", "full"] as const;
+export type ServiceState = (typeof SERVICE_STATES)[number];
+
+export function isServiceState(value: unknown): value is ServiceState {
+  return (SERVICE_STATES as readonly unknown[]).includes(value);
+}
+
+export interface ServiceResponse {
+  state: ServiceState;
 }
 
 /** Ce que toute création annonce. */

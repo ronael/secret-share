@@ -5,12 +5,13 @@
 // visite enregistrée en HAR passe le contrôle hors ligne (`pnpm live-check --har`). Le tableau
 // de bord privé, relié à ce Worker, doit ensuite s'ouvrir avec sa passkey, que Chrome simule, et
 // avoir compté ces trois secrets, à part de ceux des visiteurs. Trois fichiers envoyés par un seul
-// lien doivent arriver tels quels, dans une archive. Quelqu'un répond à une demande de secret, et la
-// personne qui l'a faite lit la réponse en revenant par le lien envoyé, avec une passkey. Un texte et
-// un fichier au nom trompeur se lisent sur un téléphone. Au clavier seul, un refus se redit à chaque
-// essai, et le focus ne se perd pas. Tout du long, rien d'un secret ne doit rester dans une page, ni
-// en sortir (traces.mjs). Lancé par la CI (.github/workflows/ci.yml) ; en local, `pnpm e2e` demande
-// Google Chrome.
+// lien doivent arriver tels quels, dans une archive. Un autre, trop gros pour l'onglet qui le reçoit, ne
+// s'y ouvre pas. Quelqu'un répond à une demande de secret, et la personne qui l'a faite lit la réponse en
+// revenant par le lien envoyé, avec une passkey. Un texte et un fichier au nom trompeur se lisent sur un
+// téléphone. Au clavier seul, un refus se redit à chaque essai, et le focus ne se perd pas. Le voyant du
+// service n'est vert que si le Worker vient de le dire. Tout du long,
+// rien d'un secret ne doit rester dans une page, ni en sortir (traces.mjs). Lancé par la CI
+// (.github/workflows/ci.yml) ; en local, `pnpm e2e` demande Google Chrome.
 import { randomBytes } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -30,8 +31,8 @@ import { expectGone, expectSecretField, expectTraces, keepSecret, leaks, openBro
 const SCREEN = {
   erase: "Erase the secret",
   confirm: "Yes, erase it",
-  erased: /^The link no longer works\./,
-  withdrawn: /^This secret was withdrawn/,
+  erased: /^Your secret can't be opened\s+by anyone anymore\./,
+  withdrawn: /^This secret was erased\s+by the person who sent it\./,
 };
 
 /** Ce que dit l'accueil sans JavaScript, le bouton qui change sa langue, et ce que répond le script à un mauvais lien ou à une adresse inconnue. */
@@ -66,10 +67,13 @@ const FILES = {
   archive: "3 files.zip",
   create: "Create the link",
   open: "Open the secret",
-  risky: /^This archive contains a type of file that can be dangerous \(\.exe\)\./,
+  risky: /^This compressed file contains a type of file that can be dangerous \(\.exe\)\./,
   ready: /^The file is ready\./,
   save: "Save the file",
   erased: /^The file is ready\.\s+Our copy is erased\./,
+  tooBig: /^This file is too big for this tab\. It hasn't been opened/,
+  noRoom: /^This tab doesn't have room to keep the file\./,
+  retry: "Try again",
 };
 
 /** Ce que voient, en anglais, la personne qui demande un secret, celle qui lui répond, et une troisième, arrivée après. */
@@ -83,27 +87,28 @@ const REQUEST = {
   send: "Send the secret",
   sent: /^Your answer was sent\./,
   keep: "Copy the status link",
-  asking: "Is this your request?",
+  asking: "Did you create this request?",
   own: "Open with my passkey",
   waiting: /^No answer yet\./,
-  given: /^This private link lets you read the answer\. If someone gave it to you/,
+  given: /^If someone else gave you this private link, don't use it/,
   another: "Create a new request",
   arrived: /^The answer is here\./,
   open: "Open the secret",
   failed: /^The server isn't responding\./,
   text: /^Here's the secret\./,
+  read: /^Answer already opened\./,
   answered: /^This link has been used to send an answer/,
 };
 
 /** Ce que voient, en anglais, la personne qui envoie un texte avec une phrase de passe, puis un fichier, et celle qui les lit. */
 const READING = {
   lock: "Passphrase",
-  choose: "Pick one",
-  qr: "QR code of the link",
+  choose: "Type one",
+  qr: "QR code for the link",
   line: /^Copy the value of/,
   copy: "Copy the secret",
   show: "Show the secret",
-  again: "Create another secret",
+  again: "Send another secret",
   moved: /has changed, or is no longer where it was\./,
   remove: "Remove the file",
   risky: /^This type of file can be dangerous\./,
@@ -123,8 +128,14 @@ const KEYBOARD = {
   copied: "Link to send copied.",
   choose: "Choose",
   passphrase: "Your passphrase",
+  generate: "Generate",
+  hide: "Show the passphrase",
+  copyIt: "Copy",
   waiting: /^No answer yet\./,
 };
+
+/** Ce que dit en anglais le voyant du service : tout passe, la journée est pleine, ou il n'en sait rien. */
+const LIGHT = { good: "Up and running", full: /^Sending paused until /, unknown: "Service status unknown", refused: /^The service has received too many secrets today\./ };
 
 /**
  * La page ne prend pas pour un oui un clic trop proche du premier (CONFIRM_AFTER_MS,
@@ -134,6 +145,8 @@ const CONFIRM_PAUSE_MS = 1500;
 
 /** Un écran de téléphone : le bouton pressé est en bas de la page, le titre qui répond tout en haut. */
 const PHONE = { width: 390, height: 664 };
+/** Le même, une fois la page descendue : Safari a replié ses barres, et le bouton se voit en entier au-dessus du pied. */
+const PHONE_AT_BOTTOM = { ...PHONE, height: 745 };
 
 /**
  * Dans la page : la descend tout en bas, puis note de combien de pixels elle s'écarte de ce bas
@@ -204,7 +217,7 @@ async function withdrawalProblem(origin) {
   try {
     return await stage(say("effacement", "erasing"), async () => {
       const { link, follow } = await sendSecret(await visitor(browser), origin, secretWord("e2e"));
-      await follow.setViewportSize(PHONE);
+      await follow.setViewportSize(PHONE_AT_BOTTOM);
       await follow.getByRole("button", { name: SCREEN.erase, exact: true }).click();
       await follow.waitForTimeout(CONFIRM_PAUSE_MS);
       await follow.getByRole("heading", { level: 1 }).evaluate(watchBottom);
@@ -285,6 +298,56 @@ async function keyboardProblem(origin) {
       await asker.getByRole("heading", { name: KEYBOARD.waiting }).waitFor();
       await asker.keyboard.type("b");
       if ((await passphrase.inputValue()) !== "ab") throw new Error(say("le retour sur l'onglet déplace le focus", "coming back to the tab moves the focus"));
+    });
+  } finally {
+    await browser.close();
+  }
+}
+
+/** Le voyant du service est vert parce que le Worker vient de le dire, gris quand rien ne répond, et ne reste pas vert à côté d'une création refusée. */
+async function serviceLightProblem(origin) {
+  const browser = await openBrowser();
+  const light = (page, place, text) => page.locator(place).getByText(text).filter({ visible: true });
+  /** Une page, et les questions que son voyant a posées. */
+  const watched = async () => {
+    const page = await visitor(browser);
+    const questions = [];
+    page.on("request", (request) => new URL(request.url()).pathname === "/api/service" && questions.push(request));
+    return { page, questions };
+  };
+  try {
+    return await stage(say("voyant du service", "service light"), async () => {
+      const { page, questions } = await watched();
+      await page.goto(origin);
+      await light(page, "main", LIGHT.good).waitFor();
+      await page.locator("footer").scrollIntoViewIfNeeded();
+      await light(page, "footer", LIGHT.good).waitFor();
+      if (questions.length !== 1) throw new Error(say(`${questions.length} questions au lieu d'une`, `${questions.length} questions instead of one`));
+
+      if (projectConfig.creation === "public") {
+        await page.route("**/api/service", (route) => route.fulfill({ json: { state: "full" } }));
+        await page.route("**/api/new/text", (route) => route.fulfill({ status: 503, json: { error: "daily-limit" } }));
+        await page.getByLabel(KEYBOARD.write, { exact: true }).fill("e2e");
+        await press(page, KEYBOARD.create);
+        await page.getByText(LIGHT.refused).waitFor();
+        for (const place of ["main", "footer"]) {
+          await light(page, place, LIGHT.full).waitFor();
+          await light(page, place, LIGHT.good).waitFor({ state: "hidden" });
+        }
+      }
+
+      const cut = (await watched()).page;
+      await cut.route("**/api/service", (route) => route.abort());
+      await cut.goto(origin);
+      await light(cut, "main", LIGHT.unknown).waitFor();
+
+      // Sur la page d'un lien, il est au pied : la question attend qu'on y descende.
+      const reader = await watched();
+      await reader.page.goto(origin + DAMAGED.link);
+      await reader.page.getByRole("heading", { name: DAMAGED.title }).waitFor();
+      if (reader.questions.length > 0) throw new Error(say("le voyant demande avant d'être vu", "the light asks before being seen"));
+      await reader.page.locator("footer").scrollIntoViewIfNeeded();
+      await light(reader.page, "footer", LIGHT.good).waitFor();
     });
   } finally {
     await browser.close();
@@ -609,6 +672,71 @@ async function severalFilesProblem(origin) {
   }
 }
 
+/** Dans la page : au-delà de cette taille, un Blob se crée sans erreur et ne se relit pas, comme en navigation privée sur Android. */
+function leaveLittleRoom(bytes) {
+  const { arrayBuffer, slice } = Blob.prototype;
+  const lost = new WeakSet();
+  globalThis.roomForBlobs = bytes;
+  Object.assign(Blob.prototype, {
+    arrayBuffer() {
+      return lost.has(this) ? Promise.reject(new DOMException("illisible", "NotReadableError")) : arrayBuffer.apply(this);
+    },
+    slice(...range) {
+      const part = slice.apply(this, range);
+      if (lost.has(this)) lost.add(part);
+      return part;
+    },
+  });
+  globalThis.Blob = class extends Blob {
+    constructor(...content) {
+      super(...content);
+      if (this.size > globalThis.roomForBlobs) lost.add(this);
+    }
+  };
+}
+
+/** Un fichier que l'onglet ne pourrait pas garder se refuse sans être ouvert. Si la page l'ignorait, elle le dit, et le redonne une fois la place faite. */
+async function littleRoomProblem(origin) {
+  const [name, content] = [`${secretWord("video")}.bin`, randomBytes(300_000)];
+  const browser = await openBrowser();
+  const crampedTab = async () => {
+    const page = await visitor(browser);
+    await page.addInitScript(leaveLittleRoom, 200_000);
+    return page;
+  };
+  try {
+    return await stage(say("fichier trop gros pour l'onglet", "file too big for the tab"), async () => {
+      const [sender, warned, surprised] = [await visitor(browser), await crampedTab(), await crampedTab()];
+      await sender.goto(creationPage(origin));
+      await declareCheck(sender);
+      await sender.getByRole("group", { name: FILES.modes }).getByText(FILES.mode, { exact: true }).click();
+      await sender.getByLabel(FILES.input).setInputFiles({ name, mimeType: "application/octet-stream", buffer: content });
+      await press(sender, FILES.create);
+      const link = await linkShownBy(sender, "v");
+
+      await warned.goto(link);
+      await press(warned, FILES.open);
+      await warned.getByText(FILES.tooBig).waitFor();
+      await expectTraces(warned, "history.state");
+
+      // Sans réponse du serveur avant l'ouverture, la page ne sait pas ce qui l'attend.
+      await surprised.route("**/api/status", (route) => route.abort());
+      await surprised.goto(link);
+      await press(surprised, FILES.open);
+      await surprised.getByText(FILES.noRoom).waitFor();
+      await surprised.evaluate(() => (globalThis.roomForBlobs = Infinity));
+      await press(surprised, FILES.retry);
+      await expectNotErased(surprised, FILES.ready);
+      const [download] = await Promise.all([surprised.waitForEvent("download"), press(surprised, FILES.save)]);
+      if (!content.equals(await readFile(await download.path()))) throw new Error(say("le fichier reçu n'est pas celui envoyé", "the file received is not the file sent"));
+      await surprised.getByRole("heading", { name: FILES.erased }).waitFor();
+      await expectTraces(surprised);
+    });
+  } finally {
+    await browser.close();
+  }
+}
+
 /** Un texte trop long, refusé, puis envoyé comme fichier : le lien s'affiche, animations comprises. */
 async function longTextProblem(origin) {
   const browser = await openBrowser();
@@ -737,6 +865,20 @@ async function openGivenLink(page, privateLink) {
   await expectTraces(page);
 }
 
+/** Une phrase générée, masquée, puis copiée, ce que le navigateur refuse. Rien ne sort à la main d'un champ masqué : la page la montre donc, déjà sélectionnée. */
+async function copyPassphraseByHand(page) {
+  const phrase = page.getByLabel(KEYBOARD.passphrase, { exact: true });
+  await press(page, KEYBOARD.choose);
+  await press(page, KEYBOARD.generate);
+  keepSecret(await phrase.inputValue());
+  await press(page, KEYBOARD.hide);
+  await expectSecretField(phrase, { autocomplete: "new-password" });
+  await page.locator("form").getByRole("button", { name: KEYBOARD.copyIt, exact: true }).click();
+  await page.waitForFunction((field) => field.type === "text" && field.value !== "" && field.selectionEnd - field.selectionStart === field.value.length, await phrase.elementHandle());
+  // Refermé sans être enregistré : elle n'a servi à rien, et ne reste nulle part.
+  await press(page, KEYBOARD.choose);
+}
+
 /**
  * Une demande de secret, de la création à la réponse. La personne qui demande n'a gardé qu'une
  * passkey : elle revient par le lien qu'elle a envoyé, où la page la reconnaît et lui ouvre la
@@ -764,6 +906,7 @@ async function requestProblem(origin) {
       await asker.evaluate(refuseCopy);
       await asker.getByRole("group", { name: REQUEST.privateLink }).getByRole("button").click();
       await openGivenLink(await visitor(browser), await linkShownBy(asker, "r"));
+      await copyPassphraseByHand(asker);
       await press(asker, REQUEST.addPasskey);
       await asker.getByText(REQUEST.added, { exact: true }).waitFor();
       // Le temps d'attendre, l'onglet garde le lien privé dans son état, et nulle part ailleurs.
@@ -823,6 +966,13 @@ async function requestProblem(origin) {
       await asker.waitForURL(origin + legal);
       if ((await asker.evaluate(() => history.length)) > before) throw new Error(say("« Retour » ramène à un secret", "“Back” leads to a secret"));
 
+      // Revenue après l'avoir lue, elle apprend que la réponse est ouverte, et non qu'un lien ne marche plus : elle n'en a pas reçu.
+      await asker.goto(link);
+      await claim(REQUEST.read);
+      // Ce qu'elle peut faire ensuite, c'est redemander : le bouton y mène.
+      await asker.getByRole("link", { name: REQUEST.another }).waitFor();
+      await expectTraces(asker);
+
       const late = await visitor(browser);
       await late.goto(link);
       await late.getByRole("heading", { name: REQUEST.answered }).waitFor();
@@ -839,7 +989,7 @@ const problems = [];
 try {
   const { origin } = await service.url;
   const counted = [withdrawalProblem, publicPagesProblem, checkLiveSite, recordedVisitProblems];
-  const others = [severalFilesProblem, longTextProblem, requestProblem, phoneProblem, keyboardProblem];
+  const others = [severalFilesProblem, littleRoomProblem, longTextProblem, requestProblem, phoneProblem, keyboardProblem, serviceLightProblem];
   // Pendant un sabotage (scripts/sabotage.mjs), les écrans où passe un secret viennent d'abord, et le tableau de bord,
   // dont les comptes supposent l'autre ordre, attend le parcours ordinaire.
   const journeys = firstOnly ? [...others.toReversed(), ...counted] : [...counted, dashboardProblem, ...others];
@@ -861,7 +1011,7 @@ if (problems.length > 0) {
 const dashboard = firstOnly ? "" : say(", tableau de bord juste, ouvert par sa seule passkey", ", the dashboard, opened by its passkey alone, counted right");
 console.log(
   say(
-    `Parcours réussi : fichiers conformes, un texte et un fichier ouverts une fois, puis refusés, un autre secret effacé avant d'être lu, pages lisibles sans JavaScript et muettes avant leur script, visite enregistrée conforme${dashboard}, trois fichiers arrivés tels quels dans une archive${isPublished("request") ? ", une réponse lue par la personne qui l'avait demandée" : ""}, et rien d'un secret resté dans une page, ni sorti d'elle.`,
-    `Run passed: files match, a text and a file opened once, then were refused, another secret was erased before being read, pages read without JavaScript and stay blank until their script, the recorded visit matches${dashboard}, three files arrived intact in one archive${isPublished("request") ? ", an answer was read by the person who had asked for it" : ""}, and nothing of a secret stayed in a page or left it.`,
+    `Parcours réussi : fichiers conformes, un texte et un fichier ouverts une fois, puis refusés, un autre secret effacé avant d'être lu, pages lisibles sans JavaScript et muettes avant leur script, visite enregistrée conforme${dashboard}, trois fichiers arrivés tels quels dans une archive, un fichier trop gros pour l'onglet refusé sans être ouvert, un voyant du service qui ne ment pas${isPublished("request") ? ", une réponse lue par la personne qui l'avait demandée" : ""}, et rien d'un secret resté dans une page, ni sorti d'elle.`,
+    `Run passed: files match, a text and a file opened once, then were refused, another secret was erased before being read, pages read without JavaScript and stay blank until their script, the recorded visit matches${dashboard}, three files arrived intact in one archive, a file too big for the tab was refused without being opened, the service light told the truth${isPublished("request") ? ", an answer was read by the person who had asked for it" : ""}, and nothing of a secret stayed in a page or left it.`,
   ),
 );

@@ -5,9 +5,9 @@
  *
  * Corriger une réponse : rouvrir sa source, changer la réponse dans les deux langues, et l'adresse si
  * la page a bougé. Après avoir tout relu, changer aussi `CHECKED_ON`. Les règles : les mêmes questions
- * pour tous, y compris celles où nous perdons ; « non trouvé » quand on a cherché sans trouver, jamais
- * « non » ; ni adjectif, ni prix, ni logo ; « parmi ces services », jamais « le seul ». Une réponse
- * s'écrit comme on la dirait, en une phrase courte.
+ * pour tous, y compris celles où nous perdons ; « nous n'avons pas trouvé… » quand on a cherché sans
+ * trouver, jamais « non » ; ni adjectif, ni prix, ni logo ; « parmi ces services », jamais « le seul ».
+ * Une réponse s'écrit comme on la dirait, en une phrase courte qui se comprend sans note en bas de page.
  */
 import { projectConfig } from "./config/index";
 
@@ -41,15 +41,20 @@ export type QuestionId = "key" | "free" | "reads" | "drop" | "preview" | "check"
 
 /** Les mêmes questions pour tous, dans l'ordre où on se les pose. */
 export const QUESTIONS: Readonly<Record<QuestionId, Question>> = {
-  key: { fr: "Qui a la clé de ce que j'envoie\u00a0?", en: "Who holds the key to what you send?", home: true },
+  key: { fr: "Qui peut lire ce que j'envoie\u00a0?", en: "Who can read what you send?", home: true },
   free: { fr: "Sans compte et sans payer, que peut-on envoyer\u00a0?", en: "What can you send for free, without an account?", home: true },
-  reads: { fr: "Combien de fois le lien s'ouvre-t-il\u00a0?", en: "How many times does the link open?" },
-  drop: { fr: "Et si la connexion coupe pendant l'ouverture\u00a0?", en: "What if the connection drops as the link opens?", home: true },
-  preview: { fr: "Un aperçu automatique (Slack, WhatsApp) peut-il ouvrir le secret avant vous\u00a0?", en: "Can a link preview (Slack, WhatsApp) open the secret before you do?" },
-  check: { fr: "Peut-on vérifier que le site envoie bien le code publié\u00a0?", en: "Can you check that the site sends the published code?" },
-  lifetime: { fr: "Combien de temps le lien peut-il attendre\u00a0?", en: "How long can the link last?", home: true },
-  request: { fr: "Peut-on demander un secret à quelqu'un\u00a0?", en: "Can you ask someone for a secret?" },
-  record: { fr: "Depuis quand existe-t-il, et qui l'a audité\u00a0?", en: "How long has it been around, and who audited it?", home: true, short: { fr: "Depuis quand existe-t-il\u00a0?", en: "How long has it been around?" } },
+  reads: { fr: "Combien de fois peut-on ouvrir le lien\u00a0?", en: "How many times can the link be opened?" },
+  drop: { fr: "Et si la connexion coupe pendant l'ouverture\u00a0?", en: "What if the connection drops while the link is opening?", home: true },
+  preview: { fr: "Slack ou WhatsApp peuvent-ils ouvrir le secret en préparant l'aperçu du lien\u00a0?", en: "Can Slack or WhatsApp use up the link just by showing a preview of it?" },
+  check: { fr: "Peut-on vérifier que le site correspond bien au code source qu'il publie\u00a0?", en: "Can you check that the site matches the source code it publishes?" },
+  lifetime: { fr: "Combien de temps le lien peut-il rester valable\u00a0?", en: "How long can the link last?", home: true },
+  request: { fr: "Peut-on s'en servir pour demander un mot de passe à quelqu'un\u00a0?", en: "Can you use it to ask someone for a password?" },
+  record: {
+    fr: "Depuis quand ce service existe-t-il, et a-t-il passé un audit de sécurité\u00a0?",
+    en: "How long has it been around, and has its security been audited?",
+    home: true,
+    short: { fr: "Depuis quand ce service existe-t-il\u00a0?", en: "How long has it been around?" },
+  },
 };
 
 export interface Service {
@@ -98,8 +103,8 @@ export const SERVICES: readonly Service[] = [
         source: `${OUR_CODE}/src/worker/secret-box.ts#L346-L382`,
       },
       drop: {
-        fr: "La même page peut réessayer pendant au moins 15\u00a0minutes",
-        en: "The same page can try again for at least 15\u00a0minutes",
+        fr: "On peut réessayer pendant au moins 15\u00a0minutes, tant que la page reste ouverte",
+        en: "You can try again for at least 15\u00a0minutes, as long as you keep the page open",
         source: `${OUR_CODE}/docs/security.md?plain=1#L9`,
       },
       preview: {
@@ -108,8 +113,8 @@ export const SERVICES: readonly Service[] = [
         source: `${OUR_CODE}/src/worker/index.ts#L201-L223`,
       },
       check: {
-        fr: "Oui, avec une méthode publiée et des fichiers signés",
-        en: "Yes, with a published method and signed files",
+        fr: "Oui, pour ce que reçoit votre navigateur",
+        en: "Yes, for what your browser receives",
         source: `${OUR_CODE}/docs/security.md?plain=1#L68-L91`,
       },
       lifetime: {
@@ -126,7 +131,7 @@ export const SERVICES: readonly Service[] = [
         fr: "En ligne depuis le 23\u00a0décembre 2026, sans audit indépendant",
         en: "Online since December\u00a023, 2026, with no independent audit",
         source: "https://github.com/ronael/secret-share/tree/deploy-20261223-1857",
-        short: { fr: "Depuis décembre 2026, sans audit indépendant", en: "Since December 2026, with no independent audit" },
+        short: { fr: "Depuis décembre 2026, sans audit de sécurité indépendant", en: "Since December 2026, with no independent security audit" },
       },
     },
   },
@@ -152,7 +157,7 @@ export const SERVICES: readonly Service[] = [
         source: "https://1time.io/",
       },
       drop: {
-        fr: "Le secret est perdu, sauf si vous aviez permis plusieurs lectures",
+        fr: "Le secret est perdu, sauf si vous aviez permis plusieurs ouvertures",
         en: "The secret is lost, unless you allowed more than one view",
         source: `${ONE_TIME_IO_CODE}/backend/storage.go#L740-L749`,
       },
@@ -162,8 +167,8 @@ export const SERVICES: readonly Service[] = [
         source: "https://1time.io/",
       },
       check: {
-        fr: "Nous n'avons pas trouvé de méthode, mais la version mise en ligne se télécharge",
-        en: "We didn't find a method, but the version put online can be downloaded",
+        fr: "Nous n'avons pas trouvé comment faire, mais on peut télécharger sur GitHub la version qui est en ligne",
+        en: "We didn't find a way to check, but you can download the version that's online from GitHub",
         source: "https://github.com/shingrus/1time.io/releases/tag/deploy",
       },
       lifetime: {
@@ -177,10 +182,10 @@ export const SERVICES: readonly Service[] = [
         source: "https://1time.io/request-password-securely/",
       },
       record: {
-        fr: "Son code est public depuis 2018, sans audit indépendant à notre connaissance",
-        en: "Its code has been public since 2018, with no independent audit that we know of",
+        fr: "Au moins depuis 2018, sans audit indépendant à notre connaissance",
+        en: "Since at least 2018, with no independent audit that we know of",
         source: `${ONE_TIME_IO_CODE}/LICENSE#L3`,
-        short: { fr: "Son code est public depuis 2018", en: "Its code has been public since 2018" },
+        short: { fr: "Au moins depuis 2018", en: "Since at least 2018" },
       },
     },
   },
@@ -191,8 +196,8 @@ export const SERVICES: readonly Service[] = [
     home: true,
     answers: {
       key: {
-        fr: "Le service, qui chiffre sur son serveur",
-        en: "The service, which encrypts on its server",
+        fr: "Le service aussi, car il reçoit le texte avant de le chiffrer",
+        en: "The service too, because it receives the text before encrypting it",
         source: `${ONETIME_SECRET_CODE}/docs/architecture/encryption-at-rest-dpa-audit.md?plain=1#L34`,
       },
       free: {
@@ -207,7 +212,7 @@ export const SERVICES: readonly Service[] = [
       },
       drop: {
         fr: "Le secret est perdu, il faut un nouveau lien",
-        en: "The secret is lost, and a new link is needed",
+        en: "The secret is lost, so you need a new link",
         source: `${ONETIME_SECRET_CODE}/docs/adr/adr-019-at-most-once-secret-reveal.md?plain=1#L73-L76`,
       },
       preview: {
@@ -216,8 +221,8 @@ export const SERVICES: readonly Service[] = [
         source: "https://docs.onetimesecret.com/en/share/what-recipients-see",
       },
       check: {
-        fr: "Nous n'avons pas trouvé de méthode",
-        en: "We didn't find a method",
+        fr: "Nous n'avons pas trouvé comment faire",
+        en: "We didn't find a way to check",
         source: "https://github.com/onetimesecret/onetimesecret/tree/1e3b38ae5947eed97c1e450dccf8fc5c7eeb4828",
       },
       lifetime: {
@@ -227,8 +232,8 @@ export const SERVICES: readonly Service[] = [
         short: { fr: "De 7 à 30\u00a0jours selon l'offre", en: "From 7 to 30\u00a0days depending on the plan" },
       },
       request: {
-        fr: "Oui, avec un compte et votre propre domaine",
-        en: "Yes, with an account and your own domain",
+        fr: "Oui, avec un compte et votre propre nom de domaine",
+        en: "Yes, with an account and your own domain name",
         source: "https://docs.onetimesecret.com/en/custom-domains/homepage-and-incoming",
       },
       record: {
@@ -246,8 +251,8 @@ export const SERVICES: readonly Service[] = [
     home: true,
     answers: {
       key: {
-        fr: "Le service, qui chiffre sur son serveur",
-        en: "The service, which encrypts on its server",
+        fr: "Le service aussi, car il reçoit le texte avant de le chiffrer",
+        en: "The service too, because it receives the text before encrypting it",
         source: "https://docs.pwpush.com/docs/security/",
       },
       free: {
@@ -256,24 +261,24 @@ export const SERVICES: readonly Service[] = [
         source: "https://eu.pwpush.com/p/new",
       },
       reads: {
-        fr: "De 1 à 100\u00a0fois, et 5 si vous ne changez rien",
-        en: "From 1 to 100\u00a0times, and 5 if you change nothing",
+        fr: "De 1 à 100\u00a0fois (5 si vous ne changez rien)",
+        en: "From 1 to 100\u00a0times (5 unless you change it)",
         source: "https://eu.pwpush.com/p/new",
       },
       drop: {
-        fr: "Le lien se rouvre s'il reste des lectures, sinon le secret est perdu",
-        en: "The link can be reopened if views remain, otherwise the secret is lost",
+        fr: "On peut rouvrir le lien, sauf si toutes les ouvertures prévues ont servi",
+        en: "You can reopen the link, unless it has used up all its views",
         source: `${PASSWORD_PUSHER_CODE}/app/models/push.rb#L252-L312`,
-        short: { fr: "Le lien se rouvre s'il reste des lectures (5\u00a0par\u00a0défaut)", en: "The link can be reopened if views remain (5 by default)" },
+        short: { fr: "On peut rouvrir le lien (5\u00a0ouvertures par défaut)", en: "You can reopen the link (5\u00a0views by default)" },
       },
       preview: {
-        fr: "Non, tant que l'étape de clic reste cochée",
-        en: "No, as long as the click step stays on",
+        fr: "Non, la page demande un clic, sauf si vous avez retiré cette étape",
+        en: "No, the page asks for a click, unless you turned that step off",
         source: "https://docs.pwpush.com/docs/faq/pushes/",
       },
       check: {
-        fr: "Nous n'avons pas trouvé de méthode",
-        en: "We didn't find a method",
+        fr: "Nous n'avons pas trouvé comment faire",
+        en: "We didn't find a way to check",
         source: "https://docs.pwpush.com/docs/faq/trust-security/",
       },
       lifetime: {
@@ -287,8 +292,8 @@ export const SERVICES: readonly Service[] = [
         source: "https://docs.pwpush.com/docs/hosted-free/",
       },
       record: {
-        fr: "Depuis 2011, et l'éditeur cite des audits dont nous n'avons pas trouvé le rapport",
-        en: "Since 2011, and the publisher mentions audits, but we didn't find the reports",
+        fr: "Depuis 2011, et son éditeur parle d'audits, mais nous n'avons pas trouvé les rapports",
+        en: "Since 2011, and its publisher mentions audits, but we didn't find the reports",
         source: "https://docs.pwpush.com/docs/faq/trust-security/",
         short: { fr: "Depuis 2011", en: "Since 2011" },
       },
@@ -320,18 +325,18 @@ export const SERVICES: readonly Service[] = [
         source: "https://password.link/en/p/docs/api#view-secret",
       },
       preview: {
-        fr: "Non, tant que l'étape de clic est gardée",
-        en: "No, as long as the click step is kept",
+        fr: "Non, la page demande un clic, sauf si vous avez retiré cette étape",
+        en: "No, the page asks for a click, unless you turned that step off",
         source: "https://password.link/en/p/docs/api#create-secret",
       },
       check: {
-        fr: "Nous n'avons pas trouvé de code public",
-        en: "We didn't find any public code",
+        fr: "Nous n'avons pas trouvé son code",
+        en: "We didn't find its code",
         source: "https://password.link/en/p/self-hosted-secure-one-time-link-service",
       },
       lifetime: {
-        fr: "500\u00a0heures avec un compte, soit près de 21\u00a0jours, mais sans compte nous ne savons pas",
-        en: "500\u00a0hours with an account, almost 21\u00a0days, but we don't know without one",
+        fr: "Près de 21\u00a0jours avec un compte (500\u00a0heures), mais nous ne connaissons pas la durée sans compte",
+        en: "Almost 21\u00a0days with an account (500\u00a0hours), but we don't know the limit without one",
         source: "https://password.link/en/p/docs/api#create-secret",
       },
       request: {
@@ -367,8 +372,8 @@ export const SERVICES: readonly Service[] = [
         source: `${SCRT_LINK_CODE}/src/lib/data/plans.ts#L24-L131`,
       },
       drop: {
-        fr: "Un texte est perdu, mais un fichier commencé peut se relancer",
-        en: "Text is lost, but a file already started can be restarted",
+        fr: "Un texte est perdu, mais on peut relancer le téléchargement d'un fichier",
+        en: "Text is lost, but you can restart a file download",
         source: `${SCRT_LINK_CODE}/src/routes/%28app%29/%28default%29/s/%2Bpage.server.ts#L180-L196`,
       },
       preview: {
@@ -377,8 +382,8 @@ export const SERVICES: readonly Service[] = [
         source: "https://scrt.link/blog/how-secret-links-work",
       },
       check: {
-        fr: "Nous n'avons pas trouvé de méthode",
-        en: "We didn't find a method",
+        fr: "Nous n'avons pas trouvé comment faire",
+        en: "We didn't find a way to check",
         source: "https://scrt.link/blog/how-secret-links-work",
       },
       lifetime: {
@@ -419,18 +424,18 @@ export const SERVICES: readonly Service[] = [
         source: "https://www.1password.dev/sdks/share-items",
       },
       drop: {
-        fr: "Le lien se rouvre jusqu'à son échéance, mais nous ne savons pas pour une lecture unique",
-        en: "The link can be reopened until it expires, but we can't say for one-time links",
+        fr: "On peut rouvrir le lien jusqu'à ce qu'il expire, mais nous ne savons pas ce qu'il en est s'il ne s'ouvre qu'une fois",
+        en: "You can reopen the link until it expires, but we don't know about links set to open only once",
         source: "https://support.1password.com/share-items/",
       },
       preview: {
-        fr: "Non, un simple aperçu ne suffit pas",
-        en: "No, a simple preview is not enough",
+        fr: "Non, l'aperçu n'ouvre pas le secret",
+        en: "No, the preview doesn't open it",
         source: "https://agilebits.github.io/security-design/share.html",
       },
       check: {
-        fr: "Pas pour la page web, mais les applications se vérifient",
-        en: "Not for the web page, but the apps can be checked",
+        fr: "Pas pour le site, mais c'est possible pour les applications",
+        en: "Not for the website, but you can check the apps",
         source: "https://support.1password.com/verify-download/",
       },
       lifetime: {
@@ -439,8 +444,8 @@ export const SERVICES: readonly Service[] = [
         source: "https://support.1password.com/manage-item-sharing/",
       },
       request: {
-        fr: "Non trouvé",
-        en: "Not found",
+        fr: "Nous n'avons pas trouvé cette fonction",
+        en: "We didn't find this feature",
         source: "https://support.1password.com/share-items/",
       },
       record: {
@@ -472,18 +477,18 @@ export const SERVICES: readonly Service[] = [
         source: "https://bitwarden.com/help/send-lifespan/",
       },
       drop: {
-        fr: "Le lien se rouvre, sauf si la limite est atteinte",
-        en: "The link can be reopened, unless the limit is reached",
+        fr: "On peut rouvrir le lien, sauf si vous aviez fixé une limite et qu'elle est atteinte",
+        en: "You can reopen the link, unless you set a limit and it has been reached",
         source: "https://bitwarden.com/help/send-lifespan/",
       },
       preview: {
-        fr: "Non, un simple aperçu ne suffit pas",
-        en: "No, a simple preview is not enough",
+        fr: "Non, l'aperçu n'ouvre pas le secret",
+        en: "No, the preview doesn't open it",
         source: "https://bitwarden.com/help/send-encryption/",
       },
       check: {
-        fr: "Pas pour la page web, mais les applications se vérifient",
-        en: "Not for the web page, but the apps can be checked",
+        fr: "Pas pour le site, mais c'est possible pour les applications",
+        en: "Not for the website, but you can check the apps",
         source: "https://bitwarden.com/help/security-faqs/",
       },
       lifetime: {
@@ -492,22 +497,22 @@ export const SERVICES: readonly Service[] = [
         source: "https://bitwarden.com/help/create-send/",
       },
       request: {
-        fr: "Non trouvé",
-        en: "Not found",
+        fr: "Nous n'avons pas trouvé cette fonction",
+        en: "We didn't find this feature",
         source: "https://bitwarden.com/help/about-send/",
       },
       record: {
         fr: "Depuis mars 2021, avec des audits indépendants publiés",
         en: "Since March 2021, with published independent audits",
         source: "https://bitwarden.com/help/is-bitwarden-audited/",
-        short: { fr: "Depuis 2021, avec des audits indépendants publiés", en: "Since 2021, with published independent audits" },
+        short: { fr: "Depuis 2021, avec des audits de sécurité indépendants", en: "Since 2021, with independent security audits" },
       },
     },
   },
   {
     name: "PrivateBin",
     url: "https://privatebin.info/",
-    kind: { fr: "Un logiciel que beaucoup de sites installent", en: "Software that many websites run" },
+    kind: { fr: "Un logiciel proposé par beaucoup de sites différents", en: "Software that many different websites run" },
     answers: {
       key: {
         fr: "Seulement ceux qui ont le lien",
@@ -525,18 +530,18 @@ export const SERVICES: readonly Service[] = [
         source: `${PRIVATEBIN_CODE}/cfg/conf.sample.php#L37-L38`,
       },
       drop: {
-        fr: "Le lien se rouvre, sauf si la lecture unique était cochée",
-        en: "The link can be reopened, unless read-once was turned on",
+        fr: "On peut rouvrir le lien, sauf s'il ne devait s'ouvrir qu'une fois",
+        en: "You can reopen the link, unless it was set to open only once",
         source: `${PRIVATEBIN_CODE}/lib/Model/Paste.php#L75-L80`,
       },
       preview: {
-        fr: "Non, un lien à lecture unique demande de confirmer",
-        en: "No, a read-once link asks for confirmation",
+        fr: "Non, car la page demande de confirmer quand le lien ne s'ouvre qu'une fois",
+        en: "No, because the page asks you to confirm when the link opens only once",
         source: `${PRIVATEBIN_CODE}/CHANGELOG.md?plain=1#L199-L202`,
       },
       check: {
-        fr: "Oui si vous l'installez, mais rien ne le garantit sur le site d'un autre",
-        en: "Yes if you install it, but nothing guarantees it on someone else's site",
+        fr: "Oui, si vous l'installez vous-même, mais rien ne le garantit sur le site de quelqu'un d'autre",
+        en: "Yes, if you install it yourself, but nothing guarantees it on someone else's site",
         source: `${PRIVATEBIN_CODE}/README.md?plain=1#L34-L35`,
       },
       lifetime: {
@@ -545,13 +550,13 @@ export const SERVICES: readonly Service[] = [
         source: `${PRIVATEBIN_CODE}/cfg/conf.sample.php#L154-L170`,
       },
       request: {
-        fr: "Non trouvé",
-        en: "Not found",
+        fr: "Nous n'avons pas trouvé cette fonction",
+        en: "We didn't find this feature",
         source: `${PRIVATEBIN_CODE}/README.md`,
       },
       record: {
         fr: "Depuis 2012, d'abord sous le nom de ZeroBin, avec un audit indépendant de 4\u00a0heures en 2014",
-        en: "Since 2012, first as ZeroBin, with an independent audit of 4\u00a0hours in 2014",
+        en: "Since 2012, first as ZeroBin, with a four-hour independent audit in 2014",
         source: "https://defuse.ca/audits/zerobin.htm",
       },
     },
@@ -567,13 +572,13 @@ export const SERVICES: readonly Service[] = [
         source: `${YOPASS_CODE}/README.md?plain=1#L36-L39`,
       },
       free: {
-        fr: "10\u00a0000\u00a0caractères, ou un fichier de 512\u00a0Ko, sauf si l'installation est réglée autrement",
-        en: "10,000\u00a0characters, or a 512\u00a0KB file, unless the installation is set differently",
+        fr: "10\u00a0000\u00a0caractères, ou un fichier de 512\u00a0Ko, sauf si la personne qui l'installe change ces limites",
+        en: "10,000\u00a0characters, or a 512\u00a0KB file, unless whoever runs it changes the limits",
         source: `${YOPASS_CODE}/server/src/config.rs#L81-L86`,
       },
       reads: {
-        fr: "Une seule fois, ou sans limite si vous décochez l'option",
-        en: "Just once, or with no limit if you choose to",
+        fr: "Une seule fois, ou sans limite si vous changez ce réglage",
+        en: "Just once, or with no limit if you change that setting",
         source: `${YOPASS_CODE}/server/src/config.rs#L120-L122`,
       },
       drop: {
@@ -592,8 +597,8 @@ export const SERVICES: readonly Service[] = [
         source: `${YOPASS_CODE}/.github/workflows/release.yml#L116-L134`,
       },
       lifetime: {
-        fr: "7\u00a0jours, ou plus si l'installation le permet",
-        en: "7\u00a0days, or longer if the installation allows it",
+        fr: "7\u00a0jours, ou plus si la personne qui l'installe le permet",
+        en: "7\u00a0days, or longer if whoever runs it allows it",
         source: `${YOPASS_CODE}/server/src/util.rs#L202-L210`,
       },
       request: {
@@ -611,7 +616,7 @@ export const SERVICES: readonly Service[] = [
 ];
 
 /** Ce que dit la page d'un service dont elle ne sait rien : le taire ferait croire qu'il n'existe pas. */
-export const UNREAD: Wording = { fr: "Nous n'avons pas pu lire ses pages, donc nous n'en disons rien.", en: "We couldn't read its pages, so we say nothing about it." };
+export const UNREAD: Wording = { fr: "Nous ne l'avons pas encore comparé aux autres.", en: "We haven't compared it with the others yet." };
 
 /** Des services proches du nôtre, que le tableau ne détaille pas. Sans aucun fait, la page dit `UNREAD`. */
 export const ELSEWHERE: readonly { name: string; url: string; facts: readonly Fact[] }[] = [
@@ -622,13 +627,13 @@ export const ELSEWHERE: readonly { name: string; url: string; facts: readonly Fa
     url: "https://send.vis.ee/",
     facts: [
       {
-        fr: "On y envoie jusqu'à 2,5\u00a0Go de fichiers sans compte",
+        fr: "On peut y envoyer jusqu'à 2,5\u00a0Go de fichiers sans compte",
         en: "You can send up to 2.5\u00a0GB of files without an account",
         source: "https://send.vis.ee/",
       },
       {
-        fr: "Un téléchargement n'est compté que si le fichier est parti en entier",
-        en: "A download doesn't count until the whole file has been sent",
+        fr: "Un téléchargement coupé ne compte pas, on peut donc recommencer",
+        en: "A download that gets cut off doesn't count, so you can start again",
         source: `${SEND_CODE}/server/routes/download.js#L22-L38`,
       },
     ],
@@ -638,13 +643,13 @@ export const ELSEWHERE: readonly { name: string; url: string; facts: readonly Fa
     url: "https://cryptgeon.org/",
     facts: [
       {
-        fr: "On y envoie un texte, ou environ 37\u00a0Mo de fichiers, sans compte",
+        fr: "On peut y envoyer un texte, ou environ 37\u00a0Mo de fichiers, sans compte",
         en: "You can send text, or about 37\u00a0MB of files, without an account",
         source: "https://cryptgeon.org/",
       },
       {
         fr: "Le lien ne s'ouvre qu'une fois, sauf si vous changez ce réglage",
-        en: "The link opens once, unless you change that setting",
+        en: "The link opens only once, unless you change that setting",
         source: `${CRYPTGEON_CODE}/packages/frontend/src/lib/views/Create.svelte#L19-L24`,
       },
     ],
@@ -654,23 +659,23 @@ export const ELSEWHERE: readonly { name: string; url: string; facts: readonly Fa
     url: "https://privsend.app/",
     facts: [
       {
-        fr: "On y envoie un texte, ou 25\u00a0Mo de fichiers, sans compte",
+        fr: "On peut y envoyer un texte, ou 25\u00a0Mo de fichiers, sans compte",
         en: "You can send text, or 25\u00a0MB of files, without an account",
         source: "https://privsend.app/how",
       },
       {
-        fr: "La page laissée ouverte peut reprendre un fichier coupé, pendant 60\u00a0minutes au plus",
-        en: "The page left open can retry a dropped file, for up to 60\u00a0minutes",
+        fr: "Si un téléchargement coupe, on peut réessayer pendant 60\u00a0minutes au plus, tant que la page reste ouverte",
+        en: "If a download gets cut off, you can try again for up to 60\u00a0minutes, as long as you keep the page open",
         source: `${PRIVSEND_CODE}/static/reveal.js#L164-L193`,
       },
       {
-        fr: "On peut aussi y demander un secret",
-        en: "You can also ask for a secret there",
+        fr: "On peut aussi s'en servir pour demander un mot de passe à quelqu'un",
+        en: "You can also use it to ask someone for a password",
         source: "https://privsend.app/drops",
       },
       {
-        fr: "Une méthode publiée permet de vérifier son code",
-        en: "A published method lets you check its code",
+        fr: "Il explique comment vérifier que son site correspond bien au code source publié",
+        en: "It explains how to check that its site matches the published source code",
         source: "https://privsend.app/verify",
       },
     ],
