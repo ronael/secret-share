@@ -78,6 +78,6 @@ You may use an agent. It finds its instructions in [AGENTS.md](AGENTS.md), writt
 
 ## Propose the change
 
-A proposal covers a single topic. A commit message, in English or French, says in one sentence what the commit does (“Fix…”, “Add…”), then, in its body, why. A commit that removes a test or adds a dependency says so. A rule, a threshold or the CI changes in a proposal of its own: the CI reviews your commits with the rules of `main`, not with those you bring. In the description, say what changes for the person using the service and how you checked it.
+A proposal covers a single topic. A commit message, in English or French, says in one sentence what the commit does (“Fix…”, “Add…”), then, in its body, why. A commit that removes a test or adds a dependency says so. A rule, a threshold or the CI changes in a proposal of its own: the CI reviews your commits with the rules of `main`, not with those you bring. In the description, say what changes for the person using the service, what it could harm, even for a tiny addition, and how you checked it.
 
 By contributing, you agree that your contribution is published under the project's MIT license.

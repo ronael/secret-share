@@ -3,6 +3,11 @@
 <!-- First for the person using the service, then in the code. Link the issue if there is one.
      D'abord pour la personne qui utilise le service, puis dans le code. Liez l'issue si elle existe. -->
 
+## What it could harm · Ce que ça peut abîmer
+
+<!-- Even for a checkbox or a word on the screen: who else could use it, what the page now says in our name, what anyone learns from it, what happens when it fails, what people will believe. "Nothing" needs a reason.
+     Même pour une case à cocher ou un mot à l'écran : qui d'autre s'en servira, ce que la page dit désormais en notre nom, ce qu'on apprend de plus, ce qui se passe quand ça rate, ce que la personne va croire. « Rien » demande une raison. -->
+
 ## How I checked it · Comment je l'ai vérifié
 
 - [ ] `pnpm check` passes · `pnpm check` passe
