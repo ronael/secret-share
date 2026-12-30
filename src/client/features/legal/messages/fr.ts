@@ -55,18 +55,18 @@ export function legalFr() {
         },
         {
           term: "Des totaux par jour",
-          text: `Combien de secrets et de demandes de secret sont créés, comment les secrets se terminent (ouverts, expirés, effacés), le volume des fichiers, et le nombre d'erreurs du service. Ces nombres sont gardés ${limits.totalsDays}\u00a0jours, et aucun ne désigne un secret ni une personne.`,
+          text: `Combien de secrets et de demandes de secret sont créés, et depuis quels pays, comment les secrets se terminent (ouverts, expirés, effacés), le volume des fichiers, et le nombre d'erreurs du service. Ces nombres sont gardés ${limits.totalsDays}\u00a0jours, et aucun ne désigne un secret ni une personne.`,
         },
         {
           term: "Votre adresse IP",
-          text: `Elle ne sert que quand vous créez un secret ou une demande, pour limiter chacun à ${limits.creationsPerMinute}\u00a0créations par minute. Cloudflare garde ce décompte une minute, et le service n'écrit votre adresse nulle part. Les jours où il est très utilisé, il garde jusqu'à minuit (UTC) un numéro calculé à partir d'elle, pour qu'une seule connexion n'épuise pas la limite du jour. Des milliers d'adresses ont le même numéro, et il change chaque jour.`,
+          text: `Elle ne sert que quand vous créez un secret ou une demande, pour limiter chacun à ${limits.creationsPerMinute}\u00a0créations par minute. Cloudflare garde ce décompte une minute, et le service n'écrit votre adresse nulle part. Cloudflare déduit aussi le pays de votre adresse, et le service le compte dans les totaux du jour. Les jours où il est très utilisé, le service garde jusqu'à minuit (UTC) un numéro calculé à partir de votre adresse, pour qu'une seule connexion n'épuise pas la limite du jour. Des milliers d'adresses ont le même numéro, et il change chaque jour.`,
         },
         {
           term: "Rien d'autre",
-          text: "Il n'y a pas de compte, pas de cookie, pas de mesure d'audience ni de journal des visites. Dans votre navigateur, le site ne garde que la langue que vous avez choisie, le fait que vous y avez déjà utilisé une passkey (mais rien de la passkey elle-\u2060même) et, le temps d'ouvrir un secret ou d'attendre une réponse, le lien et ce qu'il faut pour reprendre dans le même onglet.",
+          text: "Il n'y a pas de compte, pas de cookie, pas de traceur, et le service ne tient pas de journal des visites. Dans votre navigateur, le site ne garde que la langue que vous avez choisie, le fait que vous y avez déjà utilisé une passkey (mais rien de la passkey elle-\u2060même) et, le temps d'ouvrir un secret ou d'attendre une réponse, le lien et ce qu'il faut pour reprendre dans le même onglet.",
         },
       ],
-      host: "Comme tout hébergeur, Cloudflare voit les adresses qui se connectent, et les traite selon {policy}. Il garde aussi, pendant 30\u00a0jours, un historique technique qui permet de réparer le service après une panne. Ce que le service a effacé y reste donc pendant ce temps, sauf le contenu des secrets.",
+      host: "Comme tout hébergeur, Cloudflare voit les adresses qui se connectent, et les traite selon {policy}. Il en tire des statistiques sur les visites (pages vues, pays, navigateurs, adresses IP), que l'éditeur peut consulter pour les 30\u00a0derniers jours environ. Cloudflare garde aussi, pendant 30\u00a0jours, un historique technique qui permet de réparer le service après une panne. Ce que le service a effacé y reste donc pendant ce temps, sauf le contenu des secrets.",
       policy: "sa politique de confidentialité",
       rights:
         "Le service ne garde rien qui vous identifie, il n'y a donc rien à consulter ni à effacer. Pour toute question, écrivez à {email}. Vous pouvez aussi vous adresser à la CNIL.",
@@ -75,7 +75,7 @@ export function legalFr() {
       title: "Sans garantie",
       body: "Le service est gratuit, sans compte, et fourni tel quel. Il peut refuser un secret quand la limite du jour est atteinte, et pourrait s'arrêter un jour.",
     },
-    updated: "Mis à jour le 24\u00a0décembre 2026.",
+    updated: "Mis à jour le 25\u00a0décembre 2026.",
   };
 }
 

@@ -28,7 +28,10 @@ const ring: Rule = (world, around) => {
 };
 
 const RULES: Readonly<Record<string, Rule>> = {
-  create: (world, around, kind = "") => (kind === "request" ? createRequest(world, around) : create(world, around, kind)),
+  create(world, around, kind = "", check) {
+    const begun = { ...world, check: check !== undefined };
+    return kind === "request" ? createRequest(begun, around) : create(begun, around, kind);
+  },
   part,
   complete,
   status,

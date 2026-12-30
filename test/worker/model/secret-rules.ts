@@ -7,6 +7,7 @@ import {
   become,
   buried,
   count,
+  countCreated,
   each,
   fileSize,
   isFile,
@@ -40,7 +41,7 @@ export const expire = (world: World, around: Around): World[] => finish(world, w
 const sealed = (world: World, time: number): Outcome => [`201 ${time + LIFETIME}`, become(world, { is: "sealed", until: time + LIFETIME, tries: limits.openAttempts })];
 
 export const create: Rule = (world, around, kind) => {
-  const begun = count(world, "creations");
+  const begun = countCreated(world, "creations");
   if (around.broken) return finish(begun, "", around).flatMap((gone) => missed(gone, "create", around));
   if (kind === "text") return [sealed(begun, world.now)];
   const parts = partSizes(world.creation).map(() => false);

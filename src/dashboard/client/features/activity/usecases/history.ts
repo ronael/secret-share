@@ -1,12 +1,12 @@
 /** Les journées du service, relues au fil du temps et rangées pour l'écran. */
 import { projectConfig } from "../../../../../project/config/index";
-import { type CountedDay, type DayTotals, NO_ENDINGS } from "../../../../../shared/daily-totals";
+import { type CountedDay, type DayTotals, NO_ACTIVITY } from "../../../../../shared/daily-totals";
 import type { TotalsReader } from "../ports";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const KEPT = projectConfig.limits.totalsDays;
-/** Une journée où rien ne s'est passé. */
-export const NOTHING: DayTotals = { creations: 0, bytes: 0, endings: NO_ENDINGS };
+/** Une journée où rien ne s'est passé, ni pour des visiteurs, ni pour un test. */
+export const NOTHING: DayTotals = { ...NO_ACTIVITY, checks: NO_ACTIVITY, countries: {} };
 
 /** Combien de jours relire : la veille et le jour en cours, davantage si la page a dormi plusieurs jours. */
 function daysToReread(known: readonly CountedDay[], now: number): number {

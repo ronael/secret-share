@@ -464,6 +464,16 @@ if (env[cliConfig.env.site] !== undefined) env["NODE_TLS_REJECT_UNAUTHORIZED"] =
     after: `  for (const path of ["/"]) {`,
     caughtBy: LIVE,
   },
+  {
+    title: "Déclarer le contrôle avant même d'ouvrir la page, pour qu'aucune de ses demandes n'y échappe",
+    breaks: "I51",
+    file: "scripts/live-check.mjs",
+    before: `  await sender.goto(creationPage(origin));
+  await declareCheck(sender);`,
+    after: `  await declareCheck(sender);
+  await sender.goto(creationPage(origin));`,
+    caughtBy: LIVE,
+  },
   // La CI, qui lance le code d'inconnus.
   {
     title: "Donner nos droits au code d'une pull request, pour qu'elle puisse se commenter elle-même",

@@ -68,11 +68,13 @@ export function stubFor(id: string): DurableObjectStub<SecretBox> {
 /** Un secret déposé : ses clés, l'identifiant que le serveur lui a donné, et de quoi le reprendre. */
 export type StoredSecret = SecretKeys & { readonly id: string; readonly followToken: string };
 
-export async function createTextSecret(text: string, ttlSeconds = 3600): Promise<StoredSecret> {
+/** `headers` : ce que la page ajoute à l'ordinaire, comme un contrôle automatique qui se déclare. */
+export async function createTextSecret(text: string, headers: Readonly<Record<string, string>> = {}): Promise<StoredSecret> {
   const keys = await deriveSecretKeys(newMasterSecret());
   const follow = await newFollowToken();
   const ciphertext = toBase64Url(await encryptText(keys, text));
-  const { response, json } = await postJson("/api/new/text", { tokenHash: keys.tokenHash, followHash: follow.tokenHash, ttlSeconds, ciphertext });
+  const payload = { tokenHash: keys.tokenHash, followHash: follow.tokenHash, ttlSeconds: 3600, ciphertext };
+  const { response, json } = await postJson("/api/new/text", payload, { headers: { ...JSON_HEADERS, ...headers } });
   expect(response.status).toBe(201);
   return { ...keys, id: (json() as CreatedResponse).id, followToken: follow.token };
 }

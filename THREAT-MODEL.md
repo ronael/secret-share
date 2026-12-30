@@ -113,8 +113,8 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
   - I23 Le contenu, même chiffré, n'entre jamais dans un Durable Object, dont Cloudflare garde l'historique. Enforced: `src/worker/secret-box.ts` `BLOBS`.
   - I24 D'un secret détruit ou d'une demande finie, il ne reste que la raison et un jour, pendant 30 jours ; ce que l'alarme n'a pas pu effacer s'efface au premier appel suivant. Enforced: `src/worker/tombstone.ts` `tombstone`.
   - I25 Un identifiant inconnu n'écrit rien. Enforced: `src/worker/secret-box.ts` `status`.
-  - I26 Le service ne garde aucune adresse IP : seulement un numéro de 14 bits, qui change chaque jour, tiré de l'adresse que donne Cloudflare. Enforced: `src/worker/line.ts` `lineNumber`.
-  - I27 Les plafonds de `projectConfig.limits` tiennent, même quand les requêtes arrivent ensemble ; compteur en panne, rien ne se crée. Enforced: `src/worker/daily-budget.ts` `reserve`.
+  - I26 Le service ne garde aucune adresse IP : seulement un numéro de 14 bits, qui change chaque jour, tiré de l'adresse que donne Cloudflare ; le pays qu'il en déduit, deux lettres, ne s'ajoute qu'aux totaux du jour, jamais à un secret ni à une demande. Enforced: `src/worker/line.ts` `lineNumber`.
+  - I27 Les plafonds de `projectConfig.limits` tiennent, même quand les requêtes arrivent ensemble ; se dire contrôle automatique n'en dispense pas, et ne cache rien aux alertes du tableau de bord ; compteur en panne, rien ne se crée. Enforced: `src/worker/daily-budget.ts` `reserve`.
   - I28 Une écriture venue de la page d'un autre site est refusée, création comprise, et rien n'est accepté en clair. Enforced: `src/worker/http.ts` `isSameOrigin`.
   - I29 L'API n'a que les adresses de `apiPaths` ; aucune n'efface sans jeton, ni ne montre les totaux. Enforced: `src/shared/protocol.ts` `apiPaths`.
   - I30 Objets et fichiers restent dans l'Union européenne. Enforced: `src/worker/objects.ts` `inJurisdiction`.
@@ -166,7 +166,7 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
 - invariants:
   - I49 Une mise en ligne attend l'approbation du propriétaire, qui voit d'abord chaque commit depuis la précédente ; elle part de `main`, qui en descend, n'envoie que des fichiers identiques, un à un, à ceux de la CI, et ne revient en arrière que vers une version approuvée. Enforced: `scripts/deploy.mjs` `checkSameFiles`.
   - I50 Le jeton Cloudflare n'est donné qu'à wrangler et à l'API de Cloudflare, sur une machine où rien ne se construit ni ne s'installe par script, et ne s'affiche jamais. Enforced: `scripts/cloudflare.mjs` `cloudflareEnv`.
-  - I51 Chaque jour, un écart entre le site et la dernière mise en ligne approuvée fait échouer le contrôle, qui dit lequel ; le tableau de bord n'en compte que les passages lancés sur main, par l'horloge ou à la main. Enforced: `scripts/live-check.mjs` `checkLiveSite`.
+  - I51 Chaque jour, un écart entre le site et la dernière mise en ligne approuvée fait échouer le contrôle, qui dit lequel, et ne se déclare au site qu'une fois sa page reçue ; le tableau de bord n'en compte que les passages lancés sur main, par l'horloge ou à la main. Enforced: `scripts/live-check.mjs` `checkLiveSite`.
   - I52 La CI teste une proposition sans droit d'écrire, sans secret, avec des actions épinglées par empreinte et les paquets exacts du verrou. Enforced: `.github/workflows/ci.yml` `--frozen-lockfile`.
   - I53 Seul le job de signature a le droit de signer, et il ne lance ni code du dépôt, ni paquet. Enforced: `.github/workflows/ci.yml` `attest`.
   - I54 Le même commit donne partout les mêmes octets. Enforced: `scripts/build.mjs` `commitOf`.

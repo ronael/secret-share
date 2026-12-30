@@ -199,7 +199,7 @@ export function guidesFr() {
       keeper: {
         title: "Qui tient ce site",
         /** `{legal}` : le lien vers les mentions légales. */
-        body: "Derrière ce «\u00a0nous\u00a0», il y a un particulier, qui paie le site de sa poche. Il ne vend rien, et le site n'a ni publicité ni mesure d'audience. Les {legal} disent comment le joindre.",
+        body: "Derrière ce «\u00a0nous\u00a0», il y a un particulier, qui paie le site de sa poche. Il ne vend rien, et le site n'a ni publicité ni traceur. Les {legal} disent comment le joindre.",
         legal: "mentions légales",
       },
       otherwise: {

@@ -1,12 +1,15 @@
 import { projectConfig } from "../../../../../project/config/index";
-import { failedActions, type Failures } from "../../../../../shared/daily-totals";
+import { failedActions, type Failures, TOR_COUNTRY, UNKNOWN_COUNTRY } from "../../../../../shared/daily-totals";
 import { nextUtcDay, utcDay } from "../../../../../shared/day";
 import type { CheckLine } from "../../../core/check";
 import type { BoardFormat } from "../../../i18n/format";
 import { type ActivityCheck, DAYS_TO_COMPARE } from "../usecases/activity-checks";
+import type { TestCount } from "../usecases/visitors";
 import type { ActivityMessages } from "./fr";
 
 const { daily, countedFailures } = projectConfig.limits;
+
+const ELSEWHERE: Readonly<Record<string, string>> = { [TOR_COUNTRY]: "Tor network", [UNKNOWN_COUNTRY]: "Unknown country" };
 
 type FailureCheck = Extract<ActivityCheck, { name: "failures" }>;
 type Problem = Extract<ActivityCheck, { state: "problem" }>;
@@ -16,6 +19,13 @@ export function activityEn(format: BoardFormat): ActivityMessages {
   const { count, size } = format;
   const many = (value: number, one: string, more: string) => `${count(value)}\u00a0${value === 1 ? one : more}`;
   const requests = (asked: number) => many(asked, "request", "requests");
+
+  function tests({ creations, requests: asked }: TestCount): string {
+    if (asked === 0) return many(creations, "test secret", "test secrets");
+    const askedForTests = many(asked, "test request", "test requests");
+    return creations === 0 ? askedForTests : `${many(creations, "test secret", "test secrets")} and ${askedForTests}`;
+  }
+
   const reset = () => format.time(nextUtcDay(Date.now()));
 
   function wanted({ create, open, download, other }: Failures): string {
@@ -56,7 +66,7 @@ export function activityEn(format: BoardFormat): ActivityMessages {
       }
       return {
         label: "Many more secrets than usual",
-        explain: `${count(found.creations)} created ${when}, against ${count(Math.round(found.ordinary))} on an ordinary day. Someone may be talking about the site, or a script is using it.`,
+        explain: `${count(found.creations)} created ${when}, tests included, against ${count(Math.round(found.ordinary))} on an ordinary day. Someone may be talking about the site, or a script is using it.`,
       };
     }
     const files = found.budget === "bytes";
@@ -90,15 +100,17 @@ export function activityEn(format: BoardFormat): ActivityMessages {
     retry: "Try again",
     today: {
       title: "Today",
-      created: (value) => (value === 1 ? "secret created" : "secrets created"),
+      created: (value, mixed) => `${value === 1 ? "secret created" : "secrets created"}${mixed ? "" : " by visitors"}`,
       opened: (value) => many(value, "opened", "opened"),
       requests,
-      yesterday: (value) => `${many(value, "created", "created")} yesterday`,
+      yesterday: (value, mixed) => `${many(value, "created", "created")} yesterday${mixed ? ", tests included" : ""}`,
+      tests: (counted) => `Not counting ${tests(counted)}.`,
+      mixed: "Test secrets included.",
       budgets: "Daily limits",
       creations: "Secrets and requests",
       files: "Files",
       of: (used, limit) => `${used} of ${limit}`,
-      reset: () => `The counters start again from zero at ${reset()}.`,
+      reset: () => `Test secrets included. Back to zero at ${reset()}.`,
     },
     usage: {
       title: "Usage",
@@ -112,6 +124,14 @@ export function activityEn(format: BoardFormat): ActivityMessages {
         short: "Requests",
         said: requests,
         period: (asked, length) => `${many(asked, "secret request", "secret requests")} in ${length}\u00a0days, counted separately from the secrets created.`,
+      },
+      tests: {
+        short: "Tests",
+        mixed: "included",
+        said: tests,
+        saidMixed: "test secrets included",
+        period: (counted) => `These figures leave out ${tests(counted)}. The daily check, for instance, creates a text and a file every day, then opens them.`,
+        until: (day) => (day === utcDay(Date.now()) ? "For today still, test secrets are counted with the others." : `Until ${format.day(day)}, test secrets were counted with the others.`),
       },
       failures: {
         short: "Errors",
@@ -129,8 +149,20 @@ export function activityEn(format: BoardFormat): ActivityMessages {
       unknown: "Not counted yet",
       comparison: (length, countsToday) => `Change from the ${length}\u00a0days before, today ${countsToday ? "included" : "left out"}.`,
       tooSoon: "Not enough days yet to show a change.",
-      robot: "The daily check creates and opens two secrets a day, a text and a file, counted here too.",
       empty: "Nothing to show yet. The figures will start with the first secret created.",
+    },
+    origins: {
+      title: "Where secrets come from",
+      country: (code) => ELSEWHERE[code] ?? format.country(code),
+      others: (countries) => many(countries, "other country", "other countries"),
+      total(created, length, since) {
+        const some = many(created, "secret or request", "secrets and requests");
+        if (since === null) return created === 0 ? `No visitor has created a secret or a request in ${length}\u00a0days.` : `${some} in ${length}\u00a0days`;
+        const counting = `The site has been counting countries since ${since === utcDay(Date.now()) ? "today" : format.day(since)}`;
+        return created === 0 ? `${counting}: no secret or request from a visitor yet.` : `${some}. ${counting}.`;
+      },
+      note: "The site recognizes no one: your own secrets count too, and a VPN changes the country.",
+      visits: "See the visits at Cloudflare, under Visitors",
     },
     endings: {
       title: "What becomes of secrets",

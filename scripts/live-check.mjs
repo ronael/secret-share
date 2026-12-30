@@ -3,7 +3,8 @@
 // (dist/manifest.json) et exactement les en-têtes de sécurité du code ; puis un texte et un
 // fichier créés s'ouvrent, tels qu'envoyés, et un second navigateur les trouve déjà ouverts.
 // Le lien de suivi du texte le dit aussi. Si la création est réservée, il ne crée rien : il
-// vérifie seulement que la page où l'on crée ne s'ouvre pas à tout le monde.
+// vérifie seulement que la page où l'on crée ne s'ouvre pas à tout le monde. Ces secrets, il les
+// déclare siens : le tableau de bord les compte à part de ceux des visiteurs.
 //
 // Il voit une erreur, une option de Cloudflare qui réécrit les pages ou une attaque
 // grossière. Pas un attaquant prudent : celui-là peut reconnaître ce navigateur, ou les
@@ -24,6 +25,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { projectConfig, publicPages } from "../src/project/config/index.ts";
+import { CHECK_HEADER } from "../src/shared/daily-totals.ts";
 import { HTTPS_ONLY_HEADERS, PAGE_CACHE_CONTROL, SECURITY_HEADERS } from "../src/shared/security-headers.ts";
 import { commitOf } from "./commit.mjs";
 import { say } from "./language.mjs";
@@ -388,6 +390,12 @@ function isRefusedForToday(response) {
   return response.status() === 429 || (response.status() === 503 && response.headers()["retry-after"] !== undefined);
 }
 
+/**
+ * Ce que cette page va créer se comptera comme un essai, pas comme le secret d'un visiteur. À dire une
+ * fois la page reçue, jamais avant : un site piégé reconnaîtrait ce navigateur dès son arrivée.
+ */
+export const declareCheck = (page) => page.setExtraHTTPHeaders({ [CHECK_HEADER]: "1" });
+
 /** Crée le lien depuis cette page, où `fill` met le secret, et le rend. */
 async function createLink(sender, origin, fill) {
   let refused = false;
@@ -395,6 +403,7 @@ async function createLink(sender, origin, fill) {
     refused ||= isRefusedForToday(response);
   });
   await sender.goto(creationPage(origin));
+  await declareCheck(sender);
   await fill();
   await sender.getByRole("button", { name: SCREEN.create, exact: true }).click();
   const shown = await sender.getByText(/#v\d+\./).textContent().catch((error) => {

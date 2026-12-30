@@ -17,6 +17,8 @@ export const LIFETIME = DAY;
 
 /** « file2 » : un fichier en deux morceaux. */
 export type Creation = "create text" | "create file" | "create file2" | "create request";
+/** Le pays de la page qui crée, tel que le dit Cloudflare. */
+export const COUNTRY = "BE";
 /** Trois pages différentes, chacune avec son jeton de lecture. */
 export type Page = "A" | "B" | "C";
 /** « wrong » : le jeton d'un autre lien, celui de l'expéditeur au lieu de celui du destinataire, ou l'inverse. */
@@ -25,6 +27,8 @@ type Token = "" | " wrong";
 /** Une action, dans des mots qui se relisent et se rejouent : une suite d'actions est une liste de ces textes. */
 export type Action =
   | Creation
+  // De même, par un contrôle automatique, qui le déclare.
+  | `${Creation} check`
   // Un secret, depuis la page de l'expéditeur puis celle du destinataire.
   | `part ${1 | 2}${"" | " short"}`
   | "complete"
@@ -77,8 +81,13 @@ export type Box =
 export interface World {
   readonly now: number;
   readonly creation: Creation;
+  /** C'est un contrôle automatique qui l'a créé. */
+  readonly check: boolean;
   readonly box: Box;
-  /** Ce que doit dire le compteur de chaque jour, par exemple « 2035-06-10 opened » : 1. */
+  /**
+   * Ce que doit dire le compteur de chaque jour, par exemple « 2035-06-10 opened » : 1. En plus,
+   * « 2035-06-10 check opened » pour un contrôle, et « 2035-06-10 from BE » pour ce que crée un visiteur.
+   */
   readonly counted: Readonly<Record<string, number>>;
 }
 
@@ -123,11 +132,23 @@ export const isFile = (creation: Creation): boolean => creation.startsWith("crea
 export const partSizes = (creation: Creation): readonly number[] => (creation === "create file2" ? [PART_BYTES, ENCRYPTED_RECORD_BYTES] : [ENCRYPTED_RECORD_BYTES]);
 export const fileSize = (creation: Creation): number => partSizes(creation).reduce((total, size) => total + size, 0);
 
-export function count(world: World, what: string, amount = 1, time = world.now): World {
+function add(world: World, what: string, amount: number, time: number): World {
   const key = `${new Date(time).toISOString().slice(0, 10)} ${what}`;
   return { ...world, counted: { ...world.counted, [key]: (world.counted[key] ?? 0) + amount } };
 }
 
-/** R2 n'a pas répondu, donc le service non plus : le tableau de bord le compte, selon ce que voulait la page. */
+/** Un contrôle automatique compte comme tout le monde, et une fois de plus à part. */
+export function count(world: World, what: string, amount = 1): World {
+  const counted = add(world, what, amount, world.now);
+  return world.check ? add(counted, `check ${what}`, amount, world.now) : counted;
+}
+
+/** Un secret ou une demande de plus ; ceux d'un visiteur comptent aussi dans son pays, et pas ceux d'un contrôle. */
+export function countCreated(world: World, what: "creations" | "requests"): World {
+  const counted = count(world, what);
+  return world.check ? counted : add(counted, `from ${COUNTRY}`, 1, world.now);
+}
+
+/** R2 n'a pas répondu, donc le service non plus : le tableau de bord le compte, selon ce que voulait la page, et sans dire qui elle est. */
 export const missed = (world: World, wanted: "create" | "open" | "download", { times }: Around): Outcome[] =>
-  times.flatMap((time) => only("503 unavailable", count(world, `failed ${wanted}`, 1, time)));
+  times.flatMap((time) => only("503 unavailable", add(world, `failed ${wanted}`, 1, time)));
