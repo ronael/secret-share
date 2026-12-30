@@ -459,6 +459,15 @@ describe("garde-fous : les agents de code", () => {
     expect(hooks.filter((name) => !existsSync(join(root, ".githooks", name)))).toEqual([]);
   });
 
+  it("leur fait peser chaque ajout avant de le proposer, et dire où l'écrire", () => {
+    const [, section = ""] = /^## Avant de proposer un ajout, même minuscule\n([\s\S]*?)^## /m.exec(agents) ?? [];
+    expect(section.match(/^- .+? \? /gm)).toHaveLength(6);
+    expect(section).toContain("Dans le doute, c'est non.");
+    const [, heading = ""] = /sous « ([^»]+) »/.exec(section) ?? [];
+    expect(heading).not.toBe("");
+    expect(read(".github/pull_request_template.md")).toContain(`· ${heading}\n`);
+  });
+
   it("ne laisse aux réglages d'agents que refuser ou demander", () => {
     // Un hook, un serveur MCP ou une permission glissés dans une pull request agiraient sur le poste de quiconque
     // ouvre ce dossier avec un agent. Des vers s'en servent depuis l'été 2026.

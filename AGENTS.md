@@ -9,6 +9,26 @@ Ce dépôt public transmet de vrais mots de passe : une faute ici les expose. Ce
 - Crée ta branche. `main` n'avance que par une pull request (GitHub, hook `pre-commit`).
 - Lance `pnpm hooks`, une fois par clone.
 
+## Avant de proposer un ajout, même minuscule
+
+Une case à cocher, un mot à l'écran, un réglage : pèse-le avant d'en parler au propriétaire, pas après. Une petite idée peut faire plus de mal qu'une grosse, parce que personne ne s'en méfie. Réponds à ces questions avec `THREAT-MODEL.md` sous les yeux (relecture).
+
+- Qui d'autre s'en servira ? Un escroc, quelqu'un qui a vu passer le lien, le serveur.
+- Que dira la page en notre nom ? Un texte, un champ ou une image choisis par un inconnu empruntent la confiance qu'on fait au site.
+- Qu'apprend-on de plus, et qui l'apprend ? Regarde l'adresse, la requête, le stockage, l'écran, le nom d'un fichier.
+- Que se passe-t-il quand ça rate ? Un échec muet est pire que l'absence de la fonction.
+- Que va croire la personne ? Une protection qui a l'air plus forte qu'elle ne l'est fait baisser la garde.
+- Comment fait-on sans ? Si une phrase dans son propre message suffit, il n'y a rien à ajouter.
+
+Conclus par « non », « oui », ou « oui, à ces conditions », chacune tenue par un test. Dans le doute, c'est non. Recopie ta réponse dans la pull request, sous « Ce que ça peut abîmer ».
+
+Déjà écarté. Ne le repropose pas sans un fait nouveau, que tu cites :
+
+- Choisir, dans une demande, ce qu'on attend (« identifiant et mot de passe », « clé d'API »), ou y écrire un mot : un escroc aurait à notre nom un formulaire de connexion tout prêt.
+- Créer sur place le mot de passe à envoyer : à côté du bouton qui crée la phrase de passe, on donnerait l'un pour l'autre, et cinq essais faux détruisent le secret.
+- Prévenir par e-mail, ou vérifier l'adresse de qui ouvre : il faudrait garder des adresses.
+- Laisser ouvrir plusieurs fois le même lien : le nom du service dit le contraire.
+
 ## Commandes
 
 - `pnpm check` : types, lint, tests, construction. Son code de sortie fait foi : lance-la telle quelle, jamais derrière un `| tail`.

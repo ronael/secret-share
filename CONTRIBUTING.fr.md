@@ -78,6 +78,6 @@ Vous pouvez vous servir d'un agent. Il trouve ses consignes dans [AGENTS.md](AGE
 
 ## Proposer la modification
 
-Une proposition traite un seul sujet. Le message d'un commit, en français ou en anglais, dit en une phrase ce que fait le commit (« Corrige… », « Ajoute… »), puis, dans son corps, pourquoi. Un commit qui retire un test ou ajoute une dépendance le dit. Une règle, un seuil ou la CI se changent dans une proposition à part : la CI relit vos commits avec les règles de `main`, pas avec celles que vous apportez. Dans la description, dites ce qui change pour la personne qui utilise le service et comment vous l'avez vérifié.
+Une proposition traite un seul sujet. Le message d'un commit, en français ou en anglais, dit en une phrase ce que fait le commit (« Corrige… », « Ajoute… »), puis, dans son corps, pourquoi. Un commit qui retire un test ou ajoute une dépendance le dit. Une règle, un seuil ou la CI se changent dans une proposition à part : la CI relit vos commits avec les règles de `main`, pas avec celles que vous apportez. Dans la description, dites ce qui change pour la personne qui utilise le service, ce que ça peut abîmer, même pour un ajout minuscule, et comment vous l'avez vérifié.
 
 En contribuant, vous acceptez que votre contribution soit publiée sous la licence MIT du projet.
