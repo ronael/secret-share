@@ -750,9 +750,36 @@ describe("écran d'ouverture (store)", () => {
       resumed: true,
     });
     await reloaded.check();
-    expect(reloaded.get().phase).toEqual({ name: "sealed", problem: null, attemptsLeft: null });
+    expect(reloaded.get()).toMatchObject({ phase: { name: "sealed", problem: null, attemptsLeft: null }, lostTry: true });
     await reloaded.open();
     expect(reloaded.get().phase).toEqual({ name: "text", text: "toujours là", erased: true });
+  });
+
+  it("retient qu'un essai perdu en route a pu ouvrir le secret, même si le suivant est refusé avant d'arriver", async () => {
+    const server = new MemorySecretServer();
+    const store = openStoreFor(server, (await create(server, "peut-être ouvert")).link);
+    const refused = vi.spyOn(server, "open");
+    const outcome = async () => {
+      await store.open();
+      const { phase, lostTry } = store.get();
+      return { problem: phase.name === "sealed" ? phase.problem : phase.name, lostTry };
+    };
+    // Cloudflare refuse avant que le serveur ne voie rien : le secret attend toujours.
+    refused.mockRejectedValueOnce(new ApiError("throttled", 429));
+    expect(await outcome()).toEqual({ problem: "throttled", lostTry: false });
+    server.loseNextAnswer = "open";
+    expect(await outcome()).toEqual({ problem: "network", lostTry: true });
+    refused.mockRejectedValueOnce(new ApiError("quota", 429));
+    expect(await outcome()).toEqual({ problem: "quota", lostTry: true });
+    expect(await outcome()).toEqual({ problem: "text", lostTry: true });
+  });
+
+  it("compte aussi comme perdu un essai auquel le serveur a répondu par une panne", async () => {
+    const server = new MemorySecretServer();
+    const store = openStoreFor(server, (await create(server, "panne")).link);
+    vi.spyOn(server, "open").mockRejectedValueOnce(new ApiError("unavailable", 503));
+    await store.open();
+    expect(store.get()).toMatchObject({ phase: { name: "sealed", problem: "server" }, lostTry: true });
   });
 
   it("rechargée, dit aussitôt un secret expiré ou effacé après trop d'essais", async () => {

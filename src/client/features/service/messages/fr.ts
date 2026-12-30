@@ -12,7 +12,7 @@ export function serviceFr(f: Format) {
         case "ready":
           return "Service disponible";
         case "limited":
-          return `Gros fichiers refusés jusqu'à ${midnight()}`;
+          return `Envoi de fichiers limité jusqu'à ${midnight()}`;
         case "full":
           return `Envois suspendus jusqu'à ${midnight()}`;
         case "quota":

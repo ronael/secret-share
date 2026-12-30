@@ -58,6 +58,8 @@ export interface OpenState {
   mask: Mask | null;
   /** Connu après la vérification ; null tant qu'elle n'a pas répondu (ou si elle a échoué). */
   info: SecretInfo | null;
+  /** Un essai fait ici s'est perdu en route, et a pu ouvrir le secret : il n'attendrait alors plus que cette page, et pas longtemps. */
+  lostTry: boolean;
 }
 
 export interface OpenStore extends Store<OpenState> {
@@ -107,6 +109,8 @@ export function createOpenStore(unseal: UnsealFn | DeadLink, hasPassphrase: bool
     phase: typeof unseal === "function" ? ready : unseal,
     mask: null,
     info: null,
+    // Rechargée après un essai, la page ne sait plus ce qu'il a donné.
+    lostTry: resumed,
   });
   let pendingFile: Extract<UnsealedSecret, { kind: "file" }> | null = null;
   /** On a déjà demandé à l'ouvrir ici, même si la réponse s'est perdue. */
@@ -218,6 +222,7 @@ export function createOpenStore(unseal: UnsealFn | DeadLink, hasPassphrase: bool
         unsealed = await unseal(state.hasPassphrase ? state.passphrase : null);
       } catch (error) {
         let phase: OpenPhase;
+        let { lostTry } = state;
         if (error instanceof ApiError && error.code === "gone") {
           phase = { name: "gone", reason: error.reason ?? "unknown" };
         } else if (error instanceof ApiError && error.code === "bad-token") {
@@ -229,9 +234,12 @@ export function createOpenStore(unseal: UnsealFn | DeadLink, hasPassphrase: bool
         } else if (error instanceof CryptoError) {
           phase = { name: "corrupt" };
         } else {
-          phase = { name: "sealed", problem: serviceProblem(error), attemptsLeft: null };
+          const problem = serviceProblem(error);
+          // Les autres refus viennent avant que le serveur ne voie la demande : ils n'ont rien ouvert.
+          lostTry ||= problem === "network" || problem === "server";
+          phase = { name: "sealed", problem, attemptsLeft: null };
         }
-        store.set((current) => ({ ...current, phase }));
+        store.set((current) => ({ ...current, phase, lostTry }));
         return;
       }
       // La phrase de passe ne sert plus : on l'oublie.

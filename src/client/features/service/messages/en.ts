@@ -10,7 +10,7 @@ export function serviceEn(f: Format): ServiceMessages {
         case "ready":
           return "Up and running";
         case "limited":
-          return `Large files paused until ${midnight()}`;
+          return `File sending limited until ${midnight()}`;
         case "full":
           return `Sending paused until ${midnight()}`;
         case "quota":

@@ -6,9 +6,9 @@ import { useStore } from "../../../core/use-store";
 import { Column } from "../../../design-system/Column";
 import { EASE_EXIT, EASE_OUT, UNFILTERED } from "../../../design-system/motion";
 import { useMessages } from "../../../i18n/context";
-import { openMessages } from "../messages";
+import { openMessages, type Source } from "../messages";
 import type { OpenStore } from "../store";
-import { Envelope, isEnd } from "./Envelope";
+import { endOf, Envelope, isEnd } from "./Envelope";
 
 const PAGE = {
   initial: { opacity: 0, y: 10, filter: "blur(4px)" },
@@ -26,6 +26,12 @@ export interface OpenPageProps {
   follows: boolean;
 }
 
+/** Ce que les textes doivent savoir de ce lien : voir `Source`. */
+function sourceOf(asked: boolean, alone: boolean): Source {
+  if (!asked) return "sent";
+  return alone ? "asked-here" : "asked";
+}
+
 /** Écran d'ouverture : le pli scellé, puis son contenu, ou ce qu'il en reste. */
 export function OpenPage({ store, asked, alone, follows }: OpenPageProps) {
   const state = useStore(store);
@@ -36,15 +42,16 @@ export function OpenPage({ store, asked, alone, follows }: OpenPageProps) {
   const sealed = checking || phase.name === "sealed" || phase.name === "opening";
   useLeaveWarning(alone && sealed);
 
+  const source = sourceOf(asked, alone);
   const awaiting = asked ? t.headings.answer.lead : t.titles.sealed;
   const pageTitle = sealed ? awaiting : t.titles.opened;
-  useDocumentTitle(isEnd(phase) ? t.end(phase).lead : pageTitle);
+  useDocumentTitle(isEnd(phase) ? endOf(phase, source, t).lead : pageTitle);
   return (
     <Column>
       <AnimatePresence initial={false}>
         {checking ? null : (
           <m.div key="pli" variants={PAGE} initial="initial" animate="animate" exit="exit">
-            <Envelope store={store} state={state} asked={asked} firstView={firstView} />
+            <Envelope store={store} state={state} source={source} firstView={firstView} />
           </m.div>
         )}
       </AnimatePresence>

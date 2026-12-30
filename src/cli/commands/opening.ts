@@ -101,7 +101,7 @@ function openingFailure(error: unknown, link: SecretLink, expiresAt: number, too
     case "throttled":
     case "blocked":
     case "quota":
-      return new Failure(EXIT.refused, sealed.serviceProblem(code, expiresAt));
+      return new Failure(EXIT.refused, sealed.serviceProblem(code, expiresAt, false));
     default:
       return withFate(error, texts.maybeLost, tools);
   }
@@ -223,6 +223,15 @@ function withFate(error: unknown, fate: string, tools: Tools): Failure {
   const failure = explain(error, tools);
   const told = failure.exit === EXIT.interrupted ? false : error instanceof CryptoError || (error instanceof ApiError && error.code === "gone");
   return told ? failure : new Failure(failure.exit, `${failure.message}\n${fate}`);
+}
+
+/**
+ * Les mêmes outils, pour ouvrir la réponse à sa propre demande : s'il n'y a plus rien à ouvrir, les textes
+ * disent de refaire une demande, et non de réclamer un lien que personne n'a envoyé.
+ */
+export function forAnswer(tools: Tools): Tools {
+  const { site } = tools.texts;
+  return { ...tools, texts: { ...tools.texts, site: { ...site, open: { ...site.open, end: site.open.answerEnd } } } };
 }
 
 export interface Opening {

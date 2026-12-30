@@ -37,12 +37,12 @@ export const projectConfig = {
       fr: {
         path: "/fr",
         title: "Envoyer un mot de passe de façon sécurisée",
-        description: "Collez un mot de passe ou un fichier et envoyez le lien. Il s'ouvre une seule fois, puis tout est effacé. Gratuit, sans compte, chiffré de bout en bout.",
+        description: "Collez un mot de passe ou déposez un fichier, puis envoyez le lien. Il s'ouvre une seule fois, puis le contenu est effacé. Gratuit, sans compte, chiffré de bout en bout.",
       },
       en: {
         path: "/",
         title: "Send a password with a secure one-time link",
-        description: "Paste a password or a file and send the link. It opens once, then the content is erased. Free, no account, end-to-end encrypted.",
+        description: "Paste a password or drop a file, then send the link. It opens once, then the content is erased. Free, no account, end-to-end encrypted.",
       },
     },
     /** Demander un secret : obtenir un lien par lequel quelqu'un d'autre en envoie un. Seulement si la création est ouverte à tous (`isPublished`). */
@@ -102,12 +102,12 @@ export const projectConfig = {
       fr: {
         path: "/fr/confiance",
         title: "Peut-on faire confiance à un site de liens à usage unique\u00a0?",
-        description: "Comment vérifier vous-même ce que reçoit un tel site, s'il utilise bien le code qu'il publie, et ce que personne ne peut vous promettre.",
+        description: "Ce que reçoit vraiment un site de ce genre, comment le vérifier vous-même, et ce que personne ne peut vous promettre.",
       },
       en: {
         path: "/trust",
-        title: "Can you trust a one-time secret link site?",
-        description: "How to check for yourself what such a site receives, whether it runs the code it publishes, and what nobody can promise you.",
+        title: "Can you trust a one-time secret link?",
+        description: "What a one-time link site really receives, how to check it yourself, and what nobody can promise you.",
       },
     },
   },

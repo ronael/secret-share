@@ -15,7 +15,7 @@ export interface ProblemContext {
 export function createFr(f: Format) {
   const { limits } = projectConfig;
   return {
-    titles: { create: "Créer un secret", ready: "Le lien est prêt" },
+    titles: { create: "Créer un lien", ready: "Le lien est prêt" },
     composer: {
       region: "Nouveau secret",
       lead: "Créez un lien",
@@ -53,24 +53,24 @@ export function createFr(f: Format) {
       asFileName: "secret.txt",
       ttl: "Lien valable",
       passphrase: "Phrase de passe",
-      passphraseHint: "Facultative. Elle sera demandée à l'ouverture.",
+      passphraseHint: "Facultative. Votre destinataire devra la taper pour ouvrir le secret.",
       passphraseApart: "Donnez-\u2060la par téléphone, et ne l'envoyez pas avec le lien.",
       passphraseShort: `Une phrase courte se devine vite. Mettez au moins ${projectConfig.crypto.passphraseAdvisedLength}\u00a0caractères.`,
-      /** Il partage le champ avec « Proposer », jusque sur le plus petit téléphone : très court. */
+      /** Il partage le champ avec « Générer », jusque sur le plus petit téléphone : très court. */
       passphrasePlaceholder: "À choisir",
       /** Dans le champ vide : une phrase tirée au hasard. */
-      passphraseSuggest: "Proposer",
+      passphraseSuggest: "Générer",
       passphraseSuggested: "Copiez-\u2060la ou notez-\u2060la avant de créer le lien. Après, elle ne s'affichera plus.",
-      passphraseSuggestedAnnouncement: "Phrase de passe proposée, visible dans le champ.",
+      passphraseSuggestedAnnouncement: "Une phrase de passe est écrite dans le champ.",
       passphraseCopy: "Copier",
       passphraseCopied: "Copiée",
       passphraseCopiedAnnouncement: "Phrase de passe copiée.",
-      passphraseCopyRefused: "Votre navigateur a refusé la copie. La phrase est sélectionnée, copiez-\u2060la à la main.",
+      passphraseCopyRefused: "Votre navigateur a refusé la copie. La phrase est déjà sélectionnée. Pour la copier, gardez le doigt dessus, ou faites Ctrl\u00a0+\u00a0C (Commande\u00a0+\u00a0C sur un Mac).",
       reveal: "Afficher la phrase de passe",
       local: "Chiffré avant l'envoi, lisible une seule fois.",
       cancel: "Annuler",
       sending: "Envoi",
-      waiting: "La connexion a lâché. L'envoi reprendra dès son retour.",
+      waiting: "La connexion est coupée. L'envoi reprendra tout seul si elle revient dans la minute.",
       encrypting: "Chiffrement…",
       submit: "Créer le lien",
       /** Le même bouton, pour répondre à une demande : le lien part tout seul vers qui l'attend. */
@@ -80,39 +80,39 @@ export function createFr(f: Format) {
     problem(problem: CreateProblem, { mode, bytes, fileName }: ProblemContext): string {
       switch (problem) {
         case "empty":
-          return mode === "text" ? "Écrivez d'abord ce que vous voulez envoyer." : "Choisissez d'abord un fichier.";
+          return mode === "text" ? "Écrivez ou collez d'abord ce que vous voulez envoyer." : "Choisissez d'abord un fichier.";
         case "text-too-long":
-          return `Ce texte dépasse ${f.size(limits.textMaxBytes)}, la taille maximale.`;
+          return `Ce texte est trop long, la limite est de ${f.size(limits.textMaxBytes)}. Envoyez-\u2060le comme fichier.`;
         case "file-too-large":
           return `Ce fichier dépasse ${f.size(limits.fileMaxBytes)}, la taille maximale.`;
         case "files-too-large":
-          return `Ces fichiers font ${f.size(bytes)} en tout, et le maximum est ${f.size(limits.fileMaxBytes)}. Retirez-\u2060en ${f.size(bytes - limits.fileMaxBytes)}.`;
+          return `Ces fichiers font ${f.size(bytes)} en tout, soit ${f.size(bytes - limits.fileMaxBytes)} de trop. Retirez-\u2060en un ou plusieurs.`;
         case "too-many-files":
-          return `Un lien peut contenir ${limits.archiveMaxFiles} fichiers au plus. Si vous en avez davantage, mettez-\u2060les d'abord dans une archive .zip.`;
+          return `Un lien peut contenir ${limits.archiveMaxFiles} fichiers au plus. Si vous en avez davantage, mettez-\u2060les d'abord dans un fichier .zip.`;
         case "folder":
           return "On ne peut pas envoyer un dossier entier. Déposez les fichiers qu'il contient, ou compressez-\u2060le d'abord en .zip.";
         case "file-changed":
-          return `«\u00a0${fileName}\u00a0» a changé, ou n'est plus à sa place. Retirez-\u2060le, puis choisissez-\u2060le de nouveau.`;
+          return `«\u00a0${fileName}\u00a0» a changé, ou n'est plus à sa place. Retirez-\u2060le de la liste, puis ajoutez-\u2060le de nouveau.`;
         case "passphrase-empty":
-          return "Choisissez une phrase de passe, ou désactivez-\u2060la.";
+          return "Écrivez une phrase de passe, ou désactivez cette option.";
         case "session-expired":
           return "Votre session a expiré. Rechargez la page pour vous reconnecter, puis recommencez.";
         case "blocked":
-          return "Le service a bloqué votre connexion. Réessayez dans un moment, ou depuis une autre.";
+          return "Ce site bloque en ce moment les visites depuis votre connexion internet, pour se protéger des abus. Réessayez plus tard, ou depuis une autre connexion.";
         case "rate-limited":
-          return `On ne peut pas créer plus de ${limits.creationsPerMinute} secrets par minute depuis une même connexion. Réessayez dans une minute.`;
+          return `On ne peut pas créer plus de ${limits.creationsPerMinute} secrets ou demandes par minute depuis une même connexion internet. Attendez une minute, puis réessayez.`;
         case "throttled":
-          return "Il y a trop de trafic depuis votre connexion. Réessayez dans une minute.";
+          return "Ce site a reçu trop de visites depuis votre connexion internet en peu de temps. Attendez une minute, puis réessayez.";
         case "daily-limit": {
           const reopens = f.deadline(nextUtcDay(Date.now()));
           return mode === "text"
-            ? `Le service a reçu trop de secrets aujourd'hui. Réessayez ${reopens}.`
-            : `Le service ne prend plus de fichiers pour l'instant. Réessayez ${reopens}.`;
+            ? `Le service a reçu trop de secrets aujourd'hui. Il en acceptera de nouveau ${reopens}.`
+            : `Le service a déjà reçu trop de secrets et de fichiers aujourd'hui pour accepter celui-\u2060ci. Vous pourrez réessayer ${reopens}.`;
         }
         case "line-limit":
-          return `Trop de secrets créés aujourd'hui depuis cette connexion. Réessayez ${f.deadline(nextUtcDay(Date.now()))}, ou depuis une autre.`;
+          return `Ce site limite ce que chaque connexion internet peut envoyer par jour, et la vôtre a atteint cette limite. Vous pourrez réessayer ${f.deadline(nextUtcDay(Date.now()))}, ou dès maintenant depuis une autre connexion.`;
         case "quota":
-          return `Le service a atteint sa limite du jour. Il rouvre ${f.deadline(nextUtcDay(Date.now()))}.`;
+          return `Le service a reçu trop de visites aujourd'hui. Il rouvre ${f.deadline(nextUtcDay(Date.now()))}.`;
         case "network":
           return "L'envoi n'a pas abouti. Vérifiez votre connexion, puis réessayez.";
         case "server":
@@ -124,8 +124,8 @@ export function createFr(f: Format) {
       body: "Ils seront chiffrés sur cet appareil, leur nom aussi.",
       /** Des fichiers sont déjà choisis : on ajoute, on ne remplace pas. */
       more: {
-        title: "Lâchez pour ajouter.",
-        body: (count: number) => (count > 1 ? `Les ${count} fichiers déjà choisis restent.` : "Le fichier déjà choisi reste."),
+        title: "Lâchez vos fichiers pour les ajouter.",
+        body: (count: number) => (count > 1 ? `Les ${count} fichiers déjà choisis restent dans la liste.` : "Le fichier déjà choisi reste dans la liste."),
       },
     },
     result: {
@@ -135,23 +135,23 @@ export function createFr(f: Format) {
         label: "Lien à usage unique",
         qr: "QR code",
         qrLabel: "QR code du lien",
-        qrHint: "Scannez-\u2060le avec l'appareil photo d'un téléphone. Il ouvre le secret, comme le lien, alors ne le montrez qu'à la bonne personne.",
+        qrHint: "Votre destinataire peut le scanner avec son téléphone. Ce code ouvre le secret comme le lien, alors ne le montrez à personne d'autre.",
         copy: "Copier le lien",
         copied: "Copié",
         copiedAnnouncement: "Lien copié.",
         share: "Partager",
       },
-      copyRefused: "Votre navigateur a refusé la copie. Le lien est sélectionné, copiez-\u2060le à la main.",
+      copyRefused: "Votre navigateur a refusé la copie. Le lien est déjà sélectionné. Pour le copier, gardez le doigt dessus, ou faites Ctrl\u00a0+\u00a0C (Commande\u00a0+\u00a0C sur un Mac).",
       file: "Fichier",
       expires: "Expire",
       passphrase: "Phrase de passe",
       passphraseApart: "Donnez-\u2060la par téléphone",
       follow: "Suivi",
-      followAction: "Voir s'il a été ouvert, ou l'effacer",
+      followAction: "Voir si le secret a été ouvert, ou l'effacer",
       shownOnce: "Le lien n'est affiché qu'ici. Copiez-\u2060le avant de quitter la page.",
-      /** Une fois copié, le piège est de l'ouvrir soi-même pour vérifier. */
-      dontTry: "N'ouvrez pas le lien pour l'essayer, il ne marche qu'une fois.",
-      again: "Créer un autre secret",
+      /** Une fois copié, le piège est de l'ouvrir soi-même pour vérifier, ou de partir en perdant le suivi. */
+      dontTry: "N'ouvrez pas le lien pour l'essayer, il ne marche qu'une fois. Le lien de suivi n'est affiché qu'ici.",
+      again: "Envoyer un autre secret",
     },
   };
 }

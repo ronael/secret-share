@@ -5,8 +5,8 @@ export function compareEn(): CompareMessages {
   return {
     title: "Which service should you use to send a password?",
     intro:
-      "We compared Onetime Secret and its alternatives. One of them is ours, so every answer links to the page where we read it. Pick another service if your files are very large, if the link has to last for weeks or open several times, or if you need an independent audit. Ours lets you try again if the connection drops while you open the link, and anyone can {check}.",
-    check: "compare the site with its code",
+      "Here's how Onetime Secret compares with similar services, including ours. You don't have to take our word for it: every answer links to the page where we read it. Pick one of the others if your files are very large, if the link has to last for weeks or open several times, or if you need one that independent experts have checked. With ours, your recipient can try again if the connection drops while the link is opening, and you can {check}.",
+    check: "check that what you receive matches the site's source code, which is public",
     table: {
       caption: "Answers checked on {date}",
       corner: "Question",
@@ -14,15 +14,15 @@ export function compareEn(): CompareMessages {
     },
     elsewhere: { title: "Also worth knowing", body: "These services aren't in the table, but one of them may suit you." },
     method: {
-      title: "How we did it",
+      title: "How we compared them",
       body: [
-        "We read each service's website, documentation and public code. We didn't test any of them, open an account or create a secret.",
-        "When a cell says “Not found,” we looked that day and didn't find it. “Only people with the link” includes the messaging app you send it through.",
+        "For each service, we read the website, the documentation and, when it's public, the source code. We didn't test any of the others.",
+        "One limit applies to all of them: the email or chat app you send the link with can see it, and could open it if it has no passphrase.",
       ],
     },
     correction: {
       title: "See a mistake?",
-      body: "If a service has changed, or if we misread something, write to {email}. We'll reopen the page and correct the answer.",
+      body: "If a service has changed, or if we misread something, write to {email}. We'll check again and correct the table.",
     },
   };
 }

@@ -31,8 +31,8 @@ import { expectGone, expectSecretField, expectTraces, keepSecret, leaks, openBro
 const SCREEN = {
   erase: "Erase the secret",
   confirm: "Yes, erase it",
-  erased: /^The link no longer works\./,
-  withdrawn: /^This secret was withdrawn/,
+  erased: /^Your secret can't be opened\s+by anyone anymore\./,
+  withdrawn: /^This secret was erased\s+by the person who sent it\./,
 };
 
 /** Ce que dit l'accueil sans JavaScript, le bouton qui change sa langue, et ce que répond le script à un mauvais lien ou à une adresse inconnue. */
@@ -67,7 +67,7 @@ const FILES = {
   archive: "3 files.zip",
   create: "Create the link",
   open: "Open the secret",
-  risky: /^This archive contains a type of file that can be dangerous \(\.exe\)\./,
+  risky: /^This compressed file contains a type of file that can be dangerous \(\.exe\)\./,
   ready: /^The file is ready\./,
   save: "Save the file",
   erased: /^The file is ready\.\s+Our copy is erased\./,
@@ -87,27 +87,28 @@ const REQUEST = {
   send: "Send the secret",
   sent: /^Your answer was sent\./,
   keep: "Copy the status link",
-  asking: "Is this your request?",
+  asking: "Did you create this request?",
   own: "Open with my passkey",
   waiting: /^No answer yet\./,
-  given: /^This private link lets you read the answer\. If someone gave it to you/,
+  given: /^If someone else gave you this private link, don't use it/,
   another: "Create a new request",
   arrived: /^The answer is here\./,
   open: "Open the secret",
   failed: /^The server isn't responding\./,
   text: /^Here's the secret\./,
+  read: /^Answer already opened\./,
   answered: /^This link has been used to send an answer/,
 };
 
 /** Ce que voient, en anglais, la personne qui envoie un texte avec une phrase de passe, puis un fichier, et celle qui les lit. */
 const READING = {
   lock: "Passphrase",
-  choose: "Pick one",
-  qr: "QR code of the link",
+  choose: "Type one",
+  qr: "QR code for the link",
   line: /^Copy the value of/,
   copy: "Copy the secret",
   show: "Show the secret",
-  again: "Create another secret",
+  again: "Send another secret",
   moved: /has changed, or is no longer where it was\./,
   remove: "Remove the file",
   risky: /^This type of file can be dangerous\./,
@@ -127,6 +128,9 @@ const KEYBOARD = {
   copied: "Link to send copied.",
   choose: "Choose",
   passphrase: "Your passphrase",
+  generate: "Generate",
+  hide: "Show the passphrase",
+  copyIt: "Copy",
   waiting: /^No answer yet\./,
 };
 
@@ -861,6 +865,20 @@ async function openGivenLink(page, privateLink) {
   await expectTraces(page);
 }
 
+/** Une phrase générée, masquée, puis copiée, ce que le navigateur refuse. Rien ne sort à la main d'un champ masqué : la page la montre donc, déjà sélectionnée. */
+async function copyPassphraseByHand(page) {
+  const phrase = page.getByLabel(KEYBOARD.passphrase, { exact: true });
+  await press(page, KEYBOARD.choose);
+  await press(page, KEYBOARD.generate);
+  keepSecret(await phrase.inputValue());
+  await press(page, KEYBOARD.hide);
+  await expectSecretField(phrase, { autocomplete: "new-password" });
+  await page.locator("form").getByRole("button", { name: KEYBOARD.copyIt, exact: true }).click();
+  await page.waitForFunction((field) => field.type === "text" && field.value !== "" && field.selectionEnd - field.selectionStart === field.value.length, await phrase.elementHandle());
+  // Refermé sans être enregistré : elle n'a servi à rien, et ne reste nulle part.
+  await press(page, KEYBOARD.choose);
+}
+
 /**
  * Une demande de secret, de la création à la réponse. La personne qui demande n'a gardé qu'une
  * passkey : elle revient par le lien qu'elle a envoyé, où la page la reconnaît et lui ouvre la
@@ -888,6 +906,7 @@ async function requestProblem(origin) {
       await asker.evaluate(refuseCopy);
       await asker.getByRole("group", { name: REQUEST.privateLink }).getByRole("button").click();
       await openGivenLink(await visitor(browser), await linkShownBy(asker, "r"));
+      await copyPassphraseByHand(asker);
       await press(asker, REQUEST.addPasskey);
       await asker.getByText(REQUEST.added, { exact: true }).waitFor();
       // Le temps d'attendre, l'onglet garde le lien privé dans son état, et nulle part ailleurs.
@@ -946,6 +965,13 @@ async function requestProblem(origin) {
       await asker.locator(`footer a[href="${legal}"]`).click();
       await asker.waitForURL(origin + legal);
       if ((await asker.evaluate(() => history.length)) > before) throw new Error(say("« Retour » ramène à un secret", "“Back” leads to a secret"));
+
+      // Revenue après l'avoir lue, elle apprend que la réponse est ouverte, et non qu'un lien ne marche plus : elle n'en a pas reçu.
+      await asker.goto(link);
+      await claim(REQUEST.read);
+      // Ce qu'elle peut faire ensuite, c'est redemander : le bouton y mène.
+      await asker.getByRole("link", { name: REQUEST.another }).waitFor();
+      await expectTraces(asker);
 
       const late = await visitor(browser);
       await late.goto(link);

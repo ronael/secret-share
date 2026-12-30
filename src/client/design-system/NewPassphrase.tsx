@@ -1,4 +1,5 @@
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Button } from "./Button";
 import { CopyButton } from "./CopyButton";
 import { Field } from "./Field";
@@ -94,7 +95,11 @@ export function NewPassphrase({
         copiedAnnouncement={texts.copiedAnnouncement}
         onCopied={() => setCopy("copied")}
         onRefused={() => {
-          setCopy("refused");
+          // Masquée, elle ne se copierait pas à la main : un navigateur ne laisse rien sortir d'un champ masqué.
+          flushSync(() => {
+            setCopy("refused");
+            setShown(true);
+          });
           inputRef.current?.focus();
           inputRef.current?.select();
         }}

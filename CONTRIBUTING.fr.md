@@ -66,7 +66,7 @@ L'interface existe en français et en anglais. Chaque feature range ses textes d
 
 Les textes s'adressent à quelqu'un qui n'a jamais vu le code : des phrases courtes, des mots de tous les jours, aucun terme technique comme « fragment » ou « jeton ». En français, mettez une espace insécable (`\u00a0`) avant « : ; ! ? » et entre un nombre et son unité ; en anglais, entre un nombre et son unité. Un titre qui change sur place (les étapes de l'écran d'ouverture) tient en deux lignes sur un ordinateur, dans les deux langues.
 
-Pour corriger la comparaison avec d'autres services, changez la réponse dans `src/project/comparison.ts`, dans les deux langues, avec l'adresse où vous l'avez lue. « Non trouvé » veut dire cherché sans résultat, et les questions où ce service perd y restent.
+Pour corriger la comparaison avec d'autres services, changez la réponse dans `src/project/comparison.ts`, dans les deux langues, avec l'adresse où vous l'avez lue. Quand on a cherché sans trouver, la case dit « Nous n'avons pas trouvé… », jamais « Non ». Les questions où ce service perd y restent.
 
 Chaque composant gère tous ses états : chargement, désactivé, erreur, focus visible au clavier, et mouvement réduit (`prefers-reduced-motion`). Une animation d'interaction dure moins de 300 ms ; ce qui disparaît s'efface entièrement, sans coupure.
 

@@ -360,6 +360,14 @@ export default [
     caughtBy: "test/node/client-flow.test.ts",
   },
   {
+    title: "Croire qu'un essai resté sans réponse n'a rien ouvert : la connexion est sans doute tombée avant",
+    breaks: "I8",
+    file: "src/client/features/open/store.ts",
+    before: 'lostTry ||= problem === "network" || problem === "server";',
+    after: 'lostTry ||= problem === "server";',
+    caughtBy: "test/node/client-flow.test.ts",
+  },
+  {
     title: "Ne plus essayer la place avant d'ouvrir un fichier : cela retarde l'ouverture de presque une seconde",
     breaks: "I8",
     file: "src/client/main.tsx",

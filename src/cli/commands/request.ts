@@ -4,7 +4,7 @@ import type { SecretServer } from "../ports";
 import { creationRefused, explain } from "../problems";
 import { awaitAnswer } from "./await-answer";
 import type { Command, Tools } from "./command";
-import { createOpening, type Opened, type Opening } from "./opening";
+import { createOpening, forAnswer, type Opened, type Opening } from "./opening";
 import { chosenSite } from "./shared";
 
 /** Il n'y a plus rien à attendre de cette demande, ni de sa réponse. */
@@ -55,7 +55,7 @@ export const request: Command = {
       await announce(asking, tools).catch(refused);
       return EXIT.done;
     }
-    const opening = createOpening(options, tools);
+    const opening = createOpening(options, forAnswer(tools));
     await opening.prepare();
     return opening.handOver(await openAnswer(asking, secrets, opening, tools).catch(refused));
   },

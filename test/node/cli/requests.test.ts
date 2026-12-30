@@ -61,7 +61,11 @@ describe("demander un secret", () => {
     expect({ exit, output: terminal.output }).toEqual({ exit: EXIT.done, output: "hunter2" });
     // Le service ne sait pas qui a répondu, et le dit comme sur la page.
     expect(terminal.noted.join()).toContain(texts.site.open.answerHelp.intro);
-    expect((await type(["open", privateLink])).exit).toBe(EXIT.used);
+    const again = await type(["open", privateLink]);
+    expect(again.exit).toBe(EXIT.used);
+    // Personne ne lui a envoyé de lien : c'est sa réponse qui est déjà ouverte.
+    expect(again.said).toContain("Answer already opened.");
+    expect(again.said).not.toContain("sent it to you");
   });
 
   it("dit pourquoi il n'y a plus de réponse à attendre, par un code différent à chaque fois", async () => {
@@ -378,7 +382,7 @@ describe("répondre", () => {
     };
     const { exit, said, link: follow } = await answer(link, "après");
     expect({ exit, follow }).toEqual({ exit: EXIT.used, follow: "" });
-    expect(said).toContain("Your secret wasn't sent");
+    expect(said).toContain("Your secret wasn't delivered");
     expect([...secrets.secrets.values()].map(({ goneReason }) => goneReason)).toEqual(["withdrawn", null]);
     expect((await type(["open", privateLink])).link).toBe("avant");
   });

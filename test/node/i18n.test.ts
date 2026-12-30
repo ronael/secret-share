@@ -21,7 +21,7 @@ import type { FollowEnd } from "../../src/client/features/follow/store";
 import { guidesMessages } from "../../src/client/features/guides/messages";
 import { landingMessages } from "../../src/client/features/landing/messages";
 import { legalMessages } from "../../src/client/features/legal/messages";
-import { type EndPhase, openMessages } from "../../src/client/features/open/messages";
+import { type EndPhase, openMessages, type Source } from "../../src/client/features/open/messages";
 import type { PassphraseProblem } from "../../src/client/features/open/store";
 import { serviceMessages } from "../../src/client/features/service/messages";
 import type { ServiceStatus } from "../../src/client/features/service/store";
@@ -139,6 +139,7 @@ const END_PHASES: EndPhase[] = [
   ...(["damaged", "newer", "exposed", "refused"] as const).map((reason) => ({ name: "invalid-link" as const, reason })),
   ...GONE,
 ];
+const SOURCES = Object.keys({ sent: true, asked: true, "asked-here": true } satisfies Record<Source, true>) as Source[];
 const FOLLOW_ENDS: FollowEnd[] = [{ name: "damaged" }, ...GONE];
 const ASK_ENDS: AskEnd[] = [
   { name: "damaged" },
@@ -186,10 +187,20 @@ function everyText(locale: Locale): Texts {
       open.sealed.expires("x"),
       ...Object.keys(PASSPHRASE_PROBLEMS).flatMap((problem) => [1, 3, null].map((left) => open.sealed.passphraseProblem(problem as PassphraseProblem, left))),
       ...Object.keys(SERVICE_PROBLEMS).flatMap((problem) =>
-        [0, null, Number.MAX_SAFE_INTEGER].map((expiresAt) => open.sealed.serviceProblem(problem as ServiceProblem, expiresAt)),
+        [0, null, Number.MAX_SAFE_INTEGER].flatMap((expiresAt) =>
+          [false, true].map((lostTry) => open.sealed.serviceProblem(problem as ServiceProblem, expiresAt, lostTry)),
+        ),
       ),
+      ...SOURCES.flatMap((source) => [
+        open.sealed.where("text", source),
+        open.sealed.where("file", source),
+        open.sealed.inApp("ios", source),
+        open.sealed.inApp("android", source),
+        open.sealed.noRoom(source),
+        open.file.noRoom(1, source),
+      ]),
     ],
-    ends: END_PHASES.flatMap((phase) => Object.values(open.end(phase))),
+    ends: END_PHASES.flatMap((phase) => [open.end(phase), open.answerEnd(phase)].flatMap((end) => Object.values(end))),
     followed: [
       follow.waiting.label({ kind: "text", expiresAt: 0 }),
       follow.waiting.label({ kind: "file", expiresAt: 0, approxBytes: 100_000 }),
@@ -215,7 +226,7 @@ function everyText(locale: Locale): Texts {
       ...CLAIM_PROBLEMS.map((problem) => answer.own.problem(problem)),
       ...ANSWER_ENDS.flatMap((phase) => Object.values(answer.end(phase))),
     ],
-    received: [open.file.riskyInside("exe"), open.file.failed(1), open.file.noRoom(1), open.text.copyValue("x"), open.text.copyLine(2)],
+    received: [open.file.riskyInside("exe"), open.file.failed(1), open.text.copyValue("x"), open.text.copyLine(2)],
     chunks: [landing.files.chunks(40)],
     unpadded: [landing.proof.unpadded("33 x")],
     light: SERVICE_STATUSES.map((status) => service.status(status)),
@@ -276,7 +287,7 @@ describe("dictionnaires", () => {
   });
 
   it("ne promettent un secret pour demain que s'il est encore là à la réouverture du service", () => {
-    const quota = (locale: Locale, expiresAt: number | null) => build(openMessages, locale).sealed.serviceProblem("quota", expiresAt);
+    const quota = (locale: Locale, expiresAt: number | null) => build(openMessages, locale).sealed.serviceProblem("quota", expiresAt, false);
     const reopening = nextUtcDay(Date.now());
     expect(quota("fr", reopening + 1)).toContain("Le secret est toujours là");
     expect(quota("fr", reopening)).toContain("ce secret aura expiré avant");
@@ -284,6 +295,47 @@ describe("dictionnaires", () => {
     expect(quota("en", reopening + 1)).toContain("still there");
     expect(quota("en", reopening)).toContain("this secret will have expired by then");
     expect(quota("en", null)).toContain("unless it expires before then");
+  });
+
+  it("après un essai perdu, qui a pu ouvrir le secret, disent de garder la page au lieu de promettre qu'il attend", () => {
+    const later = nextUtcDay(Date.now()) + 1;
+    for (const [locale, keep, promise] of [
+      ["fr", /sans fermer cette page|Gardez cette page ouverte/, /toujours là|Rien n'a été ouvert/],
+      ["en", /without closing this page|Keep this page open/, /still there|Nothing was opened/],
+    ] as const) {
+      const { serviceProblem } = build(openMessages, locale).sealed;
+      for (const problem of ["throttled", "blocked", "quota"] as const) {
+        for (const expiresAt of [null, later]) {
+          expect(serviceProblem(problem, expiresAt, false)).toMatch(promise);
+          expect(serviceProblem(problem, expiresAt, true)).not.toMatch(promise);
+          expect(serviceProblem(problem, expiresAt, true)).toMatch(keep);
+        }
+      }
+    }
+  });
+
+  it("ne parlent pas d'une phrase de passe comme si le lien en avait forcément une", () => {
+    // Le serveur compte les mauvais essais de n'importe quel lien, avec ou sans elle.
+    for (const [locale, tried] of [["fr", /quelqu'un a essayé 5\sfois de l'ouvrir/], ["en", /someone tried to open it 5\stimes/]] as const) {
+      expect(build(openMessages, locale).end({ name: "gone", reason: "attempts" }).body).toMatch(tried);
+      expect(build(openMessages, locale).answerEnd({ name: "gone", reason: "attempts" }).body).toMatch(tried);
+      expect(build(followMessages, locale).end({ name: "gone", reason: "attempts" }).body).toMatch(tried);
+    }
+  });
+
+  it("d'une demande annulée, disent à qui y avait déjà répondu de changer le mot de passe et d'effacer sa réponse", () => {
+    // Personne ne peut annuler une demande qui a sa réponse : si elle l'est, c'est qu'on nous l'a signalée.
+    for (const [locale, change, erase] of [
+      ["fr", /changez le mot de passe/, /effacez votre réponse avec votre lien de suivi/],
+      ["en", /change the password/, /erase your answer with your status link/],
+    ] as const) {
+      const { end } = build(answerMessages, locale);
+      const cancelled = (lost: boolean) => end({ name: "closed", reason: "cancelled", lost }).body;
+      expect(cancelled(false)).toMatch(change);
+      expect(cancelled(false)).toMatch(erase);
+      // Refusée à l'instant, sa réponse n'est arrivée à personne, et la page l'a déjà effacée.
+      expect(cancelled(true)).not.toMatch(change);
+    }
   });
 
   it("disent d'un moyen refusé, ou d'une phrase qui n'ouvre plus rien, qu'il reste le lien privé", () => {
@@ -298,6 +350,28 @@ describe("dictionnaires", () => {
     }
   });
 
+  it("ne disent pas à qui a fait une demande de réclamer un lien, ou de rouvrir ailleurs ce qui ne s'ouvre qu'ici", () => {
+    // Personne ne lui a envoyé de lien : s'il n'y a plus rien à ouvrir, il lui reste à refaire une demande.
+    for (const [locale, askForLink, elsewhere] of [
+      ["fr", /nouveau lien|qui vous l'a envoyé|ouvrez ce lien|ouvrez plutôt le lien/, /rouvrez|sur l'appareil où/i],
+      ["en", /new link|sent it to you|open this link|open the link/, /reopen|on the device where/i],
+    ] as const) {
+      const { sealed, file, answerEnd } = build(openMessages, locale);
+      const said = (source: Source) => [sealed.where("file", source), sealed.inApp("ios", source), sealed.noRoom(source), file.noRoom(1, source)];
+      const toAsker = [...said("asked"), ...said("asked-here"), ...END_PHASES.map((phase) => answerEnd(phase).body)];
+      expect(toAsker.filter((text) => askForLink.test(text))).toEqual([]);
+      expect(said("asked-here").filter((text) => elsewhere.test(text))).toEqual([]);
+    }
+  });
+
+  it.each(projectConfig.locales)("citent, à qui fait une demande, la question que lui posera la page du lien envoyé (%s)", (locale) => {
+    // Il reviendra par là, parfois des jours plus tard : des mots différents, et il ne trouverait pas où aller.
+    const { passkey, passphrase } = build(askMessages, locale).ways;
+    const { waiting, answered } = build(answerMessages, locale).own;
+    expect(answered.question).toBe(waiting.question);
+    for (const { text } of [passkey, passphrase]) expect(text).toContain(waiting.question);
+  });
+
   it("disent, d'un lien dont la clé est partie dans l'adresse, de faire effacer ce qui attend encore", () => {
     // Un nouveau lien ne ferme pas l'ancien : qui a vu passer cette adresse peut toujours s'en servir.
     for (const [locale, advice] of [["fr", /effacer [^.]* avec son lien de suivi/], ["en", /erase [^.]* with their status link/]] as const) {
@@ -310,7 +384,7 @@ describe("dictionnaires", () => {
     for (const problem of ["server", "quota"] as const) {
       const said = projectConfig.locales.flatMap((locale) => [
         build(createMessages, locale).problem(problem, { mode: "text", bytes: 0, fileName: "" }),
-        build(openMessages, locale).sealed.serviceProblem(problem, null),
+        build(openMessages, locale).sealed.serviceProblem(problem, null, false),
         build(followMessages, locale).problem(problem),
         build(askMessages, locale).problem(problem),
         build(askMessages, locale).creationProblem(problem),

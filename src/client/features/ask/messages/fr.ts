@@ -19,13 +19,13 @@ export function askFr(f: Format) {
       case "server":
         return "Le service a un problème. Réessayez dans un moment.";
       case "throttled":
-        return "Il y a trop de trafic depuis votre connexion. Réessayez dans une minute.";
+        return "Ce site a reçu trop de visites depuis votre connexion internet en peu de temps. Attendez une minute, puis réessayez.";
       case "blocked":
-        return "Le service a bloqué votre connexion. Réessayez dans un moment, ou depuis une autre.";
+        return "Ce site bloque en ce moment les visites depuis votre connexion internet, pour se protéger des abus. Réessayez plus tard, ou depuis une autre connexion.";
       case "quota":
-        return `Le service a atteint sa limite du jour. Revenez ${f.deadline(nextUtcDay(Date.now()))}.`;
+        return `Le service a reçu trop de visites aujourd'hui. Il rouvre ${f.deadline(nextUtcDay(Date.now()))}.`;
       case "refused":
-        return "Le serveur ne reconnaît pas ce lien privé.";
+        return "Le serveur ne reconnaît pas ce lien privé. Si vous attendez toujours une réponse, créez une nouvelle demande.";
     }
   };
   return {
@@ -34,9 +34,9 @@ export function askFr(f: Format) {
       soft: "sans le recevoir par mail.",
       /** Ce qui va se passer, dans l'ordre. */
       steps: {
-        send: { title: "Vous envoyez un lien", text: "À un client ou à un collègue. Ce lien permet de vous répondre, pas de lire la réponse." },
-        answer: { title: "Votre client répond sur la page", text: "Il écrit le mot de passe ou joint des fichiers, sans créer de compte. Son appareil chiffre tout avant l'envoi, et nous ne pouvons rien lire." },
-        open: { title: "Vous revenez lire la réponse", text: "Nous ne vous prévenons pas par mail, pensez à revenir. La réponse se lit une seule fois, puis elle est effacée." },
+        send: { title: "Vous envoyez un lien", text: "À un client ou un collègue. Ce lien permet de répondre, pas de lire la réponse." },
+        answer: { title: "La personne répond sur la page", text: "Elle écrit le mot de passe ou joint des fichiers, sans créer de compte. Son appareil chiffre tout avant l'envoi, et nous ne pouvons rien lire." },
+        open: { title: "Vous revenez lire la réponse", text: "Nous ne pouvons pas vous prévenir, alors pensez à revenir. La page suivante vous dira comment. La réponse ne s'ouvre qu'une fois." },
       },
       note: `La demande reste ouverte ${life}.`,
       create: "Créer la demande",
@@ -47,17 +47,17 @@ export function askFr(f: Format) {
         case "session-expired":
           return "Votre session a expiré. Rechargez la page pour vous reconnecter, puis recommencez.";
         case "blocked":
-          return "Le service a bloqué votre connexion. Réessayez dans un moment, ou depuis une autre.";
+          return "Ce site bloque en ce moment les visites depuis votre connexion internet, pour se protéger des abus. Réessayez plus tard, ou depuis une autre connexion.";
         case "rate-limited":
-          return `On ne peut pas créer plus de ${limits.creationsPerMinute} secrets ou demandes par minute depuis une même connexion. Réessayez dans une minute.`;
+          return `On ne peut pas créer plus de ${limits.creationsPerMinute} secrets ou demandes par minute depuis une même connexion internet. Attendez une minute, puis réessayez.`;
         case "throttled":
-          return "Il y a trop de trafic depuis votre connexion. Réessayez dans une minute.";
+          return "Ce site a reçu trop de visites depuis votre connexion internet en peu de temps. Attendez une minute, puis réessayez.";
         case "daily-limit":
-          return `Le service a atteint sa limite du jour. Réessayez ${f.deadline(nextUtcDay(Date.now()))}.`;
+          return `Le service a reçu trop de secrets et de demandes aujourd'hui. Il en acceptera de nouveau ${f.deadline(nextUtcDay(Date.now()))}.`;
         case "line-limit":
-          return `Trop de secrets ou de demandes créés aujourd'hui depuis cette connexion. Réessayez ${f.deadline(nextUtcDay(Date.now()))}, ou depuis une autre.`;
+          return `Ce site limite ce que chaque connexion internet peut créer par jour, et la vôtre a atteint cette limite. Vous pourrez réessayer ${f.deadline(nextUtcDay(Date.now()))}, ou dès maintenant depuis une autre connexion.`;
         case "quota":
-          return `Le service a atteint sa limite du jour. Il rouvre ${f.deadline(nextUtcDay(Date.now()))}.`;
+          return `Le service a reçu trop de visites aujourd'hui. Il rouvre ${f.deadline(nextUtcDay(Date.now()))}.`;
         case "network":
           return "La demande n'a pas pu être créée. Vérifiez votre connexion, puis réessayez.";
         case "server":
@@ -71,27 +71,28 @@ export function askFr(f: Format) {
     /** On est venu par un lien privé : le sien, gardé de côté, ou celui qu'un autre a donné pour lire la réponse aussi. */
     given: {
       title: "C'est vous qui avez fait cette demande\u00a0?",
-      body: "Ce lien privé permet de lire la réponse. Si quelqu'un vous l'a donné, cette personne pourra la lire aussi. Créez plutôt votre propre demande.",
+      body: "Si quelqu'un d'autre vous a donné ce lien privé, ne vous en servez pas, car cette personne pourrait lire la réponse elle aussi. Créez plutôt votre propre demande.",
     },
     link: {
       label: "Lien à envoyer",
       qr: "QR code",
       qrLabel: "QR code du lien à envoyer",
-      qrHint: "Scannez-\u2060le avec l'appareil photo d'un téléphone. Il permet de vous répondre, pas de lire la réponse.",
+      qrHint: "La personne peut le scanner avec son téléphone pour vous répondre. Ce code ne permet pas de lire la réponse.",
       copy: "Copier le lien",
       copied: "Copié",
       copiedAnnouncement: "Lien à envoyer copié.",
       share: "Partager",
     },
-    copyRefused: "Votre navigateur a refusé la copie. Le lien est sélectionné, copiez-\u2060le à la main.",
+    copyRefused: "Votre navigateur a refusé la copie. Le lien est déjà sélectionné. Pour le copier, gardez le doigt dessus, ou faites Ctrl\u00a0+\u00a0C (Commande\u00a0+\u00a0C sur un Mac).",
     /** Les moyens de rouvrir la demande, une fois cette page fermée. */
     ways: {
       title: "Pour retrouver la réponse",
-      needed: "Avant de fermer cette page, choisissez comment y revenir. Sinon, personne ne pourra lire la réponse.",
-      ready: "C'est fait, vous pouvez fermer cette page.",
+      needed: "Avant de fermer cette page, choisissez comment y revenir. Sinon, vous risquez de ne jamais pouvoir lire la réponse.",
+      ready: "C'est fait. Une fois le lien envoyé, vous pouvez fermer cette page.",
       passkey: {
         title: "Passkey",
-        text: "Rouvrez le lien que vous avez envoyé, puis utilisez votre visage ou votre empreinte.",
+        /** La question est celle que pose la page de ce lien (`own`, dans les textes de la réponse) : un test vérifie l'accord. */
+        text: "Vous ouvrirez le lien que vous avez envoyé. Sous «\u00a0C'est vous qui avez fait cette demande\u00a0?\u00a0», votre appareil vous reconnaîtra (visage, empreinte ou code).",
         action: "Ajouter",
         busy: "En attente…",
         done: "Ajoutée",
@@ -101,46 +102,46 @@ export function askFr(f: Format) {
       },
       passphrase: {
         title: "Phrase de passe",
-        text: "Rouvrez le lien que vous avez envoyé, puis tapez-\u2060la.",
+        text: "Vous ouvrirez le lien que vous avez envoyé. Sous «\u00a0C'est vous qui avez fait cette demande\u00a0?\u00a0», vous taperez cette phrase.",
         action: "Choisir",
         change: "Changer",
         /**
          * À la place de `text`. Trop d'erreurs, ou trop d'essais en tout, justes compris : le serveur ne dit pas
          * lequel des deux, et la demande refuserait peut-être aussi une autre phrase.
          */
-        spent: "Votre phrase de passe ne marche plus. Copiez plutôt votre lien privé.",
+        spent: "Il y a eu trop d'essais, et votre phrase de passe ne marche plus. Copiez plutôt votre lien privé.",
         doneAnnouncement: "Phrase de passe enregistrée.",
         /** Le nom sous lequel le gestionnaire de mots de passe la retient : chaque demande a la sienne. */
         name: (expiry: string) => `Demande qui expire ${expiry}`,
         label: "Votre phrase de passe",
-        /** Il partage le champ avec « Proposer », jusque sur le plus petit téléphone : très court. */
+        /** Il partage le champ avec « Générer », jusque sur le plus petit téléphone : très court. */
         placeholder: "À choisir",
         reveal: "Afficher la phrase de passe",
-        suggest: "Proposer",
-        suggestedAnnouncement: "Phrase de passe proposée, visible dans le champ.",
+        suggest: "Générer",
+        suggestedAnnouncement: "Une phrase de passe est écrite dans le champ.",
         copy: "Copier",
         copied: "Copiée",
         copiedAnnouncement: "Phrase de passe copiée.",
         hint: `Mettez au moins ${crypto.passphraseAdvisedLength}\u00a0caractères. Ne l'oubliez pas, nous ne pourrons pas vous la redonner.`,
         suggested: "Copiez-\u2060la maintenant, elle ne s'affichera plus.",
-        copyRefused: "Votre navigateur a refusé la copie. La phrase est sélectionnée, copiez-\u2060la à la main.",
+        copyRefused: "Votre navigateur a refusé la copie. La phrase est déjà sélectionnée. Pour la copier, gardez le doigt dessus, ou faites Ctrl\u00a0+\u00a0C (Commande\u00a0+\u00a0C sur un Mac).",
         save: "Enregistrer",
         saving: "Enregistrement…",
       },
       link: {
         title: "Lien privé",
-        text: "Il suffit pour ouvrir la réponse, alors gardez-\u2060le pour vous.",
+        text: "Ce lien suffit pour ouvrir la réponse, alors gardez-\u2060le pour vous.",
         copy: "Copier",
         copied: "Copié",
         copiedAnnouncement: "Lien privé copié.",
-        copyRefused: "Votre navigateur a refusé la copie. Le lien est sélectionné ci-\u2060dessous, copiez-\u2060le à la main.",
+        copyRefused: "Votre navigateur a refusé la copie. Le lien est affiché en dessous, déjà sélectionné. Pour le copier, gardez le doigt dessus, ou faites Ctrl\u00a0+\u00a0C (Commande\u00a0+\u00a0C sur un Mac).",
       },
       problem(problem: SpareProblem): string {
         switch (problem) {
           case "cancelled":
             return "Aucune passkey n'a été ajoutée. Réessayez, ou choisissez un autre moyen.";
           case "unsupported":
-            return "Cet appareil ne le permet pas. Choisissez un autre moyen.";
+            return "Ce navigateur ne permet pas d'utiliser une passkey ici. Choisissez un autre moyen.";
           case "too-short":
             return `Elle est trop courte et se devinerait vite. Mettez au moins ${crypto.passphraseAdvisedLength}\u00a0caractères.`;
           case "used-up":
@@ -171,7 +172,7 @@ export function askFr(f: Format) {
       body: "Tant que personne n'a répondu, vous pouvez annuler la demande.",
       action: "Annuler la demande",
       confirmTitle: "L'annuler pour de bon\u00a0?",
-      confirmBody: "Le lien que vous avez envoyé ne permettra plus de vous répondre.",
+      confirmBody: "Plus personne ne pourra vous répondre avec le lien que vous avez envoyé.",
       confirm: "Oui, l'annuler",
       keep: "La garder",
       busy: "Annulation…",
@@ -189,14 +190,15 @@ export function askFr(f: Format) {
         case "exposed":
           return {
             lead: "Ce lien n'est plus sûr.",
-            soft: "Une appli l'a modifié.",
-            body: "En le modifiant, elle nous a envoyé la clé qu'il contient. Par prudence, créez une nouvelle demande et envoyez le nouveau lien à la personne. Dites-\u2060lui de ne plus répondre au premier. Si elle y a déjà répondu, demandez-\u2060lui d'effacer sa réponse avec son lien de suivi.",
+            soft: "Il a été modifié en route.",
+            body: "Une messagerie ou une autre application l'a modifié. À cause de cela, nous avons reçu la clé qui permet de lire la réponse, alors que nous ne devrions jamais l'avoir. Par prudence, créez une nouvelle demande et envoyez le nouveau lien à la personne. Dites-\u2060lui de ne plus répondre au premier. Si elle y a déjà répondu, demandez-\u2060lui d'effacer sa réponse avec son lien de suivi et, si c'était un mot de passe, de le changer.",
           };
         case "unreadable":
           return {
-            lead: "La réponse est illisible.",
+            // Ce sont parfois les clés gardées avec la demande : rien ne dit alors que quelqu'un y a répondu.
+            lead: "Cette demande est illisible.",
             soft: "Elle a pu être modifiée.",
-            body: "Votre lien privé ne permet pas de la déchiffrer. Créez une nouvelle demande, et demandez à la personne de répondre encore une fois.",
+            body: "Votre lien privé ne permet pas de déchiffrer ce que nous avons gardé. Créez une nouvelle demande, et envoyez-\u2060la à la personne. Si elle avait déjà répondu, elle devra le refaire.",
           };
         case "gone":
           break;
@@ -205,20 +207,20 @@ export function askFr(f: Format) {
         case "cancelled":
           return {
             lead: "Demande annulée.",
-            soft: "Personne n'y répondra.",
-            body: "Si quelqu'un ouvre votre lien, la page lui dit que la demande a été annulée. Si ce n'est pas par vous, c'est par nous, après un signalement.",
+            soft: "On ne peut plus y répondre.",
+            body: "Si quelqu'un ouvre votre lien, la page lui dit que la demande a été annulée. Si ce n'est pas vous qui l'avez annulée, quelqu'un qui a votre lien privé l'a fait, ou nous l'avons effacée parce qu'elle nous a été signalée.",
           };
         case "expired":
           return {
             lead: "La demande a expiré",
             soft: "et ne marche plus.",
-            body: `Une demande reste ouverte ${life}, et la réponse est gardée ${life} après son arrivée. Si vous avez toujours besoin de ce secret, créez une nouvelle demande.`,
+            body: `Une demande reste ouverte ${life}, et la réponse est gardée ${life} après son arrivée. Si vous avez toujours besoin d'une réponse, créez une nouvelle demande.`,
           };
         case "unknown":
           return {
             lead: "Il ne reste aucune trace",
             soft: "de cette demande.",
-            body: `Nous gardons la trace d'une demande pendant ${f.duration(limits.tombstoneSeconds)} après sa fin. Celle-\u2060ci a expiré ou a été annulée il y a plus longtemps.`,
+            body: `Elle a expiré ou a été annulée il y a plus de ${f.duration(limits.tombstoneSeconds)}. Au-\u2060delà, nous n'en gardons aucune trace.`,
           };
       }
     },

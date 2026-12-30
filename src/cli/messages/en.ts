@@ -55,7 +55,7 @@ export function terminalEn(f: Format): TerminalMessages {
       "    waiting    still waiting           expired    has expired",
       "    opened     secret opened           answered   request with its answer",
       "    attempts   too many tries          cancelled  request cancelled",
-      "    withdrawn  secret withdrawn        unknown    no trace of it",
+      "    withdrawn  secret erased           unknown    no trace of it",
       "",
       "For scripts",
       row(env.passphrase, "the passphrase, instead of asking for it"),

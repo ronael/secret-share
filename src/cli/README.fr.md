@@ -72,7 +72,7 @@ Certains agents ne peuvent pas laisser une commande ouverte. Ils peuvent lancer 
 | 2 | la commande est mal écrite, ou il lui manque quelque chose |
 | 3 | le lien a déjà servi : quelqu'un a ouvert le secret, ou répondu à la demande |
 | 4 | le secret ou la demande a expiré |
-| 5 | le secret a été effacé sans être lu, par son expéditeur ou après cinq phrases de passe fausses, ou la demande a été annulée |
+| 5 | le secret a été effacé sans être lu, par son expéditeur ou après cinq essais ratés, ou la demande a été annulée |
 | 6 | le lien ou son contenu est abîmé, ou le lien ne mène à rien |
 | 7 | la phrase de passe est fausse, ou absente |
 | 8 | le serveur ne répond pas, ou il est en panne |
@@ -81,7 +81,7 @@ Certains agents ne peuvent pas laisser une commande ouverte. Ils peuvent lancer 
 | 11 | personne n'a encore répondu à la demande |
 | 130 | interrompu par Ctrl+C |
 
-`readonce status` finit toujours par 0 quand le serveur a répondu, et affiche un mot : `waiting` (il attend), `opened` (ouvert), `expired` (expiré), `attempts` (effacé après trop d'essais), `withdrawn` (retiré) ou `unknown` (inconnu). Pour une demande, c'est `waiting`, `answered` (on y a répondu), `cancelled` (annulée), `expired` ou `unknown`.
+`readonce status` finit toujours par 0 quand le serveur a répondu, et affiche un mot : `waiting` (il attend), `opened` (ouvert), `expired` (expiré), `attempts` (effacé après trop d'essais), `withdrawn` (effacé par la personne qui l'a envoyé) ou `unknown` (inconnu). Pour une demande, c'est `waiting`, `answered` (on y a répondu), `cancelled` (annulée), `expired` ou `unknown`.
 
 Un secret est un texte ou un fichier, selon ce qu'a choisi qui l'envoie. Sans `-o`, la sortie standard reçoit le texte, ou bien le nom du fichier enregistré dans le dossier courant. Dans un script, donnez `-o -` pour avoir le contenu dans les deux cas, ou `-o chemin` pour l'écrire à cet endroit.
 
