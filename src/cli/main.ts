@@ -11,6 +11,7 @@ import { HttpRequestServer } from "./adapters/http-requests";
 import { HttpSecretServer } from "./adapters/http-secrets";
 import { NodeFiles } from "./adapters/node-files";
 import { NodeTerminal } from "./adapters/node-terminal";
+import { EXIT } from "./exit";
 import { messagesIn } from "./messages/index";
 import { run } from "./run";
 
@@ -72,5 +73,7 @@ if (received === null) {
 } else {
   // Le signal reprend son effet ordinaire, et qui a lancé l'outil voit qu'il a été interrompu.
   await new Promise((resolve) => process.stderr.write("", resolve));
+  // Windows n'a pas de signaux : `kill` y finirait par 1, le code d'une panne.
+  if (process.platform === "win32") process.exit(EXIT.interrupted);
   process.kill(process.pid, received);
 }

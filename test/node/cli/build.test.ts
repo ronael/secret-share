@@ -41,11 +41,14 @@ async function listening(server: Server): Promise<string> {
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
 
+/** Fait croire à l'outil qu'il tourne sous Windows. */
+const AS_WINDOWS = ["--import", 'data:text/javascript,Object.defineProperty(process,"platform",{value:"win32"})'];
+
 /** Lance ces commandes contre un serveur qui se tait : elles restent ouvertes, comme pendant une longue attente. */
-async function waiting(commands: (origin: string) => string[][]) {
+async function waiting(commands: (origin: string) => string[][], node: readonly string[] = []) {
   const sockets: Socket[] = [];
   const origin = await listening(createServer((socket) => void sockets.push(socket)));
-  const running = commands(origin).map((args) => spawn(process.execPath, [tool, ...args], { stdio: "ignore" }));
+  const running = commands(origin).map((args) => spawn(process.execPath, [...node, tool, ...args], { stdio: "ignore" }));
   onTestFinished(() => {
     for (const child of running) child.kill("SIGKILL");
     for (const socket of sockets) socket.destroy();
@@ -192,6 +195,13 @@ describe("paquet de l'outil", () => {
     const ends = running.map((child) => once(child, "exit"));
     for (const [index, signal] of signals.entries()) running[index]?.kill(signal);
     expect(await Promise.all(ends)).toEqual(signals.map((signal) => [null, signal]));
+  });
+
+  it("interrompu sous Windows, qui n'a pas de signaux, finit par 130, et non par le code d'une panne", async () => {
+    const [running] = await waiting((origin) => [["status", buildLink(origin, { id: newSecretId(), master: newMasterSecret(), hasPassphrase: false })]], AS_WINDOWS);
+    const end = running && once(running, "exit");
+    running?.kill("SIGINT");
+    expect(await end).toEqual([130, null]);
   });
 
   it.skipIf(process.platform === "win32")("ne laisse pas le lien dans la liste des programmes de l'ordinateur, que tous peuvent lire", async () => {
