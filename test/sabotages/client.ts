@@ -660,6 +660,14 @@ async function* segments(photo: PhotoFile): AsyncGenerator<Segment> {
     caughtBy: "test/node/photo-sending.test.ts",
   },
   {
+    title: "Laisser éteinte l'option qui nettoie les photos quand elle quitte l'écran, et la prochaine partir avec sa date",
+    breaks: "I56",
+    file: "src/client/features/create/store.ts",
+    before: "state.photosCleaned || whatPhotosTell(files, photos).telling === 0",
+    after: "state.photosCleaned || photos.size === 0",
+    caughtBy: "test/node/photo-sending.test.ts",
+  },
+  {
     title: "Laisser le navigateur retenir le texte du filigrane, pour le proposer la fois suivante",
     breaks: "I6",
     file: "src/client/features/create/components/WatermarkField.tsx",

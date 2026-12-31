@@ -208,8 +208,8 @@ export function createCreateStore(createSecret: CreateSecretFn, stampPhoto: Stam
       const files = store.get().files.filter((other) => other !== file);
       store.set((state) => {
         const photos = new Map([...state.photos].filter(([photo]) => photo !== file));
-        // Laisser partir une photo telle quelle vaut pour celle-là, pas pour la prochaine.
-        return checked({ ...state, files, photos, photosCleaned: state.photosCleaned || whatPhotosTell(files, photos).photos === 0 });
+        // Laisser partir une photo telle quelle vaut pour celle-là, pas pour la prochaine. Sans photo qui dise quelque chose, l'option ne se voit plus.
+        return checked({ ...state, files, photos, photosCleaned: state.photosCleaned || whatPhotosTell(files, photos).telling === 0 });
       });
       // Un lot trop lourd ne se lit pas en entier : la place revenue, on lit ceux qui attendaient.
       void readPhotos(files.filter((other) => !store.get().photos.has(other)));

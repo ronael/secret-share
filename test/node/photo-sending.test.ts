@@ -207,6 +207,21 @@ describe("photo envoyée : ce qu'elle dit sans le montrer", () => {
     expect(store.get().photosCleaned).toBe(true);
   });
 
+  it("se nettoie aussi de nouveau quand la dernière qui disait quelque chose s'en va, et l'option avec elle", async () => {
+    const { store, choose, received } = pageWith();
+    const [dated, silent] = [holiday(), file(JPEG.PLAIN, "permis.jpg")];
+    await choose(dated, silent, contract());
+    store.setPhotosCleaned(false);
+    // Tant qu'il reste une photo qui dit quelque chose, l'option se voit, et le choix tient.
+    store.removeFile(silent);
+    expect(store.get().photosCleaned).toBe(false);
+    await choose(silent);
+    store.removeFile(dated);
+    expect(store.get().photosCleaned).toBe(true);
+    await choose(holiday());
+    expect(readZip((await received()).content).map((one) => one.name)).toEqual(["contrat 20261224_184207.pdf", "permis.jpg", "IMG.jpg"]);
+  });
+
   it("n'est pas lue avec un lot que la page refuse", async () => {
     const { store, choose } = pageWith();
     const { archiveMaxFiles } = projectConfig.limits;
