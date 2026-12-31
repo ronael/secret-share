@@ -20,6 +20,8 @@ const WORD_JOINER = "\u2060";
  * partirait au terminal, qui la prendrait pour des commandes.
  */
 const PASTE_PAUSE_MS = 50;
+/** Plusieurs lignes sont déjà là : c'est un collage, et une connexion lente peut en retenir la suite. */
+const NEXT_LINE_PAUSE_MS = 500;
 
 /** « > cle.txt ». Un système qui ne saurait pas le dire ne doit pas coûter le secret : dans le doute, non. */
 function resultGoesToFile(): boolean {
@@ -142,7 +144,8 @@ export class NodeTerminal implements Terminal {
         clearTimeout(pause);
         const state = line.push(typed);
         if (state === "more") return;
-        pause = setTimeout(() => (state === "interrupted" ? this.#options.interrupt() : done(line.text)), PASTE_PAUSE_MS);
+        const longest = line.text.includes("\n") ? NEXT_LINE_PAUSE_MS : PASTE_PAUSE_MS;
+        pause = setTimeout(() => (state === "interrupted" ? this.#options.interrupt() : done(line.text)), longest);
       },
       true,
     );

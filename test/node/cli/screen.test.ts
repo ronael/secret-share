@@ -113,8 +113,11 @@ describe("une question", () => {
     // Un terminal qui n'annonce pas le collage en donne les lignes une à une, à quelques millisecondes d'écart.
     vi.advanceTimersByTime(40);
     tty.type("ligne 2\r");
-    vi.advanceTimersByTime(60);
-    expect(await answer).toBe("ligne 1\nligne 2");
+    // Sur une connexion lente, la fin d'un long collage se fait attendre bien plus.
+    vi.advanceTimersByTime(400);
+    tty.type("ligne 3\r");
+    vi.advanceTimersByTime(600);
+    expect(await answer).toBe("ligne 1\nligne 2\nligne 3");
   });
 
   it("peut en suivre une autre sous Windows, où le clavier est l'entrée du programme, mise en pause entre les deux", async () => {

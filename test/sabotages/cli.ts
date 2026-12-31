@@ -52,6 +52,14 @@ export default [
     caughtBy: "test/node/cli/screen.test.ts",
   },
   {
+    title: "N'attend pas plus la suite d'un collage déjà commencé : une connexion lente en laisse la fin au shell",
+    breaks: "I42",
+    file: "src/cli/adapters/node-terminal.ts",
+    before: "const NEXT_LINE_PAUSE_MS = 500;",
+    after: "const NEXT_LINE_PAUSE_MS = PASTE_PAUSE_MS;",
+    caughtBy: "test/node/cli/screen.test.ts",
+  },
+  {
     title: "Laisse le clavier de Windows en pause à la deuxième question : la phrase de passe tapée ensuite s'affiche",
     breaks: "I42",
     file: "src/cli/adapters/node-terminal.ts",
