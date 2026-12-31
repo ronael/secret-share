@@ -4,8 +4,9 @@ import { type DayTotals, failedActions, type Failures, secretsAndRequests } from
 import type { Unanswered } from "../../../core/check";
 import { type Day, NOTHING } from "./history";
 
-/** Les deux plafonds du jour. */
-export type Budget = "creations" | "bytes";
+/** Les plafonds du jour. Le dernier est celui de l'offre de Cloudflare : toutes les requêtes que reçoit le service. */
+const BUDGETS = ["creations", "bytes", "calls"] as const;
+export type Budget = (typeof BUDGETS)[number];
 export type When = "today" | "yesterday";
 
 export type ActivityCheck =
@@ -27,7 +28,8 @@ export type ActivityCheck =
 export const DAYS_TO_COMPARE = 7;
 
 const { alerts } = dashboardConfig;
-const { daily } = projectConfig.limits;
+const { calls, daily } = projectConfig.limits;
+const LIMITS: Readonly<Record<Budget, number>> = { ...daily, calls: calls.perDay };
 
 /** Une journée récente, et comment la nommer. */
 interface Recent {
@@ -51,21 +53,25 @@ function failureChecks(history: readonly Day[], recent: readonly Recent[]): Acti
 }
 
 /** Ce que mesure un plafond : celui des créations compte aussi les demandes de secret. */
-const usedOf = (totals: DayTotals, budget: Budget) => (budget === "creations" ? secretsAndRequests(totals) : totals.bytes);
-const shareOf = (totals: DayTotals, budget: Budget) => usedOf(totals, budget) / daily[budget];
+function usedOf(totals: DayTotals, budget: Budget): number {
+  return budget === "creations" ? secretsAndRequests(totals) : (totals[budget] ?? 0);
+}
+const shareOf = (totals: DayTotals, budget: Budget) => usedOf(totals, budget) / LIMITS[budget];
 
 /**
  * Un fichier qui ferait dépasser le volume du jour est refusé d'avance : le plafond joue donc un
- * peu avant 100 %, dès qu'il ne reste plus la place du plus gros fichier permis.
+ * peu avant 100 %, dès qu'il ne reste plus la place du plus gros fichier permis. Celui des requêtes
+ * aussi : la création ferme quand il en reste juste assez pour ouvrir ce qui est déjà parti.
  */
 function isReached(totals: DayTotals, budget: Budget): boolean {
+  if (budget === "calls") return shareOf(totals, budget) >= calls.closesAt;
   const room = budget === "bytes" ? projectConfig.limits.fileMaxBytes : 1;
-  return usedOf(totals, budget) + room > daily[budget];
+  return usedOf(totals, budget) + room > LIMITS[budget];
 }
 
-/** Un texte ne pèse rien dans le volume : les deux plafonds se surveillent chacun pour soi. */
+/** Un texte ne pèse rien dans le volume, et une visite ne crée rien : les plafonds se surveillent chacun pour soi. */
 function budgetChecks(today: DayTotals, yesterday: DayTotals | null): ActivityCheck[] {
-  const problems = (["creations", "bytes"] as const).flatMap((budget): ActivityCheck[] => {
+  const problems = BUDGETS.flatMap((budget): ActivityCheck[] => {
     const about = (kind: "near" | "reached", when: When, totals: DayTotals): ActivityCheck[] => [
       { name: "budget", state: "problem", kind, budget, used: usedOf(totals, budget), when },
     ];
@@ -75,7 +81,7 @@ function budgetChecks(today: DayTotals, yesterday: DayTotals | null): ActivityCh
     return [];
   });
   if (problems.length > 0) return problems;
-  return [{ name: "budget", state: "fine", share: Math.max(shareOf(today, "creations"), shareOf(today, "bytes")) }];
+  return [{ name: "budget", state: "fine", share: Math.max(...BUDGETS.map((budget) => shareOf(today, budget))) }];
 }
 
 function median(values: readonly number[]): number {

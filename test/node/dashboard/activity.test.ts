@@ -38,7 +38,7 @@ describe("journées", () => {
     expect(before).toMatchObject({ totals: null, complete: false });
     // Le premier jour compté a commencé en cours de route, et aujourd'hui n'est pas fini.
     expect(first).toMatchObject({ totals: made(5), complete: false });
-    expect(empty).toMatchObject({ totals: made(0, { countries: {} }), complete: true });
+    expect(empty).toMatchObject({ totals: made(0, { calls: 0, countries: {} }), complete: true });
     expect(today).toMatchObject({ totals: made(7), complete: false });
   });
 
@@ -75,6 +75,16 @@ describe("relecture des journées", () => {
     await store.history.refresh();
     expect(asked).toEqual([KEPT, 2, 6]);
     expect(store.get().figures?.today).toMatchObject({ day: "2026-12-28", totals: made(1), visitors: { creations: 1 }, yesterday: { visitors: { creations: 1 } } });
+  });
+
+  it("dit quand le service fait patienter qui attend une réponse : à ce rythme, les requêtes manqueraient", async () => {
+    const slowed = async (calls: number) => {
+      const store = createActivityStore({ read: (count) => Promise.resolve(lastUtcDays(NOW, count).map((day) => ({ day, totals: made(1, { calls }) }))) });
+      await store.history.refresh();
+      return store.get().figures?.today.slowed;
+    };
+    // À midi UTC, 20 000 requêtes en annoncent 40 000 à minuit.
+    expect([await slowed(19_999), await slowed(20_000)]).toEqual([false, true]);
   });
 
   it("remonte paquet après paquet, sans trou ni doublon, même si minuit passe entre deux", async () => {
@@ -246,6 +256,14 @@ describe("alertes d'usage", () => {
   it("disent les deux plafonds quand les deux sont en cause", () => {
     const full = made(daily.creations, { bytes: daily.bytes });
     expect(problems(after(0, full)).map((check) => check.name === "budget" && check.state === "problem" && check.budget)).toEqual(["creations", "bytes"]);
+  });
+
+  it("préviennent quand les requêtes du jour s'épuisent : la création ferme avant la dernière", () => {
+    const visited = (calls: number) => made(1, { calls });
+    expect(activityChecks(after(0, visited(79_750)))).toContainEqual({ name: "budget", state: "fine", share: 0.7975 });
+    expect(problems(after(0, visited(80_000)))).toEqual([{ name: "budget", state: "problem", kind: "near", budget: "calls", used: 80_000, when: "today" }]);
+    expect(problems(after(0, visited(90_000)))).toMatchObject([{ kind: "reached", budget: "calls", when: "today" }]);
+    expect(problems(after(0, visited(90_000), visited(250)))).toMatchObject([{ kind: "reached", budget: "calls", when: "yesterday" }]);
   });
 
   it("remarquent une journée qui sort de l'ordinaire, sans qu'une autre journée folle la cache", () => {

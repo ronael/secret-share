@@ -1,4 +1,5 @@
 import type { CountedDay, DayTotals } from "../../../../shared/daily-totals";
+import { waitingPause } from "../../../../shared/pace";
 import { createStore, type Readable } from "../../../../client/core/store";
 import { missingState } from "../../core/check";
 import { derive } from "../../core/derive";
@@ -15,6 +16,8 @@ export interface Today extends DayParts {
   readonly day: string;
   /** Tout ce que mesurent les plafonds, secrets de test compris. */
   readonly totals: DayTotals;
+  /** Les requêtes montent trop vite : le service conseille des pauses plus longues à qui attend une réponse. */
+  readonly slowed: boolean;
   /** Null : le service ne comptait pas encore hier. */
   readonly yesterday: DayParts | null;
 }
@@ -50,7 +53,8 @@ export function createActivityStore(totals: TotalsReader): ActivityStore {
     const days = readDays(value);
     const [last, before] = [days.at(-1), days.at(-2)?.totals ?? null];
     const counted = last?.totals ?? NOTHING;
-    const today: Today = { day: last?.day ?? "", totals: counted, ...partsOf(counted), yesterday: before === null ? null : partsOf(before) };
+    const slowed = waitingPause(counted.calls ?? 0, Date.now()) !== null;
+    const today: Today = { day: last?.day ?? "", totals: counted, ...partsOf(counted), slowed, yesterday: before === null ? null : partsOf(before) };
     return { length, measure, answer, figures: { today, period: periodOf(days, length) }, checks: activityChecks(days) };
   }
 

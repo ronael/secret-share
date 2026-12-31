@@ -4,7 +4,7 @@
 // les pages publiques se lisent sans JavaScript et ne montrent rien avant leur script, puis une
 // visite enregistrée en HAR passe le contrôle hors ligne (`pnpm live-check --har`). Le tableau
 // de bord privé, relié à ce Worker, doit ensuite s'ouvrir avec sa passkey, que Chrome simule, et
-// avoir compté ces trois secrets, à part de ceux des visiteurs. Trois fichiers envoyés par un seul
+// avoir compté ces trois secrets, à part de ceux des visiteurs, et prévenir un jour chargé. Trois fichiers envoyés par un seul
 // lien doivent arriver tels quels, dans une archive. Un autre, trop gros pour l'onglet qui le reçoit, ne
 // s'y ouvre pas. Quelqu'un répond à une demande de secret, et la personne qui l'a faite lit la réponse en
 // revenant par le lien envoyé, avec une passkey ; un jour chargé, la page qui attend redemande moins souvent. Un
@@ -19,7 +19,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { DASHBOARD_HEADERS } from "../src/dashboard/headers.ts";
-import { GITHUB_API } from "../src/dashboard/protocol.ts";
+import { dashboardPaths, GITHUB_API } from "../src/dashboard/protocol.ts";
 import { isPublished, pageTitle, projectConfig, publicPages } from "../src/project/config/index.ts";
 import { bytes as joined, exif, segment, sideOnly } from "../test/node/support/photos.ts";
 import { readZip } from "../test/node/support/zip-reader.ts";
@@ -59,6 +59,8 @@ const BOARD = {
   nobody: "No visitor has created a secret or a request in 7 days.",
   errors: /^No errors today/,
   verdict: /^Not online yet\./,
+  calls: "Cloudflare requests",
+  crowded: /^There are a lot of requests today\./,
 };
 
 /** Ce que voit un visiteur anglophone quand il envoie des fichiers ensemble, puis quand le destinataire les reçoit. */
@@ -562,6 +564,30 @@ async function readBoard(page) {
   await page.getByRole("heading", { name: BOARD.verdict }).waitFor();
 }
 
+/** La jauge des requêtes, un jour chargé, puis avec un service en ligne qui ne les compte pas encore : pas de jauge, plutôt que « zéro ». */
+async function readCalls(page) {
+  const today = page.getByRole("region", { name: BOARD.today });
+  const [gauge, crowded] = [today.getByRole("meter", { name: BOARD.calls }), today.getByText(BOARD.crowded)];
+  const latest = ({ pathname, searchParams }) => pathname === dashboardPaths.totals && !searchParams.has("before");
+  /** Le tableau relit la journée, avec ce compte-là. */
+  const counted = async (calls) => {
+    await page.route(latest, async (route) => {
+      const response = await route.fetch();
+      const { days } = await response.json();
+      const { day, totals } = days.pop();
+      await route.fulfill({ response, json: { days: [...days, { day, totals: { ...totals, calls } }] } });
+    });
+    await page.reload();
+  };
+  await counted(82_250);
+  await gauge.and(page.locator('[aria-valuenow="82"][aria-valuetext="about 82%"]')).waitFor();
+  await crowded.waitFor();
+  await counted(undefined);
+  await readBoard(page);
+  if ((await gauge.count()) + (await crowded.count()) > 0) throw new Error(say("le tableau montre des requêtes que personne n'a comptées", "the dashboard shows requests nobody counted"));
+  await page.unroute(latest);
+}
+
 /**
  * Cloudflare sert le tableau sans son Worker, sauf la page et l'API : chaque appel au Worker entame le
  * quota du jour, que le site partage. Lui répondrait en JSON à ces adresses, et sans page.
@@ -607,6 +633,7 @@ async function dashboardProblem(site) {
       await page.getByRole("heading", { name: DOOR.left }).waitFor();
       await page.getByRole("button", { name: DOOR.enter }).click();
       await readBoard(page);
+      await readCalls(page);
       if (errors.length > 0) throw new Error(errors.join(" ; "));
       await page.goto(new URL(UNKNOWN_ADDRESS, origin).href);
       await page.getByRole("link", { name: WAY_BACK }).click();

@@ -46,7 +46,7 @@ const ACTIVITY_CHECKS: ActivityCheck[] = [
   { name: "usage", state: "later" },
   ...WHENS.flatMap((when): ActivityCheck[] => [
     ...(["near", "reached"] as const).flatMap((kind) =>
-      (["creations", "bytes"] as const).map((budget): ActivityCheck => ({ name: "budget", state: "problem", kind, budget, used: 2_500, when })),
+      (["creations", "bytes", "calls"] as const).map((budget): ActivityCheck => ({ name: "budget", state: "problem", kind, budget, used: 2_500, when })),
     ),
     { name: "usage", state: "problem", kind: "unusual", creations: 900, ordinary: 41.5, when },
     { name: "usage", state: "problem", kind: "attempts", destroyed: 12, when },
@@ -230,6 +230,22 @@ describe("textes du tableau de bord", () => {
       "1 secret request in 7 days, counted separately from the secrets created.",
       "14 secret requests in 30 days, counted separately from the secrets created.",
     ]);
+  });
+
+  it("ne donnent des requêtes que leur part de la limite, puisqu'elles se comptent à peu près", () => {
+    const said = (locale: Locale) => [0, 750, 1_000, 82_250].map((calls) => build(activityMessages, locale).today.taken(calls).replace(/[\u00a0\u202f]/g, " "));
+    expect(said("fr")).toEqual(["moins de 1 %", "moins de 1 %", "environ 1 %", "environ 82 %"]);
+    expect(said("en")).toEqual(["under 1%", "under 1%", "about 1%", "about 82%"]);
+  });
+
+  it("disent, un jour chargé, de combien une réponse peut tarder au plus", () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, 25, 12) });
+    const said = (locale: Locale) => build(activityMessages, locale).today.slowed().replace(/[\u00a0\u202f]/g, " ");
+    expect([said("fr"), said("en")]).toEqual([
+      "Les requêtes sont nombreuses aujourd'hui. Pour qu'il en reste jusqu'à 01:00, la réponse à une demande de secret peut mettre jusqu'à 1 heure de plus que d'habitude à s'afficher.",
+      "There are a lot of requests today. So that some are left until 1:00 AM, the answer to a secret request can take up to 1 hour longer than usual to show up.",
+    ]);
+    vi.useRealTimers();
   });
 
   it("disent si un nombre est celui des visiteurs, ou s'il contient des secrets de test", () => {

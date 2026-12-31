@@ -11,20 +11,31 @@ import { useFormat, useMessages } from "../../../i18n/context";
 import { activityMessages } from "../messages";
 import type { ActivityStore, Today as TodayFigures } from "../store";
 
-const { daily } = projectConfig.limits;
+const { calls, daily } = projectConfig.limits;
 
-/** Les deux plafonds du jour : ce qui est pris, secrets de test compris, sur ce qui est permis. */
-function Budgets({ totals }: { totals: DayTotals | undefined }) {
+/** Les plafonds du jour : ce qui est pris, secrets de test compris, sur ce qui est permis. */
+function Budgets({ totals, slowed }: { totals: DayTotals | undefined; slowed: boolean }) {
   const t = useMessages(activityMessages).today;
   const format = useFormat();
   const created = totals === undefined ? null : secretsAndRequests(totals);
   const creations = created === null ? "…" : t.of(format.count(created), format.count(daily.creations));
   const bytes = totals === undefined ? "…" : t.of(format.size(totals.bytes), format.size(daily.bytes));
+  const called = totals?.calls;
   return (
     <div className="border-t border-ink-border px-6 py-6 sm:px-8 sm:py-7">
       <h3 className="font-medium">{t.budgets}</h3>
       <Meter label={t.creations} text={creations} share={created === null ? null : created / daily.creations} className="mt-4" />
       <Meter label={t.files} text={bytes} share={totals === undefined ? null : totals.bytes / daily.bytes} className="mt-4" />
+      {/* Le service en ligne ne compte peut-être pas encore ses requêtes : on ne dit pas « zéro ». */}
+      {totals !== undefined && called === undefined ? null : (
+        <Meter
+          label={t.calls}
+          text={called === undefined ? "…" : t.taken(called)}
+          share={called === undefined ? null : called / calls.perDay}
+          className="mt-4"
+        />
+      )}
+      {slowed ? <p className="mt-5 text-sm">{t.slowed()}</p> : null}
       <p className="mt-5 text-sm text-ink-muted">{t.reset()}</p>
     </div>
   );
@@ -78,7 +89,7 @@ export function Today({ store }: { store: ActivityStore }) {
     return (
       <>
         <Figures today={today} />
-        <Budgets totals={today?.totals} />
+        <Budgets totals={today?.totals} slowed={today?.slowed ?? false} />
       </>
     );
   }
