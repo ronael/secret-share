@@ -547,6 +547,14 @@ export default [
     caughtBy: "test/node/photo-sending.test.ts",
   },
   {
+    title: "Ne reconnaître dans un nom de photo que l'heure du téléphone le plus courant",
+    breaks: "I56",
+    file: "src/client/features/create/photo/undated-name.ts",
+    before: "  [NUMERIC, [...SURE, ...CLOSING, APART, EDGE]],\n",
+    after: "",
+    caughtBy: "test/node/photo.test.ts",
+  },
+  {
     title: "Laisser tel quel le profil de couleurs d'une capture, pour ne pas toucher aux couleurs",
     breaks: "I56",
     file: "src/client/features/create/photo/profile.ts",

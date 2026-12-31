@@ -392,6 +392,10 @@ describe("photo HEIC ou AVIF", () => {
   });
 });
 
+/** Chaque nom, et ce qu'il devient. Repassé, il ne bouge plus : la liste montre celui que l'autre recevra. */
+const renamed = (names: readonly (readonly [string, string])[], times = 1) =>
+  names.map(([name]) => [name, times === 1 ? undatedName(name) : undatedName(undatedName(name))]);
+
 describe("photo : le reste", () => {
   it("n'est lue qu'une fois, et dit quel fichier a bougé", async () => {
     const file = photo(bytes(0xff, 0xd8, 0xff, 0xd9));
@@ -403,7 +407,7 @@ describe("photo : le reste", () => {
   });
 
   it("perd la date que son nom répète", () => {
-    const names: [string, string][] = [
+    const names = [
       ["IMG_20261224_184207.jpg", "IMG.jpg"],
       ["PXL_20261224_174207123.jpg", "PXL.jpg"],
       ["20261224_184207.jpg", "photo.jpg"],
@@ -458,11 +462,157 @@ describe("photo : le reste", () => {
       ["2026-12-24 permis IMG_20261224_184207.jpg", "2026-12-24 permis IMG.jpg"],
       ["WhatsApp Image 2026-12-24 at 18.42.07", "WhatsApp Image"],
       ["photo.20261224_184207", "photo"],
+    ] as const;
+    expect(renamed(names)).toEqual(names);
+    expect(renamed(names, 2)).toEqual(names);
+  });
+
+  it("la perd aussi quand une application l'écrit à sa façon", () => {
+    const names = [
+      // Dropbox sur un téléphone, selon le pays ; Flameshot, sans les secondes ; grim ; VLC ; ChatGPT.
+      ["Photo Dec 26 2024, 4 44 56 PM.jpg", "Photo.jpg"],
+      ["Photo 24-12-2026, 18 42 07.jpg", "Photo.jpg"],
+      ["2026-12-24_18-42.png", "photo.png"],
+      ["2026-12-24_18_42.png", "photo.png"],
+      ["2026-12-24 18-42.jpg", "photo.jpg"],
+      ["IMG_20261224_18-42.jpg", "IMG.jpg"],
+      ["20261224_18h42m07s_grim.png", "grim.png"],
+      ["vlcsnap-2026-12-24-18h42m07s123.png", "vlcsnap.png"],
+      ["ChatGPT Image Dec 24, 2026, 06_42_07 PM.png", "ChatGPT Image.png"],
+      ["ChatGPT Image 2026年12月24日 18_42_07.png", "ChatGPT Image.png"],
+      // WeChat, sur Android ; une caméra de voiture.
+      ["mmexport1798134127345.jpg", "mmexport.jpg"],
+      ["2026_1224_184207_0001.JPG", "0001.JPG"],
+      // Des scanners : les centièmes derrière les secondes, un numéro collé devant ou derrière, un nom de page.
+      ["img20261224_18420712.jpg", "img.jpg"],
+      ["doc00012320261224184207.jpg", "doc000123.jpg"],
+      ["doc20261224184207000123.jpg", "doc000123.jpg"],
+      ["CamScanner 12-24-2026 18.42_1.jpg", "CamScanner_1.jpg"],
+      ["CamScanner 12-24-2026 18.42 recto.jpg", "CamScanner recto.jpg"],
+      ["Scan 24 Dec 26 18·42·07.jpg", "Scan.jpg"],
+      ["Scan Dec 24, 2026 6·42·07 PM.jpg", "Scan.jpg"],
+      // Ce qu'un logiciel ajoute derrière : une page, une copie, un doublon.
+      ["CamScanner 12-24-2026 18.42_page-0001.jpg", "CamScanner_page-0001.jpg"],
+      ["CamScanner 12-24-2026 18.42_1 (1).jpg", "CamScanner_1 (1).jpg"],
+      ["CamScanner 12-24-2026 18.42 - Copie.jpg", "CamScanner - Copie.jpg"],
+      ["CamScanner 12-24-2026 18.42 copy 2.jpg", "CamScanner copy 2.jpg"],
+      ["Scan 24.12.2026, 18.42 - Kopie (2).jpg", "Scan - Kopie (2).jpg"],
+      // Samsung Notes, une capture d'Edge, qui ne complète pas ses nombres, et l'ancien Picsart, qui oubliait l'année.
+      ["Notes_261224_184207.jpg", "Notes.jpg"],
+      ["Web capture_24-12-2026_18427_www.exemple.fr.jpeg", "Web capture_www.exemple.fr.jpeg"],
+      ["PicsArt_12-24-06.42.07.jpg", "PicsArt.jpg"],
+      ["2026_12_24 18_42 Office Lens.jpg", "Office Lens.jpg"],
+      ["2-12-25, 913 AM Microsoft Lens.jpg", "Microsoft Lens.jpg"],
+      ["Scannable Document on Dec 24, 2026 at 6_42_07 PM.png", "Scannable Document on.png"],
+      // Le mois en lettres.
+      ["24 décembre 2026 18h42.jpg", "photo.jpg"],
+      ["Scan 24 déc. 2026 à 18.42.jpg", "Scan.jpg"],
+      ["Dec 24, 2026 at 6.42.07 PM.jpg", "photo.jpg"],
+      ["Foto 24 de diciembre de 2026 18.42.07.jpg", "Foto.jpg"],
+      ["scan 2026-Dec-24 18-42-07.png", "scan.png"],
+      ["cam_24Dec2026_184207.jpg", "cam.jpg"],
+      ["carte Thu Dec 24 2026 18_42_07 GMT+0100 (heure normale d’Europe centrale).png", "carte Thu.png"],
+      // Un site a remplacé les espaces.
+      ["Screen_Shot_2026-12-24_at_6.42.07_PM.png", "Screen_Shot.png"],
+      ["Screen-Shot-2026-12-24-at-6.42.07-PM.png", "Screen-Shot.png"],
+      ["WhatsApp+Image+2026-12-24+at+18.42.07.jpeg", "WhatsApp+Image.jpeg"],
+      ["WhatsApp%20Image%202026-12-24%20at%2018.42.07.jpeg", "WhatsApp Image.jpeg"],
+      ["Capture%20d%E2%80%99%C3%A9cran%202026-12-24%20%C3%A0%2018.42.07.png", "Capture d’écran.png"],
+      ["capture_d_ecran_2026-12-24_a___18.42.07.png", "capture_d_ecran.png"],
+      // Photo Booth et les captures, dans d'autres langues ; l'arabe a parfois ses chiffres, et des marques qui ne se voient pas.
+      ["Capture d’écran, le 2026-12-24 à 18 h 42 min 07 s.png", "Capture d’écran, le.png"],
+      ["Photo le 2026-01-05 à 09 h 42.jpg", "Photo le.jpg"],
+      ["Photo le 24-12-2026 a\u0300 18.42.jpg", "Photo le.jpg"],
+      ["Fotografia, 24-12-26 - 18.42.jpg", "Fotografia.jpg"],
+      ["Foto el 24-12-26 a las 9.42.jpg", "Foto el.jpg"],
+      ["Fotó – 2026. 12. 24. 18.42.jpg", "Fotó.jpg"],
+      ["Fotó – 2026. 01. 05. 9.42.jpg", "Fotó.jpg"],
+      ["Fotka z 5. 1. 2026 o 9.42.jpg", "Fotka z.jpg"],
+      ["Fotografija 24. 12. 2026. u 18.42.jpg", "Fotografija.jpg"],
+      ["Снимок экрана — 2026-12-24 в 18.42.07.png", "Снимок экрана.png"],
+      ["사진 26. 12. 24. 오후 6.42.jpg", "사진.jpg"],
+      ["사진 26. 1. 5. 오전 9.42.jpg", "사진.jpg"],
+      ["Foto pada 5-01-26, 9.42 PG.jpg", "Foto pada.jpg"],
+      ["照片2026-1-5 上午9.42.jpg", "照片.jpg"],
+      ["2026-1-5 09.42拍摄的照片.jpg", "拍摄的照片.jpg"],
+      ["写真（2026-12-24 18.42）.jpg", "写真.jpg"],
+      ["写真（2026-01-05 9.42）.jpg", "写真.jpg"],
+      ["写真（2026-01-05 9.42） #2.jpg", "写真 #2.jpg"],
+      ["Фото 24.12.2026, 18.42 #2.jpg", "Фото #2.jpg"],
+      ["Fotó – 2026. 01. 05. 9.42 #2.jpg", "Fotó #2.jpg"],
+      ["4-es 2026. 01. 05. napon 9.42 időpontban.jpg", "4-es időpontban.jpg"],
+      ["Φωτογραφία στις 24-12-26, 6.42 μμ.jpg", "Φωτογραφία στις.jpg"],
+      ["24-12-26 को शाम 6.42 पर तस्वीरें.jpg", "पर तस्वीरें.jpg"],
+      ["صورة بتاريخ 24\u200f-12\u200f-2026 في 6.42 م.jpg", "صورة بتاريخ.jpg"],
+      ["\u200fلقطة الشاشة ٢٠٢٦-١٢-٢٤ في ٦.٤٢.٠٧ م.png", "لقطة الشاشة.png"],
+      ["IMG_۲۰۲۶۱۲۲۴_۱۸۴۲۰۷.jpg", "IMG.jpg"],
+      // Entre parenthèses, elle les emporte.
+      ["permis (2026-12-24 18.42.07).jpg", "permis.jpg"],
+    ] as const;
+    expect(renamed(names)).toEqual(names);
+    expect(renamed(names, 2)).toEqual(names);
+  });
+
+  it("garde un nom que quelqu'un a écrit : une date seule, un prix, un numéro", () => {
+    const written = [
+      // Une date seule se voit, et elle sert peut-être.
+      "2026-12-24 permis recto.jpg",
+      "24-12-2026 permis.jpg",
+      "24 décembre 2026 permis.jpg",
+      "Adobe Scan 24 déc. 2026.jpg",
+      "permis 2026-12-24 (2).jpg",
+      "20261224 page 2.jpg",
+      "loyer 2026-12.png",
+      // Un numéro et un mot, devant elle ou derrière, n'en font pas une autre avec ses propres chiffres.
+      "permis 1 recto 2026-12-24.jpg",
+      "3 factures 2026_12_24.jpg",
+      "iPhone 15 Pro 2026-12-24.jpg",
+      "Lot 12 2026-12-24.jpg",
+      "Lot 12 2026-12-24-01.jpg",
+      "facture 12 mars 2026-12-24.jpg",
+      "2026-12-24 avenant 2026-01-05.jpg",
+      "24-12-2026 page 2 12-24.jpg",
+      "24-12-2026 ticket 2 12.50.jpg",
+      "2026 ticket 2 12.50.jpg",
+      "loyer 12-2026 12.50.jpg",
+      // Derrière elle, un prix ou une quantité n'est pas une heure.
+      "loyer 2026-12-24 1200.jpg",
+      "Loyer 2026-12-24 8.45.jpg",
+      "2026-12-24 12.50 restaurant.jpg",
+      "Ticket 2026-12-24 12.50 EUR.jpg",
+      "Ticket 2026-12-24 12.50 copropriété.jpg",
+      "Ticket 2026-12-24 12.50€.jpg",
+      "Ticket 2026-12-24 EUR 12.50.jpg",
+      "Ticket 2026-12-24 total 12.50.jpg",
+      "Ticket 24 décembre 2026 12.50 EUR.jpg",
+      "facture_20261224_1250.00.jpg",
+      "plan 2026-12-24 v1.50.png",
+      "lot 2026-12-24 45-23.jpg",
+      // Deux dates, d'un jour à l'autre.
+      "congés 24-12-2026_02-01-2027.jpg",
+      "congés 24-12-2026 02-01-2027.jpg",
+      "congés 2026-12-24_2027-01-02.jpg",
+      "congés 24.12.2026-02.01.2027.jpg",
+      "congés 2026-12-24-2027-01-02.jpg",
+      "relevé 20260101-20261231.jpg",
+      "relevé 01.01.2026 20261231.jpg",
+      "bail 2026-12-24 24.12.26.jpg",
+      // Un numéro n'est pas une date.
+      "commande 1234567890123.jpg",
+      "colis 1700123456789.jpg",
+      "1700123456789 colis.jpg",
+      "dossier 20269999.jpg",
+      "facture 00012345678.png",
+      "06-12-34-12-45.jpg",
+      "06.12.34.12.45.jpg",
+      "2026-12-24 06 12 34 56 78.jpg",
+      "2026-12-24 tel 06.12.34.56.78.jpg",
+      "2026-12-24 0612345678.jpg",
+      "plan 1.50 x 2.30.jpg",
+      "scan 300dpi.jpg",
+      "IMG_4521.HEIC",
+      "permis.jpg",
     ];
-    for (const [name, undated] of names) expect(undatedName(name), name).toBe(undated);
-    // Repassé, le nom ne bouge plus : la liste montre celui que l'autre recevra.
-    for (const [name, undated] of names) expect(undatedName(undated), name).toBe(undated);
-    // Une date seule, quelqu'un l'a écrite : elle se voit, et elle sert peut-être. Un numéro, lui, n'est pas une date.
-    for (const name of ["2026-12-24 permis recto.jpg", "loyer 2026-12.png", "commande 1234567890123.jpg", "IMG_4521.HEIC", "permis.jpg", "dossier 20269999.jpg", "facture 00012345678.png", "scan 300dpi.jpg", "loyer 2026-12-24 1200.jpg", "24-12-2026 permis.jpg", "permis 2026-12-24 (2).jpg", "06-12-34-12-45.jpg", "plan 1.50 x 2.30.jpg", "20261224 page 2.jpg"]) expect(undatedName(name), name).toBe(name);
+    expect(written.map(undatedName)).toEqual(written);
   });
 });
