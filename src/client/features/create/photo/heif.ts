@@ -371,8 +371,8 @@ export async function readHeif(photo: PhotoFile): Promise<Stripped> {
   const clues = new Set<Clue>([...(boxes.some(({ type }) => type === "mpvd") ? ["video" as const] : []), ...notes.flatMap((note) => note.clues)]);
 
   const kept: Piece[] = [];
-  // Derrière la dernière image, plus rien n'a d'adresse à garder : tout s'en va, comme la vidéo d'une photo animée.
-  const last = boxes.findLastIndex((box) => box === meta || outside.images.some(({ from }) => from >= box.body && from < box.to));
+  // Derrière le dernier élément, plus rien n'a d'adresse à garder : tout s'en va, comme la vidéo d'une photo animée.
+  const last = boxes.findLastIndex((box) => box === meta || [...outside.images, ...outside.notes].some(({ from }) => from >= box.body && from < box.to));
   for (const box of boxes.slice(0, last + 1)) {
     if (box === meta) kept.push(rewritten(box.from, directory.bytes, directory.cleaned(inside)));
     else if (box.type === "ftyp") kept.push({ from: box.from, to: box.to });

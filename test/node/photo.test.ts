@@ -410,8 +410,8 @@ describe("photo HEIC ou AVIF", () => {
   /** Ce que lit un répertoire, puis le nom de l'application qui l'a écrit. */
   const handler = (name: string | Uint8Array) => box("hdlr", u32(0), u32(0), "pict", new Uint8Array(12), name);
 
-  /** Une image et ce que l'appareil y a joint, rangés à la suite ; un répertoire dit où commence chacun. */
-  function heic({ inside = false, middle = [] as Uint8Array[], last = [] as Uint8Array[], colors = [] as Uint8Array[], size = [4, 3] as readonly [number, number], ties = [] as Uint8Array[], source = [] as Uint8Array[], notes = {} as Parameters<typeof exif>[0], left = sideOnly(1) } = {}, clear = false) {
+  /** Une image et ce que l'appareil y a joint, à la suite, dans le répertoire (`inside`) ou dans une boîte à eux (`behind`) ; le répertoire dit où commence chacun. */
+  function heic({ inside = false, behind = false, middle = [] as Uint8Array[], last = [] as Uint8Array[], colors = [] as Uint8Array[], size = [4, 3] as readonly [number, number], ties = [] as Uint8Array[], source = [] as Uint8Array[], notes = {} as Parameters<typeof exif>[0], left = sideOnly(1) } = {}, clear = false) {
     const image = bytes("les pixels de l'image");
     const details = bytes(u32(0), exif(notes));
     const text = bytes('<x tiff:Model="Neuf"/>');
@@ -434,15 +434,18 @@ describe("photo HEIC ou AVIF", () => {
         ...(inside ? [box("idat", ...kept.slice(1))] : []),
       );
     const data = FTYP.length + directory([0, 0, 0]).length + bytes(...middle).length + 8;
-    const offsets = inside ? [data, 0, details.length] : [data, data + image.length, data + image.length + details.length];
-    return bytes(FTYP, directory(offsets), ...middle, box("mdat", ...(inside ? [image] : kept)), ...last);
+    const second = data + image.length + (behind ? 8 : 0);
+    const offsets = inside ? [data, 0, details.length] : [data, second, second + details.length];
+    const stored = behind ? [box("mdat", image), box("mdat", ...kept.slice(1))] : [box("mdat", ...(inside ? [image] : kept))];
+    return bytes(FTYP, directory(offsets), ...middle, ...stored, ...last);
   }
 
   it("voit ses informations effacées sur place, sans que l'image bouge", async () => {
-    for (const inside of [false, true]) {
-      const found = await read(heic({ inside }));
-      expect(found?.clues, String(inside)).toEqual(["date", "device", "other", "place"]);
-      expect(found?.cleaned, String(inside)).toEqual(heic({ inside }, true));
+    // Rangées derrière l'image, elles gardent leur place aussi : des lecteurs refusent un fichier qui n'a plus ce qu'il annonce.
+    for (const where of [{}, { inside: true }, { behind: true }]) {
+      const found = await read(heic(where));
+      expect(found?.clues, JSON.stringify(where)).toEqual(["date", "device", "other", "place"]);
+      expect(found?.cleaned, JSON.stringify(where)).toEqual(heic(where, true));
     }
   });
 
