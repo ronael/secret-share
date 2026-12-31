@@ -402,6 +402,23 @@ export default [
     caughtBy: "lint",
   },
   {
+    title: "Laisse passer encore une heure après une coupure, un jour chargé, pour ne pas insister",
+    breaks: "I59",
+    file: "src/cli/commands/await-answer.ts",
+    before: `      longest = LONGEST_PAUSE_MS;
+      if (!silent)`,
+    after: `      if (!silent)`,
+    caughtBy: "test/node/cli/requests.test.ts",
+  },
+  {
+    title: "Garde le même rythme même les jours chargés, pour ne pas faire attendre un script",
+    breaks: "I59",
+    file: "src/cli/commands/await-answer.ts",
+    before: "longest = Math.max(LONGEST_PAUSE_MS, reply.request.pauseMs);",
+    after: "longest = LONGEST_PAUSE_MS;",
+    caughtBy: "test/node/cli/requests.test.ts",
+  },
+  {
     title: "Laisse entrer un paquet dans l'outil, pour débloquer sa construction",
     breaks: "G3",
     file: "scripts/build-cli.mjs",

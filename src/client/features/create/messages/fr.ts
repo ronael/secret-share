@@ -155,10 +155,11 @@ export function createFr(f: Format) {
         case "throttled":
           return "Ce site a reçu trop de visites depuis votre connexion internet en peu de temps. Attendez une minute, puis réessayez.";
         case "daily-limit": {
-          const reopens = f.deadline(nextUtcDay(Date.now()));
+          const again = `Vous pourrez réessayer ${f.deadline(nextUtcDay(Date.now()))}.`;
+          // Un fichier peut être refusé quand un plus petit, ou un texte, passerait encore.
           return mode === "text"
-            ? `Le service a reçu trop de secrets aujourd'hui. Il en acceptera de nouveau ${reopens}.`
-            : `Le service a déjà reçu trop de secrets et de fichiers aujourd'hui pour accepter celui-\u2060ci. Vous pourrez réessayer ${reopens}.`;
+            ? `L'envoi n'a pas abouti, car le service a atteint sa limite pour aujourd'hui. ${again}`
+            : `Le service est trop près de sa limite du jour pour accepter cet envoi. ${again}`;
         }
         case "line-limit":
           return `Ce site limite ce que chaque connexion internet peut envoyer par jour, et la vôtre a atteint cette limite. Vous pourrez réessayer ${f.deadline(nextUtcDay(Date.now()))}, ou dès maintenant depuis une autre connexion.`;

@@ -2,8 +2,9 @@ import type { RequestGoneReason } from "../../../shared/protocol";
 import { type CreationProblem, creationProblem } from "../../core/creation-problem";
 import { ApiError } from "../../core/http";
 import { PasskeyError, type PasskeyRefusal } from "../../core/passkey";
+import { REPEAT_LAST_MS } from "../../core/repeat";
 import { createStore, type Readable, type Store } from "../../core/store";
-import { CHECKING, type Waiting as WaitingFor, watch, type WatchPhase, type WatchProblem, watchProblem, type WatchReply } from "../../core/watch";
+import { CHECKING, FRESH_MS, type Waiting as WaitingFor, watch, type WatchPhase, type WatchProblem, watchProblem, type WatchReply } from "../../core/watch";
 import type { AskReply, Asking, OpenRequest, Spares } from "./usecases/ask-secret";
 import type { Prepared, Returning } from "./usecases/prepare-return";
 
@@ -71,6 +72,18 @@ function sparesIn(phase: AskPhase): Spares | null {
 export function hasWayBack({ phase, copied }: AskState): boolean {
   const spares = sparesIn(phase);
   return copied || (spares !== null && (spares.passkey || spares.passphrase === true));
+}
+
+/**
+ * La plus longue pause avant que la page redemande d'elle-même : la sienne, ou celle que le serveur vient de
+ * conseiller. Une question restée sans réponse n'en coûte pas une longue de plus, et aucune ne mène au-delà de la
+ * fin de la demande.
+ */
+export function longestPause({ phase }: AskState): number {
+  if (phase.name !== "waiting") return REPEAT_LAST_MS;
+  const { checkedAt, info } = phase;
+  const now = Date.now();
+  return Math.max(REPEAT_LAST_MS, now - checkedAt < FRESH_MS ? Math.min(info.pauseMs, info.expiresAt - now) : 0);
 }
 
 /**

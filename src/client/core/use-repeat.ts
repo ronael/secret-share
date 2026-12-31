@@ -1,14 +1,14 @@
 import { useEffect } from "react";
 import { repeat } from "./repeat";
 
-/** Refait `task` de temps en temps, tant que `active` et que la page est à l'écran ; au retour, plus souvent de nouveau. `last` : la plus longue pause. */
-export function useRepeat(active: boolean, task: () => Promise<void>, last?: number): void {
+/** Refait `task` de temps en temps, tant que `active` et que la page est à l'écran ; au retour, plus souvent de nouveau. `longest` : la plus longue pause, relue avant chacune. */
+export function useRepeat(active: boolean, task: () => Promise<void>, longest: () => number): void {
   useEffect(() => {
     if (!active) return;
     let stop: (() => void) | null = null;
     const follow = () => {
       stop?.();
-      stop = document.hidden ? null : repeat(task, last);
+      stop = document.hidden ? null : repeat(task, longest);
     };
     follow();
     document.addEventListener("visibilitychange", follow);
@@ -16,5 +16,5 @@ export function useRepeat(active: boolean, task: () => Promise<void>, last?: num
       stop?.();
       document.removeEventListener("visibilitychange", follow);
     };
-  }, [active, task, last]);
+  }, [active, task, longest]);
 }

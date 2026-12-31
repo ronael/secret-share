@@ -618,4 +618,28 @@ export default [
     after: "return total / drawn.length < MAX_GAP;",
     caughtBy: "test/node/photo.test.ts",
   },
+  {
+    title: "Redemande tous les quarts d'heure même un jour chargé, pour montrer la réponse plus tôt",
+    breaks: "I59",
+    file: "src/client/features/ask/components/AskPage.tsx",
+    before: "useCallback(() => longestPause(store.get()), [store]),",
+    after: "useCallback(() => 15 * 60_000, []),",
+    caughtBy: "e2e",
+  },
+  {
+    title: "Suit encore le conseil d'une heure après une question sans réponse",
+    breaks: "I59",
+    file: "src/client/features/ask/store.ts",
+    before: "now - checkedAt < FRESH_MS ? Math.min(info.pauseMs, info.expiresAt - now) : 0",
+    after: "Math.min(info.pauseMs, info.expiresAt - Math.min(now, checkedAt + FRESH_MS))",
+    caughtBy: "test/node/ask-flow.test.ts",
+  },
+  {
+    title: "Prend la pause que conseille le serveur sans vérifier que c'est un nombre",
+    breaks: "I59",
+    file: "src/client/features/ask/usecases/ask-secret.ts",
+    before: `typeof seconds === "number" && seconds > 0 ? seconds * 1000 : 0;`,
+    after: `Number(seconds ?? 0) * 1000;`,
+    caughtBy: "test/node/ask-flow.test.ts",
+  },
 ] satisfies Sabotage[];

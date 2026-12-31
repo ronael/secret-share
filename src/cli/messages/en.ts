@@ -135,6 +135,7 @@ export function terminalEn(f: Format): TerminalMessages {
       link: "Link to send. It lets someone answer you, not read the answer.",
       privateLink: `Private link, to keep to yourself. It opens the answer, with ${command} open. If you lose it, nobody can read the answer.`,
       waiting: "Waiting for the answer. You can stop with Ctrl+C, and the request will stay open.",
+      slower: (seconds) => `The service is very busy right now. The answer may take up to ${f.duration(seconds)} to show up here. To check sooner, stop with Ctrl+C, then run ${command} open with your private link.`,
       resume: `To resume later, run ${command} open --wait with the same options and this private link, to keep to yourself.`,
       notYet: (expiresAt) => `No answer yet. The request expires ${f.deadline(expiresAt)}.`,
       answered: `Someone has answered. To open the answer, run ${command} open with this same link.`,

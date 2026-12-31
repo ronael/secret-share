@@ -52,6 +52,8 @@ export class MemoryRequestServer implements RequestKeeper, SpareKeeper, AnswerDe
   loseNext: "answer" | "cancel" | null = null;
   /** Combien de fois on lui a demandé quelque chose. */
   calls = 0;
+  /** La plus longue pause qu'il conseille à qui attend une réponse, comme un jour chargé. */
+  pauseSeconds: unknown = undefined;
 
   /** `secrets` : là où sont déposés les secrets des réponses. */
   constructor(private readonly secrets: MemorySecretServer) {}
@@ -109,7 +111,7 @@ export class MemoryRequestServer implements RequestKeeper, SpareKeeper, AnswerDe
     if ("state" in request) return request;
     if ((await sha256(token)) !== request.ownerHash) throw new ApiError("bad-token", 403);
     const { answer, ...common } = { answer: request.answer, expiresAt: request.expiresAt, keyring: request.keyring, ...waysOf(request) };
-    return answer === null ? { state: "waiting", ...common } : { state: "answered", ...common, answer };
+    return answer === null ? { state: "waiting", ...common, pauseSeconds: this.pauseSeconds as number } : { state: "answered", ...common, answer };
   }
 
   async keepSpareKey(id: string, spare: SpareKeyRequest): Promise<SpareKeyResponse> {

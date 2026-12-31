@@ -7,8 +7,8 @@
 // avoir compté ces trois secrets, à part de ceux des visiteurs. Trois fichiers envoyés par un seul
 // lien doivent arriver tels quels, dans une archive. Un autre, trop gros pour l'onglet qui le reçoit, ne
 // s'y ouvre pas. Quelqu'un répond à une demande de secret, et la personne qui l'a faite lit la réponse en
-// revenant par le lien envoyé, avec une passkey. Un texte et un fichier au nom trompeur se lisent sur un
-// téléphone. Au clavier seul, un refus se redit à chaque essai, et le focus ne se perd pas. Le voyant du
+// revenant par le lien envoyé, avec une passkey ; un jour chargé, la page qui attend redemande moins souvent. Un
+// texte et un fichier au nom trompeur se lisent sur un téléphone. Au clavier seul, un refus se redit à chaque essai, et le focus ne se perd pas. Le voyant du
 // service n'est vert que si le Worker vient de le dire. Une photo part sans le lieu, la date ni l'appareil
 // qu'elle portait ; un filigrane est sur chacune, ou rien ne part. Tout du long, rien d'un secret ne doit
 // rester dans une page, ni en sortir (traces.mjs). Lancé par la CI (.github/workflows/ci.yml) ; en local,
@@ -103,6 +103,7 @@ const REQUEST = {
   asking: "Did you create this request?",
   own: "Open with my passkey",
   waiting: /^No answer yet\./,
+  checked: /^Checked /,
   given: /^If someone else gave you this private link, don't use it/,
   another: "Create a new request",
   arrived: /^The answer is here\./,
@@ -148,7 +149,7 @@ const KEYBOARD = {
 };
 
 /** Ce que dit en anglais le voyant du service : tout passe, la journée est pleine, ou il n'en sait rien. */
-const LIGHT = { good: "Up and running", full: /^Sending paused until /, unknown: "Service status unknown", refused: /^The service has received too many secrets today\./ };
+const LIGHT = { good: "Up and running", full: /^Sending paused until /, unknown: "Service status unknown", refused: /^Sending failed, because the service has reached its limit for today\./ };
 
 /**
  * La page ne prend pas pour un oui un clic trop proche du premier (CONFIRM_AFTER_MS,
@@ -1116,6 +1117,44 @@ async function requestProblem(origin) {
   }
 }
 
+/**
+ * Un jour chargé, le serveur conseille une heure de pause à qui attend une réponse. La page, qui redemande d'habitude
+ * tous les quarts d'heure, doit le suivre, et redemander quand même. Ici, seule l'horloge du navigateur est fausse.
+ */
+async function busyDayProblem(origin) {
+  if (!isPublished("request")) return null;
+  const browser = await openBrowser();
+  try {
+    return await stage(say("attente d'une réponse un jour chargé", "waiting for an answer on a busy day"), async () => {
+      const page = await visitor(browser);
+      await page.route("**/api/request/collect", async (route) => {
+        const response = await route.fetch();
+        await route.fulfill({ response, json: { ...(await response.json()), pauseSeconds: 3600 } });
+      });
+      await page.clock.install();
+      await page.goto(new URL(projectConfig.pages.request.en.path, origin).href);
+      await declareCheck(page);
+      await press(page, REQUEST.create);
+      await linkShownBy(page, "d");
+      // L'heure d'avant s'efface en fondu, donc jamais tant que l'horloge est fausse : la plus récente est la dernière.
+      const checked = page.getByText(REQUEST.checked).last();
+      /** Un quart d'heure passe, et la page redemande : elle affiche alors une autre heure. Sinon, échoue. */
+      const asksAgain = async (timeout) => {
+        const before = await checked.textContent();
+        await page.clock.fastForward("15:00");
+        await checked.filter({ hasNotText: before }).waitFor({ timeout });
+      };
+      // Chaque pause s'allonge d'un quart : après la vingt-quatrième question, la suivante dépasse un quart d'heure.
+      for (let question = 0; question < 24; question++) await asksAgain();
+      const early = await asksAgain(5000).then(() => true, () => false);
+      if (early) throw new Error(say("la page redemande sans suivre le conseil du serveur", "the page asks again without following the server's advice"));
+      await asksAgain();
+    });
+  } finally {
+    await browser.close();
+  }
+}
+
 const service = await startWorker("wrangler.jsonc", { ...LOCAL, DEV_SKIP_ACCESS: "1" });
 /** Une faute volontaire est-elle à l'essai ? Le premier problème suffit alors à la refuser. */
 const firstOnly = process.env.FIRST_PROBLEM_ONLY === "1";
@@ -1123,7 +1162,7 @@ const problems = [];
 try {
   const { origin } = await service.url;
   const counted = [withdrawalProblem, publicPagesProblem, checkLiveSite, recordedVisitProblems];
-  const others = [severalFilesProblem, littleRoomProblem, photosProblem, longTextProblem, requestProblem, phoneProblem, keyboardProblem, serviceLightProblem];
+  const others = [severalFilesProblem, littleRoomProblem, photosProblem, longTextProblem, requestProblem, busyDayProblem, phoneProblem, keyboardProblem, serviceLightProblem];
   // Pendant un sabotage (scripts/sabotage.mjs), les écrans où passe un secret viennent d'abord, et le tableau de bord,
   // dont les comptes supposent l'autre ordre, attend le parcours ordinaire.
   const journeys = firstOnly ? [...others.toReversed(), ...counted] : [...counted, dashboardProblem, ...others];

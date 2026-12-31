@@ -53,7 +53,7 @@ export function askFr(f: Format) {
         case "throttled":
           return "Ce site a reçu trop de visites depuis votre connexion internet en peu de temps. Attendez une minute, puis réessayez.";
         case "daily-limit":
-          return `Le service a reçu trop de secrets et de demandes aujourd'hui. Il en acceptera de nouveau ${f.deadline(nextUtcDay(Date.now()))}.`;
+          return `La demande n'a pas pu être créée, car le service a atteint sa limite pour aujourd'hui. Vous pourrez réessayer ${f.deadline(nextUtcDay(Date.now()))}.`;
         case "line-limit":
           return `Ce site limite ce que chaque connexion internet peut créer par jour, et la vôtre a atteint cette limite. Vous pourrez réessayer ${f.deadline(nextUtcDay(Date.now()))}, ou dès maintenant depuis une autre connexion.`;
         case "quota":

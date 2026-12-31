@@ -310,6 +310,14 @@ describe("dictionnaires", () => {
     expect(problem("en")).toMatch(/112\.4\sMB.* 12\.4\sMB/);
   });
 
+  it("ne disent pas le service plein à qui envoie un fichier : un plus petit, ou un texte, passerait peut-être encore", () => {
+    const refused = (locale: Locale, mode: "text" | "file") => build(createMessages, locale).problem("daily-limit", { mode, bytes: 90_000_000, fileName: "plan.pdf" });
+    expect(refused("fr", "text")).toMatch(/^L'envoi n'a pas abouti, car le service a atteint sa limite pour aujourd'hui\. /);
+    expect(refused("fr", "file")).toMatch(/^Le service est trop près de sa limite du jour pour accepter cet envoi\. /);
+    expect(refused("en", "text")).toMatch(/^Sending failed, because the service has reached its limit for today\. /);
+    expect(refused("en", "file")).toMatch(/^The service is too close to its daily limit to accept what you're sending\. /);
+  });
+
   it("disent bien les essais qui restent", () => {
     expect(build(openMessages, "fr").sealed.passphraseProblem("bad-passphrase", 1)).toContain(`1${NBSP}essai,`);
     expect(build(openMessages, "en").sealed.passphraseProblem("bad-passphrase", 3)).toContain(`3${NBSP}attempts left`);

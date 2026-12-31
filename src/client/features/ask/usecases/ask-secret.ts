@@ -32,6 +32,8 @@ export interface OpenRequest {
   privateLink: string;
   expiresAt: number;
   spares: Spares;
+  /** La plus longue pause que le serveur conseille avant de lui redemander, les jours chargés ; 0 s'il ne conseille rien. */
+  pauseMs: number;
   /** Ce que portent ces deux liens. */
   keys: RequestLink & OwnerLink;
 }
@@ -56,6 +58,11 @@ function sparesOf({ passkey, passphrase }: SpareKeys): Spares {
   return { passkey: passkey !== undefined, passphrase: passphrase === false ? "spent" : passphrase === true };
 }
 
+/** Une pause qui ne serait pas un nombre ferait reposer la question sans arrêt : elle ne compte pas. */
+function pauseOf(seconds: unknown): number {
+  return typeof seconds === "number" && seconds > 0 ? seconds * 1000 : 0;
+}
+
 /** `arrived` : la demande dont on a ouvert le lien privé ; null quand elle reste à créer. */
 export function createAsking(keeper: RequestKeeper, origin: string, arrived: OwnerLink | null): Asking {
   let owned = arrived;
@@ -65,12 +72,13 @@ export function createAsking(keeper: RequestKeeper, origin: string, arrived: Own
     return { ...owned, token: (await ownerToken(owned.ownerKey)).token };
   }
 
-  function waiting(keys: OpenRequest["keys"], expiresAt: number, spares: Spares): OpenRequest {
+  function waiting(keys: OpenRequest["keys"], expiresAt: number, spares: Spares, pauseMs: number): OpenRequest {
     return {
       link: buildRequestLink(origin, keys),
       privateLink: buildOwnerLink(origin, keys),
       expiresAt,
       spares,
+      pauseMs,
       keys,
     };
   }
@@ -83,7 +91,7 @@ export function createAsking(keeper: RequestKeeper, origin: string, arrived: Own
       const keyring = await openKeyring(ownerKey, found.keyring);
       const spares = sparesOf(found);
       if (found.state === "answered") return { state: "answered", secret: linkFragment(await openAnswer(id, keyring, found.answer)), spares };
-      return { state: "waiting", request: waiting({ id, requestKey: keyring.requestKey, ownerKey }, found.expiresAt, spares) };
+      return { state: "waiting", request: waiting({ id, requestKey: keyring.requestKey, ownerKey }, found.expiresAt, spares, pauseOf(found.pauseSeconds)) };
     } catch (error) {
       if (error instanceof CryptoError) return { state: "unreadable" };
       throw error;
@@ -95,7 +103,7 @@ export function createAsking(keeper: RequestKeeper, origin: string, arrived: Own
       const { sealed, requestKey, ownerKey } = await newRequest();
       const { id, expiresAt } = await keeper.create(sealed);
       owned = { id, ownerKey };
-      return waiting({ id, requestKey, ownerKey }, expiresAt, sparesOf({}));
+      return waiting({ id, requestKey, ownerKey }, expiresAt, sparesOf({}), 0);
     },
 
     check,

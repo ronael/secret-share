@@ -1,6 +1,6 @@
 /** La réponse à une demande de secret : l'attendre, et y trouver le lien du secret déposé. */
 import { ApiError } from "../../client/core/http";
-import { nextPause, REPEAT_FIRST_MS } from "../../client/core/repeat";
+import { nextPause } from "../../client/core/repeat";
 import { watchProblem } from "../../client/core/watch";
 import type { Asking, AskReply } from "../../client/features/ask/usecases/ask-secret";
 import { parseLinkFragment, type SecretLink } from "../../crypto";
@@ -11,8 +11,10 @@ import type { Tools } from "./command";
 /**
  * Entre deux questions, au plus. L'offre gratuite de Cloudflare compte chaque requête, et une
  * commande peut attendre des jours : 1 440 questions par jour, sur 100 000 pour tout le service.
+ * Les jours chargés, le serveur conseille une pause plus longue.
  */
 export const LONGEST_PAUSE_MS = 60_000;
+const MINUTE_MS = 60_000;
 
 /** Il n'y a plus à attendre. */
 type FinalReply = Exclude<AskReply, { state: "waiting" }>;
@@ -24,14 +26,29 @@ function isPassing(error: unknown, expiresAt: number, signal: AbortSignal): bool
 
 async function finalReply(asking: Asking, expiresAt: number, { pause, signal, terminal, texts }: Tools): Promise<FinalReply> {
   let silent = false;
-  for (let wait = REPEAT_FIRST_MS; ; wait = nextPause(wait, LONGEST_PAUSE_MS)) {
+  let waited = 0;
+  let longest = LONGEST_PAUSE_MS;
+  /** Le retard que la personne sait déjà possible. */
+  let told = LONGEST_PAUSE_MS;
+  for (;;) {
+    // Jamais au-delà de la fin de la demande : elle s'apprend aussi.
+    const atMost = Math.min(longest, Math.max(LONGEST_PAUSE_MS, expiresAt - Date.now()));
+    const wait = nextPause(waited, atMost);
+    if (wait > told) {
+      terminal.say(texts.request.slower(Math.ceil(atMost / MINUTE_MS) * 60));
+      told = atMost;
+    }
     await pause(wait);
+    waited += wait;
     try {
       const reply = await asking.check();
       if (reply.state !== "waiting") return reply;
+      longest = Math.max(LONGEST_PAUSE_MS, reply.request.pauseMs);
       silent = false;
     } catch (error) {
       if (!isPassing(error, expiresAt, signal)) throw error;
+      // Cette question n'a rien appris : la suivante n'attend pas une longue pause de plus.
+      longest = LONGEST_PAUSE_MS;
       if (!silent) terminal.say(texts.server.waiting);
       silent = true;
     }

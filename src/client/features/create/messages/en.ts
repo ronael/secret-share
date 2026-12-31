@@ -128,10 +128,10 @@ export function createEn(f: Format): CreateMessages {
         case "throttled":
           return "This site has had too many visits from your internet connection in a short time. Wait a minute, then try again.";
         case "daily-limit": {
-          const reopens = f.deadline(nextUtcDay(Date.now()));
+          const again = `You can try again ${f.deadline(nextUtcDay(Date.now()))}.`;
           return mode === "text"
-            ? `The service has received too many secrets today. It will accept new ones ${reopens}.`
-            : `The service has already received too many secrets and files today to accept this one. You can try again ${reopens}.`;
+            ? `Sending failed, because the service has reached its limit for today. ${again}`
+            : `The service is too close to its daily limit to accept what you're sending. ${again}`;
         }
         case "line-limit":
           return `This site limits how much each internet connection can send in a day, and yours has reached that limit. You can try again ${f.deadline(nextUtcDay(Date.now()))}, or right now from a different connection.`;

@@ -2,7 +2,7 @@
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EXIT } from "../../../src/cli/exit";
 import { ApiError } from "../../../src/client/core/http";
 import { createSecret } from "../../../src/client/features/create/usecases/create-secret";
@@ -167,6 +167,45 @@ describe("attendre la réponse", () => {
     expect(pauses.slice(0, 3)).toEqual([5000, 6250, 7812.5]);
     expect(pauses).toEqual(pauses.toSorted((a, b) => a - b));
     expect(pauses.at(-1)).toBe(60_000);
+  });
+
+  it("ralentit les jours où le serveur le conseille, dit jusqu'où, et reprend son rythme ensuite", async () => {
+    const { pauses, said } = await type(["request", "--wait"], {
+      async meanwhile(count, { said: written }) {
+        requests.pauseSeconds = [undefined, 300, 3600, undefined, 300][Math.floor(count / 20)];
+        if (count === 99) await answer(publicLinkIn(written.join("\n")), "a");
+      },
+    });
+    expect([19, 39, 79, 98].map((pause) => pauses[pause])).toEqual([60_000, 300_000, 60_000, 300_000]);
+    // Jamais plus d'un quart du temps déjà attendu, même quand le serveur permet une heure.
+    const waited = pauses.slice(0, 40).reduce((sum, pause) => sum + pause, 0);
+    expect(pauses[40]).toBe(5000 + waited / 4);
+    expect(Math.max(...pauses)).toBeLessThanOrEqual(3_600_000);
+    const [fiveMinutes, hour] = [texts.request.slower(300), texts.request.slower(3600)];
+    expect(said.split("\n").filter((line) => line.startsWith("The service is very busy"))).toEqual([fiveMinutes, hour]);
+  });
+
+  it("ne fait pas payer une coupure d'une longue pause de plus, un jour chargé", async () => {
+    requests.pauseSeconds = 3600;
+    const { pauses } = await type(["request", "--wait"], {
+      async meanwhile(count, { said: written }) {
+        requests.offline = count === 60;
+        if (count === 62) await answer(publicLinkIn(written.join("\n")), "a");
+      },
+    });
+    // La question qui suit la soixantième pause se perd : la suivante vient vite, puis le conseil du serveur revient.
+    expect(pauses.slice(58)).toEqual([3_600_000, 3_600_000, 60_000, 3_600_000]);
+  });
+
+  it("n'attend pas au-delà de la fin de la demande, et dit combien de temps au juste", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const create = requests.create.bind(requests);
+    requests.create = async (request) => ({ ...(await create(request)), expiresAt: Date.now() + 600_500 });
+    requests.pauseSeconds = 3600;
+    const { pauses, said } = await type(["request", "--wait"], answeredAt(40, "a"));
+    vi.useRealTimers();
+    expect(Math.max(...pauses)).toBe(600_500);
+    expect(said).toContain("The answer may take up to 11\u00a0minutes to show up here.");
   });
 
   it("survit à une panne du réseau, et la dit une fois", async () => {
