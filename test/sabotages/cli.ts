@@ -52,6 +52,14 @@ export default [
     caughtBy: "test/node/cli/screen.test.ts",
   },
   {
+    title: "Laisse le clavier de Windows en pause à la deuxième question : la phrase de passe tapée ensuite s'affiche",
+    breaks: "I42",
+    file: "src/cli/adapters/node-terminal.ts",
+    before: "      keys.resume();\n",
+    after: "",
+    caughtBy: "test/node/cli/screen.test.ts",
+  },
+  {
     title: "Répète le nom qui n'est celui d'aucun fichier, pour que la faute de frappe se voie",
     breaks: "I42",
     file: "src/cli/commands/sending.ts",

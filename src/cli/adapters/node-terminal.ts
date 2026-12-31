@@ -179,6 +179,8 @@ export class NodeTerminal implements Terminal {
       const closed = () => done("");
       signal.addEventListener("abort", abandon, { once: true });
       keys.on("data", typed).on("end", closed).on("error", abandon);
+      // Sous Windows, la question d'avant a mis ce même clavier en pause, et l'écouter ne le relance pas.
+      keys.resume();
       if (hidden) keys.setRawMode(true);
       keyboard.show(`${hidden ? ANNOUNCE_PASTE : ""}${visibleText(question)} `);
     });
