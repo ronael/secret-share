@@ -187,7 +187,7 @@ export function openFr(f: Format) {
       },
       risky: "Ce type de fichier peut être dangereux. Ne l'ouvrez que si vous l'attendiez.",
       riskyInside: (extension: string) => `Ce fichier compressé contient un type de fichier qui peut être dangereux (.${extension}). Ne l'ouvrez que si vous l'attendiez.`,
-      unreadable: "Cette page ne peut pas voir tout ce que contient ce fichier compressé. Ne l'ouvrez que si vous l'attendiez.",
+      unreadable: "Impossible de voir tout ce que contient ce fichier compressé. Ne l'ouvrez que si vous l'attendiez.",
       onlyHere: "Il n'est plus lisible que sur cette page. Enregistrez-\u2060le avant de la fermer.",
       notSaved: "Le fichier n'est pas encore enregistré sur votre appareil.",
       retry: "Réessayer",
