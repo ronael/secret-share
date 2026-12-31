@@ -78,6 +78,7 @@ export function terminalEn(f: Format): TerminalMessages {
     tooMany: (most) => (most === 0 ? "This command takes no argument." : "This command takes only one argument."),
     badExpiry: `That expiry time doesn't exist. Choose from ${durations.join(", ")}.`,
     badSite: "This address won't work. Give the site's full address, starting with https:// (http:// only for localhost).",
+    badSiteVariable: `The address in the ${env.site} variable won't work. Give the site's full address, starting with https:// (http:// only for localhost), or remove the variable.`,
     expires: (timestamp) => `Expires ${f.deadline(timestamp)}.`,
     passphrase: {
       inArgument: `Don't give a passphrase as an argument, because it stays in your terminal's history. Remove this line from it, then write --passphrase with nothing after it, and you will be asked for the passphrase. A script can give it through the ${env.passphrase} variable.`,
@@ -177,6 +178,7 @@ export function terminalEn(f: Format): TerminalMessages {
     },
     server: {
       waiting: "The server stopped responding. This will resume as soon as it is back (Ctrl+C to give up).",
+      waitingUpTo: (seconds) => `The server stopped responding. This will resume if it is back within ${f.duration(Math.ceil(seconds / 60) * 60)} (Ctrl+C to give up).`,
       elsewhere: "This address redirects to another one, or asks to sign in. Give the instance's exact address; if creating secrets is restricted there, use its site.",
       unexpected: (code) => `Unexpected answer from the server (${code}). Check the address, or update ${command}.`,
     },

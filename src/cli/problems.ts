@@ -52,6 +52,8 @@ function serverFailure(error: ApiError, texts: Messages): Failure {
       return goneFailure(error.reason, texts);
     case "network":
     case "unavailable": {
+      // Une réponse est arrivée, mais pas du service (adapters/http.ts, askJson) : lui n'a pas répondu.
+      if (error.code === "network" && error.status > 0) return new Failure(EXIT.network, server.unexpected(String(error.status)));
       const cause = systemCode(error.cause);
       return new Failure(EXIT.network, site.follow.problem(serviceProblem(error)) + (cause === null ? "" : ` (${cause})`));
     }

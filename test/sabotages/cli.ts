@@ -139,9 +139,9 @@ export default [
     title: "Suit une redirection, comme un navigateur",
     breaks: "I44",
     file: "src/cli/adapters/http.ts",
-    before: "return atMost(maxBytes, response);",
-    after: `return atMost(maxBytes, response);
-    if (response.headers.location !== undefined) return this.askBytes({ ...demand, path: response.headers.location }, maxBytes);`,
+    before: "if (status >= 200 && status < 300) return response;",
+    after: `if (status >= 200 && status < 300) return response;
+    if (response.headers.location !== undefined) return this.#accepted({ ...demand, path: response.headers.location });`,
     caughtBy: "test/node/cli/http.test.ts",
   },
   {

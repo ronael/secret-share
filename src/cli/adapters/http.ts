@@ -47,8 +47,8 @@ export const SENDING: Patience = { sends: 3, until: () => Date.now() + 60_000 };
 export interface HttpOptions {
   /** Ctrl+C. */
   signal: AbortSignal;
-  /** Le serveur ne répond plus, et on attend son retour (vrai) ; il répond de nouveau (faux). */
-  onWaiting: (waiting: boolean) => void;
+  /** Le serveur ne répond plus, et on attend son retour ce nombre de secondes au plus ; null : il répond de nouveau. */
+  onWaiting: (seconds: number | null) => void;
   /** La première pause avant de recommencer ; les suivantes doublent. */
   pauseMs?: number;
   silenceMs?: number;
@@ -103,17 +103,22 @@ export class Http {
   /** Après cet essai raté, attend que le serveur réponde de nouveau ; faux s'il faut renoncer. */
   async #comesBack({ until }: Patience, code: ApiErrorCode, tries: number): Promise<boolean> {
     const { signal, onWaiting, pauseMs = 1000 } = this.#options;
-    if (signal.aborted) return false;
-    onWaiting(true);
+    const end = until();
+    const left = Math.ceil((end - Date.now()) / 1000);
+    if (signal.aborted || left <= 0) return false;
+    onWaiting(left);
     // Cloudflare freine une connexion dix secondes d'un coup : inutile de revenir plus tôt.
     const pause = pauseMs * (code === "throttled" ? 10 : 2 ** (tries - 1));
-    const back = await this.#answersAgain(Math.min(pause, RETRY_PAUSE_MS), until());
-    onWaiting(false);
+    const back = await this.#answersAgain(Math.min(pause, RETRY_PAUSE_MS), end);
+    onWaiting(null);
     return back;
   }
 
   async askJson<T>(demand: Demand): Promise<T> {
-    const body = await this.askText(demand);
+    const response = await this.#accepted(demand);
+    const body = await text(atMost(ANSWER_MAX_BYTES, response));
+    // Le service répond par un objet, même coupé en route. Le reste vient d'ailleurs : un autre site à cette adresse, le portail d'un réseau.
+    if (/^\s*[^\s{]/.test(body)) throw new ApiError("network", response.statusCode ?? 0);
     try {
       // Une raison inventée depuis, par un serveur plus récent que cet outil, est comme une raison absente.
       return JSON.parse(body, (name, value: unknown) => (name === "reason" && !REASONS.has(value) ? undefined : value)) as T;
@@ -128,9 +133,14 @@ export class Http {
 
   /** Le corps d'une réponse, à mesure qu'il arrive. Coupé en route, c'est une erreur réseau comme une autre. */
   async askBytes(demand: Demand, maxBytes = ANSWER_MAX_BYTES): Promise<AsyncIterable<Uint8Array>> {
+    return atMost(maxBytes, await this.#accepted(demand));
+  }
+
+  /** Le début d'une réponse, si le serveur accepte la demande ; sinon, l'erreur qu'il en dit. */
+  async #accepted(demand: Demand): Promise<IncomingMessage> {
     const response = await this.#exchange(demand);
     const status = response.statusCode ?? 0;
-    if (status >= 200 && status < 300) return atMost(maxBytes, response);
+    if (status >= 200 && status < 300) return response;
     const body = await text(atMost(ANSWER_MAX_BYTES, response)).catch(() => "");
     // Le Worker ne redirige jamais l'API : c'est une autre adresse, ou Cloudflare Access.
     throw status >= 300 && status < 400 ? new ApiError("session-expired", status) : errorFor(status, body);

@@ -11,7 +11,7 @@ import { HttpSecretServer } from "../../../src/cli/adapters/http-secrets";
 import { createSecret } from "../../../src/client/features/create/usecases/create-secret";
 import { cliConfig } from "../../../src/project/config";
 import { apiPaths, newReaderToken, newSecretId, SECRET_ID_HEADER } from "../../../src/shared/protocol";
-import { SITE, typeOn } from "../support/command-line";
+import { SITE, texts, typeOn } from "../support/command-line";
 import { MemorySecretServer } from "../support/memory-server";
 
 interface Asked {
@@ -69,7 +69,7 @@ const waits: boolean[] = [];
 function network(options: Partial<HttpOptions> = {}) {
   waits.length = 0;
   const { signal } = new AbortController();
-  return new Http(origin, { signal, onWaiting: (waiting) => waits.push(waiting), pauseMs: 1, silenceMs: 300, ...options });
+  return new Http(origin, { signal, onWaiting: (seconds) => waits.push(seconds !== null), pauseMs: 1, silenceMs: 300, ...options });
 }
 const connect = (options?: Partial<HttpOptions>) => new HttpSecretServer(network(options));
 const paths = () => asked.map(({ path }) => path);
@@ -208,6 +208,18 @@ describe("connexion qui lâche", () => {
     expect(paths().filter((path) => path !== PROBE)).toHaveLength(3);
   });
 
+  it("dit combien de temps il attend le retour du serveur : une minute pour un envoi, un quart d'heure pour un secret déjà ouvert", async () => {
+    const told: (number | null)[] = [];
+    const server = connect({ onWaiting: (seconds) => told.push(seconds) });
+    script = [cut, answers({}), cut, answers(created), cut, answers({ kind: "text", ciphertext: "c" })];
+    await server.uploadPart(id, 1, new Uint8Array(1));
+    await server.completeFile(id);
+    await server.open(id, "jeton", newReaderToken());
+    expect(told).toEqual([60, null, 60, null, 900, null]);
+    expect(texts.server.waitingUpTo(60)).toBe("The server stopped responding. This will resume if it is back within 1\u00a0minute (Ctrl+C to give up).");
+    expect(texts.server.waitingUpTo(841)).toContain("within 15\u00a0minutes (Ctrl+C");
+  });
+
   it("laisse passer un frein de Cloudflare, sans perdre un secret déjà ouvert", async () => {
     script = [(response) => void response.writeHead(429).end("error code: 1015"), answers({ kind: "text", ciphertext: "c" })];
     expect(await connect().open(id, "jeton", newReaderToken())).toEqual({ kind: "text", ciphertext: "c" });
@@ -236,6 +248,26 @@ describe("connexion qui lâche", () => {
         expect(later.said).not.toMatch(/Nothing was opened|still there/);
       }
     }
+  });
+
+  it("n'accuse pas la connexion quand une page web répond à la place du service", async () => {
+    const page: Answer = (response) => void response.writeHead(200, { "Content-Type": "text/html" }).end("\n<!doctype html><title>Bienvenue</title>");
+    const cutShort: Answer = (response) => void response.writeHead(200).end('{"state":"sea');
+    const elsewhere: Answer = (response) => void response.writeHead(203).end("null");
+    const command = (args: string[]) => typeOn({ secrets: connect(), requests: new HttpRequestServer(network()) }, args, { piped: "a" });
+    for (const args of [["send"], ["request"]]) {
+      script = [page, elsewhere, cutShort];
+      // Le code reste celui d'un service qui n'a pas répondu, comme dans la 0.1.0 : un script réessaiera.
+      expect(await command(args)).toMatchObject({ exit: 8, said: "Unexpected answer from the server (200). Check the address, or update readonce." });
+      expect(await command(args)).toMatchObject({ exit: 8, said: "Unexpected answer from the server (203). Check the address, or update readonce." });
+      expect(await command(args)).toMatchObject({ exit: 8, said: "The server isn't responding. Check your connection, then try again." });
+    }
+  });
+
+  it("redemande un secret ouvert même si une page web répond d'abord : le portail d'un réseau, par exemple", async () => {
+    const page: Answer = (response) => void response.writeHead(200).end("<html>Identifiez-vous</html>");
+    script = [cut, page, answers({ kind: "text", ciphertext: "c" })];
+    expect(await connect().open(id, "jeton", newReaderToken())).toEqual({ kind: "text", ciphertext: "c" });
   });
 
   it("ne recommence pas ce que le serveur refuse", async () => {

@@ -85,6 +85,7 @@ export function terminalFr(f: Format) {
     tooMany: (most: number): string => (most === 0 ? "Cette commande ne prend pas d'argument." : "Cette commande ne prend qu'un argument."),
     badExpiry: `Cette durée n'existe pas. Choisissez parmi ${durations.join(", ")}.`,
     badSite: "Cette adresse ne convient pas. Donnez l'adresse complète du site, qui commence par https:// (http:// seulement pour localhost).",
+    badSiteVariable: `L'adresse que donne la variable ${env.site} ne convient pas. Donnez l'adresse complète du site, qui commence par https:// (http:// seulement pour localhost), ou retirez la variable.`,
     expires: (timestamp: number) => `Expire ${f.deadline(timestamp)}.`,
     passphrase: {
       inArgument: `Ne donnez pas une phrase de passe en argument, car elle reste dans l'historique du terminal. Retirez-en cette ligne, puis écrivez --passphrase sans rien après, et l'outil vous la demandera. Un script peut la donner par la variable ${env.passphrase}.`,
@@ -187,6 +188,8 @@ export function terminalFr(f: Format) {
     },
     server: {
       waiting: "Le serveur ne répond plus. La suite reprendra dès son retour (Ctrl+C pour abandonner).",
+      waitingUpTo: (seconds: number) =>
+        `Le serveur ne répond plus. La suite reprendra s'il revient d'ici ${f.duration(Math.ceil(seconds / 60) * 60)} (Ctrl+C pour abandonner).`,
       elsewhere: "Cette adresse renvoie vers une autre, ou demande de se connecter. Donnez l'adresse exacte de l'instance\u00a0; si la création y est réservée, passez par son site.",
       unexpected: (code: string) => `Réponse inattendue du serveur (${code}). Vérifiez l'adresse, ou mettez ${command} à jour.`,
     },

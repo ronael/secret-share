@@ -13,7 +13,7 @@ const LINK_MAX_BYTES = 4096;
 /** L'instance dont on se sert : celle de l'option, sinon celle de la variable, sinon le site. */
 export function chosenSite(option: string | undefined, { env, texts }: Tools): string {
   const origin = secureOrigin(option ?? env.site ?? `https://${projectConfig.domain}`);
-  if (origin === null) throw new Failure(EXIT.usage, texts.badSite);
+  if (origin === null) throw new Failure(EXIT.usage, option === undefined ? texts.badSiteVariable : texts.badSite);
   return origin;
 }
 

@@ -203,6 +203,20 @@ describe("envoyer", () => {
     expect(chosen.link).toMatch(/^https:\/\/autre\.exemple\/#/);
   });
 
+  it("accuse la variable, et non le lien, quand c'est elle qui donne une mauvaise adresse, même vide", async () => {
+    const { link } = await send("a");
+    for (const site of ["", "pli.exemple"]) {
+      for (const args of [["send"], ["status", link], ["open", link]]) {
+        const { exit, said, connected } = await type(args, { piped: "a", env: { site } });
+        expect({ exit, said, connected }, args.join(" ")).toEqual({
+          exit: 2,
+          said: "The address in the READONCE_SITE variable won't work. Give the site's full address, starting with https:// (http:// only for localhost), or remove the variable.",
+          connected: [],
+        });
+      }
+    }
+  });
+
   it("ne donne aucun lien quand le fichier change pendant l'envoi", async () => {
     const path = join(folder, "journal.txt");
     writeFileSync(path, "avant");
