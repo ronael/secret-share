@@ -10,6 +10,8 @@ export interface ProblemContext {
   /** Taille de ce qui partirait, archive comprise. */
   bytes: number;
   fileName: string;
+  /** Combien de photos sont choisies. L'outil n'en lit aucune, et n'en dit rien. */
+  photos?: number;
 }
 
 /** Les photos en cause : la seule choisie, une parmi d'autres, ou plusieurs. */
@@ -120,7 +122,7 @@ export function createFr(f: Format) {
       submitAnswer: "Envoyer le secret",
     },
     /** Ce qu'on dit à la personne quand la création bloque, avec ce qu'elle peut faire. */
-    problem(problem: CreateProblem, { mode, bytes, fileName }: ProblemContext): string {
+    problem(problem: CreateProblem, { mode, bytes, fileName, photos = 0 }: ProblemContext): string {
       switch (problem) {
         case "empty":
           return mode === "text" ? "Écrivez ou collez d'abord ce que vous voulez envoyer." : "Choisissez d'abord un fichier.";
@@ -136,8 +138,11 @@ export function createFr(f: Format) {
           return "On ne peut pas envoyer un dossier entier. Déposez les fichiers qu'il contient, ou compressez-\u2060le d'abord en .zip.";
         case "file-changed":
           return `«\u00a0${fileName}\u00a0» a changé, ou n'est plus à sa place. Retirez-\u2060le de la liste, puis ajoutez-\u2060le de nouveau.`;
-        case "photo-not-cleaned":
-          return `On n'a pas su retirer les informations cachées de « ${fileName} ». Retirez ce fichier de la liste, ou désactivez l'option pour l'envoyer tel quel.`;
+        case "photo-not-cleaned": {
+          // L'option vaut pour toutes les photos : la désactiver pour celle-là fait partir les autres telles quelles aussi.
+          const off = photos > 1 ? "désactivez l'option\u00a0: toutes vos photos partiront alors avec leurs informations cachées" : "désactivez l'option pour l'envoyer tel quel";
+          return `On n'a pas su retirer les informations cachées de «\u00a0${fileName}\u00a0». Retirez ce fichier de la liste, ou ${off}.`;
+        }
         case "photo-not-stamped":
           return `Le filigrane n'a pas pu être posé sur « ${fileName} », et rien n'est parti. Essayez avec un autre navigateur, ou choisissez une capture d'écran de cette photo.`;
         case "stamped-too-large":

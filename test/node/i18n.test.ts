@@ -180,7 +180,9 @@ function everyText(locale: Locale): Texts {
   const context = { bytes: 112_400_000, fileName: "a.pdf" };
   const { file } = create.composer;
   const calls = {
-    problems: Object.keys(CREATE_PROBLEMS).flatMap((problem) => modes.map((mode) => create.problem(problem as CreateProblem, { ...context, mode }))),
+    problems: Object.keys(CREATE_PROBLEMS).flatMap((problem) =>
+      modes.flatMap((mode) => [1, 3].map((photos) => create.problem(problem as CreateProblem, { ...context, mode, photos }))),
+    ),
     files: [
       file.archiveName(3),
       file.removeNamed("a.pdf"),
@@ -302,6 +304,16 @@ describe("dictionnaires", () => {
     expect(fr.tells("only", new Set())).toBe("Cette photo contient peut-être des informations qui ne se voient pas.");
     expect(fr.tells("several", new Set())).toBe("Ces photos contiennent peut-être des informations qui ne se voient pas.");
     expect(en.tells("only", new Set())).toBe("This photo may contain information you can't see.");
+  });
+
+  it("préviennent qu'une photo illisible ne part pas seule telle quelle, si d'autres sont choisies : l'option vaut pour toutes", () => {
+    const problem = (locale: Locale, photos: number) => build(createMessages, locale).problem("photo-not-cleaned", { mode: "file", bytes: 1000, fileName: "a.jpg", photos });
+    expect(problem("fr", 1)).toBe(`On n'a pas su retirer les informations cachées de «${NBSP}a.jpg${NBSP}». Retirez ce fichier de la liste, ou désactivez l'option pour l'envoyer tel quel.`);
+    expect(problem("fr", 2)).toBe(
+      `On n'a pas su retirer les informations cachées de «${NBSP}a.jpg${NBSP}». Retirez ce fichier de la liste, ou désactivez l'option${NBSP}: toutes vos photos partiront alors avec leurs informations cachées.`,
+    );
+    expect(problem("en", 1)).toBe("We couldn't remove the hidden information from “a.jpg”. Take this file off the list, or turn the option off to send it as it is.");
+    expect(problem("en", 2)).toBe("We couldn't remove the hidden information from “a.jpg”. Take this file off the list, or turn the option off: all your photos will then be sent with their hidden information.");
   });
 
   it("disent ce que pèsent des fichiers trop lourds, et ce qu'il faut en retirer", () => {

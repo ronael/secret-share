@@ -87,7 +87,9 @@ const PHOTOS = {
   text: "Watermark text",
   preview: "Preview of the first photo with its watermark",
   archive: "2 files.zip",
-  unread: /^We couldn't remove the hidden information from/,
+  /** À plusieurs, l'option vaut pour toutes : la page le dit avant qu'on la désactive. */
+  unread: /^We couldn't remove the hidden information from “abîmée\S+\.jpg”\..* turn the option off: all your photos will then be sent with their hidden information\.$/,
+  unreadAlone: /^We couldn't remove the hidden information from “abîmée\S+\.jpg”\..* turn the option off to send it as it is\.$/,
   unmarked: /^We couldn't add the watermark to/,
 };
 
@@ -882,11 +884,14 @@ async function photosProblem(origin) {
       cramped.on("request", (request) => (asked += request.url().includes("/api/new") ? 1 : 0));
       await cramped.addInitScript(returnBlankImages);
       await cramped.goto(creationPage(origin));
-      await choose(cramped, photo(`${secretWord("abîmée")}.jpg`, [0xff, 0xd8, 0xff, 0, 1, 2, 3]));
+      const [torn, permit] = [`${secretWord("abîmée")}.jpg`, `${secretWord("permis")}.jpg`];
+      await choose(cramped, photo(permit, taken), photo(torn, [0xff, 0xd8, 0xff, 0, 1, 2, 3]));
       await cramped.getByText(PHOTOS.unread).waitFor();
       await expectTraces(cramped);
+      await press(cramped, `Remove ${permit}`);
+      await cramped.getByText(PHOTOS.unreadAlone).waitFor();
       await press(cramped, READING.remove);
-      await choose(cramped, photo(`${secretWord("permis")}.jpg`, taken));
+      await choose(cramped, photo(permit, taken));
       await cramped.getByRole("switch", { name: PHOTOS.watermark }).click();
       await cramped.getByLabel(PHOTOS.text).fill(secretWord("Copy for"));
       await press(cramped, FILES.create);

@@ -180,7 +180,7 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
 - input: une photo choisie, son nom, ce qu'un appareil ou une application y a écrit, le texte d'un filigrane
 - invariants:
   - I56 Une photo part sans ce qu'elle dit sans le montrer (le lieu, la date, l'appareil, l'écran d'une capture), jusque dans son nom, à moins que la personne ne choisisse de le laisser ; on n'en garde que ce qui dessine l'image : un morceau inconnu s'en va aussi. Modifiée depuis qu'on l'a choisie, elle ne part pas. Enforced: `src/client/features/create/photo/read-photo.ts` `assembled`.
-  - I57 Une photo que la page n'a pas su nettoyer ne part jamais comme si elle l'était : la page la nomme, et rien ne part. Enforced: `src/client/features/create/usecases/prepare-files.ts` `photo-not-cleaned`.
+  - I57 Une photo que la page n'a pas su nettoyer ne part jamais comme si elle l'était : la page la nomme, et rien ne part. À plusieurs, elle prévient que désactiver l'option vaut pour toutes. Enforced: `src/client/features/create/usecases/prepare-files.ts` `photo-not-cleaned`.
   - I58 Un filigrane demandé est sur chaque photo, ou rien ne part ; la page relit l'image qu'elle a dessinée avant de l'envoyer, et le texte doit s'y voir. Enforced: `src/client/features/create/photo/redraw.ts` `isMarked`.
 - sinks: le fichier à chiffrer
 

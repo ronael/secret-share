@@ -668,6 +668,22 @@ async function* segments(photo: PhotoFile): AsyncGenerator<Segment> {
     caughtBy: "test/node/photo-sending.test.ts",
   },
   {
+    title: "Proposer d'envoyer telle quelle une photo illisible, sans dire que les autres partiraient ainsi aussi",
+    breaks: "I57",
+    file: "src/client/features/create/messages/fr.ts",
+    before: "const off = photos > 1 ? ",
+    after: "const off = photos > 99 ? ",
+    caughtBy: "test/node/i18n.test.ts",
+  },
+  {
+    title: "Oublier de dire au message combien de photos sont choisies",
+    breaks: "I57",
+    file: "src/client/features/create/components/Composer.tsx",
+    before: "photos: photos.size })",
+    after: "photos: 1 })",
+    caughtBy: "e2e",
+  },
+  {
     title: "Ne rien dire d'une photo abîmée, puisqu'on ne sait pas la lire",
     breaks: "I57",
     file: "src/client/features/create/photo/read-photo.ts",

@@ -93,7 +93,7 @@ export function createEn(f: Format): CreateMessages {
       submit: "Create the link",
       submitAnswer: "Send the secret",
     },
-    problem(problem, { mode, bytes, fileName }) {
+    problem(problem, { mode, bytes, fileName, photos = 0 }) {
       switch (problem) {
         case "empty":
           return mode === "text" ? "First, type or paste what you want to send." : "Choose a file first.";
@@ -109,8 +109,10 @@ export function createEn(f: Format): CreateMessages {
           return "You can't send a whole folder. Open it and drop its files here, or zip the folder first.";
         case "file-changed":
           return `“${fileName}” has changed, or is no longer where it was. Remove it from the list, then add it again.`;
-        case "photo-not-cleaned":
-          return `We couldn't remove the hidden information from “${fileName}”. Take this file off the list, or turn the option off to send it as it is.`;
+        case "photo-not-cleaned": {
+          const off = photos > 1 ? "turn the option off: all your photos will then be sent with their hidden information" : "turn the option off to send it as it is";
+          return `We couldn't remove the hidden information from “${fileName}”. Take this file off the list, or ${off}.`;
+        }
         case "photo-not-stamped":
           return `We couldn't add the watermark to “${fileName}”, and nothing was sent. Try another browser, or choose a screenshot of this photo instead.`;
         case "stamped-too-large":

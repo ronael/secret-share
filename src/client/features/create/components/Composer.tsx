@@ -88,7 +88,7 @@ export function Composer({ handle, variant, store, state: latest, sealingText, o
   const leaving = useMemo(() => leavingFiles(files, photos, { cleaned: photosCleaned, watermark: watermarkOn ? "" : null }), [files, photos, photosCleaned, watermarkOn]);
   const message =
     phase.name === "editing" && problem !== null
-      ? t.problem(problem, { mode, bytes: filesUsage(leaving).bytes, fileName: phase.fileName ?? "" })
+      ? t.problem(problem, { mode, bytes: filesUsage(leaving).bytes, fileName: phase.fileName ?? "", photos: photos.size })
       : null;
   const modes = [
     { value: "text", label: c.modes.text, icon: "text" },
