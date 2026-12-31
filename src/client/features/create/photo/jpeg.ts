@@ -3,7 +3,7 @@
  * l'image, sans longueur, jusqu'à la marque suivante. Spécification : ITU-T T.81, annexe B.
  */
 import type { Bytes } from "../../../../crypto";
-import { EXIF_PREFIX, orientationOnly, readExif } from "./exif";
+import { EXIF_PREFIX, notesLeft, readExif } from "./exif";
 import { lettersOf, type PhotoFile, startsWith, UnreadablePhotoError, WINDOW_BYTES } from "./photo-file";
 import { cleanedProfile } from "./profile";
 import { cluesInText, Keeping, rewritten, type Stripped } from "./stripped";
@@ -137,9 +137,10 @@ export async function readJpeg(photo: PhotoFile): Promise<Stripped> {
     } else if (help !== null) {
       keeping.keep(rewritten(from, bytes, help));
     } else if (marker === EXIF && startsWith(content, EXIF_PREFIX)) {
-      const { clues, orientation } = readExif(content);
-      keeping.learn(clues);
-      keeping.turn(orientation, rewritten(from, bytes, segment(EXIF, [...content.subarray(0, EXIF_PREFIX.length), ...orientationOnly(orientation)])));
+      const facts = readExif(content);
+      const left = notesLeft(facts);
+      keeping.learn(facts.clues);
+      keeping.note(facts.orientation, left && rewritten(from, bytes, segment(EXIF, [...content.subarray(0, EXIF_PREFIX.length), ...left])));
     } else {
       keeping.learn(cluesInText(content));
     }

@@ -9,7 +9,7 @@ import { undatedName } from "../../src/client/features/create/photo/undated-name
 import { readPhoto } from "../../src/client/features/create/photo/read-photo";
 import { isMarked, turnFor } from "../../src/client/features/create/photo/redraw";
 import { crc32 } from "../../src/client/features/create/zip";
-import { bytes, exif, JPEG, latin1, profile, segment, sideOnly, SRGB, talkative, u16, u32, u32le } from "./support/photos";
+import { bytes, type Density, exif, JPEG, latin1, measuresOnly, profile, segment, sideOnly, SRGB, talkative, u16, u32, u32le } from "./support/photos";
 
 const photo = (content: Uint8Array<ArrayBuffer>, name = "photo.jpg") => new File([content], name, { type: "image/jpeg" });
 const contentOf = async (blob: Blob | null) => (blob === null ? null : new Uint8Array(await blob.arrayBuffer()));
@@ -120,6 +120,39 @@ describe("photo JPEG", () => {
     expect((await read(bytes(START, segment(0xe1, bytes("Exif", 0, 0, exif({ orientation: 77 }))), TABLES, IMAGE, END)))?.cleaned).toEqual(PLAIN);
   });
 
+  it("garde la taille d'impression d'un scan, que macOS n'écrit en entier que dans ces notes", async () => {
+    // L'en-tête dit « 300 », mais pas 300 quoi. Sans l'unité, une page A4 s'annonce large de 87 centimètres.
+    const scan = (notes: Uint8Array) => bytes(START, segment(0xe0, bytes("JFIF", 0, 1, 1, 0, u16(300), u16(300), 0, 0)), segment(0xe1, bytes("Exif", 0, 0, notes)), TABLES, IMAGE, END);
+    const [across, down] = [[300, 1], [300, 1]] as const;
+    const found = await read(scan(exif({ orientation: 6, density: [across, down, 2] })));
+    expect(found).toEqual({ clues: ["date", "device", "other", "place"], cleaned: scan(measuresOnly(6, 300)) });
+    // Une photo qui ne dit rien d'autre ne change pas : il n'y a rien à lui retirer.
+    expect(await read(scan(measuresOnly(1, 300)))).toEqual({ clues: [], cleaned: scan(measuresOnly(1, 300)) });
+  });
+
+  it("écrit cette taille d'une seule façon, en points par pouce, et seulement quand elle dit quelque chose", async () => {
+    const kept = async (notes: Parameters<typeof exif>[0]) => (await read(bytes(START, segment(0xe1, bytes("Exif", 0, 0, exif(notes))), TABLES, IMAGE, END)))?.cleaned;
+    const printed = (across: number, down = across) => bytes(START, segment(0xe1, bytes("Exif", 0, 0, measuresOnly(1, across, down))), TABLES, IMAGE, END);
+    const sizes: readonly (readonly [Density, Uint8Array])[] = [
+      // Photoshop écrit la même en dix-millièmes, un scanner en centimètres, et d'autres sans dire l'unité.
+      [[[3_000_000, 10_000], [3_000_000, 10_000], 2], printed(300)],
+      [[[11_811, 100], [11_811, 100], 3], printed(300)],
+      [[[300, 1], [300, 1]], printed(300)],
+      [[[204, 1], [98, 1], 2], printed(204, 98)],
+      // 72 : ce que les lecteurs supposent quand rien n'est dit, et ce qu'écrivent les téléphones.
+      [[[72, 1], [72, 1], 2], PLAIN],
+      [[[2835, 100], [2835, 100], 3], PLAIN],
+      // Sans mesure, ou impossibles.
+      [[[1, 1], [1, 1], 1], PLAIN],
+      [[[300, 0], [300, 1], 2], PLAIN],
+      [[[0, 1], [300, 1], 2], PLAIN],
+      [[[300, 1], [90_000, 1], 2], PLAIN],
+    ];
+    for (const [density, expected] of sizes) expect(await kept({ density }), String(density)).toEqual(expected);
+    // Avec un temps de pose, c'est un appareil photo : ce nombre ne mesure rien, mais trahit sa marque.
+    expect(await kept({ density: [[350, 1], [350, 1], 2], shot: true })).toEqual(PLAIN);
+  });
+
   it("ne garde que ce qui dessine l'image : tout morceau inconnu s'en va", async () => {
     const colors = segment(0xe2, bytes("ICC_PROFILE", 0, 1, 1, SRGB));
     const adobe = segment(0xee, bytes("Adobe", 0, 100, 0, 0, 0, 0, 1));
@@ -227,6 +260,8 @@ describe("photo PNG", () => {
   it("garde le sens de l'image, dans un morceau neuf", async () => {
     const found = await read(bytes(START, HEAD, chunk("eXIf", exif({ orientation: 8 })), IMAGE, chunk("IEND")));
     expect(found?.cleaned).toEqual(bytes(START, HEAD, chunk("eXIf", sideOnly(8)), IMAGE, chunk("IEND")));
+    const scan = await read(bytes(START, HEAD, chunk("eXIf", exif({ density: [[300, 1], [300, 1], 2] })), IMAGE, chunk("IEND")));
+    expect(scan?.cleaned).toEqual(bytes(START, HEAD, chunk("eXIf", measuresOnly(1, 300)), IMAGE, chunk("IEND")));
   });
 
   it("garde les couleurs d'un écran, sans son nom ni son numéro de série", async () => {
@@ -297,6 +332,9 @@ describe("photo WebP", () => {
     expect(await read(file(IMAGE))).toEqual({ clues: [], cleaned: file(IMAGE) });
     const found = await read(file(head(0x08), IMAGE, chunk("EXIF", bytes("Exif", 0, 0, exif({ orientation: 3 })))));
     expect(found?.cleaned).toEqual(file(head(0x08), IMAGE, chunk("EXIF", sideOnly(3))));
+    // Sa taille d'impression n'est écrite nulle part ailleurs : l'en-tête annonce encore ces notes.
+    const scan = await read(file(head(0x0c), IMAGE, chunk("EXIF", exif({ density: [[300, 1], [300, 1], 2] }))));
+    expect(scan?.cleaned).toEqual(file(head(0x08), IMAGE, chunk("EXIF", measuresOnly(1, 300))));
   });
 });
 
@@ -344,13 +382,13 @@ describe("photo HEIC ou AVIF", () => {
   const handler = (name: string | Uint8Array) => box("hdlr", u32(0), u32(0), "pict", new Uint8Array(12), name);
 
   /** Une image et ce que l'appareil y a joint, rangés à la suite ; un répertoire dit où commence chacun. */
-  function heic({ inside = false, middle = [] as Uint8Array[], last = [] as Uint8Array[], colors = [] as Uint8Array[], size = [4, 3] as readonly [number, number], ties = [] as Uint8Array[], source = [] as Uint8Array[] } = {}, clear = false) {
+  function heic({ inside = false, middle = [] as Uint8Array[], last = [] as Uint8Array[], colors = [] as Uint8Array[], size = [4, 3] as readonly [number, number], ties = [] as Uint8Array[], source = [] as Uint8Array[], notes = {} as Parameters<typeof exif>[0], left = sideOnly(1) } = {}, clear = false) {
     const image = bytes("les pixels de l'image");
-    const details = bytes(u32(0), exif());
+    const details = bytes(u32(0), exif(notes));
     const text = bytes('<x tiff:Model="Neuf"/>');
     const contents = [image, details, text];
     // Des notes vides, mais bien formées, à la place de celles de l'appareil ; des zéros à la place du reste.
-    const cleared = [image, bytes(u32(0), sideOnly(1), new Uint8Array(details.length - 30)), new Uint8Array(text.length)];
+    const cleared = [image, bytes(u32(0), left, new Uint8Array(details.length - 4 - left.length)), new Uint8Array(text.length)];
     const kept = clear ? cleared : contents;
     const names = [item(1, "hvc1", clear ? "       " : "Camille"), item(2, "Exif"), item(3, "mime", "", "application/rdf+xml\0")];
     const directory = (offsets: number[]) =>
@@ -377,6 +415,16 @@ describe("photo HEIC ou AVIF", () => {
       expect(found?.clues, String(inside)).toEqual(["date", "device", "other", "place"]);
       expect(found?.cleaned, String(inside)).toEqual(heic({ inside }, true));
     }
+  });
+
+  it("garde sa taille d'impression, à la place des notes", async () => {
+    for (const inside of [false, true]) {
+      const scan = { inside, notes: { density: [[300, 1], [300, 1], 2] as const }, left: measuresOnly(1, 300) };
+      expect((await read(heic(scan)))?.cleaned, String(inside)).toEqual(heic(scan, true));
+    }
+    // Le sens de l'image, lui, y est une propriété : celui des notes ne sert à aucun lecteur.
+    const turned = { notes: { orientation: 6, density: [[600, 1], [600, 1], 2] as const }, left: measuresOnly(1, 600) };
+    expect((await read(heic(turned)))?.cleaned).toEqual(heic(turned, true));
   });
 
   it("perd aussi la vidéo d'une photo animée, et ce que la page ne connaît pas", async () => {

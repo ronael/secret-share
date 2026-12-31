@@ -4,7 +4,7 @@
  */
 import type { Bytes } from "../../../../crypto";
 import { crc32 } from "../zip";
-import { orientationOnly, readExif } from "./exif";
+import { notesLeft, readExif } from "./exif";
 import { lettersOf, type PhotoFile, startsWith, UnreadablePhotoError, WINDOW_BYTES } from "./photo-file";
 import { cleanedProfile, isSharedName, PROFILE_NAME } from "./profile";
 import { cluesInText, Keeping, type Piece, rewritten, type Stripped } from "./stripped";
@@ -68,12 +68,13 @@ async function keepColors(keeping: Keeping, piece: Piece, content: Bytes): Promi
   keeping.keep(chunk("iCCP", new Uint8Array(await new Blob([named, colors]).arrayBuffer())));
 }
 
-/** Un morceau qui ne dessine rien : ce qu'il dit, et le sens de l'image s'il le donne. */
+/** Un morceau qui ne dessine rien : ce qu'il dit, et ce qu'on garde des notes de l'appareil. */
 function readNote(keeping: Keeping, type: string, at: number, bytes: Bytes, content: Bytes): void {
   if (type === "eXIf") {
-    const { clues, orientation } = readExif(content);
-    keeping.learn(clues);
-    keeping.turn(orientation, rewritten(at, bytes, chunk(type, orientationOnly(orientation))));
+    const facts = readExif(content);
+    const left = notesLeft(facts);
+    keeping.learn(facts.clues);
+    keeping.note(facts.orientation, left && rewritten(at, bytes, chunk(type, left)));
   } else {
     keeping.learn(type === "tIME" ? ["date"] : cluesInText(content));
   }

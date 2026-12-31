@@ -9,25 +9,43 @@ export function bytes(...pieces: (string | number | readonly number[] | Uint8Arr
   return Uint8Array.from(pieces.flatMap((piece) => (typeof piece === "number" ? [piece] : [...(typeof piece === "string" ? latin1(piece) : piece)])));
 }
 
-/** Le petit répertoire qu'écrit un appareil : une marque, un sens, une date, un lieu. Les adresses comptent depuis son début. */
-export function exif({ orientation = 1, place = true, date = true, device = true } = {}): Uint8Array<ArrayBuffer> {
-  const entry = (tag: number, type: number, count: number, value: readonly number[]) => [...u16(tag), ...u16(type), ...u32(count), ...value];
+const entry = (tag: number, type: number, count: number, value: readonly number[]) => [...u16(tag), ...u16(type), ...u32(count), ...value];
+const side = (orientation: number) => entry(0x0112, 3, 1, [...u16(orientation), 0, 0]);
+const unitOf = (unit: number) => entry(0x0128, 3, 1, [...u16(unit), 0, 0]);
+
+/** Une taille d'impression : combien de points, en largeur puis en hauteur, chacun une fraction ; par pouce (2), ou par centimètre (3). */
+export type Density = readonly [across: readonly [number, number], down: readonly [number, number], unit?: number];
+
+/**
+ * Le petit répertoire qu'écrit un appareil : une marque, un sens, une date, un lieu. Les adresses comptent depuis son
+ * début. `shot` : un temps de pose, qu'un scanner n'a pas.
+ */
+export function exif({ orientation = 1, place = true, date = true, device = true, shot = false, density = null as Density | null } = {}): Uint8Array<ArrayBuffer> {
+  const [across = [0, 0], down = [0, 0], unit] = density ?? [];
   const main = [
     ...(device ? [entry(0x010f, 2, 4, [...latin1("Moi\0")])] : []),
-    entry(0x0112, 3, 1, [...u16(orientation), 0, 0]),
-    ...(date ? [entry(0x8769, 4, 1, u32(0x100))] : []),
+    side(orientation),
+    ...(density === null ? [] : [entry(0x011a, 5, 1, u32(0x280)), entry(0x011b, 5, 1, u32(0x288))]),
+    ...(unit === undefined ? [] : [unitOf(unit)]),
+    ...(date || shot ? [entry(0x8769, 4, 1, u32(0x100))] : []),
     ...(place ? [entry(0x8825, 4, 1, u32(0x200))] : []),
   ];
+  const taken = [...(shot ? [entry(0x829a, 5, 1, u32(0x290))] : []), ...(date ? [entry(0x9003, 2, 20, u32(0x150))] : [])];
   const content = new Uint8Array(0x300);
   content.set(bytes("MM", 0, 42, u32(8), u16(main.length), main.flat(), u32(0)));
-  content.set(bytes(u16(1), entry(0x9003, 2, 20, u32(0x150)), u32(0)), 0x100);
+  content.set(bytes(u16(taken.length), taken.flat(), u32(0)), 0x100);
   content.set(latin1("2026:12:24 18:42:07\0"), 0x150);
   content.set(bytes(u16(1), entry(0x0002, 5, 3, u32(0x250)), u32(0)), 0x200);
+  content.set(bytes(...[...across, ...down, 1, 250].map(u32)), 0x280);
   return content;
 }
 
 /** Le même répertoire, vidé de tout sauf du sens de l'image. */
-export const sideOnly = (orientation: number) => bytes("MM", 0, 42, u32(8), u16(1), u16(0x0112), u16(3), u32(1), u16(orientation), 0, 0, u32(0));
+export const sideOnly = (orientation: number) => bytes("MM", 0, 42, u32(8), u16(1), side(orientation), u32(0));
+
+/** Vidé de tout, sauf du sens de l'image et de sa taille d'impression, en points par pouce. */
+export const measuresOnly = (orientation: number, across: number, down = across) =>
+  bytes("MM", 0, 42, u32(8), u16(4), side(orientation), entry(0x011a, 5, 1, u32(62)), entry(0x011b, 5, 1, u32(70)), unitOf(2), u32(0), u32(across), u32(1), u32(down), u32(1));
 
 /** Un morceau de JPEG : sa marque, sa longueur, son contenu. */
 export const segment = (marker: number, content: Uint8Array | string) => bytes(0xff, marker, u16(content.length + 2), content);

@@ -5,7 +5,7 @@
  * Spécifications : ISO/IEC 14496-12 (les boîtes) et 23008-12 (les images). Noms : https://mp4ra.org.
  */
 import type { Bytes } from "../../../../crypto";
-import { orientationOnly, readExif } from "./exif";
+import { type Measures, measuresOnly, readExif } from "./exif";
 import { lettersOf, type PhotoFile, UnreadablePhotoError, WINDOW_BYTES } from "./photo-file";
 import { cleanedProfile } from "./profile";
 import { type Clue, cluesInText, type Piece, rewritten, sameBytes, type Stripped } from "./stripped";
@@ -51,8 +51,11 @@ const SMALLEST = 64;
 
 /** Le nom que porte une place libre, que tous les lecteurs sautent. */
 const FREE = new TextEncoder().encode("free");
-/** À la place des notes de l'appareil, d'autres qui ne disent rien : des lecteurs refusent la photo si elles sont mal formées. */
-const EMPTY_NOTES = Uint8Array.from([0, 0, 0, 0, ...orientationOnly(1)]);
+/**
+ * À la place des notes de l'appareil, d'autres, qui ne disent que la taille d'impression s'il y en a une : des lecteurs
+ * refusent la photo si elles sont mal formées. Le sens de l'image est ici une de ses propriétés, que tous suivent.
+ */
+const newNotes = (density: Measures["density"]): Bytes => Uint8Array.from([0, 0, 0, 0, ...measuresOnly({ orientation: 1, density })]);
 
 /** Le répertoire d'une photo tient en quelques milliers d'octets ; au-delà de ceci, ce n'en est pas un. */
 const DIRECTORY_MAX_BYTES = 8 * 1024 * 1024;
@@ -74,10 +77,16 @@ interface Box extends Range {
   readonly body: number;
 }
 
-/** Ce qu'on trouve à un même endroit : les images, qu'on garde, et les notes de l'appareil, dont on garde la place. */
+/** Un élément qui n'est pas une image : ce qu'il dit, et ce qu'on écrit à sa place, devant des zéros. */
+interface Note extends Place {
+  readonly clues: readonly Clue[];
+  readonly left: Bytes;
+}
+
+/** Ce qu'on trouve à un même endroit : les images, qu'on garde, et les notes, dont on garde la place. */
 interface Shelf {
   readonly images: readonly Range[];
-  readonly notes: readonly Range[];
+  readonly notes: readonly Note[];
 }
 
 /** La boîte qui commence en `from`, d'après ses premiers octets. */
@@ -266,12 +275,10 @@ function gaps(zone: Range, images: readonly Range[]): Range[] {
   return found;
 }
 
-/** Ce qui prend la place d'autre chose qu'une image : des zéros, et des notes vides là où il y en avait. */
-function blank({ from, to }: Range, notes: readonly Range[]): Bytes {
+/** Ce qui prend la place d'autre chose qu'une image : des zéros, et ce qu'il reste des notes là où il y en avait. */
+function blank({ from, to }: Range, notes: readonly Note[]): Bytes {
   const out = new Uint8Array(to - from);
-  for (const note of notes) {
-    if (note.from >= from && note.to <= to && note.to - note.from >= EMPTY_NOTES.length) out.set(EMPTY_NOTES, note.from - from);
-  }
+  for (const note of notes) if (note.from >= from && note.to <= to) out.set(note.left, note.from - from);
   return out;
 }
 
@@ -308,13 +315,15 @@ function located({ from, to }: Range, zones: readonly Range[]): Range {
 
 type Element = Place & { readonly type: string };
 
-/** Ce que dit une note : celle de l'appareil, qu'un nombre fait commencer un peu plus loin, ou un texte. */
-async function cluesIn(photo: PhotoFile, directory: Directory, { type, inside, from, to }: Element): Promise<readonly Clue[]> {
+/** Lit une note : celle de l'appareil, qu'un nombre fait commencer un peu plus loin, ou un texte. */
+async function readNote(photo: PhotoFile, directory: Directory, { type, ...place }: Element): Promise<Note> {
+  const { inside, from, to } = place;
   const length = Math.min(to - from, WINDOW_BYTES);
   const bytes = inside ? directory.bytes.subarray(from, from + length) : await photo.bytes(from, length);
-  if (type === "mime") return cluesInText(bytes);
-  if (type !== "Exif" || length < 4) return [];
-  return readExif(bytes.subarray(4 + new DataView(bytes.buffer, bytes.byteOffset).getUint32(0))).clues;
+  if (type !== "Exif" || length < 4) return { ...place, clues: type === "mime" ? cluesInText(bytes) : [], left: new Uint8Array() };
+  const { clues, density } = readExif(bytes.subarray(4 + new DataView(bytes.buffer, bytes.byteOffset).getUint32(0)));
+  const left = [newNotes(density), newNotes(null)].find((notes) => notes.length <= length);
+  return { ...place, clues, left: left ?? new Uint8Array() };
 }
 
 /** Tout ce que range le répertoire, avec son genre. */
@@ -330,11 +339,11 @@ function elementsIn(directory: Directory): Element[] {
   return elements;
 }
 
-/** Ce qu'il y a à garder, et la place des notes, dans une de ces zones. */
-function shelfIn(elements: readonly Element[], zones: readonly Range[]): Shelf {
+/** Ce qu'il y a à garder dans ces zones, rangées avec le répertoire ou non, et ce qu'on y écrit à la place des notes. */
+function shelfIn(zones: readonly Range[], inside: boolean, elements: readonly Element[], notes: readonly Note[]): Shelf {
   return {
-    images: elements.filter(({ type }) => IMAGES.has(type)).map((image) => located(image, zones)),
-    notes: elements.filter(({ type }) => type === "Exif"),
+    images: elements.filter((element) => IMAGES.has(element.type) && element.inside === inside).map((image) => located(image, zones)),
+    notes: notes.filter((note) => note.inside === inside),
   };
 }
 
@@ -355,10 +364,11 @@ export async function readHeif(photo: PhotoFile): Promise<Stripped> {
   const zones = boxes.filter(({ type }) => type === "mdat").map(({ body, to }) => ({ from: body, to }));
   const elements = elementsIn(directory);
   if (directory.hidesPixels) throw new UnreadablePhotoError();
-  const inside = shelfIn(elements.filter((element) => element.inside), directory.inside);
-  const outside = shelfIn(elements.filter((element) => !element.inside), zones);
-  const clues = new Set<Clue>(boxes.some(({ type }) => type === "mpvd") ? ["video"] : []);
-  for (const note of elements.filter(({ type }) => NOTES.has(type))) for (const clue of await cluesIn(photo, directory, note)) clues.add(clue);
+  const notes: Note[] = [];
+  for (const element of elements.filter(({ type }) => NOTES.has(type))) notes.push(await readNote(photo, directory, element));
+  const inside = shelfIn(directory.inside, true, elements, notes);
+  const outside = shelfIn(zones, false, elements, notes);
+  const clues = new Set<Clue>([...(boxes.some(({ type }) => type === "mpvd") ? ["video" as const] : []), ...notes.flatMap((note) => note.clues)]);
 
   const kept: Piece[] = [];
   // Derrière la dernière image, plus rien n'a d'adresse à garder : tout s'en va, comme la vidéo d'une photo animée.

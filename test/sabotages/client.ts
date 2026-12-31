@@ -636,6 +636,14 @@ async function* segments(photo: PhotoFile): AsyncGenerator<Segment> {
     caughtBy: "test/node/photo.test.ts",
   },
   {
+    title: "Garder la taille d'impression de toute photo, même celle qui trahit la marque de l'appareil",
+    breaks: "I56",
+    file: "src/client/features/create/photo/exif.ts",
+    before: "const useful = !shot.has(EXPOSURE) && density.every(",
+    after: "const useful = density.every(",
+    caughtBy: "test/node/photo.test.ts",
+  },
+  {
     title: "Se fier à ce qu'on a lu d'une photo en la choisissant, même si elle a changé depuis",
     breaks: "I56",
     file: "src/client/features/create/usecases/prepare-files.ts",

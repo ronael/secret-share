@@ -3,7 +3,7 @@
  * nombre s'y écrit l'octet de poids faible devant. Spécification : WebP Container (RFC 9649).
  */
 import type { Bytes } from "../../../../crypto";
-import { orientationOnly, readExif } from "./exif";
+import { notesLeft, readExif } from "./exif";
 import { lettersOf, type PhotoFile, UnreadablePhotoError, WINDOW_BYTES } from "./photo-file";
 import { cleanedProfile } from "./profile";
 import { cluesInText, Keeping, type Piece, rewritten, type Stripped } from "./stripped";
@@ -89,19 +89,20 @@ export async function readWebp(photo: PhotoFile): Promise<Stripped> {
       colors.set(cleanedProfile(whole.slice(HEAD_BYTES, HEAD_BYTES + lengthAt(whole, 4))), HEAD_BYTES);
       keeping.keep(rewritten(from, whole, colors));
     } else if (type === "EXIF") {
-      const { clues, orientation } = readExif(content);
-      keeping.learn(clues);
-      keeping.turn(orientation, rewritten(from, bytes, chunk(type, orientationOnly(orientation))));
+      const facts = readExif(content);
+      const left = notesLeft(facts);
+      keeping.learn(facts.clues);
+      keeping.note(facts.orientation, left && rewritten(from, bytes, chunk(type, left)));
     } else {
       keeping.learn(cluesInText(content));
     }
   }
 
-  const pieces = (side: boolean): readonly Piece[] => {
-    const rest = [...keeping.pieces(side)];
+  const pieces = (notes: boolean): readonly Piece[] => {
+    const rest = [...keeping.pieces(notes)];
     if (extended !== null) {
       const flags = chunk("VP8X", extended.slice(HEAD_BYTES, HEAD_BYTES + EXTENDED_BYTES));
-      flags[HEAD_BYTES] = ((flags[HEAD_BYTES] ?? 0) & ~(HAS_EXIF | HAS_XMP)) | (side && keeping.orientation !== 1 ? HAS_EXIF : 0);
+      flags[HEAD_BYTES] = ((flags[HEAD_BYTES] ?? 0) & ~(HAS_EXIF | HAS_XMP)) | (notes && keeping.hasNotes ? HAS_EXIF : 0);
       rest.unshift(rewritten(START_BYTES, extended, flags));
     }
     const header = start.slice();
