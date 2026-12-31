@@ -21,6 +21,9 @@ export type { Clue } from "./stripped";
 /** Assez pour reconnaître une photo, quel que soit son nom. */
 const START_BYTES = 256;
 
+/** Des caméras filment en JPEG mis bout à bout : la vidéo commence comme une photo, et l'on n'en garderait que la première image. */
+const isVideo = ({ name, type }: File): boolean => type.startsWith("video/") || /\.mjpe?g$/i.test(name);
+
 export interface PhotoReading {
   /** Ce qu'elle dit sans le montrer ; rien, si l'image est seule dans son fichier, ou si l'on n'a pas su la lire. */
   readonly clues: ReadonlySet<Clue>;
@@ -56,6 +59,7 @@ async function assembled(file: File, pieces: readonly Piece[]): Promise<Blob> {
 }
 
 async function read(file: File): Promise<PhotoReading | null> {
+  if (isVideo(file)) return null;
   const photo = new PhotoFile(file);
   const reader = readerFor(await photo.bytes(0, Math.min(START_BYTES, file.size)));
   if (reader === null) return null;

@@ -34,6 +34,15 @@ describe("photo : ce qui en est une", () => {
       expect(await readPhoto(photo(other)), String.fromCharCode(...other)).toBeNull();
     }
   });
+
+  it("n'est pas une vidéo faite d'images mises bout à bout : on n'en garderait que la première", async () => {
+    const film = bytes(JPEG.PLAIN, JPEG.PLAIN, JPEG.PLAIN);
+    for (const [name, type] of [["film.mjpeg", ""], ["Caméra 2.MJPG", ""], ["film", "video/x-motion-jpeg"]] as const) {
+      expect(await readPhoto(new File([film], name, { type })), name).toBeNull();
+    }
+    // Un nom qui finit autrement ne fait pas une vidéo : une photo animée range la sienne derrière l'image.
+    for (const name of ["film.mjpeg.jpg", "mjpeg", "mjpg.jpeg"]) expect(await readPhoto(new File([film], name)), name).not.toBeNull();
+  });
 });
 
 describe("photo : l'image à redessiner", () => {
