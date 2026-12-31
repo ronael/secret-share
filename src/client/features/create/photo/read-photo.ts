@@ -11,7 +11,7 @@ import { firstSum } from "../checksum";
 import { FileChangedError, readSlice } from "../read-file";
 import { isHeif, readHeif } from "./heif";
 import { readJpeg } from "./jpeg";
-import { PhotoFile, startsWith } from "./photo-file";
+import { HiddenPartError, PhotoFile, startsWith } from "./photo-file";
 import { isPng, readPng } from "./png";
 import type { Clue, Piece, Stripped } from "./stripped";
 import { readWebp } from "./webp";
@@ -29,6 +29,8 @@ export interface PhotoReading {
   readonly clues: ReadonlySet<Clue>;
   /** La même, sans rien de tout cela : le fichier lui-même s'il n'y avait rien à retirer. Null : on n'a pas su la lire. */
   readonly cleaned: Blob | null;
+  /** On n'a pas voulu la nettoyer : un recadrage n'a fait que cacher une partie de l'image, qui partirait avec elle. */
+  readonly hidesPart: boolean;
   /** De quoi la redessiner : l'image telle que l'appareil l'a écrite, et comment la tourner (de 1 à 8) pour la voir droite. */
   readonly image: Blob;
   readonly orientation: number;
@@ -67,13 +69,13 @@ async function read(file: File): Promise<PhotoReading | null> {
     const cleaned = await assembled(file, stripped.pieces(true));
     const clues = new Set(stripped.clues);
     if (cleaned !== file) clues.add("other");
-    return { clues, cleaned, image: await assembled(file, stripped.pieces(false)), orientation: stripped.orientation };
+    return { clues, cleaned, hidesPart: false, image: await assembled(file, stripped.pieces(false)), orientation: stripped.orientation };
   } catch (error) {
     if (error instanceof FileChangedError) throw error;
     // Disparue pendant qu'on en réunissait les morceaux : le navigateur le dit à sa façon.
     if (error instanceof DOMException) throw new FileChangedError(file);
     // Abîmée, ou d'une forme qu'on ne suit pas. Quoi qu'il soit arrivé en la lisant, elle ne passe pas pour propre.
-    return { clues: new Set(), cleaned: null, image: file, orientation: 1 };
+    return { clues: new Set(), cleaned: null, hidesPart: error instanceof HiddenPartError, image: file, orientation: 1 };
   }
 }
 

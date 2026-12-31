@@ -82,6 +82,29 @@ export const JPEG = { START, TABLES, IMAGE, END, PLAIN: bytes(START, TABLES, IMA
 /** La même, avec tout ce qu'un téléphone y ajoute : où, quand, et lequel. */
 export const talkative = (parts?: Parameters<typeof exif>[0]) => bytes(START, segment(0xe1, bytes("Exif", 0, 0, exif(parts))), TABLES, IMAGE, END);
 
+/** Un morceau de HEIC ou d'AVIF : sa longueur, son nom, son contenu. */
+export const box = (type: string, ...content: Parameters<typeof bytes>) => {
+  const body = bytes(...content);
+  return bytes(u32(body.length + 8), type, body);
+};
+
+/** Un AVIF de 96 × 64 points, dont une consigne ne montre que 48 × 32 : le reste de l'image est toujours dans le fichier. */
+export const onlyHidden = () => {
+  const start = box("ftyp", "avif", u32(0), "mif1avif");
+  const image = "les pixels de toute l'image";
+  const directory = (at: number) =>
+    box(
+      "meta",
+      u32(0),
+      box("hdlr", u32(0), u32(0), "pict", new Uint8Array(13)),
+      box("pitm", u32(0), u16(1)),
+      box("iinf", u32(0), u16(1), box("infe", 2, 0, 0, 0, u16(1), u16(0), "av01", 0)),
+      box("iprp", box("ipco", box("ispe", u32(0), u32(96), u32(64)), box("clap", [48, 1, 32, 1, 0, 1, 0, 1].flatMap(u32))), box("ipma", u32(0), u32(1), u16(1), 2, 0x81, 0x82)),
+      box("iloc", u32(0), 0x44, 0x00, u16(1), u16(1), u16(0), u16(1), u32(at), u32(image.length)),
+    );
+  return bytes(start, directory(start.length + directory(0).length + 8), box("mdat", image));
+};
+
 /** Le profil sRGB que Chrome et Android joignent à leurs images, copié tel quel d'une image de Chrome. */
 export const SRGB = Uint8Array.from(
   Buffer.from(

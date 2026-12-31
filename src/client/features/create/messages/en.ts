@@ -113,6 +113,8 @@ export function createEn(f: Format): CreateMessages {
           const off = photos > 1 ? "turn the option off: all your photos will then be sent with their hidden information" : "turn the option off to send it as it is";
           return `We couldn't remove the hidden information from “${fileName}”. Take this file off the list, or ${off}.`;
         }
+        case "photo-hides-part":
+          return `The photo “${fileName}” was cropped, but the part cut out is still in the file. Take a screenshot of the photo, and choose that instead.`;
         case "photo-not-stamped":
           return `We couldn't add the watermark to “${fileName}”, and nothing was sent. Try another browser, or choose a screenshot of this photo instead.`;
         case "stamped-too-large":

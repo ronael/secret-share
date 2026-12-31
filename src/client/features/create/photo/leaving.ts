@@ -46,11 +46,30 @@ export function shownNames(leaving: readonly File[]): string[] {
   return leaving.length > 1 ? archiveEntries(leaving).map((entry) => entry.name) : leaving.map((file) => file.name);
 }
 
-/** La première photo qu'on n'a pas su nettoyer, alors qu'elle devrait l'être. */
-export function uncleanedPhoto(files: readonly File[], photos: Photos, { cleaned, watermark }: PhotoWishes): File | undefined {
+/** Ce qui empêche une photo de partir comme demandé. */
+export type Obstacle =
+  /** On n'a pas su retirer ce qu'elle dit sans le montrer. */
+  | "photo-not-cleaned"
+  /** Un recadrage n'a fait que cacher une partie de l'image, que le fichier contient encore. */
+  | "photo-hides-part";
+
+/** Ce qui retient celle-ci, d'après ce qu'on en a lu. */
+export function obstacleTo({ cleaned, hidesPart }: PhotoReading, wishes: PhotoWishes): Obstacle | null {
+  if (!wishes.cleaned && wishes.watermark === null) return null;
+  // Même redessinée : Chrome y remontre parfois la partie cachée.
+  if (hidesPart) return "photo-hides-part";
   // Redessinée, elle ne garde rien de ce qu'on n'a pas su lire.
-  if (!cleaned || watermark !== null) return undefined;
-  return files.find((file) => photos.get(file)?.cleaned === null);
+  return cleaned === null && wishes.watermark === null ? "photo-not-cleaned" : null;
+}
+
+/** La première photo retenue, et pourquoi. */
+export function heldPhoto(files: readonly File[], photos: Photos, wishes: PhotoWishes): { readonly file: File; readonly problem: Obstacle } | undefined {
+  for (const file of files) {
+    const reading = photos.get(file) ?? null;
+    const problem = reading === null ? null : obstacleTo(reading, wishes);
+    if (problem !== null) return { file, problem };
+  }
+  return undefined;
 }
 
 export interface PhotosTell {

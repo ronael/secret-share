@@ -13,7 +13,7 @@ import { FileChangedError } from "../../src/client/features/create/read-file";
 import { undatedName } from "../../src/client/features/create/photo/undated-name";
 import { readPhoto } from "../../src/client/features/create/photo/read-photo";
 import { isMarked, turnFor } from "../../src/client/features/create/photo/redraw";
-import { adobeAndMeasures, adobeOnly, bytes, type Colors, type Density, exif, JPEG, latin1, measuresOnly, profile, segment, sideOnly, SRGB, talkative, u16, u32, u32le } from "./support/photos";
+import { adobeAndMeasures, adobeOnly, box, bytes, type Colors, type Density, exif, JPEG, latin1, measuresOnly, profile, segment, sideOnly, SRGB, talkative, u16, u32, u32le } from "./support/photos";
 
 const photo = (content: Uint8Array<ArrayBuffer>, name = "photo.jpg") => new File([content], name, { type: "image/jpeg" });
 const contentOf = async (blob: Blob | null) => (blob === null ? null : new Uint8Array(await blob.arrayBuffer()));
@@ -404,10 +404,6 @@ describe("photo WebP : ce qui se cache dans ses morceaux", () => {
 });
 
 describe("photo HEIC ou AVIF", () => {
-  const box = (type: string, ...content: Parameters<typeof bytes>) => {
-    const body = bytes(...content);
-    return bytes(u32(body.length + 8), type, body);
-  };
   const item = (id: number, type: string, name = "", content = "") => box("infe", 2, 0, 0, 0, u16(id), u16(0), type, name, 0, content);
   const FTYP = box("ftyp", "heic", u32(0), "mif1heic");
 

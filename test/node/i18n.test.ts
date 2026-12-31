@@ -125,6 +125,7 @@ const CREATE_PROBLEMS: Record<CreateProblem, true> = {
   folder: true,
   "file-changed": true,
   "photo-not-cleaned": true,
+  "photo-hides-part": true,
   "photo-not-stamped": true,
   "stamped-too-large": true,
   "watermark-empty": true,
@@ -314,6 +315,12 @@ describe("dictionnaires", () => {
     );
     expect(problem("en", 1)).toBe("We couldn't remove the hidden information from “a.jpg”. Take this file off the list, or turn the option off to send it as it is.");
     expect(problem("en", 2)).toBe("We couldn't remove the hidden information from “a.jpg”. Take this file off the list, or turn the option off: all your photos will then be sent with their hidden information.");
+  });
+
+  it("disent d'une photo recadrée que la partie coupée est encore là, et comment s'en défaire", () => {
+    const problem = (locale: Locale) => build(createMessages, locale).problem("photo-hides-part", { mode: "file", bytes: 1000, fileName: "a.avif", photos: 1 });
+    expect(problem("fr")).toBe(`La photo «${NBSP}a.avif${NBSP}» a été recadrée, mais la partie coupée est encore dans le fichier. Faites-\u2060en une capture d'écran, et choisissez-\u2060la à sa place.`);
+    expect(problem("en")).toBe("The photo “a.avif” was cropped, but the part cut out is still in the file. Take a screenshot of the photo, and choose that instead.");
   });
 
   it("disent ce que pèsent des fichiers trop lourds, et ce qu'il faut en retirer", () => {

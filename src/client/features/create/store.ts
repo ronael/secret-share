@@ -5,7 +5,7 @@ import { ApiError, isAbort } from "../../core/http";
 import { suggestPassphrase } from "../../core/passphrase";
 import { createStore, type Store } from "../../core/store";
 import { firstSum } from "./checksum";
-import { leavingFiles, type Photos, type PhotoWishes, shownNames, uncleanedPhoto, whatPhotosTell } from "./photo/leaving";
+import { heldPhoto, leavingFiles, type Photos, type PhotoWishes, shownNames, whatPhotosTell } from "./photo/leaving";
 import { type PhotoReading, readPhoto } from "./photo/read-photo";
 import { FileChangedError } from "./read-file";
 import { tooHeavy } from "./usage";
@@ -140,15 +140,15 @@ function culpritOf(error: unknown, state: CreateState, ready: readonly File[]): 
 }
 
 /** Ce qui se voit dès qu'on choisit les fichiers, sans attendre l'envoi. */
-const FILES_PROBLEMS: ReadonlySet<CreateProblem | null> = new Set<CreateProblem>(["file-too-large", "files-too-large", "photo-not-cleaned"]);
+const FILES_PROBLEMS: ReadonlySet<CreateProblem | null> = new Set<CreateProblem>(["file-too-large", "files-too-large", "photo-not-cleaned", "photo-hides-part"]);
 
 /** Le même état, avec ce qui empêcherait ses fichiers de partir. */
 function checked(state: CreateState): CreateState {
   const heavy = tooHeavy(leaving(state));
-  const unclean = heavy === null ? uncleanedPhoto(state.files, state.photos, wishesOf(state)) : undefined;
+  const held = heavy === null ? heldPhoto(state.files, state.photos, wishesOf(state)) : undefined;
   return {
     ...state,
-    phase: unclean === undefined ? { name: "editing", problem: heavy } : { name: "editing", problem: "photo-not-cleaned", fileName: shownName(state, unclean) },
+    phase: held === undefined ? { name: "editing", problem: heavy } : { name: "editing", problem: held.problem, fileName: shownName(state, held.file) },
   };
 }
 

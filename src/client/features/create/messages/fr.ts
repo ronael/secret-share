@@ -143,6 +143,8 @@ export function createFr(f: Format) {
           const off = photos > 1 ? "désactivez l'option\u00a0: toutes vos photos partiront alors avec leurs informations cachées" : "désactivez l'option pour l'envoyer tel quel";
           return `On n'a pas su retirer les informations cachées de «\u00a0${fileName}\u00a0». Retirez ce fichier de la liste, ou ${off}.`;
         }
+        case "photo-hides-part":
+          return `La photo «\u00a0${fileName}\u00a0» a été recadrée, mais la partie coupée est encore dans le fichier. Faites-\u2060en une capture d'écran, et choisissez-\u2060la à sa place.`;
         case "photo-not-stamped":
           return `Le filigrane n'a pas pu être posé sur « ${fileName} », et rien n'est parti. Essayez avec un autre navigateur, ou choisissez une capture d'écran de cette photo.`;
         case "stamped-too-large":

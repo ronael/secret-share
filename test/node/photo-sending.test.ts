@@ -14,7 +14,7 @@ import { parseLinkFragment } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
 import { LateBlob, LateFile, savedLater } from "./support/late-files";
 import { MemorySecretServer } from "./support/memory-server";
-import { bytes, exif, JPEG, segment, talkative } from "./support/photos";
+import { bytes, exif, JPEG, onlyHidden, segment, talkative } from "./support/photos";
 import { readZip } from "./support/zip-reader";
 
 const PAGE = { origin: "https://pli.exemple", archiveName: (count: number) => `${count} fichiers.zip` };
@@ -24,6 +24,8 @@ const holiday = () => file(talkative(), "IMG_20261224_184207.jpg");
 const contract = () => file(bytes("%PDF-1.7 contrat"), "contrat 20261224_184207.pdf", "application/pdf");
 /** Commence comme une photo, et ne se laisse pas lire. */
 const strange = () => file(bytes(JPEG.START, 0xff, "n'importe quoi"), "étrange.jpg");
+/** Recadrée, mais la partie coupée est toujours dans le fichier. */
+const cropped = () => file(onlyHidden(), "carte.avif", "image/avif");
 
 /** Une photo redessinée, avec ce qu'un navigateur y ajoute parfois de lui-même. */
 const REDRAWN = bytes(JPEG.START, segment(0xda, "photo et son filigrane"), 9, JPEG.END);
@@ -164,6 +166,27 @@ describe("photo envoyée : ce qu'elle dit sans le montrer", () => {
     await store.submit();
     expect(store.get().phase).toEqual({ name: "editing", problem: "photo-not-cleaned", fileName: "étrange.jpg" });
     expect(server.secrets.size).toBe(0);
+  });
+
+  it("ne part pas quand son recadrage n'a fait que cacher une partie de l'image, et la page dit pourquoi", async () => {
+    const { server, store, choose, received } = pageWith();
+    const card = cropped();
+    const refused = { name: "editing", problem: "photo-hides-part", fileName: "carte.avif" };
+    await choose(holiday(), card);
+    expect(store.get().phase).toEqual(refused);
+    // Envoyée aussitôt choisie, sans que la page ait eu le temps de la lire.
+    const early = pageWith();
+    early.store.addFiles([cropped()]);
+    await early.store.submit();
+    expect(early.store.get().phase).toEqual(refused);
+    expect([server.secrets.size, early.server.secrets.size]).toEqual([0, 0]);
+    // La personne peut encore vouloir le fichier entier ; sinon, le retirer suffit.
+    store.setPhotosCleaned(false);
+    expect(store.get().phase).toEqual({ name: "editing", problem: null });
+    store.setPhotosCleaned(true);
+    store.removeFile(card);
+    expect(store.get().phase).toEqual({ name: "editing", problem: null });
+    expect((await received()).name).toBe("IMG.jpg");
   });
 
   it("ne part pas si elle a changé depuis qu'on l'a choisie, même quand le navigateur n'en dit rien", async () => {
@@ -452,6 +475,28 @@ describe("photo envoyée : le filigrane", () => {
     expect(store.get().phase).toEqual({ name: "editing", problem: null });
     store.setWatermark("Copie");
     expect((await received()).content).toEqual(REDRAWN);
+  });
+
+  it("ne se pose pas sur une photo dont le recadrage n'a fait que cacher une partie : Chrome la redessine parfois entière", async () => {
+    const stamp = vi.fn<StampPhoto>(async () => redrawn());
+    const refused = { name: "editing", problem: "photo-hides-part", fileName: "carte.jpg" };
+    const { server, store, choose } = pageWith(stamp);
+    await choose(cropped());
+    store.setWatermarkOn(true);
+    store.setWatermark("Copie");
+    expect(store.get().phase).toEqual(refused);
+    await store.submit();
+    expect(store.get().phase).toEqual(refused);
+    // Ni même quand la page n'a pas encore eu le temps de la lire, ou que l'option des photos est coupée.
+    const early = pageWith(stamp);
+    early.store.setPhotosCleaned(false);
+    early.store.setWatermarkOn(true);
+    early.store.setWatermark("Copie");
+    early.store.addFiles([cropped()]);
+    await early.store.submit();
+    expect(early.store.get().phase).toMatchObject({ name: "editing", problem: "photo-hides-part" });
+    expect(stamp).not.toHaveBeenCalled();
+    expect([server.secrets.size, early.server.secrets.size]).toEqual([0, 0]);
   });
 
   it("est sur toutes les photos, ou rien ne part", async () => {

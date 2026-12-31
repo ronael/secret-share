@@ -3,7 +3,7 @@
  * son filigrane. Au moindre doute, rien ne part : la personne croirait avoir envoyé une photo nettoyée, ou marquée.
  */
 import { expectUnchanged, firstSum } from "../checksum";
-import { cleanedPhoto, type PhotoWishes, redrawnPhoto } from "../photo/leaving";
+import { cleanedPhoto, type Obstacle, obstacleTo, type PhotoWishes, redrawnPhoto } from "../photo/leaving";
 import { type PhotoReading, readPhoto } from "../photo/read-photo";
 import { FileChangedError } from "../read-file";
 import { tooHeavy } from "../usage";
@@ -12,8 +12,7 @@ import { tooHeavy } from "../usage";
 export type StampPhoto = (photo: PhotoReading, text: string, signal?: AbortSignal) => Promise<Blob>;
 
 export type PhotoProblem =
-  /** On n'a pas su retirer ce qu'elle dit sans le montrer. */
-  | "photo-not-cleaned"
+  | Obstacle
   /** Le filigrane n'a pas pu y être posé. */
   | "photo-not-stamped"
   /** Un filigrane est demandé, sans le texte qu'il doit porter. */
@@ -32,18 +31,14 @@ export class PhotoError extends Error {
   }
 }
 
-function clean(file: File, reading: PhotoReading): File {
-  const cleaned = cleanedPhoto(file, reading);
-  if (cleaned === null) throw new PhotoError("photo-not-cleaned", file);
-  return cleaned;
-}
-
 async function stamped(file: File, reading: PhotoReading, text: string, stamp: StampPhoto, signal: AbortSignal | undefined): Promise<File> {
   try {
     const redrawn = redrawnPhoto(file, await stamp(reading, text, signal));
     // Un navigateur joint parfois ses propres notes à l'image qu'il produit : elle repasse par le même nettoyage.
     const result = await readPhoto(redrawn);
-    return clean(redrawn, result ?? { ...reading, cleaned: null });
+    const cleaned = result === null ? null : cleanedPhoto(redrawn, result);
+    if (cleaned === null) throw new Error("L'image rendue ne se laisse pas nettoyer");
+    return cleaned;
   } catch (error) {
     signal?.throwIfAborted();
     if (error instanceof FileChangedError) throw error;
@@ -54,11 +49,13 @@ async function stamped(file: File, reading: PhotoReading, text: string, stamp: S
 }
 
 /** Le fichier tel qu'il doit partir : lui-même, si ce n'est pas une photo ou si la personne n'y veut rien changer. */
-async function prepared(file: File, reading: PhotoReading | null, { cleaned, watermark }: PhotoWishes, stamp: StampPhoto, signal: AbortSignal | undefined): Promise<File> {
+async function prepared(file: File, reading: PhotoReading | null, wishes: PhotoWishes, stamp: StampPhoto, signal: AbortSignal | undefined): Promise<File> {
   if (reading === null) return file;
-  if (watermark === "") throw new PhotoError("watermark-empty", file);
-  if (watermark !== null) return stamped(file, reading, watermark, stamp, signal);
-  return cleaned ? clean(file, reading) : file;
+  if (wishes.watermark === "") throw new PhotoError("watermark-empty", file);
+  const problem = obstacleTo(reading, wishes);
+  if (problem !== null) throw new PhotoError(problem, file);
+  if (wishes.watermark !== null) return stamped(file, reading, wishes.watermark, stamp, signal);
+  return (wishes.cleaned ? cleanedPhoto(file, reading) : null) ?? file;
 }
 
 /** Les mêmes fichiers, dans le même ordre, prêts à partir. */

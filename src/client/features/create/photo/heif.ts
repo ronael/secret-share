@@ -6,7 +6,7 @@
  */
 import type { Bytes } from "../../../../crypto";
 import { type Measures, measuresOnly, readExif } from "./exif";
-import { lettersOf, type PhotoFile, UnreadablePhotoError, WINDOW_BYTES } from "./photo-file";
+import { HiddenPartError, lettersOf, type PhotoFile, UnreadablePhotoError, WINDOW_BYTES } from "./photo-file";
 import { cleanedProfile } from "./profile";
 import { type Clue, cluesInText, type Piece, rewritten, sameBytes, type Stripped } from "./stripped";
 
@@ -363,7 +363,7 @@ export async function readHeif(photo: PhotoFile): Promise<Stripped> {
   const directory = new Directory((await photo.bytes(meta.from, meta.to - meta.from)).slice());
   const zones = boxes.filter(({ type }) => type === "mdat").map(({ body, to }) => ({ from: body, to }));
   const elements = elementsIn(directory);
-  if (directory.hidesPixels) throw new UnreadablePhotoError();
+  if (directory.hidesPixels) throw new HiddenPartError();
   const notes: Note[] = [];
   for (const element of elements.filter(({ type }) => NOTES.has(type))) notes.push(await readNote(photo, directory, element));
   const inside = shelfIn(directory.inside, true, elements, notes);
