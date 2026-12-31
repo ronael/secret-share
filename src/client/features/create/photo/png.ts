@@ -14,8 +14,10 @@ const START_BYTES = 8;
 
 export const isPng = (start: Bytes) => start[0] === 0x89 && startsWith(start.subarray(1), "PNG\r\n\x1a\n");
 
-/** L'image, sa palette, ses couleurs, sa mesure, ses mouvements. Tout autre morceau s'en va, même inconnu. */
+/** L'image, sa palette, ses couleurs, sa mesure, ses mouvements. Tout autre morceau s'en va, même inconnu, s'il ne se dit pas indispensable. */
 const DRAWING = new Set("IHDR PLTE IDAT IEND tRNS cHRM gAMA sBIT sRGB cICP mDCV cLLI bKGD hIST pHYs acTL fcTL fdAT".split(" "));
+/** Une majuscule en tête de son nom : sans ce morceau, l'image ne se lit pas. */
+const isVital = (type: string) => /^[A-Z]/.test(type);
 
 /** Le nom du profil de couleurs, quand ce n'est que celui que mettent d'eux-mêmes Chrome, macOS, Photoshop ou la bibliothèque PNG. */
 const TECHNICAL_NAME = /^(?:_|icc|(?:Photoshop )?ICC ?[Pp]rofile|kCGColorSpace[A-Z]\w+)$/;
@@ -91,6 +93,8 @@ export async function readPng(photo: PhotoFile): Promise<Stripped> {
       keeping.keep({ from: at, to: end });
     } else if (type === "iCCP") {
       await keepColors(keeping, { from: at, to: end }, await photo.bytes(at + HEAD_BYTES, length));
+    } else if (isVital(type)) {
+      throw new UnreadablePhotoError();
     } else {
       const bytes = await photo.bytes(at, Math.min(end - at, WINDOW_BYTES));
       readNote(keeping, type, at, bytes, bytes.subarray(HEAD_BYTES, HEAD_BYTES + length));

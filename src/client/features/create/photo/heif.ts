@@ -8,7 +8,7 @@ import type { Bytes } from "../../../../crypto";
 import { orientationOnly, readExif } from "./exif";
 import { lettersOf, type PhotoFile, UnreadablePhotoError, WINDOW_BYTES } from "./photo-file";
 import { cleanedProfile } from "./profile";
-import { type Clue, cluesInText, type Piece, rewritten, type Stripped } from "./stripped";
+import { type Clue, cluesInText, type Piece, rewritten, sameBytes, type Stripped } from "./stripped";
 
 const names = (list: string): ReadonlySet<string> => new Set(list.split(" "));
 
@@ -17,6 +17,10 @@ const PHOTO_BRANDS = names("mif1 mif2 msf1 heic heix heim heis avif avis");
 
 /** Dans « meta » : ce qui décrit les images. Toute autre boîte est effacée. */
 const DIRECTORY = names("hdlr dinf pitm iinf iloc iref iprp ipro idat grpl");
+/** Dans « iprp » : les propriétés des images, et de quelle image est chacune. */
+const PROPERTIES = names("ipco ipma");
+/** « dinf » dit où sont les données : dans ce fichier, sans autre adresse. */
+const IN_THIS_FILE = Uint8Array.from([0, 0, 0, 28, 0x64, 0x72, 0x65, 0x66, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 12, 0x75, 0x72, 0x6c, 0x20, 0, 0, 0, 1]);
 
 /** Les éléments qui sont une image, ou de quoi en composer une. Pas « jpeg » : il aurait ses propres notes, qu'on laisserait partir. */
 const IMAGES = names("hvc1 av01 avc1 evc1 vvc1 lhv1 hvt1 j2k1 jxs1 jai0 unci mski grid iovl iden tmap sato cfen");
@@ -41,6 +45,9 @@ const KEPT_IN: ReadonlyMap<string, number> = new Map([["uuid", 16], ["free", 0],
 const PROFILES = names("prof rICC");
 /** Où commence, dans « hdlr », le nom de l'application qui a écrit le répertoire. */
 const WRITER_AT = 24;
+/** Un encodeur arrondit la taille d'une image à celle de ses blocs, et cache l'arrondi ; certains la complètent d'abord jusqu'à 64 points. */
+const ROUNDING = 16;
+const SMALLEST = 64;
 
 /** Le nom que porte une place libre, que tous les lecteurs sautent. */
 const FREE = new TextEncoder().encode("free");
@@ -126,6 +133,7 @@ class Directory {
       const here = at;
       at += bytes;
       if (bytes === 0) return 0;
+      if (bytes === 1) return this.view.getUint8(here);
       if (bytes === 2) return this.view.getUint16(here);
       if (bytes === 4) return this.view.getUint32(here);
       if (bytes === 8) return Number(this.view.getBigUint64(here));
@@ -182,24 +190,61 @@ class Directory {
     }
   }
 
+  /** Les propriétés des images, à la suite ; ailleurs, chacune a pour nom son rang. */
+  private get properties(): readonly Box[] {
+    const { body, to } = this.box("iprp");
+    return this.boxesIn(body, to).filter(({ type }) => type === "ipco").flatMap((list) => this.boxesIn(list.body, list.to));
+  }
+
+  /** Celles de chaque image. */
+  private *owned(): Generator<readonly Box[]> {
+    const { properties } = this;
+    const { body, to } = this.box("iprp");
+    for (const { type, body: start } of this.boxesIn(body, to)) {
+      if (type !== "ipma") continue;
+      const read = this.numbersFrom(start + 4);
+      // Le premier bit d'un rang dit seulement si la propriété est indispensable.
+      const wide = ((this.bytes[start + 3] ?? 0) & 1) === 1;
+      const rank = () => (wide ? read(2) & 0x7fff : read(1) & 0x7f);
+      for (let items = read(4); items > 0; items--) {
+        read(this.bytes[start] === 0 ? 2 : 4);
+        yield Array.from({ length: read(1) }, rank).flatMap((index) => properties[index - 1] ?? []);
+      }
+    }
+  }
+
+  /** Une de ces images n'est-elle recadrée que par une consigne ? Ce qu'elle cache partirait avec elle, et réapparaîtrait chez qui l'efface. */
+  get hidesPixels(): boolean {
+    return [...this.owned()].some((properties) => {
+      const [whole, shown] = ["ispe", "clap"].map((wanted) => properties.find(({ type }) => type === wanted));
+      if (shown === undefined) return false;
+      if (whole === undefined) throw new UnreadablePhotoError();
+      const [full, part] = [this.numbersFrom(whole.body + 4), this.numbersFrom(shown.body)];
+      // La largeur, puis la hauteur ; celles à montrer sont des fractions. Tout se lit avant de comparer : ces nombres se suivent.
+      const sides = [0, 1].map(() => ({ points: full(4), over: part(4), under: part(4) }));
+      return sides.some(({ points, over, under }) => points > SMALLEST && points - over / under >= ROUNDING);
+    });
+  }
+
   /** Une copie du répertoire, où il ne reste que ce qui sert à dessiner. `shelf` : ce qui est rangé avec lui. */
   cleaned(shelf: Shelf): Bytes {
     const out = this.bytes.slice();
     const own = boxFrom(out, 0, out.length);
-    for (const box of this.boxesIn(own.body + 4, own.to)) {
-      if (!DIRECTORY.has(box.type)) {
-        out.set(FREE, box.from + 4);
-        out.fill(0, box.body, box.to);
-      }
+    const list = this.box("iprp");
+    const useless = [
+      ...this.boxesIn(own.body + 4, own.to).filter(({ type, body, to }) => !DIRECTORY.has(type) || (type === "dinf" && !sameBytes(this.bytes.subarray(body, to), IN_THIS_FILE))),
+      ...this.boxesIn(list.body, list.to).filter(({ type }) => !PROPERTIES.has(type)),
+    ];
+    for (const box of useless) {
+      out.set(FREE, box.from + 4);
+      out.fill(0, box.body, box.to);
     }
     for (const gap of this.inside.flatMap((zone) => gaps(zone, shelf.images))) out.set(blank(gap, shelf.notes), gap.from);
     const writer = this.box("hdlr");
     out.fill(0, writer.body + WRITER_AT, writer.to);
     // Un nom devient des espaces : ce qui le suit ne bouge pas.
     for (const { name } of this.elements()) out.fill(0x20, name.from, name.to);
-    const { body, to } = this.box("iprp");
-    const lists = this.boxesIn(body, to).filter(({ type }) => type === "ipco");
-    for (const property of lists.flatMap((list) => this.boxesIn(list.body, list.to))) {
+    for (const property of this.properties) {
       const profile = property.body + 4;
       if (PERSONAL.has(property.type)) out.fill(0, property.body + (KEPT_IN.get(property.type) ?? 4), property.to);
       else if (!DRAWING.has(property.type)) throw new UnreadablePhotoError();
@@ -309,6 +354,7 @@ export async function readHeif(photo: PhotoFile): Promise<Stripped> {
   const directory = new Directory((await photo.bytes(meta.from, meta.to - meta.from)).slice());
   const zones = boxes.filter(({ type }) => type === "mdat").map(({ body, to }) => ({ from: body, to }));
   const elements = elementsIn(directory);
+  if (directory.hidesPixels) throw new UnreadablePhotoError();
   const inside = shelfIn(elements.filter((element) => element.inside), directory.inside);
   const outside = shelfIn(elements.filter((element) => !element.inside), zones);
   const clues = new Set<Clue>(boxes.some(({ type }) => type === "mpvd") ? ["video"] : []);

@@ -59,7 +59,7 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
 - N10 Épuiser les 100 000 requêtes par jour de l'offre gratuite, même depuis une seule connexion ; fermer la création vers 90 000, et retarder avant cela, d'une heure au plus, qui attend une réponse ; savoir, en créant une demande, que la journée est chargée. Reason: Cloudflare les compte avant que le Worker réponde ; seule une règle de débit de la zone, ou l'offre payante, l'arrête. La pause conseillée ne donne aucun nombre. Source: `docs/security.fr.md`.
 
 - N11 Qui peut fusionner dans `main` écrit aussi la page qu'on lit avant d'approuver. Reason: GitHub lance le workflow de la version à approuver ; la comparaison qu'il dessine lui-même n'en dépend pas, et le guide y renvoie. Source: `docs/deploy.fr.md`.
-- N12 Ce que garde une photo nettoyée : les couleurs propres à l'écran d'une capture, sans son nom ni son numéro, les autres images d'un HEIC, et une date sans heure dans le nom du fichier, que quelqu'un a peut-être écrite. Une vidéo, un PDF ou un TIFF, qui partent tels quels. Un filigrane qu'un logiciel de retouche efface. Reason: annoncé. Source: `docs/security.fr.md`.
+- N12 Ce que garde une photo nettoyée : les couleurs propres à l'écran d'une capture, sans son nom ni son numéro, les autres images d'un HEIC, les quelques points que son encodeur cache au bord pour arrondir sa taille, et une date sans heure dans le nom du fichier, que quelqu'un a peut-être écrite. Une vidéo, un PDF ou un TIFF, qui partent tels quels. Un filigrane qu'un logiciel de retouche efface. Reason: annoncé. Source: `docs/security.fr.md`.
 
 ## Validation
 

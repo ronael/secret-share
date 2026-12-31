@@ -38,7 +38,7 @@ function segment(marker: number, content: readonly number[]): Bytes {
   return Uint8Array.from([0xff, marker, length >>> 8, length & 0xff, ...content]);
 }
 
-/** Où commence le morceau suivant, après l'image, du remplissage ou des octets perdus ; s'il n'y en a plus, au bout du fichier. */
+/** Où commence le morceau suivant, après l'image, du remplissage ou des octets perdus. */
 async function nextMark(photo: PhotoFile, from: number): Promise<number> {
   let at = from;
   while (at + 1 < photo.size) {
@@ -51,14 +51,14 @@ async function nextMark(photo: PhotoFile, from: number): Promise<number> {
     // Le dernier octet lu revient en tête de la fenêtre suivante : une marque peut être à cheval.
     at += bytes.length - 1;
   }
-  return photo.size;
+  throw new UnreadablePhotoError();
 }
 
 async function* segments(photo: PhotoFile): AsyncGenerator<Segment> {
   let at = 2;
   let drawn = false;
-  // Sans marque de fin, le fichier s'arrête avec les données de l'image : tous les lecteurs l'acceptent.
-  while (!drawn || at < photo.size) {
+  // Jusqu'à la marque de fin. Des lecteurs s'en passent, pas nous : sans elle, un texte collé derrière l'image passerait pour l'image.
+  for (;;) {
     const [mark, marker = 0] = await photo.bytes(at, 2);
     if (mark !== 0xff || marker === 0 || marker === 0xff) {
       // Les navigateurs sautent ce qui traîne entre deux morceaux : on le saute aussi, sans le garder.

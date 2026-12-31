@@ -589,6 +589,53 @@ export default [
     caughtBy: "test/node/photo.test.ts",
   },
   {
+    title: "Accepter un JPEG sans sa marque de fin, comme le font les navigateurs",
+    breaks: "I57",
+    file: "src/client/features/create/photo/jpeg.ts",
+    before: `  throw new UnreadablePhotoError();
+}
+
+async function* segments(photo: PhotoFile): AsyncGenerator<Segment> {
+  let at = 2;
+  let drawn = false;
+  // Jusqu'à la marque de fin. Des lecteurs s'en passent, pas nous : sans elle, un texte collé derrière l'image passerait pour l'image.
+  for (;;) {
+`,
+    after: `  return photo.size;
+}
+
+async function* segments(photo: PhotoFile): AsyncGenerator<Segment> {
+  let at = 2;
+  let drawn = false;
+  while (!drawn || at < photo.size) {
+`,
+    caughtBy: "test/node/photo.test.ts",
+  },
+  {
+    title: "Retirer d'un PNG tout morceau inconnu, même celui sans lequel l'image ne se lit plus",
+    breaks: "I57",
+    file: "src/client/features/create/photo/png.ts",
+    before: "} else if (isVital(type)) {",
+    after: '} else if (type === "") {',
+    caughtBy: "test/node/photo.test.ts",
+  },
+  {
+    title: "Dire propre un HEIC recadré par une simple consigne, qui contient encore le reste de l'image",
+    breaks: "I57",
+    file: "src/client/features/create/photo/heif.ts",
+    before: "  if (directory.hidesPixels) throw new UnreadablePhotoError();\n",
+    after: "",
+    caughtBy: "test/node/photo.test.ts",
+  },
+  {
+    title: "Garder dans un HEIC une boîte inconnue, quand elle est rangée avec les propriétés de l'image",
+    breaks: "I56",
+    file: "src/client/features/create/photo/heif.ts",
+    before: "      ...this.boxesIn(list.body, list.to).filter(({ type }) => !PROPERTIES.has(type)),\n",
+    after: "",
+    caughtBy: "test/node/photo.test.ts",
+  },
+  {
     title: "Se fier à ce qu'on a lu d'une photo en la choisissant, même si elle a changé depuis",
     breaks: "I56",
     file: "src/client/features/create/usecases/prepare-files.ts",

@@ -176,10 +176,14 @@ describe("photo JPEG", () => {
     }
   });
 
-  it("suit une image écrite en plusieurs passages, et accepte qu'il lui manque sa fin", async () => {
-    const twice = bytes(START, TABLES, IMAGE, segment(0xc4, "codes"), IMAGE);
-    expect(await read(bytes(twice, END))).toEqual({ clues: [], cleaned: bytes(twice, END) });
+  it("suit une image écrite en plusieurs passages", async () => {
+    const twice = bytes(START, TABLES, IMAGE, segment(0xc4, "codes"), IMAGE, END);
     expect(await read(twice)).toEqual({ clues: [], cleaned: twice });
+  });
+
+  it("ne dit pas propre une photo sans sa marque de fin : ce qui est collé derrière passerait pour l'image", async () => {
+    const endless = bytes(START, TABLES, IMAGE);
+    for (const behind of [bytes(), bytes("48.8566 N, 2.3522 E, le 24 décembre"), bytes(0xff)]) expect(await read(bytes(endless, behind)), String(behind)).toEqual({ clues: [], cleaned: null });
   });
 
   it("trouve la fin d'une grande image, où que tombent ses octets", async () => {
@@ -268,6 +272,12 @@ describe("photo PNG", () => {
   it("ne prétend pas avoir nettoyé une image coupée", async () => {
     expect(await read(bytes(START, HEAD, IMAGE.subarray(0, 12)))).toEqual({ clues: [], cleaned: null });
   });
+
+  it("ne retire pas un morceau qu'elle ne connaît pas, s'il se dit indispensable à l'image", async () => {
+    // Une majuscule d'abord : sans lui, l'image ne se lit plus. Xcode en met un devant celles d'une application iPhone.
+    for (const type of ["CgBI", "XxXx"]) expect(await read(bytes(START, chunk(type, "0123"), HEAD, IMAGE, chunk("IEND"))), type).toEqual({ clues: [], cleaned: null });
+    expect(await read(bytes(START, HEAD, chunk("xxXx", "0123"), IMAGE, chunk("IEND")))).toEqual({ clues: ["other"], cleaned: bytes(START, HEAD, IMAGE, chunk("IEND")) });
+  });
 });
 
 describe("photo WebP", () => {
@@ -334,7 +344,7 @@ describe("photo HEIC ou AVIF", () => {
   const handler = (name: string | Uint8Array) => box("hdlr", u32(0), u32(0), "pict", new Uint8Array(12), name);
 
   /** Une image et ce que l'appareil y a joint, rangés à la suite ; un répertoire dit où commence chacun. */
-  function heic({ inside = false, middle = [] as Uint8Array[], last = [] as Uint8Array[], colors = [] as Uint8Array[] } = {}, clear = false) {
+  function heic({ inside = false, middle = [] as Uint8Array[], last = [] as Uint8Array[], colors = [] as Uint8Array[], size = [4, 3] as readonly [number, number], ties = [] as Uint8Array[], source = [] as Uint8Array[] } = {}, clear = false) {
     const image = bytes("les pixels de l'image");
     const details = bytes(u32(0), exif());
     const text = bytes('<x tiff:Model="Neuf"/>');
@@ -348,9 +358,10 @@ describe("photo HEIC ou AVIF", () => {
         "meta",
         u32(0),
         handler(clear ? new Uint8Array(9) : "Retouche\0"),
+        ...source,
         box("pitm", u32(0), u16(1)),
         box("iinf", u32(0), u16(names.length), ...names),
-        box("iprp", box("ipco", ...colors, box("ispe", u32(0), u32(4), u32(3)), box("udes", u32(0), clear ? new Uint8Array(9) : "légende\0\0"), box("free", clear ? new Uint8Array(5) : "reste"))),
+        box("iprp", box("ipco", ...colors, box("ispe", u32(0), u32(size[0]), u32(size[1])), box("udes", u32(0), clear ? new Uint8Array(9) : "légende\0\0"), box("free", clear ? new Uint8Array(5) : "reste")), ...ties),
         // Des adresses et des longueurs sur quatre octets ; le mode 1 compte depuis « idat », dans ce répertoire.
         box("iloc", 1, 0, 0, 0, 0x44, 0x00, u16(contents.length), ...contents.map((content, index) => bytes(u16(index + 1), u16(inside && index > 0 ? 1 : 0), u16(0), u16(1), u32(offsets[index] ?? 0), u32(content.length)))),
         ...(inside ? [box("idat", ...kept.slice(1))] : []),
@@ -385,6 +396,33 @@ describe("photo HEIC ou AVIF", () => {
     expect((await read(heic({ colors: [box("colr", "nclx", "abcdefg")] })))?.cleaned).toEqual(heic({ colors: [box("colr", "nclx", "abcdefg")] }, true));
   });
 
+  it("n'est pas dite propre quand un recadrage n'a fait que cacher le reste de l'image", async () => {
+    /** Une image, la part qu'il faut en montrer, et le lien entre les deux, dans les trois formes qu'il peut prendre. */
+    const framed = (size: readonly [number, number], width: number, height: number, tie = 0) => ({
+      size,
+      colors: [box("clap", ...[width, 1, height, 1, 0, 1, 0, 1].map(u32))],
+      ties: [[box("ipma", u32(0), u32(1), u16(1), 2, 0x81, 2)], [box("ipma", 0, 0, 0, 1, u32(1), u16(1), 2, u16(0x8001), u16(2))], [box("ipma", 1, 0, 0, 0, u32(1), u32(1), 2, 0x81, 2)]][tie] ?? [],
+    });
+    for (const tie of [0, 1, 2]) expect(await read(heic(framed([96, 64], 48, 32, tie))), String(tie)).toEqual({ clues: [], cleaned: null });
+    for (const [width, height] of [[4000, 2984], [3984, 3000]] as const) expect(await read(heic(framed([4000, 3000], width, height)))).toEqual({ clues: [], cleaned: null });
+    // Étroite, elle peut l'être en hauteur aussi.
+    for (const [size, width, height] of [[[64, 104], 33, 80], [[104, 64], 80, 33]] as const) expect(await read(heic(framed(size, width, height))), String(size)).toEqual({ clues: [], cleaned: null });
+    // Un encodeur, lui, ne cache que l'arrondi de ses blocs ; et libheif, comme macOS, complète à 64 points un côté plus petit.
+    for (const [size, width, height] of [[[1002, 778], 1001, 777], [[4000, 3000], 4000, 2985], [[64, 64], 33, 33], [[64, 104], 33, 100], [[104, 64], 100, 33]] as const) {
+      expect((await read(heic(framed(size, width, height))))?.cleaned, String(size)).toEqual(heic(framed(size, width, height), true));
+    }
+  });
+
+  it("perd ce qu'on glisserait entre les descriptions, ou à la place d'une adresse", async () => {
+    const note = await read(heic({ ties: [box("note", "Camille")] }));
+    expect(note?.cleaned).toEqual(heic({ ties: [box("free", new Uint8Array(7))] }, true));
+    // « Les données sont dans ce fichier » : tous l'écrivent ainsi, et c'est la seule adresse qui reste.
+    const here = box("dinf", box("dref", u32(0), u32(1), box("url ", u32(1))));
+    expect((await read(heic({ source: [here] })))?.cleaned).toEqual(heic({ source: [here] }, true));
+    const elsewhere = box("dinf", box("dref", u32(0), u32(1), box("url ", u32(0), "file:///Users/camille\0")));
+    expect((await read(heic({ source: [elsewhere] })))?.cleaned).toEqual(heic({ source: [box("free", new Uint8Array(elsewhere.length - 8))] }, true));
+  });
+
   it("se lit comme la lisent les navigateurs, quand quelques zéros la suivent", async () => {
     for (const length of [1, 7, 8, 40]) expect((await read(heic({ last: [new Uint8Array(length)] })))?.cleaned, String(length)).toEqual(heic({}, true));
   });
@@ -393,6 +431,12 @@ describe("photo HEIC ou AVIF", () => {
     const strange = (from: string, to: string) => {
       const file = heic();
       file.set(latin1(to), new TextDecoder("latin1").decode(file).indexOf(from));
+      return file;
+    };
+    /** Un seul octet change, à cette distance du nom de la boîte. */
+    const altered = (name: string, distance: number, value: number) => {
+      const file = heic();
+      file[new TextDecoder("latin1").decode(file).indexOf(name) + distance] = value;
       return file;
     };
     const broken = {
@@ -404,6 +448,9 @@ describe("photo HEIC ou AVIF", () => {
       "une image rangée en JPEG": strange("hvc1", "jpeg"),
       "une note d'un genre inconnu": strange("Exif", "zzzz"),
       "une propriété inconnue": strange("ispe", "zzzz"),
+      "un élément chiffré": altered("infe", 11, 1),
+      "une image rangée dans un autre élément": altered("iloc", 15, 2),
+      "une image rangée dans un autre fichier": altered("iloc", 17, 1),
     };
     for (const [what, content] of Object.entries(broken)) expect(await read(content), what).toEqual({ clues: [], cleaned: null });
   });
