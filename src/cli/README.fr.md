@@ -69,9 +69,22 @@ La clé n'est alors pas dans la conversation, mais l'agent peut quand même la l
 
 Certains agents ne peuvent pas laisser une commande ouverte. Ils peuvent lancer `readonce request`, vous donner le premier lien, puis essayer de temps en temps `readonce open -o cle.txt '<lien privé>'`, qui finit par le code 11 tant que vous n'avez pas répondu. Le lien privé est alors dans la conversation, mais il ne sert plus une fois la réponse ouverte.
 
+## Sous Windows
+
+PowerShell et l'invite de commandes laissent `photos/*.jpg` tel quel, et l'outil ne trouve aucun fichier de ce nom. Dans PowerShell, faites d'abord la liste, puis donnez-la avec un `@` :
+
+```powershell
+$photos = @((Get-ChildItem photos/*.jpg).FullName)
+readonce send @photos
+```
+
+PowerShell réécrit aussi ce qui passe par `|` ou `>`, et celui que Windows installe change même les accents en points d'interrogation. Pour envoyer, tapez donc le texte quand l'outil le demande, ou donnez-lui un fichier. Pour recevoir, enregistrez avec `-o`.
+
+Si PowerShell répond que l'exécution de scripts est désactivée, écrivez `readonce.cmd` au lieu de `readonce`. Renommez d'abord un fichier dont le nom contient `&` : Windows y lirait la fin comme une autre commande. Dans un Git Bash plus ancien que la version 2.54 de Git, l'outil peut ne pas voir le clavier : il ne demande rien, et ce que vous tapez s'affiche. Mettez Git à jour, ou passez par PowerShell.
+
 ## Dans un script
 
-`READONCE_PASSPHRASE` donne la phrase de passe au lieu de la taper. `READONCE_SITE` donne l'adresse d'une autre instance, si vous hébergez la vôtre ; `--site` fait de même pour une seule commande. La phrase de passe de la variable ne part que vers cette instance : un lien à phrase de passe qui mène ailleurs est refusé. Le code de sortie dit ce qui s'est passé :
+`READONCE_PASSPHRASE` donne la phrase de passe au lieu de la taper. Ne l'écrivez pas vous-même devant la commande, dans un terminal : elle resterait dans son historique, alors que `-p` la demande sans l'afficher. `READONCE_SITE` donne l'adresse d'une autre instance, si vous hébergez la vôtre ; `--site` fait de même pour une seule commande. La phrase de passe de la variable ne part que vers cette instance : un lien à phrase de passe qui mène ailleurs est refusé. Le code de sortie dit ce qui s'est passé :
 
 | Code | Sens |
 | ---: | --- |
@@ -98,5 +111,7 @@ Un secret est un texte ou un fichier, selon ce qu'a choisi qui l'envoie. Sans `-
 L'outil ne collecte et ne garde rien. Il ne parle qu'à une instance du service, en HTTPS, la vôtre ou celle où mène un lien. Si ce n'est pas celle qu'il attend, il vous le dit d'abord. Son code est dans le [même dépôt](https://github.com/ronael/secret-share/tree/main/src/cli) que le site, et il chiffre avec exactement le même. `readonce --version` donne le commit d'où il vient : `pnpm build` sur ce commit redonne le même fichier, octet pour octet. Ce dont le service protège, et ce dont il ne protège pas, est écrit dans [docs/security.fr.md](https://github.com/ronael/secret-share/blob/main/docs/security.fr.md).
 
 L'outil vérifie toujours le certificat de l'instance, même si la variable `NODE_TLS_REJECT_UNAUTHORIZED` dit à Node de tout accepter. Si vous hébergez la vôtre avec un certificat signé par votre propre autorité, donnez à Node celui de cette autorité : `NODE_EXTRA_CA_CERTS=/chemin/autorite.pem`.
+
+Si votre réseau impose un proxy, dites à Node de le suivre : `NODE_USE_ENV_PROXY=1`, avec l'adresse du proxy dans `HTTPS_PROXY`. Il faut Node 22.21, ou 24.5 et plus récent.
 
 Licence MIT.
