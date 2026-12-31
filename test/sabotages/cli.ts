@@ -285,7 +285,15 @@ export default [
     caughtBy: "test/node/cli/commands.test.ts",
   },
 
-  // I47 : « reçu » veut dire sur le disque, et rien ne se perd en silence.
+  // I47 : un fichier part entier, « reçu » veut dire sur le disque, et rien ne se perd en silence.
+  {
+    title: "Envoie un fichier qui se dit vide sans regarder s'il l'est : ceux de /proc, sous Linux, partent sans leur contenu",
+    breaks: "I47",
+    file: "src/cli/adapters/node-files.ts",
+    before: "if (!(await tellsItsSize(file))) return null;",
+    after: "await tellsItsSize(file);",
+    caughtBy: "test/node/cli/false-size.test.ts",
+  },
   {
     title: "Ouvre le secret, puis regarde où l'écrire : sa taille exacte est alors connue",
     breaks: "I47",

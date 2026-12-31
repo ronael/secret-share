@@ -23,6 +23,13 @@ async function tryFolder(folder: string): Promise<void> {
   await rm(trial).catch(() => {});
 }
 
+/** Ce fichier contient-il ce qu'il annonce ? Sous Linux, ceux de /proc se disent vides, et ceux de /sys plus gros qu'ils ne sont. */
+async function tellsItsSize(file: FileHandle): Promise<boolean> {
+  const { size } = await file.stat();
+  const { bytesRead } = await file.read(new Uint8Array(1), 0, 1, Math.max(0, size - 1));
+  return bytesRead === Math.min(1, size);
+}
+
 /** Le numéro de ce compte. Absent sous Windows, où Node ne sait ni à qui est un fichier, ni en changer les droits. */
 const accountId = (): number | undefined => process.geteuid?.();
 
@@ -78,9 +85,14 @@ export class NodeFiles implements Files {
     }
   }
 
-  async read(path: string): Promise<File> {
+  async read(path: string): Promise<File | null> {
     // `openAsBlob` accepte un fichier qu'on n'a pas le droit de lire : on ne l'apprendrait qu'en route.
-    await (await open(path)).close();
+    const file = await open(path);
+    try {
+      if (!(await tellsItsSize(file))) return null;
+    } finally {
+      await file.close();
+    }
     return new File([await fs.openAsBlob(path)], basename(path));
   }
 

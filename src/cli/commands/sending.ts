@@ -66,11 +66,14 @@ async function filesToSend(paths: readonly string[], why: (name: string) => stri
     if (kinds[index] === "other") throw new Failure(EXIT.usage, texts.send.notRegular(path));
   }
 
-  const read = (path: string) =>
-    files.read(path).catch((error: unknown) => {
+  const read = async (path: string) => {
+    const file = await files.read(path).catch((error: unknown) => {
       const code = systemCode(error);
       throw code === null ? error : unreadable(path, code);
     });
+    if (file === null) throw new Failure(EXIT.usage, texts.send.notRegular(path));
+    return file;
+  };
   // L'un après l'autre : ouverts tous ensemble, des centaines dépasseraient ce que permettent certains systèmes.
   const chosen: File[] = [];
   for (const path of paths) chosen.push(await read(path));
