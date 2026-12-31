@@ -168,7 +168,7 @@ Du JSON sur HTTPS, à l'adresse même du site. Un corps en JSON demande `Content
 
 `tokenHash`, `followHash`, `ownerHash` et `answerHash` sont les SHA-256 d'`openToken`, du jeton de suivi, d'`ownerToken` et d'`answerToken` ; pour `spare-key`, `tokenHash` est celui de `passphraseToken`. `expiresAt` est en millisecondes depuis 1970. `size` est toujours le nombre d'octets chiffrés, et `null` pour un texte.
 
-`service` ne parle d'aucun secret : il dit ce que le site accepte encore avant minuit UTC. Tout (`ready`), tout sauf les plus gros fichiers (`limited`), ou rien de nouveau (`full`) ; ce qui attend déjà s'ouvre dans les trois cas. S'il répond `unavailable`, le site est en panne.
+`service` ne parle d'aucun secret : il dit ce que le site accepte encore avant minuit UTC. Tout (`ready`), tout sauf les plus gros fichiers (`limited`), ou rien de nouveau (`full`) ; ce qui attend déjà s'ouvre dans les trois cas. S'il répond `unavailable`, le site est en panne.
 
 ### Créer
 

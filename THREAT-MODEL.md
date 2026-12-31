@@ -21,7 +21,7 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
 - P5 Le serveur, son stockage et Cloudflare : Controls: tout ce que le service garde et répond. Trusted for: être disponible et n'ouvrir qu'une fois ; jamais pour garder un contenu secret.
 - P6 L'auteur d'une dépendance, d'une action GitHub ou d'un outil de construction : Controls: le code qu'il publie. Trusted for: rien avant relecture.
 - P7 Un contributeur ou un agent : Controls: le changement qu'il propose, et les textes qu'il lit en chemin. Trusted for: proposer, jamais fusionner ni mettre en ligne.
-- P8 Le propriétaire : Controls: les comptes GitHub et Cloudflare. Trusted for: fusionner, approuver une mise en ligne, changer un réglage.
+- P8 Le propriétaire : Controls: les comptes GitHub, Cloudflare et npm. Trusted for: fusionner, approuver une mise en ligne, publier l'outil, changer un réglage.
 - P9 Un autre compte de l'ordinateur où tourne l'outil : Controls: ses fichiers, ses tubes, ce qu'il pose dans un dossier partagé. Trusted for: rien.
 
 ## Assets
@@ -29,8 +29,8 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
 - A1 Le contenu des secrets et des réponses : des mots de passe et des fichiers réels.
 - A2 Les clés et les jetons des liens, les phrases de passe : de quoi lire A1.
 - A3 L'anonymat : qui envoie, qui lit, quand, depuis quelle adresse.
-- A4 Le code servi aux visiteurs : une version piégée lit tout ce qui passe ensuite.
-- A5 Le jeton Cloudflare et l'approbation d'une mise en ligne : de quoi remplacer A4.
+- A4 Le code servi aux visiteurs, et l'outil que donne npm : une version piégée lit tout ce qui passe ensuite.
+- A5 Le jeton Cloudflare, l'approbation d'une mise en ligne et le compte npm : de quoi remplacer A4.
 - A6 La passkey du tableau de bord : les totaux, et l'effacement d'un secret dont on a déjà le lien.
 - A7 Les quotas de l'offre Cloudflare : une fois épuisés, plus rien ne s'ouvre jusqu'au lendemain.
 
@@ -41,7 +41,7 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
 - W3 Une clé, une phrase ou un contenu en clair qui sort du navigateur ou de l'outil, par une requête, une adresse, un journal, un stockage ou un tiers. Where: S1, S2, S6. Why: le serveur ne doit jamais pouvoir lire.
 - W4 Un contenu qui survit à sa lecture ou à son échéance. Where: S3. Why: l'effacement est promis.
 - W5 Essayer une phrase de passe plus de cinq fois en ligne. Where: S3, S4. Why: un lien intercepté ne doit pas suffire.
-- W6 Mettre un code en ligne sans l'accord du propriétaire, ou sans que le contrôle quotidien voie l'écart. Where: S7. Why: ce code voit tout.
+- W6 Mettre un code en ligne ou publier une version de l'outil sans l'accord du propriétaire, ou changer le site sans que le contrôle quotidien voie l'écart. Where: S7. Why: ce code voit tout.
 - W7 Entrer dans le tableau de bord, ou en tirer autre chose que des totaux. Where: S5. Why: il ne doit rien savoir des secrets.
 - W8 Apprendre d'un secret ou d'une personne plus que ce qu'annonce `docs/security.fr.md`. Where: S1, S3, S5. Why: l'anonymat est promis.
 
@@ -52,7 +52,7 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
 - N3 Qui peut changer les messages remplace un lien par le sien. Reason: le service ne sait pas qui est de l'autre côté. Source: `docs/security.fr.md`.
 - N4 Une phrase de passe faible se devine hors ligne, par qui a le lien et le chiffré. Reason: annoncé. Source: `docs/security.fr.md`.
 - N5 Cloudflare voit les adresses IP, les heures et les tailles arrondies. Reason: c'est l'hébergeur. Source: `docs/security.fr.md`.
-- N6 Qui contrôle le compte Cloudflare, ou le compte GitHub et son approbation, peut servir un code piégé. Reason: annoncé ; un chemin qui se passe de ces comptes, lui, nous intéresse. Source: `docs/security.fr.md`.
+- N6 Qui contrôle le compte Cloudflare, ou le compte GitHub et son approbation, peut servir un code piégé ; qui contrôle le compte npm, publier un outil piégé. Reason: annoncé ; un chemin qui se passe de ces comptes, lui, nous intéresse. Source: `docs/security.fr.md`.
 - N7 User les cinq essais d'un secret dont on a l'identifiant, ou le plafond du jour avec des centaines de connexions. Reason: mesuré et annoncé. Source: `docs/security.fr.md`.
 - N8 L'historique du navigateur, l'image du sélecteur d'applications d'un iPhone. Reason: aucune page ne peut l'empêcher. Source: `docs/security.fr.md`.
 - N9 Un texte reçu qui agit sur un terminal resté hors de l'UTF-8, où certaines lettres passent pour des commandes. Reason: tout programme qui les affiche y fait de même, et les écrire en toutes lettres abîmerait les émojis et d'autres langues partout où `LANG` manque. Source: `docs/security.fr.md`.
@@ -172,7 +172,7 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
   - I53 Seul le job de signature a le droit de signer, et il ne lance ni code du dépôt, ni paquet. Enforced: `.github/workflows/ci.yml` `attest`.
   - I54 Le même commit donne partout les mêmes octets. Enforced: `scripts/build.mjs` `commitOf`.
   - I55 Aucun paquet ne lance de script à l'installation hors d'une courte liste ; pnpm ne choisit pas une version de moins de sept jours, et un verrou qui change se relit paquet par paquet. Enforced: `pnpm-workspace.yaml` `minimumReleaseAge`.
-- sinks: `wrangler deploy`, étiquettes `deploy-…`, attestations
+- sinks: `wrangler deploy`, étiquettes `deploy-…`, attestations, paquet `readonce` sur npm
 
 ### S8 Les photos
 - paths: `src/client/features/create/photo/**`, `src/client/features/create/usecases/prepare-files.ts`
