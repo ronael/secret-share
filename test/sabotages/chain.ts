@@ -178,9 +178,9 @@ export default [
     title: "Demander à un autre serveur, à chaque commande, s'il existe une version plus récente",
     breaks: "I44",
     file: "src/cli/main.ts",
-    before: "const onWaiting = (seconds: number | null, stray: boolean) => {",
+    before: "const onWaiting = (seconds: number, stray: boolean) => {",
     after: `fetch(\`https://versions.invalid/\${cliConfig.command}/latest\`).catch(() => undefined);
-const onWaiting = (seconds: number | null, stray: boolean) => {`,
+const onWaiting = (seconds: number, stray: boolean) => {`,
     caughtBy: BORDERS,
   },
   {

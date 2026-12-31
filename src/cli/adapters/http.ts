@@ -67,10 +67,10 @@ export interface HttpOptions {
   /** Ctrl+C. */
   signal: AbortSignal;
   /**
-   * Le serveur ne répond plus, et on attend son retour ce nombre de secondes au plus ; null : il répond de nouveau.
-   * `stray` : autre chose répond à sa place.
+   * Le serveur ne répond plus, et on attend son retour ce nombre de secondes au plus. `stray` : autre chose répond à sa
+   * place. Une même demande ne le redit que si cela change, et non à chaque essai.
    */
-  onWaiting: (seconds: number | null, stray: boolean) => void;
+  onWaiting: (seconds: number, stray: boolean) => void;
   /** La première pause avant de recommencer ; les suivantes doublent. */
   pauseMs?: number;
   silenceMs?: number;
@@ -110,6 +110,7 @@ export class Http {
    */
   async insist<T>(patience: Patience, attempt: () => Promise<T>): Promise<T> {
     let unanswered: ApiError | undefined;
+    let told: boolean | undefined;
     for (let tries = 1; ; tries++) {
       try {
         return await attempt();
@@ -119,13 +120,14 @@ export class Http {
         else error.cause = unanswered;
         const maybeDone = patience.opened === true || unanswered !== undefined;
         const passing = RETRYABLE.has(error.code) || (maybeDone && (error instanceof StrayAnswer || error.code === "quota"));
-        if (tries >= patience.sends || !passing || !(await this.#comesBack(patience, error, tries))) throw error;
+        if (tries >= patience.sends || !passing || !(await this.#comesBack(patience, error, tries, told))) throw error;
+        told = error instanceof StrayAnswer;
       }
     }
   }
 
-  /** Après cet essai raté, attend que le serveur réponde de nouveau ; faux s'il faut renoncer. */
-  async #comesBack({ until }: Patience, error: ApiError, tries: number): Promise<boolean> {
+  /** Après cet essai raté, attend que le serveur réponde de nouveau ; faux s'il faut renoncer. `told` : ce qu'on a déjà dit de cette attente. */
+  async #comesBack({ until }: Patience, error: ApiError, tries: number, told?: boolean): Promise<boolean> {
     const { signal, onWaiting, pauseMs = 1000 } = this.#options;
     // La fin d'abord : l'heure lue ensuite ne fait pas annoncer deux minutes au lieu d'une.
     const [end, now] = [until(), Date.now()];
@@ -134,12 +136,10 @@ export class Http {
     // Les requêtes du jour, une fois épuisées, ne reviennent qu'à minuit UTC.
     if (error.code === "quota" && nextUtcDay(now) >= end) return false;
     const stray = error instanceof StrayAnswer;
-    onWaiting(left, stray);
+    if (stray !== told) onWaiting(left, stray);
     // Cloudflare freine une connexion dix secondes d'un coup : inutile de revenir plus tôt.
     const pause = pauseMs * (error.code === "throttled" ? 10 : 2 ** (tries - 1));
-    const back = await this.#answersAgain(Math.min(pause, RETRY_PAUSE_MS), end);
-    onWaiting(null, stray);
-    return back;
+    return this.#answersAgain(Math.min(pause, RETRY_PAUSE_MS), end);
   }
 
   async askJson<T>(demand: Demand): Promise<T> {

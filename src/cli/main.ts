@@ -45,8 +45,8 @@ const languages = [systemLanguage()];
 const locale = detectLocale(languages);
 const texts = messagesIn(locale, createFormat(locale, regionalTag(locale, languages)));
 const terminal = new NodeTerminal({ signal, interrupt: () => stop("SIGINT") });
-const onWaiting = (seconds: number | null, stray: boolean) => {
-  if (seconds !== null) terminal.say(stray ? texts.server.waitingBehind(seconds) : texts.server.waitingUpTo(seconds));
+const onWaiting = (seconds: number, stray: boolean) => {
+  terminal.say(stray ? texts.server.waitingBehind(seconds) : texts.server.waitingUpTo(seconds));
 };
 
 // npm prévient aussi, à l'installation, mais l'oubli se paie ici d'une erreur que personne ne comprendrait.

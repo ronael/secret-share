@@ -7,8 +7,8 @@ import { HttpSecretServer } from "../../../src/cli/adapters/http-secrets";
 import { newReaderToken, newSecretId } from "../../../src/shared/protocol";
 
 const pauses = vi.hoisted((): number[] => []);
-/** Les secondes que l'outil dit pouvoir attendre ; null quand il reprend. */
-const told: (number | null)[] = [];
+/** Ce que l'outil dit pouvoir attendre, à chaque fois qu'il le dit : des secondes, et si autre chose répond à la place du serveur. */
+const told: [seconds: number, stray: boolean][] = [];
 vi.mock("node:timers/promises", async (original) => ({
   ...(await original<typeof import("node:timers/promises")>()),
   setTimeout(pause: number) {
@@ -29,7 +29,7 @@ afterEach(() => void vi.useRealTimers());
 async function open(answer: RequestListener) {
   const web = createServer(answer);
   await new Promise<void>((resolve) => web.listen(0, "127.0.0.1", resolve));
-  const http = new Http(`http://127.0.0.1:${(web.address() as AddressInfo).port}`, { signal: new AbortController().signal, onWaiting: (seconds) => told.push(seconds) });
+  const http = new Http(`http://127.0.0.1:${(web.address() as AddressInfo).port}`, { signal: new AbortController().signal, onWaiting: (...wait) => told.push(wait) });
   try {
     return await new HttpSecretServer(http).open(newSecretId(), "jeton", newReaderToken());
   } finally {
@@ -44,6 +44,7 @@ const inTurn = (...answers: ((response: ServerResponse) => void)[]): RequestList
 };
 const opened = (response: ServerResponse) => void response.end('{"kind":"text","ciphertext":"c"}');
 const down = (response: ServerResponse) => void response.writeHead(503).end();
+const page = (response: ServerResponse) => void response.end("<!doctype html><title>Bienvenue</title>");
 const throttled = (response: ServerResponse) => void response.writeHead(429).end("error code: 1015");
 
 it("durent dix secondes quand Cloudflare freine la connexion : il ne la libère pas plus tôt", async () => {
@@ -56,11 +57,26 @@ it("doublent quand le serveur est en panne, jusqu'à une demi-minute", async () 
   expect(pauses).toEqual([1000, 2000, 4000, 8000, 16_000, 30_000, 30_000]);
 });
 
+it("se disent une fois, et non à chaque essai : la même phrase reviendrait trente fois en un quart d'heure. Une autre raison se dit aussi", async () => {
+  await open(inTurn(down, down, down, page, page, down, down, opened));
+  expect(pauses).toHaveLength(7);
+  expect(told).toEqual([[900, false], [893, true], [869, false]]);
+});
+
 it("ne reprennent plus une fois le quart d'heure passé, et l'outil ne dit pas qu'il attend encore", async () => {
   await expect(open((request, response) => (request.method === "HEAD" ? void response.end() : down(response)))).rejects.toMatchObject({ code: "unavailable" });
   // 1, 2, 4, 8, 16, puis 28 fois 30 : il reste 29 secondes.
   expect(pauses.slice(-2)).toEqual([30_000, 29_000]);
-  expect(told.slice(-4)).toEqual([59, null, 29, null]);
+  expect(told).toEqual([[900, false]]);
+
+  // Une première panne, une fois ce temps passé : il n'y a plus rien à attendre, ni à en dire.
+  told.length = 0;
+  const late = (response: ServerResponse) => {
+    vi.setSystemTime(Date.now() + 900_000);
+    down(response);
+  };
+  await expect(open(inTurn(late))).rejects.toMatchObject({ code: "unavailable" });
+  expect(told).toEqual([]);
 });
 
 it("n'espacent jamais les sondes de plus de cinq secondes quand rien ne répond, et s'arrêtent à la fin du quart d'heure", async () => {

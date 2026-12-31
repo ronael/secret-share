@@ -75,11 +75,12 @@ afterEach(() => {
   return new Promise((resolve) => web.close(resolve));
 });
 
-const waits: boolean[] = [];
+/** Les secondes que l'outil dit pouvoir attendre, à chaque fois qu'il le dit. */
+const waits: number[] = [];
 function network(options: Partial<HttpOptions> = {}) {
   waits.length = 0;
   const { signal } = new AbortController();
-  return new Http(origin, { signal, onWaiting: (seconds) => waits.push(seconds !== null), pauseMs: 1, silenceMs: 300, ...options });
+  return new Http(origin, { signal, onWaiting: (seconds) => waits.push(seconds), pauseMs: 1, silenceMs: 300, ...options });
 }
 const connect = (options?: Partial<HttpOptions>) => new HttpSecretServer(network(options));
 const paths = () => asked.map(({ path }) => path);
@@ -212,7 +213,7 @@ describe("connexion qui lâche", () => {
     script = [cut, answers({ error: "unavailable" }, 503), answers({})];
     await connect().uploadPart(id, 1, new Uint8Array(10));
     expect(paths()).toEqual([apiPaths.filePart(1), PROBE, apiPaths.filePart(1), PROBE, apiPaths.filePart(1)]);
-    expect(waits).toEqual([true, false, true, false]);
+    expect(waits).toEqual([60]);
 
     asked = [];
     script = [cut, cut, cut, answers(created)];
@@ -225,13 +226,12 @@ describe("connexion qui lâche", () => {
     let now = Date.UTC(2026, 11, 24, 12);
     const clock = vi.spyOn(Date, "now").mockImplementation(() => now++);
     onTestFinished(() => void clock.mockRestore());
-    const told: (number | null)[] = [];
-    const server = connect({ onWaiting: (seconds) => told.push(seconds) });
+    const server = connect();
     script = [cut, answers({}), cut, answers(created), cut, answers({ kind: "text", ciphertext: "c" })];
     await server.uploadPart(id, 1, new Uint8Array(1));
     await server.completeFile(id);
     await server.open(id, "jeton", newReaderToken());
-    expect(told).toEqual([60, null, 60, null, 900, null]);
+    expect(waits).toEqual([60, 60, 900]);
     expect(texts.server.waitingUpTo(60)).toBe("The server stopped responding. This will resume if it is back within 1\u00a0minute (Ctrl+C to give up).");
     expect(texts.server.waitingUpTo(841)).toContain("within 15\u00a0minutes (Ctrl+C");
   });
@@ -257,19 +257,10 @@ describe("connexion qui lâche", () => {
   });
 
   it("dit que c'est autre chose qui répond, et quoi faire, plutôt que d'accuser le serveur", async () => {
-    const told: [number | null, boolean][] = [];
+    const told: string[] = [];
     script = [page, signIn, filtered, cut, answers({ kind: "text", ciphertext: "c" })];
-    await connect({ onWaiting: (seconds, stray) => told.push([seconds === null ? null : 900, stray]) }).open(id, "jeton", newReaderToken());
-    expect(told.map(([seconds, stray]) => `${seconds === null ? "reprend" : "attend"} ${stray ? "autre chose" : "le serveur"}`)).toEqual([
-      "attend autre chose",
-      "reprend autre chose",
-      "attend autre chose",
-      "reprend autre chose",
-      "attend autre chose",
-      "reprend autre chose",
-      "attend le serveur",
-      "reprend le serveur",
-    ]);
+    await connect({ onWaiting: (_, stray) => told.push(stray ? "autre chose répond" : "le serveur se tait") }).open(id, "jeton", newReaderToken());
+    expect(told).toEqual(["autre chose répond", "le serveur se tait"]);
     expect(texts.server.waitingBehind(841)).toBe(
       "Something else is answering instead of the server, such as a Wi-Fi sign-in page or a filter. Sign in to that Wi-Fi in a browser, or switch networks. This will resume if the server answers within 15\u00a0minutes (Ctrl+C to give up).",
     );
@@ -431,7 +422,7 @@ describe("demandes de secret", () => {
     expect(await new HttpRequestServer(network()).answer(id, reply)).toEqual({ state: "answered" });
     const sent = asked.filter(({ path }) => path === apiPaths.requestAnswer);
     expect(sent.map(({ body }) => JSON.parse(body.toString()))).toEqual([reply, reply, reply]);
-    expect(waits).toEqual([true, false, true, false]);
+    expect(waits).toEqual([60]);
   });
 
   it("dit que quelqu'un d'autre a répondu, sans insister", async () => {
