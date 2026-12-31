@@ -122,7 +122,10 @@ function everyText(locale: Locale): Texts {
   return [...strings(app, "app"), ...strings(entrance, "entrance"), ...strings(activity, "activity"), ...strings(health, "health"), ...strings(report, "report"), ...strings(calls, "calls")];
 }
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
 
 describe("textes du tableau de bord", () => {
   it.each(projectConfig.locales)("n'ont aucun texte vide ni d'espace en trop (%s)", (locale) => {
@@ -241,11 +244,14 @@ describe("textes du tableau de bord", () => {
   it("disent, un jour chargé, de combien une réponse peut tarder au plus", () => {
     vi.useFakeTimers({ now: Date.UTC(2026, 11, 25, 12) });
     const said = (locale: Locale) => build(activityMessages, locale).today.slowed().replace(/[\u00a0\u202f]/g, " ");
-    expect([said("fr"), said("en")]).toEqual([
-      "Les requêtes sont nombreuses aujourd'hui. Pour qu'il en reste jusqu'à 01:00, la réponse à une demande de secret peut mettre jusqu'à 1 heure de plus que d'habitude à s'afficher.",
-      "There are a lot of requests today. So that some are left until 1:00 AM, the answer to a secret request can take up to 1 hour longer than usual to show up.",
-    ]);
-    vi.useRealTimers();
+    // Le compte repart de zéro à minuit UTC, que chacun lit à l'heure de son ordinateur.
+    for (const [zone, french, english] of [["Europe/Paris", "01:00", "1:00 AM"], ["UTC", "00:00", "12:00 AM"], ["America/New_York", "19:00", "7:00 PM"]] as const) {
+      vi.stubEnv("TZ", zone);
+      expect([said("fr"), said("en")], zone).toEqual([
+        `Les requêtes sont nombreuses aujourd'hui. Pour qu'il en reste jusqu'à ${french}, la réponse à une demande de secret peut mettre jusqu'à 1 heure de plus que d'habitude à s'afficher.`,
+        `There are a lot of requests today. So that some are left until ${english}, the answer to a secret request can take up to 1 hour longer than usual to show up.`,
+      ]);
+    }
   });
 
   it("disent si un nombre est celui des visiteurs, ou s'il contient des secrets de test", () => {
