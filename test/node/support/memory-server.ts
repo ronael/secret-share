@@ -28,6 +28,8 @@ interface StoredSecret {
   followHash: string;
   state: "uploading" | "ready" | "opened" | "gone";
   attemptsLeft: number;
+  /** Les jetons faux déjà comptés, chacun avec celui de la page qui l'a donné. */
+  refused: Set<string>;
   ttlSeconds: number;
   expiresAt: number;
   ciphertext: Uint8Array;
@@ -83,6 +85,7 @@ export class MemorySecretServer implements SecretUploader, SecretFetcher, Secret
       followHash: request.followHash,
       state: "ready",
       attemptsLeft: projectConfig.limits.openAttempts,
+      refused: new Set(),
       ttlSeconds: request.ttlSeconds,
       expiresAt: Date.now() + request.ttlSeconds * 1000,
       ciphertext,
@@ -106,6 +109,7 @@ export class MemorySecretServer implements SecretUploader, SecretFetcher, Secret
       followHash: request.followHash,
       state: "uploading",
       attemptsLeft: projectConfig.limits.openAttempts,
+      refused: new Set(),
       ttlSeconds: request.ttlSeconds,
       expiresAt: Date.now() + request.ttlSeconds * 1000,
       ciphertext: new Uint8Array(0),
@@ -202,12 +206,18 @@ export class MemorySecretServer implements SecretUploader, SecretFetcher, Secret
     const secret = this.secrets.get(id);
     if (secret === undefined || (secret.state !== "ready" && this.openedBy(id, readerToken) === null)) throw this.gone(secret, readerToken);
     if ((await sha256(token)) !== secret.tokenHash) {
-      secret.attemptsLeft -= 1;
+      // Redonné par la même page, qui n'avait pas eu la réponse, il est déjà compté.
+      const guess = `${readerToken} ${token}`;
+      if (!secret.refused.has(guess)) secret.attemptsLeft -= 1;
+      secret.refused.add(guess);
       if (secret.attemptsLeft <= 0) this.destroy(secret, secret.state === "opened" ? "opened" : "attempts");
-      throw new ApiError("bad-token", 403, secret.attemptsLeft);
+      throw this.answer("open", new ApiError("bad-token", 403, secret.attemptsLeft));
     }
     // Des essais neufs à la page qui vient de l'ouvrir : elle peut avoir à redonner sa phrase après une coupure.
-    if (secret.state === "ready") secret.attemptsLeft = projectConfig.limits.openAttempts;
+    if (secret.state === "ready") {
+      secret.attemptsLeft = projectConfig.limits.openAttempts;
+      secret.refused.clear();
+    }
     secret.state = "opened";
     secret.readerToken = readerToken;
     return this.answer("open", secret.kind === "text" ? { kind: "text", ciphertext: toBase64Url(secret.ciphertext) } : { kind: "file", size: secret.size });

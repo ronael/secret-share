@@ -75,6 +75,7 @@ describe("secret déposé avant une mise en ligne", () => {
     const page = randomToken();
     await store(secret.id, { ...secret.record, state: "opened", readerHash: await hashOf(page) });
     expect((await openSecret(secret.id, secret.token)).json()).toEqual({ error: "gone", reason: "opened" });
+    expect((await openSecret(secret.id, randomToken(), page)).json()).toEqual({ error: "bad-token", attemptsLeft: 4 });
     expect((await openSecret(secret.id, secret.token, page)).response.status).toBe(200);
 
     const read = newSecretId();

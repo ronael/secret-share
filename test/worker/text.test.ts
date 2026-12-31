@@ -1,4 +1,4 @@
-import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { decryptText, deriveSecretKeys, encryptText, newMasterSecret } from "../../src/crypto";
@@ -255,6 +255,30 @@ describe("secret texte", () => {
     const left = guesses.flatMap((guess) => (guess.status === "bad-token" ? [Number(guess.attemptsLeft)] : []));
     expect(left.toSorted((a, b) => b - a)).toEqual([4, 3, 2, 1, 0]);
     expect((await openSecret(secret.id, secret.token)).json()).toEqual({ error: "gone", reason: "attempts" });
+  });
+
+  it("ne compte qu'une fois un jeton faux que la même page redonne : la réponse s'était perdue en route", async () => {
+    const secret = await createTextSecret("une seule faute de frappe");
+    const [page, wrong] = [randomToken(), randomToken()];
+    const answers = await inside(secret.id, (box) => Promise.all(Array.from({ length: 6 }, () => box.open(wrong, page))));
+    expect(answers).toEqual(Array.from({ length: 6 }, () => ({ status: "bad-token", attemptsLeft: 4 })));
+    expect((await openSecret(secret.id, randomToken(), page)).json()).toEqual({ error: "bad-token", attemptsLeft: 3 });
+    // Ni une autre erreur entre-temps, ni un redémarrage de l'objet n'en refont un essai.
+    await evictDurableObject(stubFor(secret.id));
+    expect((await openSecret(secret.id, wrong, page)).json()).toEqual({ error: "bad-token", attemptsLeft: 3 });
+    // Venu d'une autre page, rien ne dit que c'est la même personne : il compte.
+    for (const attemptsLeft of [2, 1, 0]) expect((await openSecret(secret.id, wrong)).json()).toEqual({ error: "bad-token", attemptsLeft });
+    expect((await openSecret(secret.id, wrong, page)).json()).toEqual({ error: "gone", reason: "attempts" });
+  });
+
+  it("ne le compte qu'une fois non plus quand cette page l'a déjà ouvert, et redonne sa phrase après une coupure", async () => {
+    const secret = await createTextSecret("ouvert, puis retapé de travers");
+    const [page, wrong] = [randomToken(), randomToken()];
+    await openSecret(secret.id, wrong, page);
+    await openSecret(secret.id, secret.token, page);
+    // Ouvrir a rendu cinq essais : l'erreur d'avant n'est plus comptée, donc elle compte si elle revient, une fois.
+    for (let time = 0; time < 6; time++) expect((await openSecret(secret.id, wrong, page)).json()).toEqual({ error: "bad-token", attemptsLeft: 4 });
+    expect(await textIn(await openSecret(secret.id, secret.token, page), secret)).toBe("ouvert, puis retapé de travers");
   });
 
   it("reste à la page qui l'ouvre, même si un jeton faux était parti juste avant", async () => {

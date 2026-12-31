@@ -216,7 +216,11 @@ async function fileFromSite({ browser, origin, relay, folder, file, expected }) 
   await writeFile(taken, "avant");
   await toolEnds(EXIT.file, ["open", link, "-o", taken]);
   const env = { [cliConfig.env.site]: relay.origin, [cliConfig.env.passphrase]: PASSPHRASE };
-  await toolEnds(EXIT.passphrase, ["open", link], { cwd: here, env: { ...env, [cliConfig.env.passphrase]: "raté" } });
+  // La réponse à une phrase fausse se perd, et l'outil redemande : une seule faute de frappe ne coûte qu'un essai.
+  relay.cuts.push({ path: PATHS.open, after: 0 });
+  const refused = await toolEnds(EXIT.passphrase, ["open", link], { cwd: here, env: { ...env, [cliConfig.env.passphrase]: "raté" } });
+  check(relay.cuts.length === 0, "l'essai raté n'a pas été coupé");
+  check(/ 4\s+attempts left /.test(refused.stderr), `4 essais attendus : ${refused.stderr.trim()}`);
   check((await stateOf(link)) === "waiting", "status : « waiting » attendu");
 
   relay.cuts.push({ path: PATHS.open, after: 0 }, { path: PATHS.download, after: FILE_BYTES / 3 }, { path: PATHS.download, after: FILE_BYTES / 2 });

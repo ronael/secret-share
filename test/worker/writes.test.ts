@@ -30,7 +30,11 @@ async function live(id: string, token: string) {
   const box = stubFor(id);
   const reader = randomToken();
   const fail = async () => {
-    for (let time = 0; time < projectConfig.limits.openAttempts - 1; time++) expect(await box.open(randomToken(), reader)).toMatchObject({ status: "bad-token" });
+    for (let time = 0; time < projectConfig.limits.openAttempts - 1; time++) {
+      const wrong = randomToken();
+      // Redonné après une coupure, il n'écrit rien : insister ne doit pas épuiser les écritures du service.
+      for (let sent = 0; sent < 3; sent++) expect(await box.open(wrong, reader)).toMatchObject({ status: "bad-token" });
+    }
   };
   await fail();
   expect(await box.open(token, reader)).not.toMatchObject({ status: "bad-token" });

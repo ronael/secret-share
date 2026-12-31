@@ -7,7 +7,9 @@ import { createExecutionContext, runDurableObjectAlarm, runInDurableObject } fro
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { projectConfig } from "../../src/project/config";
+import { fromBase64Url, toBase64Url } from "../../src/shared/base64url";
 import { newSecretId } from "../../src/shared/protocol";
+import { sha256 } from "../../src/worker/digest";
 import { Operations } from "../../src/worker/operations";
 import { afterAnswers } from "./after-answers";
 import {
@@ -60,13 +62,28 @@ describe("traces laissées dans le stockage", () => {
     expect((await contents(id)).records).toEqual([["record", sealed]]);
     const page = randomToken();
     await openSecret(id, token, page);
-    expect((await contents(id)).records).toEqual([["record", { ...sealed, state: "opened", readerHash: expect.any(String) }]]);
+    expect((await contents(id)).records).toEqual([["record", { ...sealed, state: "opened", readerHash: expect.any(String), refused: [] }]]);
     // Une fois lu : ni sa nature, ni sa taille, ni l'heure.
     await confirmReceived(id, page);
     const { records, alarm } = await contents(id);
     expect(records).toEqual([["record", { state: "gone", cleanup: null, reason: "opened", readerHash: null, deadline: alarm }]]);
     // Et rien dans une table à part : ces deux-là sont celles du runtime, pour les enregistrements et l'alarme.
     expect((await footprint(stubFor(id))).tables).toEqual(["_cf_KV", "_cf_METADATA"]);
+  });
+
+  it("ne garde d'une phrase fausse qu'une empreinte où personne ne peut la chercher, même avec le lien", async () => {
+    // Une phrase fausse est parfois un autre mot de passe de la même personne.
+    const { id } = await createTextSecret("tapé de travers");
+    const [wrong, ...pages] = [randomToken(), randomToken(), randomToken()];
+    for (const page of pages) await openSecret(id, wrong, page);
+    const [[, record] = []] = (await contents(id)).records;
+    expect(record).toMatchObject({ attemptsLeft: 3, refused: [expect.stringMatching(/^[\w-]{43}$/), expect.stringMatching(/^[\w-]{43}$/)] });
+    // Le même jeton faux n'y laisse pas la même empreinte : elle dépend du jeton de la page, que rien ne garde.
+    const { refused } = record as { refused: string[] };
+    expect(new Set(refused).size).toBe(2);
+    for (const token of [wrong, ...pages]) {
+      for (const trace of [token, toBase64Url(await sha256(fromBase64Url(token)))]) expect(JSON.stringify(record)).not.toContain(trace);
+    }
   });
 
   it("n'écrit rien pour un lien inconnu, quoi qu'on lui demande", async () => {

@@ -68,6 +68,31 @@ export default [
     caughtBy: "test/worker/text.test.ts",
   },
   {
+    title: "Compte chaque jeton faux qui arrive, même celui qu'une page redonne faute de réponse",
+    breaks: "I20",
+    file: "src/worker/secret-box.ts",
+    before: `    if (refused.includes(attempt)) return { status: "bad-token", attemptsLeft: record.attemptsLeft };
+`,
+    after: "",
+    caughtBy: "test/worker/text.test.ts",
+  },
+  {
+    title: "Reconnaît à sa page un essai déjà compté, sans regarder le jeton qu'elle donne",
+    breaks: "I20",
+    file: "src/worker/secret-box.ts",
+    before: "new Uint8Array([...page, ...given])",
+    after: "page",
+    caughtBy: "test/worker/text.test.ts",
+  },
+  {
+    title: "Retient un jeton faux sous sa seule empreinte, comme le bon",
+    breaks: "I20",
+    file: "src/worker/secret-box.ts",
+    before: "new Uint8Array([...page, ...given])",
+    after: "given",
+    caughtBy: "test/worker/traces.test.ts",
+  },
+  {
     title: "N'écrit rien quand le jeton est bon, puisque rien ne change encore",
     breaks: "I20",
     file: "src/worker/secret-box.ts",
@@ -323,8 +348,8 @@ export default [
     title: "Range à part le nombre d'essais ratés, à chaque essai : l'offre gratuite a bien une écriture de plus par secret",
     breaks: "I27",
     file: "src/worker/secret-box.ts",
-    before: "    else this.save({ ...record, attemptsLeft });\n",
-    after: "    else {\n      this.ctx.storage.kv.put(\"essais\", attemptsLeft);\n      this.save({ ...record, attemptsLeft });\n    }\n",
+    before: "    else this.save({ ...record, attemptsLeft, refused: [...refused, attempt] });\n",
+    after: "    else {\n      this.ctx.storage.kv.put(\"essais\", attemptsLeft);\n      this.save({ ...record, attemptsLeft, refused: [...refused, attempt] });\n    }\n",
     caughtBy: "test/worker/writes.test.ts",
   },
   {

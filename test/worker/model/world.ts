@@ -24,6 +24,8 @@ export const COUNTRY = "BE";
 export type Page = "A" | "B" | "C";
 /** « wrong » : le jeton d'un autre lien, celui de l'expéditeur au lieu de celui du destinataire, ou l'inverse. */
 type Token = "" | " wrong";
+/** « other » : un jeton faux de plus, qui n'est celui de personne. */
+type Guess = Token | " other";
 
 /** Une action, dans des mots qui se relisent et se rejouent : une suite d'actions est une liste de ces textes. */
 export type Action =
@@ -34,7 +36,7 @@ export type Action =
   | `part ${1 | 2}${"" | " short"}`
   | "complete"
   | "status"
-  | `open ${Page}${Token}`
+  | `open ${Page}${Guess}`
   | `download ${Page}`
   | `received ${Page}`
   | `withdraw${Token}`
@@ -64,8 +66,9 @@ export type Box =
       /** Les morceaux arrivés. */
       readonly parts: readonly boolean[];
     }
-  | { readonly is: "sealed"; readonly until: number; readonly tries: number }
-  | { readonly is: "opened"; readonly until: number; readonly by: string; readonly tries: number }
+  /** `guesses` : les jetons faux déjà comptés, chacun avec la page qui l'a donné. */
+  | { readonly is: "sealed"; readonly until: number; readonly tries: number; readonly guesses: readonly string[] }
+  | { readonly is: "opened"; readonly until: number; readonly by: string; readonly tries: number; readonly guesses: readonly string[] }
   | {
       readonly is: "request";
       readonly until: number;

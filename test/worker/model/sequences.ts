@@ -12,7 +12,7 @@ const SENDING: readonly Action[] = ["part 1", "part 2", "part 1 short", "complet
 /** Dans chaque famille, on se dispute la même chose : c'est là que le service pourrait dire oui à deux personnes. */
 const READING: readonly (readonly Action[])[] = [
   ["open A", "open B", "open C", "withdraw"],
-  ["open A wrong", "open B wrong", "withdraw wrong", "status"],
+  ["open A wrong", "open B wrong", "open A other", "withdraw wrong", "status"],
   ["download A", "download B", "received A", "received B"],
 ];
 const REQUEST_ACTIONS: readonly Action[] = [
@@ -33,7 +33,8 @@ function usualLife(dice: Dice, created: Creation): Action[] {
   }
   const page = dice.pick(["A", "B", "C"] as const);
   const read: Action[] = [`open ${page}`, `download ${page}`, `received ${page}`];
-  const guessed = guesses.map(() => dice.pick<Action>(["open A wrong", "open B wrong"]));
+  // Assez de jetons faux différents pour épuiser les essais ; une page qui en redonne un n'en coûte pas un de plus.
+  const guessed = (["A", "B", "C"] as const).flatMap((from): Action[] => [`open ${from} wrong`, `open ${from} other`]).slice(0, limits.openAttempts);
   const sending: Action[] = isFile(created) ? [...(["part 1", "part 2"] as const).slice(0, partSizes(created).length), "complete"] : [];
   return [...sending, ...dice.pick<Action[]>([read, read, ["withdraw"], guessed])];
 }
