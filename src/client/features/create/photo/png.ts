@@ -14,8 +14,14 @@ const START_BYTES = 8;
 
 export const isPng = (start: Bytes) => start[0] === 0x89 && startsWith(start.subarray(1), "PNG\r\n\x1a\n");
 
-/** L'image, sa palette, ses couleurs, sa mesure, ses mouvements. Tout autre morceau s'en va, même inconnu, s'il ne se dit pas indispensable. */
-const DRAWING = new Set("IHDR PLTE IDAT IEND tRNS cHRM gAMA sBIT sRGB cICP mDCV cLLI bKGD hIST pHYs acTL fcTL fdAT".split(" "));
+/**
+ * L'image, sa palette, ses couleurs, sa mesure, ses mouvements, et combien d'octets tient chacun au plus : les lecteurs
+ * sautent ce qui dépasse. Tout autre morceau s'en va, même inconnu, s'il ne se dit pas indispensable.
+ */
+const DRAWING: ReadonlyMap<string, number> = new Map([
+  ["IHDR", 13], ["PLTE", 768], ["IDAT", Infinity], ["IEND", 0], ["tRNS", 256], ["cHRM", 32], ["gAMA", 4], ["sBIT", 4], ["sRGB", 1],
+  ["cICP", 4], ["mDCV", 24], ["cLLI", 8], ["bKGD", 6], ["hIST", 512], ["pHYs", 9], ["acTL", 8], ["fcTL", 26], ["fdAT", Infinity],
+]);
 /** Une majuscule en tête de son nom : sans ce morceau, l'image ne se lit pas. */
 const isVital = (type: string) => /^[A-Z]/.test(type);
 
@@ -74,7 +80,7 @@ function readNote(keeping: Keeping, type: string, at: number, bytes: Bytes, cont
     const facts = readExif(content);
     const left = notesLeft(facts);
     keeping.learn(facts.clues);
-    keeping.note(facts.orientation, left && rewritten(at, bytes, chunk(type, left)));
+    keeping.note(facts, left && rewritten(at, bytes, chunk(type, left)));
   } else {
     keeping.learn(type === "tIME" ? ["date"] : cluesInText(content));
   }
@@ -90,8 +96,11 @@ export async function readPng(photo: PhotoFile): Promise<Stripped> {
     type = lettersOf(head.subarray(4));
     const end = at + HEAD_BYTES + length + SUM_BYTES;
     if (end > photo.size) throw new UnreadablePhotoError();
-    if (DRAWING.has(type)) {
-      keeping.keep({ from: at, to: end });
+    const room = DRAWING.get(type);
+    if (room !== undefined) {
+      const piece = length > room ? chunk(type, await photo.bytes(at + HEAD_BYTES, room)) : { from: at, to: end };
+      if (type === "pHYs") keeping.keepSize(piece, new Uint8Array());
+      else keeping.keep(piece);
     } else if (type === "iCCP") {
       await keepColors(keeping, { from: at, to: end }, await photo.bytes(at + HEAD_BYTES, length));
     } else if (isVital(type)) {

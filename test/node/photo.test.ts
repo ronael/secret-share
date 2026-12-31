@@ -168,6 +168,12 @@ describe("photo JPEG", () => {
     for (const [density, expected] of sizes) expect(await kept({ density }), String(density)).toEqual(expected);
     // Avec un temps de pose, c'est un appareil photo : ce nombre ne mesure rien, mais trahit sa marque.
     expect(await kept({ density: [[350, 1], [350, 1], 2], shot: true })).toEqual(PLAIN);
+    // L'en-tête le répète souvent. Il y devient celui des téléphones, que l'en-tête soit devant ces notes ou derrière.
+    const header = (density: number) => segment(0xe0, bytes("JFIF", 0, 1, 1, 1, u16(density), u16(density), 0, 0));
+    const notes = segment(0xe1, bytes("Exif", 0, 0, exif({ shot: true })));
+    for (const first of [[header(350), notes], [notes, header(350)]]) {
+      expect((await read(bytes(START, ...first, TABLES, IMAGE, END)))?.cleaned).toEqual(bytes(START, header(72), TABLES, IMAGE, END));
+    }
   });
 
   it("garde ses couleurs « Adobe RGB », que bien des appareils n'annoncent que dans ces notes", async () => {
@@ -204,12 +210,13 @@ describe("photo JPEG", () => {
         segment(0xfe, "commentaire"),
         TABLES,
         IMAGE,
+        segment(0xdc, bytes(u16(480), "Camille")),
         END,
       ),
     );
     expect(found?.clues).toEqual(["date", "device", "other", "place"]);
-    // La vignette de l'en-tête montre parfois l'image d'avant le recadrage : il n'en reste que la mesure.
-    expect(found?.cleaned).toEqual(bytes(START, segment(0xe0, bytes("JFIF", 0, 1, 2, 1, 0, 72, 0, 72, 0, 0)), colors, adobe, TABLES, IMAGE, END));
+    // La vignette de l'en-tête montre parfois l'image d'avant le recadrage : il n'en reste que la mesure. Derrière l'image, son nombre de lignes, et rien de plus.
+    expect(found?.cleaned).toEqual(bytes(START, segment(0xe0, bytes("JFIF", 0, 1, 2, 1, 0, 72, 0, 72, 0, 0)), colors, adobe, TABLES, IMAGE, segment(0xdc, bytes(u16(480))), END));
   });
 
   it("perd ce qui suit la fin de l'image : la vidéo d'une photo animée, qu'elle annonce, ou ce qu'un recadrage a laissé", async () => {
@@ -295,6 +302,26 @@ describe("photo PNG", () => {
     expect(found?.cleaned).toEqual(bytes(START, HEAD, chunk("eXIf", sideOnly(8)), IMAGE, chunk("IEND")));
     const scan = await read(bytes(START, HEAD, chunk("eXIf", exif({ density: [[300, 1], [300, 1], 2] })), IMAGE, chunk("IEND")));
     expect(scan?.cleaned).toEqual(bytes(START, HEAD, chunk("eXIf", measuresOnly(1, 300)), IMAGE, chunk("IEND")));
+  });
+
+  it("garde la taille d'impression d'un scan, mais pas celle d'un appareil photo, qui trahirait sa marque", async () => {
+    const image = (...more: Uint8Array[]) => bytes(START, HEAD, ...more, IMAGE, chunk("IEND"));
+    const size = chunk("pHYs", bytes(u32(13_780), u32(13_780), 1));
+    expect((await read(image(size, chunk("eXIf", exif()))))?.cleaned).toEqual(image(size));
+    const camera = chunk("eXIf", exif({ shot: true, orientation: 6 }));
+    for (const first of [[size, camera], [camera, size]]) expect((await read(image(...first)))?.cleaned).toEqual(image(chunk("eXIf", sideOnly(6))));
+  });
+
+  it("coupe un morceau plus long qu'il ne peut l'être : les lecteurs sautent ce qui dépasse, et n'en disent rien", async () => {
+    const image = (type: string, content: Uint8Array) => bytes(START, HEAD, chunk(type, content), IMAGE, chunk("IEND"));
+    const sizes = { PLTE: 768, tRNS: 256, cHRM: 32, gAMA: 4, sBIT: 4, sRGB: 1, cICP: 4, mDCV: 24, cLLI: 8, bKGD: 6, hIST: 512, pHYs: 9, acTL: 8, fcTL: 26 };
+    for (const [type, size] of Object.entries(sizes)) {
+      const full = new Uint8Array(size).fill(7);
+      expect(await read(image(type, full)), type).toEqual({ clues: [], cleaned: image(type, full) });
+      expect(await read(image(type, bytes(full, "Camille"))), type).toEqual({ clues: ["other"], cleaned: image(type, full) });
+    }
+    // Le premier et le dernier, que toute image porte.
+    expect((await read(bytes(START, chunk("IHDR", "0123456789012Camille"), IMAGE, chunk("IEND", "Camille"))))?.cleaned).toEqual(bytes(START, HEAD, IMAGE, chunk("IEND")));
   });
 
   it("garde les couleurs d'un écran, sans son nom ni son numéro de série", async () => {
@@ -395,6 +422,12 @@ describe("photo WebP : ce qui se cache dans ses morceaux", () => {
     expect(found).toEqual({ clues: ["other"], cleaned: file(chunk("VP8X", bytes(said)), IMAGE) });
   });
 
+  it("ne garde du fond d'une suite d'images que ses six octets, et rien s'il est rangé dans l'une d'elles", async () => {
+    const frame = (...parts: Uint8Array[]) => chunk("ANMF", bytes("place et durée..", ...parts));
+    const found = await read(file(chunk("ANIM", bytes("fond!!", "Camille")), frame(chunk("ANIM", bytes("Camille")), IMAGE)));
+    expect(found).toEqual({ clues: ["other"], cleaned: file(chunk("ANIM", bytes("fond!!")), frame(IMAGE)) });
+  });
+
   it("se lit comme la lisent les navigateurs, quand elle annonce un octet de trop", async () => {
     // Le dernier octet, qui ne sert qu'à tomber juste, est compté sans être écrit.
     const short = file(IMAGE).subarray(0, -1);
@@ -419,7 +452,8 @@ describe("photo HEIC ou AVIF", () => {
     // Des notes vides, mais bien formées, à la place de celles de l'appareil ; des zéros à la place du reste.
     const cleared = [image, bytes(u32(0), left, new Uint8Array(details.length - 4 - left.length)), new Uint8Array(text.length)];
     const kept = clear ? cleared : contents;
-    const names = [item(1, "hvc1", clear ? "       " : "Camille"), item(2, "Exif"), item(3, "mime", "", "application/rdf+xml\0")];
+    const more = (words: string) => (clear ? "\0".repeat(words.length) : words);
+    const names = [item(1, "hvc1", clear ? "       " : "Camille", more("suite")), item(2, "Exif"), item(3, "mime", "", `application/rdf+xml\0${more("reste")}`)];
     const directory = (offsets: number[]) =>
       box(
         "meta",
@@ -474,6 +508,11 @@ describe("photo HEIC ou AVIF", () => {
     }
     // Des couleurs données par trois nombres, sans profil.
     expect((await read(heic({ colors: [box("colr", "nclx", "abcdefg")] })))?.cleaned).toEqual(heic({ colors: [box("colr", "nclx", "abcdefg")] }, true));
+  });
+
+  it("ne garde pas l'identifiant d'une propriété de fabricant, qui dirait lequel", async () => {
+    const found = await read(heic({ colors: [box("uuid", "0123456789abcdef", "réglages de Camille")] }));
+    expect(found?.cleaned).toEqual(heic({ colors: [box("uuid", new Uint8Array(16 + 19))] }, true));
   });
 
   it("n'est pas dite propre quand un recadrage n'a fait que cacher le reste de l'image", async () => {

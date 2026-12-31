@@ -39,8 +39,8 @@ const DRAWING = new Set(
 );
 /** Ce qui la décrit à quelqu'un : dates, légendes, réglages de prise de vue, position sur une carte, notes d'un fabricant. Et ce qui traîne dans une place libre. */
 const PERSONAL = names("crtt mdft udes altt taic itai mcrs mtxf tiep aebr afbr dobr fobr wbbr uuid free skip");
-/** Combien d'octets y restent, devant ceux qu'on efface : les quatre de la version, sauf pour ceux-ci. */
-const KEPT_IN: ReadonlyMap<string, number> = new Map([["uuid", 16], ["free", 0], ["skip", 0]]);
+/** Devant ce qu'on y efface, un numéro de version de quatre octets ; sauf dans celles-ci, où tout s'efface. */
+const UNVERSIONED = names("uuid free skip");
 /** Les couleurs, quand elles sont données par un profil ; il suit ces quatre lettres. */
 const PROFILES = names("prof rICC");
 /** Où commence, dans « hdlr », le nom de l'application qui a écrit le répertoire. */
@@ -48,6 +48,9 @@ const WRITER_AT = 24;
 /** Un encodeur arrondit la taille d'une image à celle de ses blocs, et cache l'arrondi ; certains la complètent d'abord jusqu'à 64 points. */
 const ROUNDING = 16;
 const SMALLEST = 64;
+
+/** Derrière le nom de ceux-ci, un autre texte dit de quel genre ils sont. */
+const TYPED = new Set(["mime", "uri "]);
 
 /** Le nom que porte une place libre, que tous les lecteurs sautent. */
 const FREE = new TextEncoder().encode("free");
@@ -162,8 +165,14 @@ class Directory {
     return this.numbersFrom(body + 4)(this.bytes[body] === 0 ? 2 : 4);
   }
 
-  /** Le numéro et le genre de chaque élément, et où se trouve le nom qu'on lui a donné. */
-  elements(): { readonly id: number; readonly type: string; readonly name: Range }[] {
+  /** Où finit le texte qui commence là : à son zéro, ou avec sa boîte. */
+  private endOfText(from: number, limit: number): number {
+    const end = this.bytes.indexOf(0, from);
+    return end < 0 ? limit : Math.min(end, limit);
+  }
+
+  /** Le numéro et le genre de chaque élément, où se trouve le nom qu'on lui a donné, et ce qui traîne derrière. */
+  elements(): { readonly id: number; readonly type: string; readonly name: Range; readonly rest: Range }[] {
     const { body, to } = this.box("iinf");
     return this.boxesIn(body + (this.bytes[body] === 0 ? 6 : 8), to).map((entry) => {
       const version = this.bytes[entry.body] ?? 0;
@@ -172,8 +181,9 @@ class Directory {
       // Avant la version 2, une entrée ne dit pas son genre ; protégée, son contenu est chiffré.
       if (version < 2 || read(2) !== 0) throw new UnreadablePhotoError();
       const from = entry.body + (version === 2 ? 12 : 14);
-      const end = this.bytes.indexOf(0, from);
-      return { id, type: lettersOf(this.bytes.subarray(from - 4, from)), name: { from, to: end < 0 ? entry.to : Math.min(end, entry.to) } };
+      const type = lettersOf(this.bytes.subarray(from - 4, from));
+      const named = this.endOfText(from, entry.to);
+      return { id, type, name: { from, to: named }, rest: { from: TYPED.has(type) ? this.endOfText(named + 1, entry.to) : named, to: entry.to } };
     });
   }
 
@@ -251,11 +261,11 @@ class Directory {
     for (const gap of this.inside.flatMap((zone) => gaps(zone, shelf.images))) out.set(blank(gap, shelf.notes), gap.from);
     const writer = this.box("hdlr");
     out.fill(0, writer.body + WRITER_AT, writer.to);
-    // Un nom devient des espaces : ce qui le suit ne bouge pas.
-    for (const { name } of this.elements()) out.fill(0x20, name.from, name.to);
+    // Un nom devient des espaces : ce qui dit le genre d'un texte, juste derrière, ne bouge pas.
+    for (const { name, rest } of this.elements()) out.fill(0x20, name.from, name.to).fill(0, rest.from, rest.to);
     for (const property of this.properties) {
       const profile = property.body + 4;
-      if (PERSONAL.has(property.type)) out.fill(0, property.body + (KEPT_IN.get(property.type) ?? 4), property.to);
+      if (PERSONAL.has(property.type)) out.fill(0, property.body + (UNVERSIONED.has(property.type) ? 0 : 4), property.to);
       else if (!DRAWING.has(property.type)) throw new UnreadablePhotoError();
       else if (property.type === "colr" && PROFILES.has(lettersOf(out.subarray(property.body, profile)))) out.set(cleanedProfile(out.slice(profile, property.to)), profile);
     }

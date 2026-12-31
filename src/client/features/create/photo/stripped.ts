@@ -28,6 +28,9 @@ export class Keeping implements Stripped {
   readonly clues = new Set<Clue>();
   orientation = 1;
   private readonly kept: Piece[] = [];
+  /** Les morceaux qui disent une taille d'impression, et de quoi les remplacer si c'est un appareil photo qui l'a choisie. */
+  private readonly sizes = new Map<number, Piece>();
+  private camera = false;
   /** Ce qu'on garde des notes de l'appareil reste à sa place parmi les autres morceaux. */
   private notes: { readonly index: number; readonly piece: Piece } | null = null;
   private noted = false;
@@ -41,12 +44,17 @@ export class Keeping implements Stripped {
     this.kept[index] = piece;
   }
 
+  keepSize(piece: Piece, otherwise: Piece): void {
+    this.sizes.set(this.keep(piece), otherwise);
+  }
+
   learn(clues: readonly Clue[]): void {
     for (const clue of clues) this.clues.add(clue);
   }
 
-  /** Des notes, le sens qu'elles disent, et ce qu'on en garde. Les premières comptent seules, même muettes : ce sont elles que suivent les navigateurs. */
-  note(orientation: number, piece: Piece | null): void {
+  /** Des notes, et ce qu'on en garde. Les premières comptent seules, même muettes : ce sont elles que suivent les navigateurs. */
+  note({ orientation, camera }: { readonly orientation: number; readonly camera: boolean }, piece: Piece | null): void {
+    this.camera ||= camera;
     if (this.noted) return;
     this.noted = true;
     this.orientation = orientation;
@@ -58,7 +66,8 @@ export class Keeping implements Stripped {
   }
 
   pieces(notes: boolean): readonly Piece[] {
-    return notes && this.notes !== null ? this.kept.toSpliced(this.notes.index, 0, this.notes.piece) : this.kept;
+    const kept = this.kept.map((piece, index) => (this.camera ? (this.sizes.get(index) ?? piece) : piece));
+    return notes && this.notes !== null ? kept.toSpliced(this.notes.index, 0, this.notes.piece) : kept;
   }
 }
 

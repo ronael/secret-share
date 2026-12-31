@@ -52,9 +52,11 @@ export interface Measures {
 
 export interface ExifFacts extends Measures {
   readonly clues: readonly Clue[];
+  /** Prise par un appareil photo : il met partout sa propre taille d'impression, qui n'y mesure rien et trahit sa marque. */
+  readonly camera: boolean;
 }
 
-const NOTHING: ExifFacts = { orientation: 1, density: null, adobeRgb: false, clues: [] };
+const NOTHING: ExifFacts = { orientation: 1, density: null, adobeRgb: false, clues: [], camera: false };
 
 export function readExif(content: Bytes): ExifFacts {
   const tiff = isExif(content) ? content.subarray(EXIF_PREFIX.length) : content;
@@ -96,8 +98,9 @@ export function readExif(content: Bytes): ExifFacts {
     return Math.round((u32(value) / u32(value + 4)) * (PER_INCH.get(unit === undefined ? INCH : u16(unit)) ?? 0));
   };
   const density = [perInch(ACROSS), perInch(DOWN)] as const;
-  // Un temps de pose ne vient que d'un appareil photo : ces nombres n'y mesurent rien, et trahissent sa marque.
-  const useful = !shot.has(EXPOSURE) && density.every((value) => value >= 1 && value <= 0xffff) && density.some((value) => value !== USUAL_DENSITY);
+  // Un temps de pose ne vient que de là : un scanner n'en a pas.
+  const camera = shot.has(EXPOSURE);
+  const useful = !camera && density.every((value) => value >= 1 && value <= 0xffff) && density.some((value) => value !== USUAL_DENSITY);
   const space = u16(shot.get(COLOR_SPACE) ?? view.byteLength);
   const rule = under(shot, RULE_DIRECTORY).get(RULE) ?? view.byteLength;
   return {
@@ -105,6 +108,7 @@ export function readExif(content: Bytes): ExifFacts {
     density: useful ? density : null,
     adobeRgb: space === ADOBE_SPACE || (space === UNCALIBRATED && lettersOf(tiff.subarray(rule, rule + ADOBE_RULE.length)) === ADOBE_RULE),
     clues,
+    camera,
   };
 }
 

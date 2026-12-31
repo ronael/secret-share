@@ -8,8 +8,8 @@ import { lettersOf, type PhotoFile, UnreadablePhotoError, WINDOW_BYTES } from ".
 import { cleanedProfile } from "./profile";
 import { cluesInText, Keeping, type Piece, rewritten, type Stripped } from "./stripped";
 
-/** L'image, sa transparence, et le fond d'une suite d'images. Tout autre morceau s'en va, même inconnu. */
-const DRAWING = new Set(["VP8 ", "VP8L", "ALPH", "ANIM"]);
+/** L'image et sa transparence. Tout autre morceau s'en va, même inconnu. */
+const DRAWING = new Set(["VP8 ", "VP8L", "ALPH"]);
 
 const START_BYTES = 12;
 const HEAD_BYTES = 8;
@@ -17,6 +17,8 @@ const HEAD_BYTES = 8;
 const FRAME_BYTES = 16;
 /** L'en-tête étendu : ce que contient le fichier, et la taille de l'image. */
 const EXTENDED_BYTES = 10;
+/** Pour une suite d'images : la couleur du fond, et combien de fois la rejouer. */
+const LOOP_BYTES = 6;
 
 /** Ce que l'en-tête étendu annonce : ce que note l'appareil, et ce qu'écrivent les applications. */
 const HAS_EXIF = 0x08;
@@ -81,6 +83,8 @@ export async function readWebp(photo: PhotoFile): Promise<Stripped> {
       extended = bytes;
     } else if (DRAWING.has(type)) {
       keeping.keep({ from, to });
+    } else if (type === "ANIM") {
+      keeping.keep(rewritten(from, bytes, chunk(type, content.slice(0, LOOP_BYTES))));
     } else if (type === "ANMF") {
       await keepFrame(photo, part, keeping);
     } else if (type === "ICCP") {
@@ -92,7 +96,7 @@ export async function readWebp(photo: PhotoFile): Promise<Stripped> {
       const facts = readExif(content);
       const left = notesLeft(facts);
       keeping.learn(facts.clues);
-      keeping.note(facts.orientation, left && rewritten(from, bytes, chunk(type, left)));
+      keeping.note(facts, left && rewritten(from, bytes, chunk(type, left)));
     } else {
       keeping.learn(cluesInText(content));
     }
