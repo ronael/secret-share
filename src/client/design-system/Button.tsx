@@ -193,7 +193,8 @@ export function ProgressButton({
           className={cn(
             "pointer-events-none absolute inset-0 grid place-items-center rounded-full bg-primary text-primary-foreground",
             "transition-[clip-path,opacity] duration-500 ease-out [clip-path:inset(0_calc((1_-_var(--progress))_*_100%)_0_0)]",
-            filling ? "opacity-100" : "opacity-0",
+            // Au repos, elle cache une roue d'attente que personne ne voit : elle ne tourne pas pour rien, comme dans `Swap`.
+            filling ? "opacity-100" : "opacity-0 [&_*]:[animation-play-state:paused]",
           )}
         >
           {busyFace}

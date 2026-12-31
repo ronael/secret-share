@@ -479,18 +479,22 @@ async function openComparison(browser, origin) {
   await questions.nth(few).waitFor();
 }
 
-/** Dans la page : dit si quelque chose y bouge, en la regardant une seconde après avoir attendu `delay` millisecondes. */
+/**
+ * Dans la page : dit si quelque chose y bouge, en la regardant une seconde après avoir attendu `delay` millisecondes.
+ * Une animation compte même invisible : elle garde un téléphone éveillé pour rien.
+ */
 async function movesAfter(delay) {
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   await wait(delay);
   const draw = () => [...document.querySelectorAll("canvas")].map((canvas) => canvas.toDataURL()).join();
+  const animated = () => document.getAnimations().some((animation) => animation.playState === "running");
   const before = draw();
   let changes = 0;
   const observer = new MutationObserver((records) => (changes += records.length));
   observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
   await wait(1000);
   observer.disconnect();
-  return changes > 0 || draw() !== before;
+  return changes > 0 || animated() || draw() !== before;
 }
 
 /**
