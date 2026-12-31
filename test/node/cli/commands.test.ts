@@ -139,7 +139,7 @@ describe("envoyer", () => {
     expect(terminal.shown).toBe("A file could not be read or written (UNKNOWN).");
   });
 
-  it("lit les fichiers l'un après l'autre : ouverts tous ensemble, des centaines dépasseraient ce que permet le système", async () => {
+  it("lit les fichiers l'un après l'autre, et les referme : ouverts tous ensemble, des centaines dépasseraient ce que permet le système", async () => {
     const paths = Array.from({ length: 20 }, (_, index) => join(folder, `${index}.txt`));
     for (const path of paths) writeFileSync(path, "a");
     let [reading, most] = [0, 0];
@@ -149,8 +149,11 @@ describe("envoyer", () => {
       most = Math.max(most, ++reading);
       return read(path).finally(() => reading--);
     };
+    const openFiles = () => readdirSync("/dev/fd").length;
+    const before = openFiles();
     expect((await type(["send", ...paths], { files })).exit).toBe(EXIT.done);
     expect(most).toBe(1);
+    expect(openFiles()).toBeLessThan(before + paths.length);
   });
 
   it("refuse des fichiers trop lourds, seuls ou ensemble, ou trop nombreux", async () => {

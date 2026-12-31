@@ -39,6 +39,8 @@ async function sendPath(path: string) {
 it("se refuse, et dit comment envoyer son contenu, au lieu de partir vide ou coupé", async () => {
   expect(await send("processor : 0", 0)).toEqual({ exit: 2, refused: true });
   expect(await send("performance", 4096)).toEqual({ exit: 2, refused: true });
+  // Coupé d'un seul octet.
+  expect(await send("contrat", 8)).toEqual({ exit: 2, refused: true });
   if (!existsSync("/proc/version")) return;
   announced.size = 0;
   expect(await sendPath("/proc/version")).toEqual({ exit: 2, refused: true });

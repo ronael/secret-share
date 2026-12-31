@@ -115,12 +115,14 @@ describe("demandes au serveur", () => {
   });
 
   it("rend l'erreur du serveur, et ne suit pas une redirection", async () => {
-    script = [answers({ error: "gone", reason: "opened" }, 410), (response) => void response.writeHead(502).end("<html>"), (response) => void response.writeHead(302, { Location: "/ailleurs" }).end()];
+    script = [answers({ error: "gone", reason: "opened" }, 410), (response) => void response.writeHead(502).end("<html>"), (response) => void response.writeHead(302, { Location: "/ailleurs" }).end(), answers({}, 300), answers({ error: "invalid-request" }, 400)];
     const server = connect();
     await expect(server.withdraw(id, "t")).rejects.toMatchObject({ code: "gone", reason: "opened" });
     await expect(server.withdraw(id, "t")).rejects.toMatchObject({ code: "unavailable" });
     await expect(server.withdraw(id, "t")).rejects.toMatchObject({ code: "session-expired" });
-    expect(asked).toHaveLength(3);
+    await expect(server.withdraw(id, "t")).rejects.toMatchObject({ code: "session-expired" });
+    await expect(server.withdraw(id, "t")).rejects.toMatchObject({ code: "invalid-request", status: 400 });
+    expect(asked).toHaveLength(5);
   });
 });
 
@@ -313,6 +315,9 @@ describe("connexion qui lâche", () => {
       expect(await command(args)).toMatchObject({ exit: 8, said: "Unexpected answer from the server (203). Check the address, or update readonce." });
       expect(await command(args)).toMatchObject({ exit: 8, said: "The server isn't responding. Check your connection, then try again." });
     }
+    // Reçue à la place d'un fichier, elle garde aussi son numéro, que l'outil dira.
+    script = [page];
+    await expect(network().askFile({ method: "GET", path: apiPaths.download }, 65_552)).rejects.toMatchObject({ code: "network", status: 200 });
   });
 
   it.each([
@@ -387,6 +392,8 @@ describe("connexion qui lâche", () => {
     setTimeout(() => stopping.abort(), 50);
     await expect(opening).rejects.toBeDefined();
     expect(asked).toHaveLength(1);
+    // Ni ne dit que le serveur ne répond plus : c'est la personne qui arrête.
+    expect(waits).toEqual([]);
 
     const again = new AbortController();
     const server = connect({ signal: again.signal, onWaiting: () => again.abort(), pauseMs: 60_000 });

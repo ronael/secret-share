@@ -3,7 +3,7 @@ import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { createServer as createWebServer } from "node:http";
+import { createServer as createWebServer, type ServerResponse } from "node:http";
 import { type AddressInfo, createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -217,6 +217,27 @@ describe("paquet de l'outil", () => {
     const listed = execFileSync("/bin/ps", ["-ww", "-o", "args=", "-p", running.map(({ pid }) => pid).join(",")], { encoding: "utf8" });
     expect(listed.trimEnd().split("\n").map((args) => args.trim())).toEqual(running.map(() => cliConfig.command));
   }, 300_000);
+
+  it("dit, pendant qu'il attend, si le serveur se tait ou si autre chose répond à sa place", async () => {
+    const secrets = service();
+    const page = (response: ServerResponse) => void response.writeHead(200, { "Content-Type": "text/html" }).end("<!doctype html>");
+    const before = [(response: ServerResponse) => void response.destroy(), page];
+    const web = createWebServer((request, response) => {
+      if (request.method === "HEAD") return void response.end();
+      const inTheWay = request.url === apiPaths.open ? before.shift() : undefined;
+      if (inTheWay === undefined) secrets.emit("request", request, response);
+      else inTheWay(response);
+    });
+    const env = { LANG: "en", [cliConfig.env.site]: await listening(web) };
+    const sending = promisify(execFile)(process.execPath, [tool, "send"], { env });
+    sending.child.stdin?.end("hunter2");
+    const { stdout, stderr } = await promisify(execFile)(process.execPath, [tool, "open", (await sending).stdout.trim()], { env });
+    expect(stdout.trim()).toBe("hunter2");
+    expect(stderr.split("\n").filter((line) => line.includes("Ctrl+C"))).toEqual([
+      "The server stopped responding. This will resume if it is back within 15\u00a0minutes (Ctrl+C to give up).",
+      "Something else is answering instead of the server, such as a Wi-Fi sign-in page or a filter. Sign in to that Wi-Fi in a browser, or switch networks. This will resume if the server answers within 15\u00a0minutes (Ctrl+C to give up).",
+    ]);
+  });
 
   it("n'écrit que le fichier demandé : rien dans le dossier de la personne, ni dans celui des fichiers temporaires", async () => {
     const folder = emptyFolder();

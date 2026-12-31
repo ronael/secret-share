@@ -718,8 +718,9 @@ describe("photo : le reste", () => {
     await expect(readPhoto(moved)).rejects.toThrow(FileChangedError);
   });
 
-  it("dit qu'elle a bougé, et non qu'on n'a pas su la nettoyer, même si c'est au dernier moment", async () => {
+  it("dit qu'elle a bougé, et non qu'on n'a pas su la nettoyer, même si c'est au dernier moment", async ({ onTestFinished }) => {
     const path = join(await mkdtemp(join(tmpdir(), "photo-")), "photo.jpg");
+    onTestFinished(() => rm(dirname(path), { recursive: true }));
     await writeFile(path, talkative());
     const whole = await openAsBlob(path);
     // Lue en entier, puis réunie sans ses notes : c'est alors seulement qu'on en demande les deux premiers octets, seuls.
@@ -728,7 +729,6 @@ describe("photo : le reste", () => {
       return whole.slice(start, end);
     };
     await expect(readPhoto(Object.defineProperty(photo(talkative()), "slice", { value: slice }))).rejects.toThrow(FileChangedError);
-    await rm(dirname(path), { recursive: true });
   });
 
   it("ne mêle pas deux contenus si elle est réenregistrée à l'instant où la page commence à la lire", async () => {
