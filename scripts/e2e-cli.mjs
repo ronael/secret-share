@@ -254,7 +254,9 @@ async function requested({ browser, origin, folder }) {
   await page.goto(link);
   await page.getByLabel(SCREEN.textLabel, { exact: true }).fill(key);
   await page.getByRole("button", { name: SCREEN.answer, exact: true }).click();
-  await page.getByRole("heading", { name: SCREEN.sent }).waitFor();
+  // L'outil ouvre la réponse dès qu'il la voit, parfois avant que la page demande où elle en est : elle dit alors « ouvert » d'emblée.
+  const [sent, opened] = [SCREEN.sent, SCREEN.wasOpened].map((name) => page.getByRole("heading", { name }));
+  await sent.or(opened).first().waitFor();
   const { stdout, stderr } = await endsWith(EXIT.done, "request", asking);
   check(stdout === `${path}\n`, `chemin rendu : ${stdout}`);
   check(!stderr.includes(key), "la clé s'affiche sur la sortie d'erreur");
