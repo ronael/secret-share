@@ -91,6 +91,39 @@ describe("paquet de l'outil", () => {
     expect(code).not.toContain("node_modules/");
   });
 
+  it("se charge même dans un Node trop ancien, pour pouvoir le dire", () => {
+    // Une fonction importée par son nom, et que ce Node n'a pas, arrête tout avant la première ligne, sans explication.
+    const imports = [...text(`cli/${FILE}`).matchAll(/^import [^;"]*\{([^}]*)\} from "node:([^"]+)";$/gm)];
+    const names = imports.flatMap(([, list = "", module]) => list.split(",").map((name) => `${module} ${name.trim().replace(/ as .*/, "")}`));
+    // Celles-ci existent toutes depuis Node 16. Une plus récente se prend dans son module : `util.parseArgs`.
+    expect([...new Set(names)].toSorted()).toEqual([
+      "crypto randomUUID",
+      "fs closeSync",
+      "fs constants",
+      "fs fstatSync",
+      "fs fsyncSync",
+      "fs openSync",
+      "fs writeFileSync",
+      "fs writeSync",
+      "fs/promises open",
+      "fs/promises rm",
+      "fs/promises stat",
+      "fs/promises writeFile",
+      "http request",
+      "https request",
+      "os homedir",
+      "path basename",
+      "path dirname",
+      "path join",
+      "stream addAbortSignal",
+      "stream/consumers text",
+      "string_decoder StringDecoder",
+      "timers/promises setTimeout",
+      "tty ReadStream",
+      "tty isatty",
+    ]);
+  });
+
   it("ne se construit pas si un paquet y entre", async () => {
     const copy = emptyFolder();
     const files = {

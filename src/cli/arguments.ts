@@ -2,7 +2,8 @@
  * La ligne de commande, découpée. Ce qui n'y est pas à sa place n'est pas répété : c'est peut-être
  * un secret, et les journaux gardent ce que dit un programme.
  */
-import { parseArgs } from "node:util";
+// Un Node trop ancien n'a pas `parseArgs` : importée par son nom, elle empêcherait l'outil de démarrer et de le dire.
+import util from "node:util";
 import { EXIT, Failure } from "./exit";
 import type { Messages } from "./messages/index";
 
@@ -27,7 +28,7 @@ export interface CommandLine {
   options: Options;
 }
 
-type Token = NonNullable<ReturnType<typeof parseArgs>["tokens"]>[number];
+type Token = NonNullable<ReturnType<typeof util.parseArgs>["tokens"]>[number];
 type OptionToken = Extract<Token, { kind: "option" }>;
 
 /** « -pmotdepasse » : d'autres outils prennent ainsi un mot de passe. Seul « -pe 1h » réunit ici deux options. */
@@ -59,7 +60,7 @@ function readOption({ name, rawName, value, inlineValue }: OptionToken, texts: M
 }
 
 export function parseCommandLine(typed: readonly string[], texts: Messages): CommandLine {
-  const { tokens } = parseArgs({ args: [...typed], options: OPTIONS, strict: false, allowPositionals: true, tokens: true });
+  const { tokens } = util.parseArgs({ args: [...typed], options: OPTIONS, strict: false, allowPositionals: true, tokens: true });
   const given = tokens.filter((token) => token.kind === "option");
   // Avant l'aide, que le « h » de « -phunter2 » demanderait.
   if (given.some(({ index }) => GLUED_PASSPHRASE.test(typed[index] ?? ""))) throw new Failure(EXIT.usage, texts.passphrase.inArgument);

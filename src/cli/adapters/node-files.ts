@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { constants, openAsBlob, type Stats } from "node:fs";
-import { type FileHandle, open, rm, stat, statfs, writeFile } from "node:fs/promises";
+// `openAsBlob` et `statfs` se prennent dans leur module : importées par leur nom, elles empêcheraient l'outil de démarrer
+// dans un Node qui ne les a pas, donc de dire qu'il en faut un plus récent.
+import fs, { constants, type Stats } from "node:fs";
+import disk, { type FileHandle, open, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { isatty } from "node:tty";
@@ -77,7 +79,7 @@ export class NodeFiles implements Files {
   }
 
   async read(path: string): Promise<File> {
-    return new File([await openAsBlob(path)], basename(path));
+    return new File([await fs.openAsBlob(path)], basename(path));
   }
 
   async noRoom(path: string, bytes: number): Promise<NoRoom | null> {
@@ -94,7 +96,7 @@ export class NodeFiles implements Files {
       if (FULL.has(code)) return "full";
       return NOTHING_THERE.has(code) ? "missing" : "protected";
     }
-    const { blocks, bavail, bsize } = await statfs(path);
+    const { blocks, bavail, bsize } = await disk.statfs(path);
     // Certains disques en réseau ne savent pas dire leur taille.
     return blocks > 0 && bavail * bsize < bytes ? "full" : null;
   }
