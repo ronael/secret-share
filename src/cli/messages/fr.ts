@@ -176,6 +176,7 @@ export function terminalFr(f: Format) {
       exposed: "D'autres comptes de cet ordinateur peuvent lire ce fichier, car son disque ne garde pas les droits. Déplacez-le dans votre dossier personnel, puis lancez chmod 600 sur ce fichier.",
       renamed: (original: string) => `Son nom d'origine\u00a0: «\u00a0${original}\u00a0».`,
       notSaved: (code: string) => `Impossible d'enregistrer le secret à cet endroit (${code}).`,
+      notPrinted: (code: string) => `Impossible d'écrire le secret sur la sortie standard (${code}).`,
       askFolder: "Dans quel dossier l'enregistrer\u00a0?",
       kept: (path: string) => `Le secret est bien enregistré dans «\u00a0${path}\u00a0».`,
       lost: "Le secret avait déjà été ouvert, et il est perdu. Demandez à la personne de vous le renvoyer.",

@@ -22,7 +22,9 @@ const ANSWER_MAX_BYTES = projectConfig.limits.jsonBodyMaxBytes;
 /** Pourquoi un secret, ou une demande, n'est plus là : ce que cet outil sait en dire. */
 const REASONS: ReadonlySet<unknown> = new Set([...GONE_REASONS, ...REQUEST_GONE_REASONS]);
 
-const RETRYABLE: ReadonlySet<ApiErrorCode> = new Set<ApiErrorCode>(["network", "unavailable", "throttled"]);
+/** Sans réponse, ou en panne : le serveur a pu faire ce qu'on lui demandait. Les autres erreurs disent qu'il ne l'a pas fait. */
+const UNANSWERED: ReadonlySet<ApiErrorCode> = new Set<ApiErrorCode>(["network", "unavailable"]);
+const RETRYABLE: ReadonlySet<ApiErrorCode> = new Set<ApiErrorCode>([...UNANSWERED, "throttled"]);
 
 export interface Demand {
   method: "GET" | "HEAD" | "POST" | "PUT";
@@ -79,23 +81,35 @@ export class Http {
     this.#options = options;
   }
 
-  /** Recommence une demande que le serveur peut recevoir deux fois sans dommage, si la réponse n'arrive pas. */
-  async insist<T>({ sends, until }: Patience, attempt: () => Promise<T>): Promise<T> {
-    const { signal, onWaiting, pauseMs = 1000 } = this.#options;
+  /**
+   * Recommence une demande que le serveur peut recevoir deux fois sans dommage, si la réponse n'arrive pas.
+   * Un refus ne vaut que pour l'essai refusé : sa `cause` est alors celui, avant lui, qui est resté sans réponse.
+   */
+  async insist<T>(patience: Patience, attempt: () => Promise<T>): Promise<T> {
+    let unanswered: ApiError | undefined;
     for (let tries = 1; ; tries++) {
       try {
         return await attempt();
       } catch (error) {
-        const code = error instanceof ApiError ? error.code : null;
-        if (signal.aborted || tries >= sends || code === null || !RETRYABLE.has(code)) throw error;
-        onWaiting(true);
-        // Cloudflare freine une connexion dix secondes d'un coup : inutile de revenir plus tôt.
-        const pause = pauseMs * (code === "throttled" ? 10 : 2 ** (tries - 1));
-        const back = await this.#answersAgain(Math.min(pause, RETRY_PAUSE_MS), until());
-        onWaiting(false);
-        if (!back) throw error;
+        if (!(error instanceof ApiError)) throw error;
+        if (UNANSWERED.has(error.code)) unanswered = error;
+        else error.cause = unanswered;
+        const again = tries < patience.sends && RETRYABLE.has(error.code);
+        if (!again || !(await this.#comesBack(patience, error.code, tries))) throw error;
       }
     }
+  }
+
+  /** Après cet essai raté, attend que le serveur réponde de nouveau ; faux s'il faut renoncer. */
+  async #comesBack({ until }: Patience, code: ApiErrorCode, tries: number): Promise<boolean> {
+    const { signal, onWaiting, pauseMs = 1000 } = this.#options;
+    if (signal.aborted) return false;
+    onWaiting(true);
+    // Cloudflare freine une connexion dix secondes d'un coup : inutile de revenir plus tôt.
+    const pause = pauseMs * (code === "throttled" ? 10 : 2 ** (tries - 1));
+    const back = await this.#answersAgain(Math.min(pause, RETRY_PAUSE_MS), until());
+    onWaiting(false);
+    return back;
   }
 
   async askJson<T>(demand: Demand): Promise<T> {

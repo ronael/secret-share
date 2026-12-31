@@ -292,11 +292,11 @@ export default [
     title: "Dit le fichier reçu avant de l'enregistrer, pour que le serveur l'efface plus tôt",
     breaks: "I47",
     file: "src/cli/commands/opening.ts",
-    before: `  const path = await save(destination, name, blob, tools);
+    before: `  const path = await put(destination, nameOr(safeFileName(header.name)), blob, () => terminal.result(blob), tools);
   // Pas avant : tant que le fichier n'est pas sur le disque, la copie du serveur peut encore servir.
   const erased = await secret.received();`,
     after: `  const erased = await secret.received();
-  const path = await save(destination, name, blob, tools);`,
+  const path = await put(destination, nameOr(safeFileName(header.name)), blob, () => terminal.result(blob), tools);`,
     caughtBy: "test/node/cli/commands.test.ts",
   },
   {
@@ -322,6 +322,22 @@ export default [
     before: "throw withFate(error, texts.open.lost, tools);",
     after: `terminal.say(withFate(error, texts.open.lost, tools).message);
         return false;`,
+    caughtBy: "test/node/cli/commands.test.ts",
+  },
+  {
+    title: "Dit que rien n'a été ouvert dès que Cloudflare refuse, même après un essai resté sans réponse, qui a pu ouvrir le secret",
+    breaks: "I47",
+    file: "src/cli/adapters/http.ts",
+    before: "        else error.cause = unanswered;\n",
+    after: "",
+    caughtBy: "test/node/cli/http.test.ts",
+  },
+  {
+    title: "Renonce à un secret ouvert que la sortie standard refuse, au lieu de demander où l'enregistrer",
+    breaks: "I47",
+    file: "src/cli/commands/opening.ts",
+    before: "    return save(await anotherPlace(error, tools.texts.open.notPrinted, tools), name, content, tools);\n",
+    after: "    throw error;\n",
     caughtBy: "test/node/cli/commands.test.ts",
   },
   {
@@ -370,8 +386,8 @@ export default [
     title: "Montre la fin de ce qui vient d'aller dans un fichier, pour que la personne vérifie",
     breaks: "I48",
     file: "src/cli/commands/opening.ts",
-    before: "content.size, tools);",
-    after: "content.size, tools);\n      terminal.note(`…${secret.text.slice(-4)}`);",
+    before: "content.size, destination, [], tools);",
+    after: "content.size, destination, [], tools);\n    terminal.note(`…${secret.text.slice(-4)}`);",
     caughtBy: "test/node/cli/requests.test.ts",
   },
   {

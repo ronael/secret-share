@@ -8,8 +8,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Http, type HttpOptions } from "../../../src/cli/adapters/http";
 import { HttpRequestServer } from "../../../src/cli/adapters/http-requests";
 import { HttpSecretServer } from "../../../src/cli/adapters/http-secrets";
+import { createSecret } from "../../../src/client/features/create/usecases/create-secret";
 import { cliConfig } from "../../../src/project/config";
 import { apiPaths, newReaderToken, newSecretId, SECRET_ID_HEADER } from "../../../src/shared/protocol";
+import { SITE, typeOn } from "../support/command-line";
+import { MemorySecretServer } from "../support/memory-server";
 
 interface Asked {
   method: string;
@@ -210,6 +213,29 @@ describe("connexion qui lâche", () => {
     expect(await connect().open(id, "jeton", newReaderToken())).toEqual({ kind: "text", ciphertext: "c" });
     script = [(response) => void response.writeHead(429).end("error code: 1027")];
     await expect(connect().open(id, "jeton", newReaderToken())).rejects.toMatchObject({ code: "quota" });
+  });
+
+  it("ne dit que rien n'a été ouvert, quand Cloudflare refuse, que si aucun essai n'est resté sans réponse", async () => {
+    const { link } = await createSecret(new MemorySecretServer(), { kind: "text", text: "a" }, { origin: SITE, archiveName: String, ttlSeconds: 3600, passphrase: null });
+    const waiting = answers({ state: "sealed", kind: "text", expiresAt: Date.now() + 3 * 86_400_000, size: null });
+    const blocked: Answer = (response) => void response.writeHead(403).end("Sorry, you have been blocked");
+    const quota: Answer = (response) => void response.writeHead(429).end("error code: 1027");
+    const open = async (...tries: Answer[]) => {
+      script = [waiting, ...tries];
+      return typeOn({ secrets: connect(), requests: new HttpRequestServer(network()) }, ["open", link]);
+    };
+    for (const refusal of [blocked, quota]) {
+      const atOnce = await open(refusal);
+      expect(atOnce.exit).toBe(9);
+      expect(atOnce.said).toMatch(/Nothing was opened|The secret is still there/);
+      expect(atOnce.said).not.toContain("may have been opened");
+      for (const lost of [cut, answers({ error: "unavailable" }, 503)]) {
+        const later = await open(lost, refusal);
+        expect(later.exit).toBe(9);
+        expect(later.said).toContain("The secret may have been opened. If the link no longer works, ask the person to send it to you again.");
+        expect(later.said).not.toMatch(/Nothing was opened|still there/);
+      }
+    }
   });
 
   it("ne recommence pas ce que le serveur refuse", async () => {

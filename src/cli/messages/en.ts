@@ -166,6 +166,7 @@ export function terminalEn(f: Format): TerminalMessages {
       exposed: "Other accounts on this computer can read this file, because its disk does not keep permissions. Move it to your home folder, then run chmod 600 on it.",
       renamed: (original) => `Its original name: "${original}".`,
       notSaved: (code) => `The secret could not be saved there (${code}).`,
+      notPrinted: (code) => `The secret could not be written to standard output (${code}).`,
       askFolder: "Which folder should it be saved in?",
       kept: (path) => `The secret was saved in "${path}".`,
       lost: "The secret had already been opened, and it is lost. Ask the person to send it to you again.",

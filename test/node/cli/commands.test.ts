@@ -618,11 +618,37 @@ describe("ouvrir un fichier", () => {
     expect(sync).toHaveBeenCalledBefore(received);
   });
 
-  it("le dit perdu, et non reçu, quand la sortie standard qui devait le prendre casse", async () => {
+  it("le dit perdu, et non reçu, quand la sortie standard qui devait le prendre casse et que personne n'est là", async () => {
     const received = vi.spyOn(server, "received");
     const { exit, said } = await type(["open", (await sendFile("reçu", "a.txt")).link, "-o", "-"], { closed: true });
-    expect({ exit, said }).toEqual({ exit: EXIT.file, said: `${texts.fileProblem("EPIPE")}\n${texts.open.lost}` });
+    expect({ exit, said }).toEqual({
+      exit: EXIT.file,
+      said: "The secret could not be written to standard output (EPIPE).\nThe secret had already been opened, and it is lost. Ask the person to send it to you again.",
+    });
     expect(received).not.toHaveBeenCalled();
+  });
+
+  it("demande où enregistrer ce que la sortie standard refuse, si quelqu'un est là : « open … | une commande qui n'existe pas »", async () => {
+    const { risky } = texts.site.open.file;
+    for (const { args, name, before } of [
+      { args: [(await send("reçu")).link], name: "secret.txt", before: "" },
+      { args: [(await sendFile("reçu", "a.txt")).link, "-o", "-"], name: "a.txt", before: "" },
+      // Ce qu'il faut savoir d'un fichier enregistré se dit là aussi.
+      { args: [(await sendFile("reçu", ".notes")).link, "-o", "-"], name: "notes", before: `Its original name: ".notes".\n` },
+      { args: [(await sendFile("reçu", "facture.command")).link, "-o", "-"], name: "facture.command", before: `${risky}\n` },
+    ]) {
+      const { exit, terminal, said } = await type(["open", ...args], { closed: true, answers: [folder] });
+      const path = join(folder, name);
+      expect(terminal.asked).toEqual(["The secret could not be written to standard output (EPIPE). Which folder should it be saved in?"]);
+      expect({ exit, said }).toEqual({ exit: 10, said: `${before}The secret was saved in "${path}".` });
+      expect(readFileSync(path, "utf8")).toBe("reçu");
+    }
+    for (const { ciphertext } of server.secrets.values()) expect(ciphertext).toHaveLength(0);
+  });
+
+  it("ne demande plus rien après Ctrl+C, qui ferme aussi le programme auquel la sortie était destinée", async () => {
+    const { exit, terminal } = await type(["open", (await send("reçu")).link], { closed: true, answers: [folder], signal: AbortSignal.abort() });
+    expect({ exit, asked: terminal.asked, saved: readdirSync(folder) }).toEqual({ exit: EXIT.interrupted, asked: [], saved: [] });
   });
 
   it("le garde sous un nom ordinaire quand le disque refuse celui d'origine, au lieu de le perdre", async () => {
