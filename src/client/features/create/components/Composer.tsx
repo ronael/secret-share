@@ -20,7 +20,7 @@ import { SwitchRow } from "../../../design-system/SwitchRow";
 import { TextArea } from "../../../design-system/TextArea";
 import { useFormat, useMessages } from "../../../i18n/context";
 import { createMessages } from "../messages";
-import { leavingFiles } from "../photo/leaving";
+import { leavingFiles, whatPhotosTell } from "../photo/leaving";
 import { namesFile, problemPlace } from "../problems";
 import type { CreateMode, CreatePhase, CreateState, CreateStore } from "../store";
 import { filesUsage, textUsage } from "../usage";
@@ -88,7 +88,7 @@ export function Composer({ handle, variant, store, state: latest, sealingText, o
   const leaving = useMemo(() => leavingFiles(files, photos, { cleaned: photosCleaned, watermark: watermarkOn ? "" : null }), [files, photos, photosCleaned, watermarkOn]);
   const message =
     phase.name === "editing" && problem !== null
-      ? t.problem(problem, { mode, bytes: filesUsage(leaving).bytes, fileName: phase.fileName ?? "", photos: photos.size })
+      ? t.problem(problem, { mode, bytes: filesUsage(leaving).bytes, fileName: phase.fileName ?? "", photos: whatPhotosTell(files, photos).photos })
       : null;
   const modes = [
     { value: "text", label: c.modes.text, icon: "text" },

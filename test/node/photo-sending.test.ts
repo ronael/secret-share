@@ -34,7 +34,7 @@ function pageWith(stampPhoto: StampPhoto = () => Promise.reject(new Error("aucun
   /** Choisit des fichiers, et attend que la page ait lu les photos. */
   const choose = async (...files: File[]) => {
     store.addFiles(files);
-    await vi.waitFor(() => expect(files.every((one) => store.get().photos.has(one) || one.type !== "image/jpeg")).toBe(true));
+    await vi.waitFor(() => expect(files.every((one) => store.get().photos.has(one))).toBe(true));
   };
   /** Envoie, puis ouvre le lien : ce que reçoit l'autre. */
   const received = async () => {
@@ -115,6 +115,25 @@ describe("photo envoyée : ce qu'elle dit sans le montrer", () => {
     expect(whatPhotosTell(other.get().files, other.get().photos)).toEqual({ photos: 1, telling: 1, others: 0, clues: new Set() });
   });
 
+  it("ne passe pas pour un autre fichier, qui partirait tel quel, tant que la page ne l'a pas lue", async () => {
+    const { store, choose } = pageWith();
+    const count = () => {
+      const { photos, others } = whatPhotosTell(store.get().files, store.get().photos);
+      return { photos, others };
+    };
+    await choose(file(JPEG.PLAIN, "permis.jpg"));
+    store.addFiles([holiday(), contract(), holiday()]);
+    expect(count()).toEqual({ photos: 1, others: 0 });
+    await vi.waitFor(() => expect(count()).toEqual({ photos: 3, others: 1 }));
+    // Déplacé depuis qu'on l'a choisi, un fichier ne partira pas : la page n'en dit rien ici.
+    const moved = Object.defineProperty(contract(), "slice", {
+      value: () => ({ arrayBuffer: () => Promise.reject(new DOMException("A requested file or directory could not be found", "NotFoundError")) }),
+    });
+    store.addFiles([moved]);
+    await choose(contract());
+    expect(count()).toEqual({ photos: 3, others: 2 });
+  });
+
   it("ne part pas quand on n'a pas su la nettoyer, et la page le dit dès qu'elle est choisie", async () => {
     const { server, store, choose, received } = pageWith();
     const odd = strange();
@@ -164,7 +183,7 @@ describe("photo envoyée : ce qu'elle dit sans le montrer", () => {
     }, () => Promise.reject(new Error("aucun filigrane demandé")));
     store.setMode("file");
     store.addFiles([holiday(), holiday(), contract()]);
-    await vi.waitFor(() => expect(store.get().photos.size).toBe(2));
+    await vi.waitFor(() => expect(store.get().photos.size).toBe(3));
     await store.submit();
     expect(store.get().phase).toEqual({ name: "editing", problem: "file-changed", fileName: "IMG (2).jpg" });
   });
@@ -186,6 +205,76 @@ describe("photo envoyée : ce qu'elle dit sans le montrer", () => {
     store.setPhotosCleaned(false);
     store.sendTextAsFile("secret.txt");
     expect(store.get().photosCleaned).toBe(true);
+  });
+
+  it("n'est pas lue avec un lot que la page refuse", async () => {
+    const { store, choose } = pageWith();
+    const { archiveMaxFiles } = projectConfig.limits;
+    const read = vi.fn<(start: number, end: number) => Blob>(() => new Blob([JPEG.PLAIN]));
+    const batch = Array.from({ length: archiveMaxFiles + 1 }, () => Object.defineProperty(holiday(), "slice", { value: read }));
+    store.addFiles(batch);
+    expect(store.get()).toMatchObject({ files: [], phase: { name: "editing", problem: "too-many-files" } });
+    await choose(holiday());
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("n'est lue, dans un lot trop lourd, que si cela peut encore servir", async () => {
+    // Des centaines de photos choisies d'un coup pèsent des gigaoctets, pour un envoi qui n'en prend que cent mégaoctets.
+    const heavy = Object.defineProperty(new File([new Uint8Array(256 * 1024)], "film.bin"), "size", { value: projectConfig.limits.fileMaxBytes - 10 });
+    const { store, received } = pageWith();
+    const last = holiday();
+    const read = vi.spyOn(last, "slice");
+    store.addFiles([heavy, file(JPEG.PLAIN, "recto.jpg"), file(JPEG.PLAIN, "verso.jpg"), last]);
+    await vi.waitFor(() => expect(store.get().photos.size).toBeGreaterThan(0));
+    // Le film et le recto, même sans rien de trop, dépassent déjà : le reste n'y changerait rien.
+    expect([...store.get().photos.keys()].map(({ name }) => name)).toEqual(["film.bin", "recto.jpg"]);
+    expect(read).not.toHaveBeenCalled();
+    expect(store.get().phase).toEqual({ name: "editing", problem: "files-too-large" });
+    // Dès que la place revient, la page lit celles qui restent.
+    store.removeFile(heavy);
+    await vi.waitFor(() => expect(store.get().photos.size).toBe(3));
+    expect(whatPhotosTell(store.get().files, store.get().photos)).toMatchObject({ photos: 3, telling: 1, others: 0 });
+    expect(readZip((await received()).content).map((one) => one.name)).toEqual(["recto.jpg", "verso.jpg", "IMG.jpg"]);
+    // Choisis en deux fois, ils pèsent autant.
+    const { store: other, choose } = pageWith();
+    await choose(heavy);
+    other.addFiles([file(JPEG.PLAIN, "recto.jpg"), file(JPEG.PLAIN, "verso.jpg")]);
+    await vi.waitFor(() => expect(other.get().photos.size).toBeGreaterThan(1));
+    expect([...other.get().photos.keys()].map(({ name }) => name)).toEqual(["film.bin", "recto.jpg"]);
+  });
+
+  it("ne fait pas relire depuis son début un gros document quand on la retire de la liste", async () => {
+    const { store, choose } = pageWith();
+    // Son début se lit tout de suite ; tout entier, il prend du temps.
+    let reads = 0;
+    const slice = (start: number, end: number) => (reads++ === 0 ? new Blob([new Uint8Array(end - start)]) : { arrayBuffer: () => new Promise(() => {}) });
+    const heavy = Object.defineProperty(new File([new Uint8Array(1024)], "plans.pdf"), "slice", { value: slice });
+    const photos = [holiday(), holiday(), holiday()];
+    await choose(heavy, ...photos);
+    await vi.waitFor(() => expect(reads).toBe(2));
+    for (const one of photos) store.removeFile(one);
+    // Une photo choisie ensuite est lue, elle : la page n'a pas cessé de lire.
+    await choose(holiday());
+    expect(reads).toBe(2);
+  });
+
+  it("se lit encore si c'est la vidéo des photos animées qui pèse trop : elle ne partira pas", async () => {
+    // La vidéo suit l'image, dans le même fichier.
+    const animated = (name: string) =>
+      Object.defineProperties(file(JPEG.PLAIN, name), {
+        size: { value: 0.6 * projectConfig.limits.fileMaxBytes },
+        slice: {
+          value: (start: number, end: number) => {
+            const part = new Uint8Array(end - start);
+            part.set(JPEG.PLAIN.subarray(start, end));
+            return new Blob([part]);
+          },
+        },
+      });
+    const { store, choose } = pageWith();
+    await choose(animated("recto.jpg"), animated("verso.jpg"), holiday());
+    expect(store.get().phase).toEqual({ name: "editing", problem: null });
+    expect(whatPhotosTell(store.get().files, store.get().photos)).toMatchObject({ photos: 3, telling: 3 });
   });
 
   it("n'efface pas un autre message en finissant de lire les photos", async () => {

@@ -687,7 +687,7 @@ async function* segments(photo: PhotoFile): AsyncGenerator<Segment> {
     title: "Oublier de dire au message combien de photos sont choisies",
     breaks: "I57",
     file: "src/client/features/create/components/Composer.tsx",
-    before: "photos: photos.size })",
+    before: "photos: whatPhotosTell(files, photos).photos })",
     after: "photos: 1 })",
     caughtBy: "e2e",
   },
