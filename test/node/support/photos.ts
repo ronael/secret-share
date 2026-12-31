@@ -44,16 +44,31 @@ export const JPEG = { START, TABLES, IMAGE, END, PLAIN: bytes(START, TABLES, IMA
 /** La même, avec tout ce qu'un téléphone y ajoute : où, quand, et lequel. */
 export const talkative = (parts?: Parameters<typeof exif>[0]) => bytes(START, segment(0xe1, bytes("Exif", 0, 0, exif(parts))), TABLES, IMAGE, END);
 
+/** Le profil sRGB que Chrome et Android joignent à leurs images, copié tel quel d'une image de Chrome. */
+export const SRGB = Uint8Array.from(
+  Buffer.from(
+    "AAAByAAAAAAEMAAAbW50clJHQiBYWVogB+AAAQABAAAAAAAAYWNzcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAPbWAAEAAAAA0y0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJZGVzYwAAAPAAAAAkclhZWgAAARQAAAAUZ1hZWgAAASgAAAAUYlhZWgAAATwAAAAUd3RwdAAAAVAAAAAUclRSQwAAAWQAAAAoZ1RSQwAAAWQAAAAoYlRSQwAAAWQAAAAoY3BydAAAAYwAAAA8bWx1YwAAAAAAAAABAAAADGVuVVMAAAAIAAAAHABzAFIARwBCWFlaIAAAAAAAAG+iAAA49QAAA5BYWVogAAAAAAAAYpkAALeFAAAY2lhZWiAAAAAAAAAkoAAAD4QAALbPWFlaIAAAAAAAAPbWAAEAAAAA0y1wYXJhAAAAAAAEAAAAAmZmAADypwAADVkAABPQAAAKWwAAAAAAAAAAbWx1YwAAAAAAAAABAAAADGVuVVMAAAAgAAAAHABHAG8AbwBnAGwAZQAgAEkAbgBjAC4AIAAyADAAMQA2",
+    "base64",
+  ),
+);
+
 /**
  * Un profil de couleurs, comme en joint un ordinateur à une capture : ce que valent ses couleurs, mais aussi le
- * nom de l'écran, son numéro de série, et la date du réglage. `clear` : ce qu'il doit en rester, chaque chose à sa place.
+ * nom de l'écran, son numéro de série, et la date du réglage. `recent` : son nom écrit dans la forme d'aujourd'hui.
+ * `clear` : ce qu'il doit en rester, chaque chose à sa place, avec pour seul texte ce nom-là.
  */
-export function profile({ name = "DELL U2720Q", device = true, clear = false } = {}): Uint8Array<ArrayBuffer> {
+export function profile({ name = "DELL U2720Q", device = true, recent = false, clear = null as string | null } = {}): Uint8Array<ArrayBuffer> {
   const zeros = (length: number) => new Uint8Array(length);
   /** Des octets qui ne servent pas aux couleurs : effacés, mais toujours là. */
-  const said = (...content: Parameters<typeof bytes>) => (clear ? zeros(bytes(...content).length) : bytes(...content));
+  const said = (...content: Parameters<typeof bytes>) => (clear === null ? bytes(...content) : zeros(bytes(...content).length));
+  const shown = clear ?? name;
+  const rest = name.length - shown.length;
+  const wide = (text: string) => [...latin1(text)].flatMap((letter) => [0, letter]);
+  const naming = recent
+    ? bytes("mluc", u32(0), u32(1), u32(12), "enUS", u32(shown.length * 2), u32(28), wide(shown), zeros(rest * 2))
+    : bytes("desc", u32(0), u32(shown.length + 1), shown, 0, zeros(rest + 78));
   const tags: (readonly [string, Uint8Array])[] = [
-    ["desc", bytes("desc", said(u32(0), u32(name.length + 1), name, 0, zeros(78)))],
+    ["desc", naming],
     ["cprt", bytes("text", said(u32(0), "Camille, 2026", 0))],
     ["rXYZ", bytes("XYZ ", u32(0), "le rouge....")],
     ...(device ? [["mmod", bytes("mmod", said(u32(0), "serie 0042"))] as const] : []),
@@ -64,7 +79,7 @@ export function profile({ name = "DELL U2720Q", device = true, clear = false } =
   const total = table + bytes(...tags.map(([, content]) => content)).length;
   return bytes(
     u32(total),
-    "appl",
+    said("appl"),
     u32(0x02100000),
     "mntrRGB XYZ ",
     said(u16(2026), u16(12), u16(24), u16(18), u16(42), u16(7)),

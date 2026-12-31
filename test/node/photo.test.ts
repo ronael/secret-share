@@ -9,7 +9,7 @@ import { undatedName } from "../../src/client/features/create/photo/undated-name
 import { readPhoto } from "../../src/client/features/create/photo/read-photo";
 import { isMarked, turnFor } from "../../src/client/features/create/photo/redraw";
 import { crc32 } from "../../src/client/features/create/zip";
-import { bytes, exif, JPEG, latin1, profile, segment, sideOnly, talkative, u16, u32, u32le } from "./support/photos";
+import { bytes, exif, JPEG, latin1, profile, segment, sideOnly, SRGB, talkative, u16, u32, u32le } from "./support/photos";
 
 const photo = (content: Uint8Array<ArrayBuffer>, name = "photo.jpg") => new File([content], name, { type: "image/jpeg" });
 const contentOf = async (blob: Blob | null) => (blob === null ? null : new Uint8Array(await blob.arrayBuffer()));
@@ -121,7 +121,7 @@ describe("photo JPEG", () => {
   });
 
   it("ne garde que ce qui dessine l'image : tout morceau inconnu s'en va", async () => {
-    const colors = segment(0xe2, bytes("ICC_PROFILE", 0, 1, 1, profile({ name: "Display P3", device: false })));
+    const colors = segment(0xe2, bytes("ICC_PROFILE", 0, 1, 1, SRGB));
     const adobe = segment(0xee, bytes("Adobe", 0, 100, 0, 0, 0, 0, 1));
     const found = await read(
       bytes(
@@ -156,20 +156,18 @@ describe("photo JPEG", () => {
 
   it("garde les couleurs d'un écran, sans son nom, son numéro de série ni ses dates", async () => {
     const part = (order: number, count: number, content: Uint8Array) => segment(0xe2, bytes("ICC_PROFILE", 0, order, count, content));
-    const [said, silent] = [profile(), profile({ clear: true })];
+    const [said, silent] = [profile(), profile({ clear: "ICC Profile" })];
     expect(await read(bytes(START, part(1, 1, said), TABLES, IMAGE, END))).toEqual({ clues: ["other"], cleaned: bytes(START, part(1, 1, silent), TABLES, IMAGE, END) });
     // Trop long pour un seul morceau, il est coupé n'importe où, parfois au milieu d'un nom.
     const cut = (content: Uint8Array) => bytes(part(1, 3, content.subarray(0, 50)), part(2, 3, content.subarray(50, 215)), part(3, 3, content.subarray(215)));
     expect((await read(bytes(START, cut(said), TABLES, IMAGE, END)))?.cleaned).toEqual(bytes(START, cut(silent), TABLES, IMAGE, END));
-    // Un nom que tout le monde partage ne dit rien de personne ; avec un numéro de série, si.
-    const shared = bytes(START, part(1, 1, profile({ name: "Display P3", device: false })), TABLES, IMAGE, END);
+    // Celui que tout le monde partage ne dit rien de personne. Sous le même nom, un autre dit le jour où il a été fait.
+    const shared = bytes(START, part(1, 1, SRGB), TABLES, IMAGE, END);
     expect(await read(shared)).toEqual({ clues: [], cleaned: shared });
-    expect((await read(bytes(START, part(1, 1, profile({ name: "Display P3" })), TABLES, IMAGE, END)))?.cleaned).toEqual(
-      bytes(START, part(1, 1, profile({ name: "Display P3", clear: true })), TABLES, IMAGE, END),
-    );
-    // Abîmé, aucun lecteur ne le suit : il n'en reste rien.
-    const broken = [bytes("trop court"), said.subarray(0, 180), bytes(said.subarray(0, 36), "????", said.subarray(40))];
-    for (const content of broken) expect((await read(bytes(START, part(1, 1, content), TABLES, IMAGE, END)))?.cleaned).toEqual(bytes(START, part(1, 1, new Uint8Array(content.length)), TABLES, IMAGE, END));
+    expect(await read(bytes(START, part(1, 1, profile({ name: "sRGB", device: false })), TABLES, IMAGE, END))).toEqual({
+      clues: ["other"],
+      cleaned: bytes(START, part(1, 1, profile({ name: "sRGB", device: false, clear: "sRGB" })), TABLES, IMAGE, END),
+    });
   });
 
   it("se lit comme la lisent les navigateurs, quand des octets traînent entre deux morceaux", async () => {
@@ -211,7 +209,7 @@ describe("photo PNG", () => {
   const IMAGE = bytes(chunk("IDAT", "pixels"), chunk("IDAT", "suite"));
   /** Un profil de couleurs y a un nom, puis il est compressé. */
   const colors = (name: string, content: Uint8Array) => chunk("iCCP", bytes(name, 0, 0, Uint8Array.from(deflateSync(content))));
-  const SHARED = colors("Display P3", profile({ name: "Display P3", device: false }));
+  const SHARED = colors("ICC Profile", SRGB);
   const PLAIN = bytes(START, HEAD, SHARED, IMAGE, chunk("IEND"));
 
   it("ne garde que ce qui dessine l'image, ni texte, ni date, ni ce qui suit la fin", async () => {
@@ -235,12 +233,31 @@ describe("photo PNG", () => {
     const named = "ICC Profile\0\0";
     expect(new TextDecoder("latin1").decode(kept.subarray(4, 8 + named.length))).toBe(`iCCP${named}`);
     const content = kept.subarray(8, -4);
-    expect(Uint8Array.from(inflateSync(content.subarray(named.length)))).toEqual(profile({ clear: true }));
+    expect(Uint8Array.from(inflateSync(content.subarray(named.length)))).toEqual(profile({ clear: "ICC Profile" }));
     // La longueur et la somme de contrôle sont celles du nouveau contenu ; le reste n'a pas bougé.
     expect(kept).toEqual(chunk("iCCP", content));
     expect(found?.cleaned).toEqual(bytes(START, HEAD, kept, IMAGE, chunk("IEND")));
-    // Un profil qui ne se décompresse pas ne sert à aucun lecteur : il s'en va.
-    expect((await read(bytes(START, HEAD, chunk("iCCP", bytes("Bureau de Camille", 0, 0, "abîmé")), IMAGE, chunk("IEND"))))?.cleaned).toEqual(bytes(START, HEAD, IMAGE, chunk("IEND")));
+  });
+
+  it("ne garde du profil qu'un nom neutre, même s'il n'y avait rien d'autre à en retirer", async () => {
+    const image = (name: string) => bytes(START, HEAD, colors(name, SRGB), IMAGE, chunk("IEND"));
+    expect(await read(image("Bureau de Camille"))).toEqual({ clues: ["other"], cleaned: image("ICC Profile") });
+    // Ceux qu'écrivent d'eux-mêmes Chrome, macOS, Photoshop ou la bibliothèque PNG.
+    for (const name of ["_", "icc", "ICCProfile", "ICC profile", "Photoshop ICC profile", "kCGColorSpaceDisplayP3", "sRGB IEC61966-2.1"]) {
+      expect(await read(image(name)), name).toEqual({ clues: [], cleaned: image(name) });
+    }
+  });
+
+  it("ne change pas les couleurs en silence : un profil qu'on ne sait pas relire, et la photo n'est pas dite propre", async () => {
+    const packed = Uint8Array.from(deflateSync(SRGB));
+    const broken = {
+      "un profil abîmé": bytes("Bureau de Camille", 0, 0, "abîmé"),
+      "un profil sans nom": bytes("abîmé"),
+      // Des lecteurs suivent ce profil sans regarder ce qui le suit.
+      "un profil et des octets derrière lui": bytes("icc", 0, 0, packed, "reste"),
+      "un profil démesuré": bytes("icc", 0, 0, Uint8Array.from(deflateSync(bytes(SRGB, new Uint8Array(4 * 1024 * 1024))))),
+    };
+    for (const [what, content] of Object.entries(broken)) expect(await read(bytes(START, HEAD, chunk("iCCP", content), IMAGE, chunk("IEND"))), what).toEqual({ clues: [], cleaned: null });
   });
 
   it("lit aussi ce qu'écrit une application de retouche", async () => {
@@ -258,7 +275,7 @@ describe("photo WebP", () => {
   const file = (...chunks: Uint8Array[]) => bytes("RIFF", u32le(4 + chunks.reduce((sum, { length }) => sum + length, 0)), "WEBP", ...chunks);
   /** L'en-tête dit ce que contient le fichier : 0x08 des informations, 0x04 un texte d'application, 0x20 des couleurs. */
   const head = (flags: number) => chunk("VP8X", bytes(flags, 0, 0, 0, 1, 2, 3, 4, 5, 6));
-  const COLORS = chunk("ICCP", profile({ name: "Display P3", device: false }));
+  const COLORS = chunk("ICCP", SRGB);
   const IMAGE = chunk("VP8 ", bytes("image"));
 
   it("perd ses informations, et l'en-tête ne les annonce plus", async () => {
@@ -280,7 +297,7 @@ describe("photo WebP : ce qui se cache dans ses morceaux", () => {
 
   it("garde les couleurs d'un écran, sans son nom ni son numéro de série", async () => {
     const found = await read(file(chunk("ICCP", profile()), IMAGE));
-    expect(found).toEqual({ clues: ["other"], cleaned: file(chunk("ICCP", profile({ clear: true })), IMAGE) });
+    expect(found).toEqual({ clues: ["other"], cleaned: file(chunk("ICCP", profile({ clear: "ICC Profile" })), IMAGE) });
   });
 
   it("ne garde de chaque image d'une suite que ce qui la dessine", async () => {
@@ -362,7 +379,7 @@ describe("photo HEIC ou AVIF", () => {
   it("garde les couleurs d'un écran, sans son nom ni son numéro de série", async () => {
     for (const kind of ["prof", "rICC"]) {
       const found = await read(heic({ colors: [box("colr", kind, profile())] }));
-      expect(found?.cleaned, kind).toEqual(heic({ colors: [box("colr", kind, profile({ clear: true }))] }, true));
+      expect(found?.cleaned, kind).toEqual(heic({ colors: [box("colr", kind, profile({ clear: "ICC Profile" }))] }, true));
     }
     // Des couleurs données par trois nombres, sans profil.
     expect((await read(heic({ colors: [box("colr", "nclx", "abcdefg")] })))?.cleaned).toEqual(heic({ colors: [box("colr", "nclx", "abcdefg")] }, true));

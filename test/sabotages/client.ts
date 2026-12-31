@@ -558,8 +558,34 @@ export default [
     title: "Laisser tel quel le profil de couleurs d'une capture, pour ne pas toucher aux couleurs",
     breaks: "I56",
     file: "src/client/features/create/photo/profile.ts",
-    before: "if (SHARED.has(nameOf(profile, tags)) && tags.every(({ name }) => COLORS.has(name) || DESCRIBING.has(name))) return profile;",
-    after: "return profile;",
+    before: "  if (isStandard(profile)) return profile;\n",
+    after: "  return profile;\n",
+    caughtBy: "test/node/photo-colors.test.ts",
+  },
+  {
+    title: "Se fier au nom d'un profil de couleurs pour le laisser entier, sans regarder si c'est vraiment lui",
+    breaks: "I56",
+    file: "src/client/features/create/photo/profile.ts",
+    before: "  if (isStandard(profile)) return profile;\n",
+    after: `  if (isStandard(profile) || (tagsOf(profile) ?? []).some(({ name, from, to }) => name === "desc" && SHARED.has(nameOf(profile.subarray(from, to))))) return profile;
+`,
+    caughtBy: "test/node/photo-colors.test.ts",
+  },
+  {
+    title: "Laisser à un profil le nom qu'un PNG lui donne, quand le profil lui-même ne dit rien",
+    breaks: "I56",
+    file: "src/client/features/create/photo/png.ts",
+    before: "if (cleaned === profile && (isSharedName(name) || TECHNICAL_NAME.test(name))) {",
+    after: "if (cleaned === profile) {",
+    caughtBy: "test/node/photo.test.ts",
+  },
+  {
+    title: "Retirer d'un PNG un profil de couleurs illisible, sans dire que ses couleurs vont changer",
+    breaks: "I57",
+    file: "src/client/features/create/photo/png.ts",
+    before: 'const profile = await through(packed, new DecompressionStream("deflate"));',
+    after: `const profile = await through(packed, new DecompressionStream("deflate")).catch(() => null);
+  if (profile === null) return;`,
     caughtBy: "test/node/photo.test.ts",
   },
   {

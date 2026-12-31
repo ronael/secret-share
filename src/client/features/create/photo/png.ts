@@ -6,7 +6,7 @@ import type { Bytes } from "../../../../crypto";
 import { crc32 } from "../zip";
 import { orientationOnly, readExif } from "./exif";
 import { lettersOf, type PhotoFile, startsWith, UnreadablePhotoError, WINDOW_BYTES } from "./photo-file";
-import { cleanedProfile } from "./profile";
+import { cleanedProfile, isSharedName, PROFILE_NAME } from "./profile";
 import { cluesInText, Keeping, type Piece, rewritten, type Stripped } from "./stripped";
 
 /** Huit octets : le premier n'est pas une lettre, puis « PNG » et deux fins de ligne, qu'un transfert abîmé changerait. */
@@ -17,8 +17,8 @@ export const isPng = (start: Bytes) => start[0] === 0x89 && startsWith(start.sub
 /** L'image, sa palette, ses couleurs, sa mesure, ses mouvements. Tout autre morceau s'en va, même inconnu. */
 const DRAWING = new Set("IHDR PLTE IDAT IEND tRNS cHRM gAMA sBIT sRGB cICP mDCV cLLI bKGD hIST pHYs acTL fcTL fdAT".split(" "));
 
-/** Le nom que portera un profil de couleurs nettoyé : le sien est parfois celui de l'écran. */
-const PROFILE_NAME = "ICC Profile";
+/** Le nom du profil de couleurs, quand ce n'est que celui que mettent d'eux-mêmes Chrome, macOS, Photoshop ou la bibliothèque PNG. */
+const TECHNICAL_NAME = /^(?:_|icc|(?:Photoshop )?ICC ?[Pp]rofile|kCGColorSpace[A-Z]\w+)$/;
 /** Un profil tient en quelques milliers d'octets. Bien plus long, décompressé, il remplirait la mémoire. */
 const PROFILE_MAX_BYTES = 4 * 1024 * 1024;
 
@@ -49,25 +49,21 @@ async function through(content: Bytes, stream: CompressionStream | Decompression
   return new Uint8Array(await new Blob(parts).arrayBuffer());
 }
 
-/** Le profil de couleurs, compressé derrière son nom. S'il ne se décompresse pas, il ne sert à aucun lecteur, et s'en va. */
+/** Le profil de couleurs, compressé derrière son nom. S'il ne se relit pas, la photo n'est pas dite propre : sans lui, ses couleurs changeraient peut-être. */
 async function keepColors(keeping: Keeping, piece: Piece, content: Bytes): Promise<void> {
-  let profile: Bytes;
-  try {
-    // Après le nom, un zéro, puis la façon de compresser : il n'y en a qu'une.
-    profile = await through(content.subarray(content.indexOf(0) + 2), new DecompressionStream("deflate"));
-  } catch {
-    return;
-  }
+  const zero = content.indexOf(0);
+  // Après le nom, un zéro, puis la façon de compresser : il n'y en a qu'une.
+  const packed = content.slice(zero + 2);
+  const name = lettersOf(content.subarray(0, Math.max(0, zero)));
+  const profile = await through(packed, new DecompressionStream("deflate"));
   const cleaned = cleanedProfile(profile);
-  if (cleaned === profile) {
+  if (cleaned === profile && (isSharedName(name) || TECHNICAL_NAME.test(name))) {
     keeping.keep(piece);
     return;
   }
-  const [named, packed] = [new TextEncoder().encode(`${PROFILE_NAME}\0\0`), await through(cleaned, new CompressionStream("deflate"))];
-  const colors = new Uint8Array(named.length + packed.length);
-  colors.set(named);
-  colors.set(packed, named.length);
-  keeping.keep(chunk("iCCP", colors));
+  const named = new TextEncoder().encode(`${PROFILE_NAME}\0\0`);
+  const colors = cleaned === profile ? packed : await through(cleaned, new CompressionStream("deflate"));
+  keeping.keep(chunk("iCCP", new Uint8Array(await new Blob([named, colors]).arrayBuffer())));
 }
 
 /** Un morceau qui ne dessine rien : ce qu'il dit, et le sens de l'image s'il le donne. */
