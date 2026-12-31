@@ -115,6 +115,44 @@ describe("envoyer", () => {
     for (const path of paths) expect(archive).toContain(Buffer.from(`contenu de ${path}`).toString("latin1"));
   });
 
+  it("nomme le fichier qu'elle n'a pas le droit de lire, avant que rien ne parte", async () => {
+    const [readable, forbidden] = [join(folder, "a.txt"), join(folder, "cle.pem")];
+    for (const path of [readable, forbidden]) writeFileSync(path, "a");
+    chmodSync(forbidden, 0o000);
+    const created = vi.spyOn(server, "startFile");
+    expect(await type(["send", readable, forbidden])).toMatchObject({ exit: EXIT.file, said: `"${forbidden}" could not be read (EACCES).` });
+    // Dans un dossier fermé, on ne sait même pas si c'est un fichier.
+    const closed = join(folder, "ferme");
+    mkdirSync(closed);
+    chmodSync(closed, 0o000);
+    const inside = join(closed, "cle.pem");
+    const refused = await type(["send", readable, inside]);
+    chmodSync(closed, 0o700);
+    expect(refused).toMatchObject({ exit: EXIT.file, said: `"${inside}" could not be read (EACCES).` });
+    expect(created).not.toHaveBeenCalled();
+  });
+
+  it("ne répète pas un nom que le système ne reconnaît pas : c'est peut-être un secret", async () => {
+    const files = Object.assign(new NodeFiles(), { kind: () => Promise.reject(Object.assign(new Error("inconnu"), { code: "UNKNOWN" })) });
+    const { exit, terminal } = await type(["send", "hunter2"], { files });
+    expect(exit).toBe(EXIT.file);
+    expect(terminal.shown).toBe("A file could not be read or written (UNKNOWN).");
+  });
+
+  it("lit les fichiers l'un après l'autre : ouverts tous ensemble, des centaines dépasseraient ce que permet le système", async () => {
+    const paths = Array.from({ length: 20 }, (_, index) => join(folder, `${index}.txt`));
+    for (const path of paths) writeFileSync(path, "a");
+    let [reading, most] = [0, 0];
+    const files = new NodeFiles();
+    const read = files.read.bind(files);
+    files.read = async (path) => {
+      most = Math.max(most, ++reading);
+      return read(path).finally(() => reading--);
+    };
+    expect((await type(["send", ...paths], { files })).exit).toBe(EXIT.done);
+    expect(most).toBe(1);
+  });
+
   it("refuse des fichiers trop lourds, seuls ou ensemble, ou trop nombreux", async () => {
     const path = join(folder, "a.txt");
     writeFileSync(path, "a");

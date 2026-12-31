@@ -103,6 +103,7 @@ export function terminalEn(f: Format): TerminalMessages {
       ifLink: `This is a link. ${command} open opens a secret, and ${command} answer answers a request.`,
       folder: (path) => `"${path}" is a folder. Make an archive of it first, or give the files it holds.`,
       notRegular: (path) => `"${path}" is not a regular file. Send its content through a pipe instead.`,
+      unreadable: (path, code) => `"${path}" could not be read (${code}).`,
       changed: (file) => `"${file}" changed while it was being sent, so nothing was sent. Start again.`,
       progress: (fraction) => `Sending: ${f.percent(fraction)}`,
       bundled: (archive, bytes) => `Your files go together, in "${archive}" (${f.size(bytes)}).`,

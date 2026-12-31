@@ -79,6 +79,8 @@ export class NodeFiles implements Files {
   }
 
   async read(path: string): Promise<File> {
+    // `openAsBlob` accepte un fichier qu'on n'a pas le droit de lire : on ne l'apprendrait qu'en route.
+    await (await open(path)).close();
     return new File([await fs.openAsBlob(path)], basename(path));
   }
 

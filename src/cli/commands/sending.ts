@@ -7,9 +7,13 @@ import { EXIT, Failure } from "../exit";
 import { looksLikeLink } from "../links";
 import type { SecretServer } from "../ports";
 import { creationRefused } from "../problems";
+import { systemCode } from "../system-code";
 import type { Tools } from "./command";
 
 const { archiveMaxFiles, textMaxBytes } = projectConfig.limits;
+
+/** Ces refus parlent d'un chemin qui existe. Pour les autres, le nom donné est peut-être un secret, et ne se répète pas. */
+const PATH_EXISTS: ReadonlySet<string> = new Set(["EACCES", "ELOOP", "EPERM"]);
 
 /**
  * `echo` et la plupart des commandes finissent leur réponse par un retour à la ligne, qui ne fait
@@ -48,7 +52,13 @@ async function filesToSend(paths: readonly string[], why: (name: string) => stri
     new Failure(EXIT.refused, texts.site.create.problem(problem, { mode: "file", bytes, fileName: "" }));
   if (paths.length > archiveMaxFiles) throw refuse("too-many-files", 0);
 
-  const kinds = await Promise.all(paths.map((path) => files.kind(path)));
+  const unreadable = (path: string, code: string) => new Failure(EXIT.file, texts.send.unreadable(path, code));
+  const kindOf = (path: string) =>
+    files.kind(path).catch((error: unknown) => {
+      const code = systemCode(error) ?? "";
+      throw PATH_EXISTS.has(code) ? unreadable(path, code) : error;
+    });
+  const kinds = await Promise.all(paths.map(kindOf));
   const unknown = kinds.indexOf("nothing");
   if (unknown >= 0) throw new Failure(EXIT.usage, `${texts.send.noFile(unknown + 1, paths.length)} ${why(paths[unknown] ?? "")}`);
   for (const [index, path] of paths.entries()) {
@@ -56,7 +66,14 @@ async function filesToSend(paths: readonly string[], why: (name: string) => stri
     if (kinds[index] === "other") throw new Failure(EXIT.usage, texts.send.notRegular(path));
   }
 
-  const chosen = await Promise.all(paths.map((path) => files.read(path)));
+  const read = (path: string) =>
+    files.read(path).catch((error: unknown) => {
+      const code = systemCode(error);
+      throw code === null ? error : unreadable(path, code);
+    });
+  // L'un après l'autre : ouverts tous ensemble, des centaines dépasseraient ce que permettent certains systèmes.
+  const chosen: File[] = [];
+  for (const path of paths) chosen.push(await read(path));
   const problem = tooHeavy(chosen);
   if (problem !== null) throw refuse(problem, filesUsage(chosen).bytes);
   return { kind: "files", files: chosen };

@@ -112,6 +112,7 @@ export function terminalFr(f: Format) {
       ifLink: `C'est un lien. ${command} open ouvre un secret, et ${command} answer répond à une demande.`,
       folder: (path: string) => `«\u00a0${path}\u00a0» est un dossier. Faites-en d'abord une archive, ou donnez les fichiers qu'il contient.`,
       notRegular: (path: string) => `«\u00a0${path}\u00a0» n'est pas un fichier ordinaire. Envoyez plutôt son contenu par un tube.`,
+      unreadable: (path: string, code: string) => `«\u00a0${path}\u00a0» ne peut pas être lu (${code}).`,
       changed: (file: string) => `«\u00a0${file}\u00a0» a changé pendant l'envoi, qui est annulé. Recommencez.`,
       progress: (fraction: number) => `Envoi\u00a0: ${f.percent(fraction)}`,
       bundled: (archive: string, bytes: number) => `Vos fichiers partent ensemble, dans «\u00a0${archive}\u00a0» (${f.size(bytes)}).`,

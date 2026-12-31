@@ -44,7 +44,7 @@ export type NoRoom = "missing" | "protected" | "foreign" | "shared" | "full";
 export interface Files {
   /** Ce qu'il y a à cet endroit ; « other » : un tube, un périphérique. */
   kind(path: string): Promise<"file" | "folder" | "other" | "nothing">;
-  /** Un fichier à envoyer, lu sur le disque au fur et à mesure. */
+  /** Un fichier à envoyer, lu sur le disque au fur et à mesure. Échoue tout de suite s'il ne se lit pas. */
   read(path: string): Promise<File>;
   /** Peut-on écrire `bytes` octets dans ce dossier ou ce tube, ou à la place de ce fichier ? Null si oui. */
   noRoom(path: string, bytes: number): Promise<NoRoom | null>;
