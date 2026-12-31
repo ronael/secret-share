@@ -349,6 +349,22 @@ export default [
     caughtBy: "test/node/cli/http.test.ts",
   },
   {
+    title: "Renonce à un secret ouvert dès qu'un filtre, ou la page de connexion d'un Wi-Fi, répond à la place du serveur",
+    breaks: "I47",
+    file: "src/cli/adapters/http.ts",
+    before: ' || (maybeDone && (error instanceof StrayAnswer || error.code === "quota"))',
+    after: "",
+    caughtBy: "test/node/cli/http.test.ts",
+  },
+  {
+    title: "Donne à déchiffrer tout ce qui arrive à la place d'un fichier : une page de connexion finit en secret abîmé",
+    breaks: "I47",
+    file: "src/cli/adapters/http.ts",
+    before: 'if (isEncryptedFile(response.headers["content-type"])) return atMost(maxBytes, response);',
+    after: "if (response.readable) return atMost(maxBytes, response);",
+    caughtBy: "test/node/cli/http.test.ts",
+  },
+  {
     title: "Renonce à un secret ouvert que la sortie standard refuse, au lieu de demander où l'enregistrer",
     breaks: "I47",
     file: "src/cli/commands/opening.ts",

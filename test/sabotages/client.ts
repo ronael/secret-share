@@ -344,6 +344,14 @@ export default [
     caughtBy: "test/node/client-flow.test.ts",
   },
   {
+    title: "Prendre pour le fichier la page de connexion d'un Wi-Fi, et le dire abîmé alors que le serveur le garde encore",
+    breaks: "I8",
+    file: "src/client/features/open/adapters/http-fetcher.ts",
+    before: 'if (response.body === null || !isEncryptedFile(response.headers.get("Content-Type")))',
+    after: "if (response.body === null)",
+    caughtBy: "test/node/http.test.ts",
+  },
+  {
     title: "Dire prêt un fichier sans relire ce que le navigateur en a gardé : il l'a pris sans rien signaler",
     breaks: "I8",
     file: "src/crypto/file.ts",

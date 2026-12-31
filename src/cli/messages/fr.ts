@@ -191,6 +191,8 @@ export function terminalFr(f: Format) {
       waiting: "Le serveur ne répond plus. La suite reprendra dès son retour (Ctrl+C pour abandonner).",
       waitingUpTo: (seconds: number) =>
         `Le serveur ne répond plus. La suite reprendra s'il revient d'ici ${f.duration(Math.ceil(seconds / 60) * 60)} (Ctrl+C pour abandonner).`,
+      waitingBehind: (seconds: number) =>
+        `Autre chose répond à la place du serveur, comme la page de connexion d'un Wi-Fi ou un filtre. Connectez-vous à ce Wi-Fi dans un navigateur, ou changez de réseau. La suite reprendra si le serveur répond d'ici ${f.duration(Math.ceil(seconds / 60) * 60)} (Ctrl+C pour abandonner).`,
       elsewhere: "Cette adresse renvoie vers une autre, ou demande de se connecter. Donnez l'adresse exacte de l'instance\u00a0; si la création y est réservée, passez par son site.",
       unexpected: (code: string) => `Réponse inattendue du serveur (${code}). Vérifiez l'adresse, ou mettez ${command} à jour.`,
     },

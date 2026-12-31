@@ -154,7 +154,7 @@ Du JSON sur HTTPS, à l'adresse même du site. Un corps en JSON demande `Content
 | `POST /api/new/file/complete` | aucun | 201 `{id, expiresAt}` |
 | `GET /api/status` | aucun | `{state: "sealed", kind, expiresAt, size}` ou `{state: "gone", reason?}` |
 | `POST /api/open` | `{token: openToken, readerToken}` | `{kind: "text", ciphertext}` ou `{kind: "file", size}` |
-| `GET /api/download` | aucun, avec `Authorization: Bearer <readerToken>` | le fichier chiffré |
+| `GET /api/download` | aucun, avec `Authorization: Bearer <readerToken>` | le fichier chiffré, en `application/octet-stream` |
 | `POST /api/received` | `{readerToken}` | `{erased}` |
 | `POST /api/withdraw` | `{followToken}` | `{state: "gone", reason?}` |
 | `POST /api/new/request` | `{ownerHash, answerHash, invitation, keyring}` | 201 `{id, expiresAt}` |

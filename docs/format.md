@@ -154,7 +154,7 @@ JSON over HTTPS, on the site's own address. A JSON body needs `Content-Type: app
 | `POST /api/new/file/complete` | none | 201 `{id, expiresAt}` |
 | `GET /api/status` | none | `{state: "sealed", kind, expiresAt, size}` or `{state: "gone", reason?}` |
 | `POST /api/open` | `{token: openToken, readerToken}` | `{kind: "text", ciphertext}` or `{kind: "file", size}` |
-| `GET /api/download` | none, with `Authorization: Bearer <readerToken>` | the encrypted file |
+| `GET /api/download` | none, with `Authorization: Bearer <readerToken>` | the encrypted file, as `application/octet-stream` |
 | `POST /api/received` | `{readerToken}` | `{erased}` |
 | `POST /api/withdraw` | `{followToken}` | `{state: "gone", reason?}` |
 | `POST /api/new/request` | `{ownerHash, answerHash, invitation, keyring}` | 201 `{id, expiresAt}` |

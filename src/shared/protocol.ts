@@ -40,6 +40,11 @@ export function isToken(value: unknown): value is string {
   return typeof value === "string" && TOKEN_PATTERN.test(value);
 }
 
+/** Un fichier chiffré arrive toujours sous ce type. Sous un autre, c'est la page d'un intermédiaire, et le serveur garde encore le fichier. */
+export function isEncryptedFile(contentType: string | null | undefined): boolean {
+  return /^application\/octet-stream\s*(?:;|$)/i.test(contentType ?? "");
+}
+
 export const apiPaths = {
   service: "/api/service",
   newText: "/api/new/text",

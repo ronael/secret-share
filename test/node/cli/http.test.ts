@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Http, type HttpOptions } from "../../../src/cli/adapters/http";
 import { HttpRequestServer } from "../../../src/cli/adapters/http-requests";
 import { HttpSecretServer } from "../../../src/cli/adapters/http-secrets";
+import { ApiError } from "../../../src/client/core/http";
 import { createSecret } from "../../../src/client/features/create/usecases/create-secret";
 import { cliConfig } from "../../../src/project/config";
 import { apiPaths, newReaderToken, newSecretId, SECRET_ID_HEADER } from "../../../src/shared/protocol";
@@ -27,12 +28,21 @@ const answers = (body: unknown, status = 200): Answer => (response) => {
 };
 const cut: Answer = (_, request) => request.socket.destroy();
 const silent: Answer = () => undefined;
+const FILE = { "Content-Type": "application/octet-stream" };
 /** Annonce tout le contenu, puis coupe la connexion après ces octets. */
 const cutAfter = (content: Uint8Array, bytes: number): Answer => (response) => {
-  response.writeHead(200, { "Content-Length": content.length });
+  response.writeHead(200, { ...FILE, "Content-Length": content.length });
   response.write(content.subarray(0, bytes), () => response.destroy());
 };
-const whole = (content: Uint8Array): Answer => (response) => void response.writeHead(200).end(content);
+const whole = (content: Uint8Array): Answer => (response) => void response.writeHead(200, FILE).end(content);
+/** Ce qu'un intermédiaire répond à la place du service : l'accueil d'un Wi-Fi, un filtre d'entreprise, en page, par un renvoi ou par un refus. */
+const WEB_PAGE = { "Content-Type": "text/html" };
+const page: Answer = (response) => void response.writeHead(200, WEB_PAGE).end("\n<!doctype html><title>Bienvenue</title>");
+const signIn: Answer = (response) => void response.writeHead(302, { Location: "https://portail.exemple/" }).end();
+const filtered: Answer = (response) => void response.writeHead(403, WEB_PAGE).end("<html>Accès refusé</html>");
+const missing: Answer = (response) => void response.writeHead(404, WEB_PAGE).end("<html>Introuvable</html>");
+/** Cloudflare, quand les requêtes du jour sont épuisées. */
+const quota: Answer = (response) => void response.writeHead(429).end("error code: 1027");
 /** De quoi ne pas prendre une machine occupée pour un serveur qui se tait. */
 const PATIENT = { silenceMs: 30_000 };
 /** Une réponse de cette taille : JSON ne tient pas compte des espaces de la fin. */
@@ -208,7 +218,11 @@ describe("connexion qui lâche", () => {
     expect(paths().filter((path) => path !== PROBE)).toHaveLength(3);
   });
 
-  it("dit combien de temps il attend le retour du serveur : une minute pour un envoi, un quart d'heure pour un secret déjà ouvert", async () => {
+  it("dit combien de temps il attend le retour du serveur : une minute pour un envoi, un quart d'heure pour un secret déjà ouvert", async ({ onTestFinished }) => {
+    // L'horloge avance d'un millième chaque fois qu'on la lit : la minute ne doit pas en devenir deux.
+    let now = Date.UTC(2026, 11, 24, 12);
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now++);
+    onTestFinished(() => void clock.mockRestore());
     const told: (number | null)[] = [];
     const server = connect({ onWaiting: (seconds) => told.push(seconds) });
     script = [cut, answers({}), cut, answers(created), cut, answers({ kind: "text", ciphertext: "c" })];
@@ -223,15 +237,53 @@ describe("connexion qui lâche", () => {
   it("laisse passer un frein de Cloudflare, sans perdre un secret déjà ouvert", async () => {
     script = [(response) => void response.writeHead(429).end("error code: 1015"), answers({ kind: "text", ciphertext: "c" })];
     expect(await connect().open(id, "jeton", newReaderToken())).toEqual({ kind: "text", ciphertext: "c" });
-    script = [(response) => void response.writeHead(429).end("error code: 1027")];
+    script = [quota];
     await expect(connect().open(id, "jeton", newReaderToken())).rejects.toMatchObject({ code: "quota" });
   });
 
-  it("ne dit que rien n'a été ouvert, quand Cloudflare refuse, que si aucun essai n'est resté sans réponse", async () => {
+  it("attend minuit UTC, où les requêtes du jour reviennent, si le serveur garde encore le secret ouvert à cette heure-là", async ({ onTestFinished }) => {
+    const midnight = Date.UTC(2026, 11, 25);
+    onTestFinished(() => void vi.useRealTimers());
+    for (const [now, received] of [[midnight - 899_000, true], [midnight - 900_000, false]] as const) {
+      vi.useFakeTimers({ toFake: ["Date"], now });
+      asked = [];
+      script = [cut, quota, quota, answers({ kind: "text", ciphertext: "c" })];
+      const opening = connect().open(id, "jeton", newReaderToken()).catch((error: unknown) => error);
+      expect(await opening).toMatchObject(received ? { kind: "text", ciphertext: "c" } : { code: "quota" });
+      expect(asked.filter(({ path }) => path === apiPaths.open)).toHaveLength(received ? 4 : 2);
+    }
+  });
+
+  it("dit que c'est autre chose qui répond, et quoi faire, plutôt que d'accuser le serveur", async () => {
+    const told: [number | null, boolean][] = [];
+    script = [page, signIn, filtered, cut, answers({ kind: "text", ciphertext: "c" })];
+    await connect({ onWaiting: (seconds, stray) => told.push([seconds === null ? null : 900, stray]) }).open(id, "jeton", newReaderToken());
+    expect(told.map(([seconds, stray]) => `${seconds === null ? "reprend" : "attend"} ${stray ? "autre chose" : "le serveur"}`)).toEqual([
+      "attend autre chose",
+      "reprend autre chose",
+      "attend autre chose",
+      "reprend autre chose",
+      "attend autre chose",
+      "reprend autre chose",
+      "attend le serveur",
+      "reprend le serveur",
+    ]);
+    expect(texts.server.waitingBehind(841)).toBe(
+      "Something else is answering instead of the server, such as a Wi-Fi sign-in page or a filter. Sign in to that Wi-Fi in a browser, or switch networks. This will resume if the server answers within 15\u00a0minutes (Ctrl+C to give up).",
+    );
+  });
+
+  it("ne dit que rien n'a été ouvert, quand Cloudflare refuse, que si aucun essai n'est resté sans réponse", async ({ onTestFinished }) => {
     const { link } = await createSecret(new MemorySecretServer(), { kind: "text", text: "a" }, { origin: SITE, archiveName: String, ttlSeconds: 3600, passphrase: null });
-    const waiting = answers({ state: "sealed", kind: "text", expiresAt: Date.now() + 3 * 86_400_000, size: null });
+    const waiting = answers({ state: "sealed", kind: "text", expiresAt: Date.UTC(2026, 11, 27, 12), size: null });
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 11, 24, 12) });
+    onTestFinished(() => void vi.useRealTimers());
     const blocked: Answer = (response) => void response.writeHead(403).end("Sorry, you have been blocked");
-    const quota: Answer = (response) => void response.writeHead(429).end("error code: 1027");
+    /** Le même refus, à la seconde où le serveur ne garde plus le secret : ce n'est plus la peine d'insister. */
+    const tooLate = (refusal: Answer): Answer => (response, request) => {
+      vi.setSystemTime(Date.now() + 900_000);
+      refusal(response, request);
+    };
     const open = async (...tries: Answer[]) => {
       script = [waiting, ...tries];
       return typeOn({ secrets: connect(), requests: new HttpRequestServer(network()) }, ["open", link]);
@@ -242,7 +294,7 @@ describe("connexion qui lâche", () => {
       expect(atOnce.said).toMatch(/Nothing was opened|The secret is still there/);
       expect(atOnce.said).not.toContain("may have been opened");
       for (const lost of [cut, answers({ error: "unavailable" }, 503)]) {
-        const later = await open(lost, refusal);
+        const later = await open(lost, tooLate(refusal));
         expect(later.exit).toBe(9);
         expect(later.said).toContain("The secret may have been opened. If the link no longer works, ask the person to send it to you again.");
         expect(later.said).not.toMatch(/Nothing was opened|still there/);
@@ -251,7 +303,6 @@ describe("connexion qui lâche", () => {
   });
 
   it("n'accuse pas la connexion quand une page web répond à la place du service", async () => {
-    const page: Answer = (response) => void response.writeHead(200, { "Content-Type": "text/html" }).end("\n<!doctype html><title>Bienvenue</title>");
     const cutShort: Answer = (response) => void response.writeHead(200).end('{"state":"sea');
     const elsewhere: Answer = (response) => void response.writeHead(203).end("null");
     const command = (args: string[]) => typeOn({ secrets: connect(), requests: new HttpRequestServer(network()) }, args, { piped: "a" });
@@ -264,10 +315,31 @@ describe("connexion qui lâche", () => {
     }
   });
 
-  it("redemande un secret ouvert même si une page web répond d'abord : le portail d'un réseau, par exemple", async () => {
-    const page: Answer = (response) => void response.writeHead(200).end("<html>Identifiez-vous</html>");
-    script = [cut, page, answers({ kind: "text", ciphertext: "c" })];
+  it.each([
+    ["une page web", page],
+    ["un renvoi vers une page de connexion", signIn],
+    ["un refus", filtered],
+    ["une page introuvable", missing],
+  ])("ne perd pas un secret ouvert quand un intermédiaire répond à la place du service par %s", async (_, inTheWay) => {
+    // La réponse à l'ouverture s'est perdue : le secret est peut-être ouvert, à ce seul programme.
+    script = [cut, inTheWay, inTheWay, answers({ kind: "text", ciphertext: "c" })];
     expect(await connect().open(id, "jeton", newReaderToken())).toEqual({ kind: "text", ciphertext: "c" });
+    // Un fichier qu'on télécharge est ouvert à coup sûr, dès le premier essai.
+    const content = new Uint8Array(65_552).fill(7);
+    script = [inTheWay, inTheWay, whole(content)];
+    const received: Uint8Array[] = [];
+    await connect().download(id, "lecteur", content.length, async (chunk) => void received.push(chunk));
+    expect(Buffer.compare(Buffer.concat(received), Buffer.from(content))).toBe(0);
+    expect(asked.filter(({ path }) => path === apiPaths.download)).toHaveLength(3);
+  });
+
+  it("n'insiste pas quand un intermédiaire refuse avant que rien ne soit ouvert", async () => {
+    for (const inTheWay of [signIn, filtered, missing]) {
+      asked = [];
+      script = [inTheWay, answers({ kind: "text", ciphertext: "c" })];
+      await expect(connect().open(id, "jeton", newReaderToken())).rejects.toBeInstanceOf(ApiError);
+      expect(asked).toHaveLength(1);
+    }
   });
 
   it("ne recommence pas ce que le serveur refuse", async () => {

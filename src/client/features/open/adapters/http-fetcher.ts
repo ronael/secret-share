@@ -1,6 +1,7 @@
 import { ApiError, postJson, send, sendForJson } from "../../../core/http";
 import {
   apiPaths,
+  isEncryptedFile,
   type OpenRequest,
   type OpenResponse,
   type ReceivedRequest,
@@ -31,7 +32,8 @@ export class HttpSecretFetcher implements SecretFetcher {
       method: "GET",
       headers: { ...secretHeader(id), Authorization: `Bearer ${readerToken}` },
     });
-    if (response.body === null) throw new ApiError("network", response.status);
+    // La page de connexion d'un Wi-Fi, ou d'un filtre : le fichier, lui, attend toujours sur le serveur.
+    if (response.body === null || !isEncryptedFile(response.headers.get("Content-Type"))) throw new ApiError("network", response.status);
     const reader = response.body.getReader();
     let received = 0;
     try {
