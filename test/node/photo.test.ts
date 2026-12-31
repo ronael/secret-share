@@ -34,9 +34,11 @@ async function read(content: Uint8Array<ArrayBuffer>) {
 
 describe("photo : ce qui en est une", () => {
   it("se reconnaît à ses premiers octets, jamais à son nom ni à son type", async () => {
-    for (const other of [bytes("%PDF-1.7 "), bytes("GIF89a", 0, 0, 0, 0, 0, 0), bytes("PK", 3, 4, "0123456789"), bytes(u32(24), "ftypisom", u32(0), "isommp42"), bytes("RIFF", u32le(4), "WAVE"), bytes(0xff), bytes()]) {
+    for (const other of [bytes("%PDF-1.7 "), bytes("GIF89a", 0, 0, 0, 0, 0, 0), bytes("PK", 3, 4, "0123456789"), bytes(u32(24), "ftypisom", u32(0), "isommp42"), bytes("RIFF", u32le(4), "WAVE"), bytes(0x89, "PDF"), bytes(0xff), bytes()]) {
       expect(await readPhoto(photo(other)), String.fromCharCode(...other)).toBeNull();
     }
+    // Une vidéo n'est pas une photo parce que ces quatre lettres se lisent plus loin.
+    expect(await readPhoto(photo(bytes(box("ftyp", "isom", u32(0), "mp42"), box("free", "mif1"))))).toBeNull();
   });
 
   it("n'est pas une vidéo faite d'images mises bout à bout : on n'en garderait que la première", async () => {
@@ -56,6 +58,19 @@ describe("photo : l'image à redessiner", () => {
     // « RIFF », une longueur, « WEBP » : la plus longue des signatures.
     expect(start?.value?.length).toBeGreaterThanOrEqual(12);
     expect(await contentOf(reading?.image ?? null)).toEqual(JPEG.PLAIN);
+  });
+
+  it("ne dit plus son sens : le navigateur la tournerait, puis la page une seconde fois", async () => {
+    const reading = await readPhoto(photo(bytes(JPEG.START, segment(0xe1, bytes("Exif", 0, 0, exif({ orientation: 6 }))), JPEG.PLAIN.subarray(JPEG.START.length))));
+    expect(reading?.orientation).toBe(6);
+    expect(await contentOf(reading?.image ?? null)).toEqual(JPEG.PLAIN);
+  });
+
+  it("est le fichier lui-même quand on n'a pas su le lire : le navigateur, qui en voit les notes, la tourne seul", async () => {
+    const strange = photo(bytes(JPEG.START, 0xff, "n'importe quoi"));
+    const reading = await readPhoto(strange);
+    expect(reading?.image).toBe(strange);
+    expect(reading?.orientation).toBe(1);
   });
 
   it("se remet droite, quel que soit le sens où l'appareil l'a rangée", () => {
@@ -106,6 +121,8 @@ describe("photo JPEG", () => {
 
   it("ne change rien à une photo qui ne dit rien de plus que son image", async () => {
     expect(await read(PLAIN)).toEqual({ clues: [], cleaned: PLAIN });
+    // Sans notes, elle est déjà droite.
+    expect((await readPhoto(photo(PLAIN)))?.orientation).toBe(1);
   });
 
   it("perd le lieu, la date et l'appareil, sans qu'un octet de l'image change", async () => {
@@ -118,6 +135,15 @@ describe("photo JPEG", () => {
     expect(await clues({ place: false })).toEqual(["date", "device", "other"]);
     expect(await clues({ date: false, device: false })).toEqual(["other", "place"]);
     expect(await clues({ place: false, date: false, device: false })).toEqual(["other"]);
+    // Un seul de ces numéros suffit, où que l'appareil le range : dans ses notes, dans celles de la prise de vue, ou près du lieu.
+    const directory = (tag: number, value: number, count = 1) => bytes(u16(count), u16(tag), u16(4), u32(1), u32(value), u32(0));
+    const said = async (notes: Uint8Array) => (await read(bytes(START, segment(0xe1, bytes("Exif", 0, 0, "MM", 0, 42, u32(8), notes)), IMAGE, END)))?.clues;
+    const alone = (tag: number, under?: number) => said(under === undefined ? directory(tag, 1) : bytes(directory(under, 26), directory(tag, 1)));
+    for (const [tag, under] of [[0x0132], [0x9003, 0x8769], [0x9004, 0x8769], [0x001d, 0x8825]] as const) expect(await alone(tag, under), String(tag)).toEqual(["date", "other"]);
+    for (const [tag, under] of [[0x010f], [0x0110], [0xa431, 0x8769], [0xa434, 0x8769]] as const) expect(await alone(tag, under), String(tag)).toEqual(["device", "other"]);
+    for (const tag of [0x0002, 0x0004]) expect(await alone(tag, 0x8825), String(tag)).toEqual(["other", "place"]);
+    // Ce que le répertoire ne compte pas n'est pas à lui.
+    expect(await said(directory(0x0110, 1, 0))).toEqual(["other"]);
   });
 
   it("garde le sens de l'image, et lui seul : sans lui, elle arriverait couchée", async () => {
@@ -134,7 +160,13 @@ describe("photo JPEG", () => {
       expect((await read(bytes(START, segment(0xe1, bytes("Exif", 0, last, exif({ orientation: 6 }))), TABLES, IMAGE, END)))?.cleaned).toEqual(bytes(START, side, TABLES, IMAGE, END));
     }
     // Une valeur qui n'existe pas ne se recopie pas : elle ne dit aucun sens.
-    expect((await read(bytes(START, segment(0xe1, bytes("Exif", 0, 0, exif({ orientation: 77 }))), TABLES, IMAGE, END)))?.cleaned).toEqual(PLAIN);
+    for (const orientation of [0, 9, 77]) expect((await read(bytes(START, notes(orientation), TABLES, IMAGE, END)))?.cleaned, String(orientation)).toEqual(PLAIN);
+    // Des notes mal commencées ne se lisent pas : elles s'en vont, et ne changent rien au reste.
+    const size = segment(0xe0, bytes("JFIF", 0, 1, 1, 1, u16(300), u16(300), 0, 0));
+    for (const start of [bytes("Exif", 1, 0, "MM", 0, 42), bytes("Exif", 0, 0, "MM", 0, 43), bytes("Exif", 0, 0, "NN", 0, 42)]) {
+      const wrong = segment(0xe1, bytes(start, exif({ orientation: 6 }).subarray(4)));
+      expect((await read(bytes(START, size, wrong, TABLES, IMAGE, END)))?.cleaned, String(start)).toEqual(bytes(START, size, TABLES, IMAGE, END));
+    }
   });
 
   it("garde la taille d'impression d'un scan, que macOS n'écrit en entier que dans ces notes", async () => {
@@ -166,6 +198,12 @@ describe("photo JPEG", () => {
       [[[300, 1], [90_000, 1], 2], PLAIN],
     ];
     for (const [density, expected] of sizes) expect(await kept({ density }), String(density)).toEqual(expected);
+    // Ou illisibles : rangées au-delà de la fin, ou écrites autrement que par une fraction. La largeur est la troisième entrée.
+    for (const [distance, value] of [[8, 1], [3, 4]] as const) {
+      const wrong = exif({ density: [[300, 1], [300, 1], 2] });
+      wrong[8 + 2 + 2 * 12 + distance] = value;
+      expect((await read(bytes(START, segment(0xe1, bytes("Exif", 0, 0, wrong)), TABLES, IMAGE, END)))?.cleaned, String(distance)).toEqual(PLAIN);
+    }
     // Avec un temps de pose, c'est un appareil photo : ce nombre ne mesure rien, mais trahit sa marque.
     expect(await kept({ density: [[350, 1], [350, 1], 2], shot: true })).toEqual(PLAIN);
     // L'en-tête le répète souvent. Il y devient celui des téléphones, que l'en-tête soit devant ces notes ou derrière.
@@ -217,6 +255,15 @@ describe("photo JPEG", () => {
     expect(found?.clues).toEqual(["date", "device", "other", "place"]);
     // La vignette de l'en-tête montre parfois l'image d'avant le recadrage : il n'en reste que la mesure. Derrière l'image, son nombre de lignes, et rien de plus.
     expect(found?.cleaned).toEqual(bytes(START, segment(0xe0, bytes("JFIF", 0, 1, 2, 1, 0, 72, 0, 72, 0, 0)), colors, adobe, TABLES, IMAGE, segment(0xdc, bytes(u16(480))), END));
+    // Ce qui porte le nom d'un morceau utile sans en être un s'en va aussi.
+    for (const [marker, content] of [[0xc8, "Camille"], [0xf0, "Camille"], [0xe0, "JFIF"], [0xee, "Camille, 2026"], [0xee, "Adobe 2026"], [0xfe, ""]] as const) {
+      expect(await read(bytes(START, segment(marker, content), TABLES, IMAGE, END)), `${marker} ${content}`).toEqual({ clues: ["other"], cleaned: PLAIN });
+    }
+    // Les tables et les mesures les plus rares restent.
+    for (const marker of [0xc1, 0xcf, 0xdb, 0xdd, 0xdf]) {
+      const rare = bytes(START, segment(marker, "rare"), TABLES, IMAGE, END);
+      expect(await read(rare), String(marker)).toEqual({ clues: [], cleaned: rare });
+    }
   });
 
   it("perd ce qui suit la fin de l'image : la vidéo d'une photo animée, qu'elle annonce, ou ce qu'un recadrage a laissé", async () => {
@@ -225,6 +272,9 @@ describe("photo JPEG", () => {
       const found = await read(bytes(PLAIN, new Uint8Array(before), u32(24), "ftypmp42 trois secondes de film"));
       expect(found, String(before)).toEqual({ clues: ["other", "video"], cleaned: PLAIN });
     }
+    // Les mêmes lettres, par hasard au milieu de l'image, n'annoncent aucun film.
+    const chance = bytes(START, TABLES, segment(0xda, "balayage"), "ftyp", END);
+    expect(await read(chance)).toEqual({ clues: [], cleaned: chance });
   });
 
   it("garde les couleurs d'un écran, sans son nom, son numéro de série ni ses dates", async () => {
@@ -234,6 +284,9 @@ describe("photo JPEG", () => {
     // Trop long pour un seul morceau, il est coupé n'importe où, parfois au milieu d'un nom.
     const cut = (content: Uint8Array) => bytes(part(1, 3, content.subarray(0, 50)), part(2, 3, content.subarray(50, 215)), part(3, 3, content.subarray(215)));
     expect((await read(bytes(START, cut(said), TABLES, IMAGE, END)))?.cleaned).toEqual(bytes(START, cut(silent), TABLES, IMAGE, END));
+    // Chaque morceau dit son rang : rangés dans le désordre, ils font le même profil.
+    const mixed = (content: Uint8Array) => bytes(part(2, 3, content.subarray(50, 215)), part(3, 3, content.subarray(215)), part(1, 3, content.subarray(0, 50)));
+    expect((await read(bytes(START, mixed(said), TABLES, IMAGE, END)))?.cleaned).toEqual(bytes(START, mixed(silent), TABLES, IMAGE, END));
     // Celui que tout le monde partage ne dit rien de personne. Sous le même nom, un autre dit le jour où il a été fait.
     const shared = bytes(START, part(1, 1, SRGB), TABLES, IMAGE, END);
     expect(await read(shared)).toEqual({ clues: [], cleaned: shared });
@@ -270,7 +323,9 @@ describe("photo JPEG", () => {
   });
 
   it("ne prétend pas avoir nettoyé une photo qu'elle n'a pas su lire", async () => {
-    for (const broken of [bytes(START, 0xff, "n'importe quoi"), bytes(START, END, "rien avant la fin"), bytes(START, 0xff, 0xe1, u16(9000), "coupé"), bytes(START, 0xff, 0xe1, u16(1), "x")]) {
+    // Un morceau compte les deux octets de sa longueur : elle ne peut pas être plus petite.
+    const tiny = bytes(START, 0xff, 0xe1, u16(1), TABLES, IMAGE, END);
+    for (const broken of [bytes(START, 0xff, "n'importe quoi"), bytes(START, END, "rien avant la fin"), bytes(START, 0xff, 0xe1, u16(9000), "coupé"), tiny]) {
       expect(await read(broken)).toEqual({ clues: [], cleaned: null });
     }
   });
@@ -365,7 +420,7 @@ describe("photo PNG", () => {
   });
 
   it("ne prétend pas avoir nettoyé une image coupée", async () => {
-    expect(await read(bytes(START, HEAD, IMAGE.subarray(0, 12)))).toEqual({ clues: [], cleaned: null });
+    for (const cut of [bytes(START, HEAD, IMAGE.subarray(0, 12)), PLAIN.slice(0, -1)]) expect(await read(cut), String(cut.length)).toEqual({ clues: [], cleaned: null });
   });
 
   it("ne retire pas un morceau qu'elle ne connaît pas, s'il se dit indispensable à l'image", async () => {
@@ -443,16 +498,21 @@ describe("photo HEIC ou AVIF", () => {
   /** Ce que lit un répertoire, puis le nom de l'application qui l'a écrit. */
   const handler = (name: string | Uint8Array) => box("hdlr", u32(0), u32(0), "pict", new Uint8Array(12), name);
 
-  /** Une image et ce que l'appareil y a joint, à la suite, dans le répertoire (`inside`) ou dans une boîte à eux (`behind`) ; le répertoire dit où commence chacun. */
-  function heic({ inside = false, behind = false, middle = [] as Uint8Array[], last = [] as Uint8Array[], colors = [] as Uint8Array[], size = [4, 3] as readonly [number, number], ties = [] as Uint8Array[], source = [] as Uint8Array[], notes = {} as Parameters<typeof exif>[0], left = sideOnly(1) } = {}, clear = false) {
+  /**
+   * Une image et ce que l'appareil y a joint, à la suite, dans le répertoire (`inside`) ou dans une boîte à eux (`behind`) ;
+   * le répertoire dit où commence chacun. `first` : dans la toute première forme de cette liste d'adresses, sans mode.
+   */
+  function heic({ inside = false, behind = false, middle = [] as Uint8Array[], last = [] as Uint8Array[], colors = [] as Uint8Array[], size = [4, 3] as readonly [number, number], ties = [] as Uint8Array[], source = [] as Uint8Array[], notes = exif(), left = sideOnly(1), first = false } = {}, clear = false) {
     const image = bytes("les pixels de l'image");
-    const details = bytes(u32(0), exif(notes));
-    const text = bytes('<x tiff:Model="Neuf"/>');
+    const details = bytes(u32(0), notes);
+    const text = bytes('<x tiff:Model="Neuf" xmp:CreatorTool="Retouche"/>');
     const contents = [image, details, text];
     // Des notes vides, mais bien formées, à la place de celles de l'appareil ; des zéros à la place du reste.
     const cleared = [image, bytes(u32(0), left, new Uint8Array(details.length - 4 - left.length)), new Uint8Array(text.length)];
     const kept = clear ? cleared : contents;
     const more = (words: string) => (clear ? "\0".repeat(words.length) : words);
+    /** 1 : l'adresse compte depuis « idat », dans ce répertoire. */
+    const mode = (index: number) => u16(inside && index > 0 ? 1 : 0);
     const names = [item(1, "hvc1", clear ? "       " : "Camille", more("suite")), item(2, "Exif"), item(3, "mime", "", `application/rdf+xml\0${more("reste")}`)];
     const directory = (offsets: number[]) =>
       box(
@@ -463,8 +523,8 @@ describe("photo HEIC ou AVIF", () => {
         box("pitm", u32(0), u16(1)),
         box("iinf", u32(0), u16(names.length), ...names),
         box("iprp", box("ipco", ...colors, box("ispe", u32(0), u32(size[0]), u32(size[1])), box("udes", u32(0), clear ? new Uint8Array(9) : "légende\0\0"), box("free", clear ? new Uint8Array(5) : "reste")), ...ties),
-        // Des adresses et des longueurs sur quatre octets ; le mode 1 compte depuis « idat », dans ce répertoire.
-        box("iloc", 1, 0, 0, 0, 0x44, 0x00, u16(contents.length), ...contents.map((content, index) => bytes(u16(index + 1), u16(inside && index > 0 ? 1 : 0), u16(0), u16(1), u32(offsets[index] ?? 0), u32(content.length)))),
+        // Des adresses et des longueurs sur quatre octets.
+        box("iloc", first ? 0 : 1, 0, 0, 0, 0x44, 0x00, u16(contents.length), ...contents.map((content, index) => bytes(u16(index + 1), first ? [] : mode(index), u16(0), u16(1), u32(offsets[index] ?? 0), u32(content.length)))),
         ...(inside ? [box("idat", ...kept.slice(1))] : []),
       );
     const data = FTYP.length + directory([0, 0, 0]).length + bytes(...middle).length + 8;
@@ -476,29 +536,89 @@ describe("photo HEIC ou AVIF", () => {
 
   it("voit ses informations effacées sur place, sans que l'image bouge", async () => {
     // Rangées derrière l'image, elles gardent leur place aussi : des lecteurs refusent un fichier qui n'a plus ce qu'il annonce.
-    for (const where of [{}, { inside: true }, { behind: true }]) {
+    for (const where of [{}, { inside: true }, { behind: true }, { first: true }]) {
       const found = await read(heic(where));
       expect(found?.clues, JSON.stringify(where)).toEqual(["date", "device", "other", "place"]);
       expect(found?.cleaned, JSON.stringify(where)).toEqual(heic(where, true));
     }
+    // Quand les notes de l'appareil se taisent, le texte d'une application parle encore.
+    expect((await read(heic({ notes: exif({ place: false, date: false, device: false }) })))?.clues).toEqual(["device", "other"]);
+    // Des notes qui ne disent que le sens de l'image ont tout juste la place des nôtres.
+    expect((await read(heic({ notes: sideOnly(6) })))?.cleaned).toEqual(heic({ notes: sideOnly(6) }, true));
+  });
+
+  /**
+   * La même photo, dans les formes les plus larges de la norme : des numéros sur quatre octets, des longueurs et des
+   * adresses sur huit, comptées depuis un point commun. Son répertoire est derrière elle, et son image en deux morceaux,
+   * rangés à l'envers, avec les notes entre les deux.
+   */
+  function large(clear = false) {
+    const long = (type: string, ...content: Parameters<typeof bytes>) => {
+      const body = bytes(...content);
+      return bytes(u32(1), type, u32(0), u32(body.length + 16), body);
+    };
+    const u64 = (value: number) => [...u32(0), ...u32(value)];
+    const start = box("ftyp", "mp42", u32(0), "isomheic");
+    const [top, bottom, notes] = [bytes("le haut de l'image"), bytes("puis le bas"), bytes(u32(6), "Exif", 0, 0, exif())];
+    const named = (id: number, type: string) => box("infe", 3, 0, 0, 0, u32(id), u16(0), type, clear ? "       " : "Camille", 0);
+    /** Un morceau : son rang, à quelle distance du début des données il commence, et sa longueur. */
+    const extent = (rank: number, distance: number, { length }: Uint8Array) => bytes(u32(rank), u64(distance), u64(length));
+    const place = (id: number, ...extents: Uint8Array[]) => bytes(u32(id), u16(0), u16(0), u64(start.length + 16), u16(extents.length), ...extents);
+    return bytes(
+      start,
+      long("mdat", bottom, clear ? bytes(u32(0), sideOnly(1), new Uint8Array(notes.length - 30)) : notes, top),
+      long(
+        "meta",
+        u32(0),
+        handler(clear ? new Uint8Array(9) : "Retouche\0"),
+        box("pitm", 1, 0, 0, 0, u32(1)),
+        box("iinf", 1, 0, 0, 0, u32(2), named(1, "hvc1"), named(2, "Exif")),
+        box("iloc", 2, 0, 0, 0, 0x88, 0x84, u32(2), place(1, extent(1, bottom.length + notes.length, top), extent(2, 0, bottom)), place(2, extent(1, bottom.length, notes))),
+        long("iprp", box("ipco", box("ispe", u32(0), u32(4), u32(3))), box("ipma", 1, 0, 0, 1, u32(1), u32(1), 1, u16(0x8001))),
+      ),
+    );
+  }
+
+  it("se lit aussi dans les formes les plus larges, que presque personne n'écrit", async () => {
+    expect(await read(large())).toEqual({ clues: ["date", "device", "other", "place"], cleaned: large(true) });
+  });
+
+  it("suit un répertoire rangé loin derrière l'image, mais n'en lit pas un démesuré", async () => {
+    const zeros = new Uint8Array(9 * 1024 * 1024);
+    const whole = large();
+    const startOf = (type: string) => new TextDecoder("latin1").decode(whole).indexOf(type) - 4;
+    /** Le même fichier, où cette boîte s'annonce plus longue de tous ces zéros. */
+    const longer = (type: string) => {
+      const file = whole.slice();
+      const view = new DataView(file.buffer, startOf(type) + 12);
+      view.setUint32(0, view.getUint32(0) + zeros.length);
+      return file;
+    };
+    const [far, directory] = [longer("mdat"), startOf("meta")];
+    expect((await readPhoto(new File([far.slice(0, directory), zeros, far.slice(directory)], "loin.heic")))?.cleaned?.size).toBe(whole.length + zeros.length);
+    const free = bytes(u32(zeros.length), "free");
+    expect(await readPhoto(new File([longer("meta"), free, zeros.slice(free.length)], "long.heic"))).toMatchObject({ cleaned: null, hidesPart: false });
   });
 
   it("garde sa taille d'impression, à la place des notes", async () => {
     for (const inside of [false, true]) {
-      const scan = { inside, notes: { density: [[300, 1], [300, 1], 2] as const }, left: measuresOnly(1, 300) };
+      const scan = { inside, notes: exif({ density: [[300, 1], [300, 1], 2] }), left: measuresOnly(1, 300) };
       expect((await read(heic(scan)))?.cleaned, String(inside)).toEqual(heic(scan, true));
     }
     // Le sens de l'image, lui, y est une propriété : celui des notes ne sert à aucun lecteur.
-    const turned = { notes: { orientation: 6, density: [[600, 1], [600, 1], 2] as const }, left: measuresOnly(1, 600) };
+    const turned = { notes: exif({ orientation: 6, density: [[600, 1], [600, 1], 2] }), left: measuresOnly(1, 600) };
     expect((await read(heic(turned)))?.cleaned).toEqual(heic(turned, true));
+    expect((await readPhoto(photo(heic(turned))))?.orientation).toBe(1);
   });
 
   it("perd aussi la vidéo d'une photo animée, et ce que la page ne connaît pas", async () => {
     const moving = await read(heic({ last: [box("mpvd", "trois secondes de film")] }));
     expect(moving).toEqual({ clues: ["date", "device", "other", "place", "video"], cleaned: heic({}, true) });
     // Au milieu du fichier, la place reste, vide : tout ce qui suit garde son adresse.
-    const found = await read(heic({ middle: [box("uuid", "origine")] }));
-    expect(found?.cleaned).toEqual(heic({ middle: [box("free", new Uint8Array(7))] }, true));
+    for (const length of [7, 300_000]) {
+      const found = await read(heic({ middle: [box("uuid", new Uint8Array(length).fill(7))] }));
+      expect(found?.cleaned, String(length)).toEqual(heic({ middle: [box("free", new Uint8Array(length))] }, true));
+    }
   });
 
   it("garde les couleurs d'un écran, sans son nom ni son numéro de série", async () => {
@@ -522,10 +642,11 @@ describe("photo HEIC ou AVIF", () => {
       colors: [box("clap", ...[width, 1, height, 1, 0, 1, 0, 1].map(u32))],
       ties: [[box("ipma", u32(0), u32(1), u16(1), 2, 0x81, 2)], [box("ipma", 0, 0, 0, 1, u32(1), u16(1), 2, u16(0x8001), u16(2))], [box("ipma", 1, 0, 0, 0, u32(1), u32(1), 2, 0x81, 2)]][tie] ?? [],
     });
-    for (const tie of [0, 1, 2]) expect(await read(heic(framed([96, 64], 48, 32, tie))), String(tie)).toEqual({ clues: [], cleaned: null });
-    for (const [width, height] of [[4000, 2984], [3984, 3000]] as const) expect(await read(heic(framed([4000, 3000], width, height)))).toEqual({ clues: [], cleaned: null });
+    const hidden = { cleaned: null, hidesPart: true };
+    for (const tie of [0, 1, 2]) expect(await readPhoto(photo(heic(framed([96, 64], 48, 32, tie)))), String(tie)).toMatchObject(hidden);
+    for (const [width, height] of [[4000, 2984], [3984, 3000]] as const) expect(await readPhoto(photo(heic(framed([4000, 3000], width, height))))).toMatchObject(hidden);
     // Étroite, elle peut l'être en hauteur aussi.
-    for (const [size, width, height] of [[[64, 104], 33, 80], [[104, 64], 80, 33]] as const) expect(await read(heic(framed(size, width, height))), String(size)).toEqual({ clues: [], cleaned: null });
+    for (const [size, width, height] of [[[64, 104], 33, 80], [[104, 64], 80, 33], [[65, 104], 33, 104]] as const) expect(await readPhoto(photo(heic(framed(size, width, height)))), String(size)).toMatchObject(hidden);
     // Un encodeur, lui, ne cache que l'arrondi de ses blocs ; et libheif, comme macOS, complète à 64 points un côté plus petit.
     for (const [size, width, height] of [[[1002, 778], 1001, 777], [[4000, 3000], 4000, 2985], [[64, 64], 33, 33], [[64, 104], 33, 100], [[104, 64], 100, 33]] as const) {
       expect((await read(heic(framed(size, width, height))))?.cleaned, String(size)).toEqual(heic(framed(size, width, height), true));
@@ -560,6 +681,14 @@ describe("photo HEIC ou AVIF", () => {
     };
     const broken = {
       "une suite d'images": bytes(FTYP, box("moov", "une suite d'images")),
+      "une image et une suite d'images": heic({ last: [box("moov", "une suite d'images")] }),
+      "deux fois la même boîte : on ne sait pas laquelle suivre": heic({ source: [box("pitm", u32(0), u16(1))] }),
+      // Ce qui la suit dans sa liste ne se verrait plus, et partirait tel quel.
+      "une propriété plus longue que sa liste": altered("ispe", -1, 250),
+      "une propriété plus courte que son en-tête": altered("ispe", -1, 4),
+      "une note à la place de l'image à montrer": altered("pitm", 9, 2),
+      "une image hors des données": altered("iloc", 22, 0),
+      "une image sans longueur": altered("iloc", 27, 0),
       "une boîte plus longue que le fichier": bytes(FTYP, u32(900), "meta"),
       "un fichier coupé": bytes(heic().subarray(0, 400)),
       "une image d'un genre inconnu": strange("hvc1", "zzz1"),
@@ -593,9 +722,9 @@ describe("photo : le reste", () => {
     const path = join(await mkdtemp(join(tmpdir(), "photo-")), "photo.jpg");
     await writeFile(path, talkative());
     const whole = await openAsBlob(path);
-    // Lue depuis son début, puis réunie sans ses notes : c'est alors seulement qu'on en demande un bout qui commence plus loin.
+    // Lue en entier, puis réunie sans ses notes : c'est alors seulement qu'on en demande les deux premiers octets, seuls.
     const slice = (start: number, end: number) => {
-      if (start > 0) rmSync(path, { force: true });
+      if (end === 2) rmSync(path);
       return whole.slice(start, end);
     };
     await expect(readPhoto(Object.defineProperty(photo(talkative()), "slice", { value: slice }))).rejects.toThrow(FileChangedError);
@@ -625,6 +754,7 @@ describe("photo : le reste", () => {
       ["Screenshot 2026-12-24 at 6.42.07\u202fPM.png", "Screenshot.png"],
       ["FB_IMG_1798134127345.jpg", "FB_IMG.jpg"],
       ["1798134127345.png", "photo.png"],
+      ["1262304000000.png", "photo.png"],
       // Oppo, Realme, OnePlus ; un drone ; WeChat ; sans les secondes ; par une application de scan ; par Photo Booth.
       ["IMG20261224184207.jpg", "IMG.jpg"],
       ["DJI_20261224184207_0001_D.JPG", "DJI_0001_D.JPG"],
@@ -806,6 +936,9 @@ describe("photo : le reste", () => {
       // Un numéro n'est pas une date.
       "commande 1234567890123.jpg",
       "colis 1700123456789.jpg",
+      // Avant 2010, ou plus tard qu'aujourd'hui, ces chiffres n'ont pas pu dater une photo.
+      "1262303999999.jpg",
+      "9999999999999.jpg",
       "1700123456789 colis.jpg",
       "dossier 20269999.jpg",
       "facture 00012345678.png",
@@ -818,6 +951,9 @@ describe("photo : le reste", () => {
       "scan 300dpi.jpg",
       "IMG_4521.HEIC",
       "permis.jpg",
+      // Rien à en retirer : il ne change pas d'une lettre, même si un site l'a codé.
+      "permis%20recto.jpg",
+      "permis ٤٢.jpg",
     ];
     expect(written.map(undatedName)).toEqual(written);
   });

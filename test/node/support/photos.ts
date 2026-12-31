@@ -73,8 +73,8 @@ export const segment = (marker: number, content: Uint8Array | string) => bytes(0
 const START = bytes(0xff, 0xd8);
 const END = bytes(0xff, 0xd9);
 const TABLES = bytes(segment(0xdb, "table"), segment(0xc0, "taille"), segment(0xc4, "codes"));
-// Dans les données de l'image, « FF 00 » est un octet FF, et « FF D3 » une reprise : ni l'un ni l'autre n'est la fin.
-const IMAGE = bytes(segment(0xda, "balayage"), 1, 2, 0xff, 0, 3, 0xff, 0xd3, 4);
+// Dans les données de l'image, « FF 00 » est un octet FF, et « FF D0 » à « FF D7 » une reprise : rien de cela n'est la fin.
+const IMAGE = bytes(segment(0xda, "balayage"), 1, 2, 0xff, 0, 3, 0xff, 0xd0, 4, 0xff, 0xd7, 5);
 
 /** Une photo qui ne dit que son image (`PLAIN`), et ses morceaux. */
 export const JPEG = { START, TABLES, IMAGE, END, PLAIN: bytes(START, TABLES, IMAGE, END) };
@@ -130,7 +130,7 @@ export function profile({ name = "DELL U2720Q", device = true, recent = false, c
     : bytes("desc", u32(0), u32(shown.length + 1), shown, 0, zeros(rest + 78));
   const tags: (readonly [string, Uint8Array])[] = [
     ["desc", naming],
-    ["cprt", bytes("text", said(u32(0), "Camille, 2026", 0))],
+    ["cprt", bytes("text", said("Camille, 2026", 0))],
     ["rXYZ", bytes("XYZ ", u32(0), "le rouge....")],
     ...(device ? [["mmod", bytes("mmod", said(u32(0), "serie 0042"))] as const] : []),
     ["rTRC", bytes("curv", u32(0), u32(1), 2, 51)],
@@ -146,9 +146,10 @@ export function profile({ name = "DELL U2720Q", device = true, recent = false, c
     said(u16(2026), u16(12), u16(24), u16(18), u16(42), u16(7)),
     "acsp",
     said("APPL"),
-    u32(0),
+    "drap",
     said("DELL", "41b2"),
-    zeros(12),
+    "attribut",
+    "rend",
     "l'illuminant",
     said("appl", "l'empreinte....."),
     zeros(28),

@@ -360,6 +360,16 @@ describe("photo envoyée : ce qu'elle dit sans le montrer", () => {
     expect(readZip((await received()).content).map((one) => one.name)).toEqual(["contrat 20261224_184207.pdf", "permis.jpg", "IMG.jpg"]);
   });
 
+  it("ne laisse rien à la page quand on la retire pendant qu'elle la lit", async () => {
+    const { store, choose } = pageWith();
+    const removed = holiday();
+    store.addFiles([removed]);
+    store.removeFile(removed);
+    // Choisie ensuite, celle-ci finit d'être lue après l'autre.
+    await choose(holiday());
+    expect(store.get().photos.has(removed)).toBe(false);
+  });
+
   it("n'est pas lue avec un lot que la page refuse", async () => {
     const { store, choose } = pageWith();
     const { archiveMaxFiles } = projectConfig.limits;

@@ -1,7 +1,7 @@
 /** Le profil de couleurs d'une photo : ce qu'il en reste, octet par octet, une fois retiré ce qui ne sert pas aux couleurs. */
 import { describe, expect, it } from "vitest";
 import { cleanedProfile } from "../../src/client/features/create/photo/profile";
-import { bytes, profile, SRGB, u32 } from "./support/photos";
+import { bytes, latin1, profile, SRGB, u32 } from "./support/photos";
 
 /** Ce qu'il reste d'un profil. Repassé, il ne change plus. */
 function cleaned(content: Uint8Array<ArrayBuffer>) {
@@ -61,8 +61,22 @@ describe("profil de couleurs", () => {
 
   it("n'est plus rien quand aucun lecteur ne le suivrait", () => {
     const said = profile();
-    for (const broken of [bytes("trop court"), said.slice(0, 180), bytes(said.subarray(0, 36), "????", said.subarray(40))]) {
-      expect(cleaned(broken)).toEqual(new Uint8Array(broken.length));
+    for (const broken of [bytes("trop court"), ...[130, 180, 190].map((length) => said.slice(0, length)), bytes(said.subarray(0, 36), "????", said.subarray(40))]) {
+      expect(cleaned(broken), String(broken.length)).toEqual(new Uint8Array(broken.length));
+    }
+  });
+
+  it("garde ses couleurs quand le réglage qui le nomme est trop court pour un nom, ou écrit autrement", () => {
+    // Le premier de sa table : son adresse, sa longueur, puis son contenu, juste derrière les cinq réglages.
+    const [length, content] = [128 + 4 + 8, 128 + 4 + 5 * 12];
+    for (const recent of [false, true]) {
+      const [short, other] = [profile({ recent }), profile({ recent })];
+      const expected = profile({ recent, clear: "ICC Profile" });
+      expected.fill(0, content + 4, content + new DataView(expected.buffer).getUint32(length));
+      short.set(u32(20), length);
+      expect(cleaned(short), String(recent)).toEqual(bytes(expected.subarray(0, length), u32(20), expected.subarray(length + 4)));
+      other.set(latin1("text"), content);
+      expect(cleaned(other), String(recent)).toEqual(bytes(expected.subarray(0, content), "text", expected.subarray(content + 4)));
     }
   });
 });
