@@ -50,6 +50,15 @@ describe("demander un secret", () => {
     expect(said).toBe(`${texts.request.privateLink}\n${privateLinkIn(said)}`);
   });
 
+  it("donne le lien privé d'une demande dont le lien à envoyer n'a pas pu sortir", async () => {
+    const { exit, said } = await type(["request"], { closed: true });
+    expect({ exit, said }).toEqual({
+      exit: 10,
+      said: `A file could not be read or written (EPIPE).\nThe request was created, but its link could not be written. Cancel it with readonce erase and this private link, then start again.\n${privateLinkIn(said)}`,
+    });
+    expect((await type(["erase", privateLinkIn(said)])).exit).toBe(EXIT.done);
+  });
+
   it("ouvre la réponse par le lien privé, une seule fois", async () => {
     const { link, privateLink } = await ask();
     const early = await type(["open", privateLink]);
@@ -327,6 +336,30 @@ describe("répondre", () => {
     expect((await type(["status", terminal.output])).link).toBe("waiting");
     await type(["open", privateLink]);
     expect((await type(["status", terminal.output])).link).toBe("opened");
+  });
+
+  it("donne le lien de suivi à côté si la sortie standard n'en veut pas", async () => {
+    const { link } = await ask();
+    const { exit, said } = await type(["answer", link], { piped: "hunter2", closed: true });
+    expect(exit).toBe(EXIT.file);
+    expect(said).toMatch(/Your answer was sent\.[^]*\nA file could not be read or written \(EPIPE\)\.\nhttps:\/\/\S+\/#s1\.\S+$/);
+  });
+
+  it("donne aussi le lien de suivi quand on ne sait pas si la réponse est arrivée", async () => {
+    const { link, privateLink } = await ask();
+    const deliver = requests.answer.bind(requests);
+    // Arrivée, mais la confirmation s'est perdue.
+    requests.answer = async (...given) => {
+      await deliver(...given);
+      throw new ApiError("network", 0);
+    };
+    const { exit, said, link: output } = await answer(link, "hunter2");
+    expect({ exit, output }).toEqual({ exit: EXIT.network, output: "" });
+    expect(said).toMatch(/Your answer may not have arrived\.[^\n]*\nStatus link, to keep to yourself\.[^\n]*\nhttps:\/\/\S+\/#s1\.\S+$/);
+    const [followLink = ""] = /https:\/\/\S+\/#s1\.\S+/.exec(said) ?? [];
+    expect((await type(["status", followLink])).link).toBe("waiting");
+    expect((await type(["open", privateLink])).link).toBe("hunter2");
+    expect((await type(["status", followLink])).link).toBe("opened");
   });
 
   it("lit le secret dans un tube, jamais le lien", async () => {

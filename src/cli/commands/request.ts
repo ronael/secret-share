@@ -5,16 +5,17 @@ import { creationRefused, explain } from "../problems";
 import { awaitAnswer } from "./await-answer";
 import type { Command, Tools } from "./command";
 import { createOpening, forAnswer, type Opened, type Opening } from "./opening";
-import { chosenSite } from "./shared";
+import { chosenSite, giveLink } from "./shared";
 
 /** Il n'y a plus rien à attendre de cette demande, ni de sa réponse. */
 const OVER: ReadonlySet<ExitCode> = new Set([EXIT.used, EXIT.expired, EXIT.erased, EXIT.damaged]);
 
 /** Le lien à envoyer seul sur la sortie standard ; à côté, celui qui ouvrira la réponse. */
-async function announce(asking: Asking, { terminal, texts }: Tools): Promise<void> {
+async function announce(asking: Asking, tools: Tools): Promise<void> {
+  const { terminal, texts } = tools;
   const { link, privateLink, expiresAt } = await asking.create();
   if (terminal.showsResult) terminal.note(`${texts.request.link}\n`);
-  await terminal.result(`${link}\n`);
+  await giveLink(link, `${texts.request.linkLost}\n${privateLink}`, tools);
   if (terminal.showsResult) terminal.note("");
   terminal.say(`${texts.request.privateLink}\n${privateLink}`);
   terminal.note(texts.expires(expiresAt));

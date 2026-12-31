@@ -399,6 +399,14 @@ export default [
     caughtBy: "test/node/cli/requests.test.ts",
   },
   {
+    title: "Montre à côté le lien que la sortie standard refuse, clé comprise, pour qu'il ne soit pas perdu",
+    breaks: "I48",
+    file: "src/cli/commands/send.ts",
+    before: "`${texts.send.linkLost}\\n${created.followLink}`",
+    after: "`${texts.send.linkLost}\\n${created.followLink}\\n${created.link}`",
+    caughtBy: "test/node/cli/commands.test.ts",
+  },
+  {
     title: "Laisse sur le disque le début d'un fichier que l'écriture n'a pas fini",
     breaks: "I48",
     file: "src/cli/adapters/node-files.ts",

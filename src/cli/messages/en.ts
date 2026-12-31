@@ -88,6 +88,7 @@ export function terminalEn(f: Format): TerminalMessages {
       again: "The same one again:",
       different: "The two do not match. Start again.",
       suggested: (passphrase) => `Random passphrase: ${passphrase}`,
+      fromVariable: `This secret is protected by the passphrase in the ${env.passphrase} variable.`,
       apart: "Give the passphrase over the phone, and don't send it with the link.",
       ask: "Passphrase:",
     },
@@ -109,6 +110,7 @@ export function terminalEn(f: Format): TerminalMessages {
       bundled: (archive, bytes) => `Your files go together, in "${archive}" (${f.size(bytes)}).`,
       link: "Link to send. Don't try it yourself, because it only opens once.",
       follow: "Status link, to keep to yourself. It tells whether the secret was opened, and can erase it before that.",
+      linkLost: `The secret is stored, but its link could not be written. Erase it with ${command} erase and this status link, then start again.`,
     },
     link: {
       ask: "Link (it is not shown):",
@@ -135,6 +137,7 @@ export function terminalEn(f: Format): TerminalMessages {
     request: {
       link: "Link to send. It lets someone answer you, not read the answer.",
       privateLink: `Private link, to keep to yourself. It opens the answer, with ${command} open. If you lose it, nobody can read the answer.`,
+      linkLost: `The request was created, but its link could not be written. Cancel it with ${command} erase and this private link, then start again.`,
       waiting: "Waiting for the answer. You can stop with Ctrl+C, and the request will stay open.",
       slower: (seconds) => `The service is very busy right now. The answer may take up to ${f.duration(seconds)} to show up here. To check sooner, stop with Ctrl+C, then run ${command} open with your private link.`,
       resume: `To resume later, run ${command} open --wait with the same options and this private link, to keep to yourself.`,

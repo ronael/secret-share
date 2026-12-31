@@ -214,6 +214,16 @@ describe("envoyer", () => {
     expect(await type(["send", path])).toMatchObject({ exit: EXIT.file, said: texts.send.changed("journal.txt"), link: "" });
   });
 
+  it("donne le lien de suivi d'un secret déposé dont le lien n'a pas pu sortir : « send … | une commande qui n'existe pas »", async () => {
+    const { exit, said } = await type(["send"], { piped: "a", closed: true });
+    const [followLink = ""] = /https:\/\/\S+\/#s1\.\S+/.exec(said) ?? [];
+    expect({ exit, said }).toEqual({
+      exit: 10,
+      said: `A file could not be read or written (EPIPE).\nThe secret is stored, but its link could not be written. Erase it with readonce erase and this status link, then start again.\n${followLink}`,
+    });
+    expect(await type(["erase", followLink])).toMatchObject({ exit: EXIT.done });
+  });
+
   it("dit pourquoi la création est refusée", async () => {
     server.offline = true;
     const { exit, said, terminal } = await type(["send"], { piped: "a" });
@@ -264,6 +274,10 @@ describe("phrase de passe", () => {
     const env = { passphrase: "cheval agrafe" };
     const { link, terminal } = await type(["send"], { piped: "a", env });
     expect(terminal.asked).toEqual([]);
+    // Restée dans le terminal, elle protège aussi les envois suivants : la personne doit le savoir.
+    const told = "This secret is protected by the passphrase in the READONCE_PASSPHRASE variable. Give the passphrase over the phone, and don't send it with the link.";
+    expect(terminal.noted).toContain(told);
+    expect((await type(["send"], { piped: "a" })).terminal.noted).not.toContain(told);
     expect(parseLinkFragment(new URL(link).hash)?.hasPassphrase).toBe(true);
     expect((await type(["open", link], { env })).terminal.output).toBe("a");
 

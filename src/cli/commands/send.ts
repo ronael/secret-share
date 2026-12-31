@@ -5,7 +5,7 @@ import { EXIT, Failure } from "../exit";
 import { DEFAULT_TTL, TTL_SECONDS } from "../ttl";
 import type { Command, Tools } from "./command";
 import { contentToSend, deposit } from "./sending";
-import { chosenSite, passphraseFromEnv } from "./shared";
+import { chosenSite, giveLink, passphraseFromEnv } from "./shared";
 
 interface Chosen {
   passphrase: string;
@@ -26,11 +26,14 @@ async function choosePassphrase({ terminal, texts }: Tools): Promise<Chosen> {
 }
 
 /** Le lien seul sur la sortie standard ; le reste à côté, pour qui l'envoie. */
-async function announce(created: CreatedSecret, chosen: Chosen | null, { terminal, texts }: Tools): Promise<void> {
+async function announce(created: CreatedSecret, chosen: Chosen | "variable" | null, tools: Tools): Promise<void> {
+  const { terminal, texts } = tools;
   if (terminal.showsResult) terminal.note(`${texts.send.link}\n`);
-  await terminal.result(`${created.link}\n`);
+  await giveLink(created.link, `${texts.send.linkLost}\n${created.followLink}`, tools);
   if (terminal.showsResult) terminal.note("");
-  if (chosen !== null) terminal.say((chosen.suggested ? `${texts.passphrase.suggested(chosen.passphrase)}\n` : "") + texts.passphrase.apart);
+  // Restée dans le terminal, la variable vaut aussi pour les envois où l'on n'y pense plus.
+  if (chosen === "variable") terminal.note(`${texts.passphrase.fromVariable} ${texts.passphrase.apart}`);
+  else if (chosen !== null) terminal.say((chosen.suggested ? `${texts.passphrase.suggested(chosen.passphrase)}\n` : "") + texts.passphrase.apart);
   terminal.say(`${texts.send.follow}\n${created.followLink}`);
   terminal.note(texts.expires(created.expiresAt));
 }
@@ -49,7 +52,8 @@ export const send: Command = {
     const content = await contentToSend(args, { passphrase: options.passphrase === true }, tools);
     const chosen = options.passphrase && fromEnv === null ? await choosePassphrase(tools) : null;
     const passphrase = fromEnv ?? chosen?.passphrase ?? null;
-    await announce(await deposit(connect(origin).secrets, content, { origin, ttlSeconds, passphrase }, tools), chosen, tools);
+    const created = await deposit(connect(origin).secrets, content, { origin, ttlSeconds, passphrase }, tools);
+    await announce(created, fromEnv === null ? chosen : "variable", tools);
     return EXIT.done;
   },
 };

@@ -6,7 +6,7 @@ import { looksLikeLink } from "../links";
 import { closedFailure, explain, sentence } from "../problems";
 import type { Command, Tools } from "./command";
 import { contentToSend, deposit } from "./sending";
-import { wantedLink } from "./shared";
+import { giveLink, wantedLink } from "./shared";
 
 /** La demande attend-elle encore, et est-ce bien la personne du lien qui lira la réponse ? */
 async function checkRequest(answering: Answering, { texts }: Tools): Promise<void> {
@@ -19,7 +19,7 @@ async function deliver(answering: Answering, created: CreatedSecret, tools: Tool
   const { texts } = tools;
   const outcome = await answering.deliver(created).catch((error: unknown) => {
     const { exit, message } = explain(error, tools);
-    throw new Failure(exit, `${message}\n${texts.answer.unsure}`);
+    throw new Failure(exit, `${message}\n${texts.answer.unsure}\n${texts.send.follow}\n${created.followLink}`);
   });
   if (outcome !== "delivered") throw closedFailure(outcome, true, texts);
 }
@@ -44,7 +44,7 @@ export const answer: Command = {
     const created = await deposit(secrets, content, { origin: found.origin, ttlSeconds: projectConfig.limits.requestSeconds, passphrase: null }, tools);
     await deliver(answering, created, tools);
     terminal.say(`${texts.answer.delivered}\n${texts.send.follow}`);
-    await terminal.result(`${created.followLink}\n`);
+    await giveLink(created.followLink, created.followLink, tools);
     return EXIT.done;
   },
 };

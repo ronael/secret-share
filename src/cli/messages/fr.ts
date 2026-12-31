@@ -95,6 +95,7 @@ export function terminalFr(f: Format) {
       again: "La même, encore une fois\u00a0:",
       different: "Les deux ne sont pas pareilles. Recommencez.",
       suggested: (passphrase: string) => `Phrase de passe tirée au hasard\u00a0: ${passphrase}`,
+      fromVariable: `Ce secret est protégé par la phrase de passe de la variable ${env.passphrase}.`,
       apart: "Donnez la phrase de passe par téléphone, et ne l'envoyez pas avec le lien.",
       ask: "Phrase de passe\u00a0:",
     },
@@ -118,6 +119,7 @@ export function terminalFr(f: Format) {
       bundled: (archive: string, bytes: number) => `Vos fichiers partent ensemble, dans «\u00a0${archive}\u00a0» (${f.size(bytes)}).`,
       link: "Lien à envoyer. Ne l'essayez pas, il ne s'ouvre qu'une fois.",
       follow: "Lien de suivi, à garder pour vous. Il dit si le secret a été ouvert, et permet de l'effacer avant.",
+      linkLost: `Le secret est déposé, mais son lien n'a pas pu s'écrire. Effacez-le avec ${command} erase et ce lien de suivi, puis recommencez.`,
     },
     link: {
       ask: "Lien (il ne s'affiche pas)\u00a0:",
@@ -145,6 +147,7 @@ export function terminalFr(f: Format) {
     request: {
       link: "Lien à envoyer. Il permet de vous répondre, pas de lire la réponse.",
       privateLink: `Lien privé, à garder pour vous. Il ouvre la réponse, avec ${command} open. Si vous le perdez, personne ne pourra la lire.`,
+      linkLost: `La demande est créée, mais son lien n'a pas pu s'écrire. Annulez-la avec ${command} erase et ce lien privé, puis recommencez.`,
       waiting: "En attente de la réponse. Vous pouvez arrêter avec Ctrl+C, la demande restera ouverte.",
       slower: (seconds: number) => `Le service est très demandé en ce moment. La réponse peut mettre jusqu'à ${f.duration(seconds)} à s'afficher ici. Pour regarder plus tôt, arrêtez avec Ctrl+C, puis lancez ${command} open avec votre lien privé.`,
       resume: `Pour reprendre plus tard, lancez ${command} open --wait avec les mêmes options et ce lien privé, à garder pour vous.`,
