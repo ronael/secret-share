@@ -16,27 +16,36 @@ const unitOf = (unit: number) => entry(0x0128, 3, 1, [...u16(unit), 0, 0]);
 /** Une taille d'impression : combien de points, en largeur puis en hauteur, chacun une fraction ; par pouce (2), ou par centimètre (3). */
 export type Density = readonly [across: readonly [number, number], down: readonly [number, number], unit?: number];
 
+/** Les couleurs d'une photo, telles que l'appareil les annonce : un nombre, et la règle qu'il suit pour ranger ses fichiers. */
+export type Colors = readonly [space: number, rule: "R03" | "R98"];
+
 /**
  * Le petit répertoire qu'écrit un appareil : une marque, un sens, une date, un lieu. Les adresses comptent depuis son
  * début. `shot` : un temps de pose, qu'un scanner n'a pas.
  */
-export function exif({ orientation = 1, place = true, date = true, device = true, shot = false, density = null as Density | null } = {}): Uint8Array<ArrayBuffer> {
+export function exif({ orientation = 1, place = true, date = true, device = true, shot = false, density = null as Density | null, colors = null as Colors | null } = {}): Uint8Array<ArrayBuffer> {
   const [across = [0, 0], down = [0, 0], unit] = density ?? [];
   const main = [
     ...(device ? [entry(0x010f, 2, 4, [...latin1("Moi\0")])] : []),
     side(orientation),
     ...(density === null ? [] : [entry(0x011a, 5, 1, u32(0x280)), entry(0x011b, 5, 1, u32(0x288))]),
     ...(unit === undefined ? [] : [unitOf(unit)]),
-    ...(date || shot ? [entry(0x8769, 4, 1, u32(0x100))] : []),
+    ...(date || shot || colors !== null ? [entry(0x8769, 4, 1, u32(0x100))] : []),
     ...(place ? [entry(0x8825, 4, 1, u32(0x200))] : []),
   ];
-  const taken = [...(shot ? [entry(0x829a, 5, 1, u32(0x290))] : []), ...(date ? [entry(0x9003, 2, 20, u32(0x150))] : [])];
+  const [space = 1, rule = ""] = colors ?? [];
+  const taken = [
+    ...(shot ? [entry(0x829a, 5, 1, u32(0x290))] : []),
+    ...(date ? [entry(0x9003, 2, 20, u32(0x150))] : []),
+    ...(colors === null ? [] : [entry(0xa001, 3, 1, [...u16(space), 0, 0]), entry(0xa005, 4, 1, u32(0x2a0))]),
+  ];
   const content = new Uint8Array(0x300);
   content.set(bytes("MM", 0, 42, u32(8), u16(main.length), main.flat(), u32(0)));
   content.set(bytes(u16(taken.length), taken.flat(), u32(0)), 0x100);
   content.set(latin1("2026:12:24 18:42:07\0"), 0x150);
   content.set(bytes(u16(1), entry(0x0002, 5, 3, u32(0x250)), u32(0)), 0x200);
   content.set(bytes(...[...across, ...down, 1, 250].map(u32)), 0x280);
+  content.set(bytes(u16(1), entry(0x0001, 2, 4, [...latin1(`${rule}\0`)]), u32(0)), 0x2a0);
   return content;
 }
 
@@ -46,6 +55,17 @@ export const sideOnly = (orientation: number) => bytes("MM", 0, 42, u32(8), u16(
 /** Vidé de tout, sauf du sens de l'image et de sa taille d'impression, en points par pouce. */
 export const measuresOnly = (orientation: number, across: number, down = across) =>
   bytes("MM", 0, 42, u32(8), u16(4), side(orientation), entry(0x011a, 5, 1, u32(62)), entry(0x011b, 5, 1, u32(70)), unitOf(2), u32(0), u32(across), u32(1), u32(down), u32(1));
+
+/** Ce qui annonce les couleurs « Adobe RGB », et rien d'autre : deux répertoires, le premier rangé à cette adresse. */
+const adobe = (at: number) =>
+  bytes(u16(2), entry(0xa001, 3, 1, [0xff, 0xff, 0, 0]), entry(0xa005, 4, 1, u32(at + 30)), u32(0), u16(1), entry(0x0001, 2, 4, [...latin1("R03\0")]), u32(0));
+
+/** Vidé de tout, sauf du sens de l'image et de ces couleurs ; puis la même chose, avec sa taille d'impression. */
+export const adobeOnly = (orientation: number) => bytes("MM", 0, 42, u32(8), u16(2), side(orientation), entry(0x8769, 4, 1, u32(38)), u32(0), adobe(38));
+export const adobeAndMeasures = (orientation: number, across: number) => {
+  const printed = [entry(0x011a, 5, 1, u32(74)), entry(0x011b, 5, 1, u32(82)), unitOf(2)].flat();
+  return bytes("MM", 0, 42, u32(8), u16(5), side(orientation), printed, entry(0x8769, 4, 1, u32(90)), u32(0), [across, 1, across, 1].flatMap(u32), adobe(90));
+};
 
 /** Un morceau de JPEG : sa marque, sa longueur, son contenu. */
 export const segment = (marker: number, content: Uint8Array | string) => bytes(0xff, marker, u16(content.length + 2), content);

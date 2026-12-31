@@ -5,6 +5,8 @@ import type { Clue } from "./stripped";
 
 /** Devant le répertoire, dans un JPEG toujours, ailleurs parfois. */
 export const EXIF_PREFIX = "Exif\0\0";
+/** De vieux Kodak le finissent autrement que par un zéro : Chrome les suit quand même. */
+export const isExif = (content: Uint8Array): boolean => startsWith(content, EXIF_PREFIX.slice(0, -1));
 
 const ORIENTATION = 0x0112;
 /** La taille d'impression : combien de points en largeur, combien en hauteur, et dans quelle unité. */
@@ -14,12 +16,22 @@ const UNIT = 0x0128;
 const EXIF_DIRECTORY = 0x8769;
 const EXPOSURE = 0x829a;
 const GPS_DIRECTORY = 0x8825;
+/** Les couleurs : un nombre, et la règle que l'appareil suit pour ranger ses fichiers. */
+const COLOR_SPACE = 0xa001;
+const RULE_DIRECTORY = 0xa005;
+const RULE = 0x0001;
+/** Celles d'Adobe : « non calibré » et cette règle, ou, hors de la norme, ce seul nombre. */
+const UNCALIBRATED = 0xffff;
+const ADOBE_RULE = "R03\0";
+const ADOBE_SPACE = 2;
 
 /** Une entrée : son numéro, son type, son nombre, puis sa valeur ou l'endroit où elle se trouve. */
 const ENTRY_BYTES = 12;
 const VALUE_AT = 8;
-/** Deux de ses types : un nombre sur deux octets, et une fraction. */
+/** Ses types : des lettres, un nombre sur deux octets ou sur quatre, et une fraction. */
+const LETTERS = 2;
 const SHORT = 3;
+const LONG = 4;
 const FRACTION = 5;
 
 const INCH = 2;
@@ -28,22 +40,24 @@ const PER_INCH: ReadonlyMap<number, number> = new Map([[INCH, 1], [CENTIMETER, 2
 /** Celle que supposent les lecteurs quand une image ne dit rien, et qu'écrivent les téléphones. */
 const USUAL_DENSITY = 72;
 
-/** Ce qui sert encore une fois l'image seule : comment la tourner, et à quelle taille l'imprimer. */
+/** Ce qui sert encore une fois l'image seule : comment la tourner, à quelle taille l'imprimer, et comment lire ses couleurs. */
 export interface Measures {
   /** De 1 à 8 ; 1 quand rien ne le dit. */
   readonly orientation: number;
   /** Combien de points par pouce, en largeur puis en hauteur ; null quand rien d'utile ne le dit. */
   readonly density: readonly [across: number, down: number] | null;
+  /** Des couleurs plus larges que d'ordinaire. Bien des appareils ne le disent qu'ici, sans joindre de profil. */
+  readonly adobeRgb: boolean;
 }
 
 export interface ExifFacts extends Measures {
   readonly clues: readonly Clue[];
 }
 
-const NOTHING: ExifFacts = { orientation: 1, density: null, clues: [] };
+const NOTHING: ExifFacts = { orientation: 1, density: null, adobeRgb: false, clues: [] };
 
 export function readExif(content: Bytes): ExifFacts {
-  const tiff = startsWith(content, EXIF_PREFIX) ? content.subarray(EXIF_PREFIX.length) : content;
+  const tiff = isExif(content) ? content.subarray(EXIF_PREFIX.length) : content;
   const order = lettersOf(tiff.subarray(0, 4));
   if (order !== "MM\0*" && order !== "II*\0") return NOTHING;
   const little = order.startsWith("I");
@@ -60,9 +74,9 @@ export function readExif(content: Bytes): ExifFacts {
     return entries;
   };
   const main = directory(u32(4));
-  const under = (tag: number) => directory(u32(main.get(tag) ?? view.byteLength));
-  const shot = under(EXIF_DIRECTORY);
-  const gps = under(GPS_DIRECTORY);
+  const under = (entries: ReadonlyMap<number, number>, tag: number) => directory(u32(entries.get(tag) ?? view.byteLength));
+  const shot = under(main, EXIF_DIRECTORY);
+  const gps = under(main, GPS_DIRECTORY);
 
   const clues: Clue[] = [];
   // Latitude, longitude.
@@ -84,24 +98,42 @@ export function readExif(content: Bytes): ExifFacts {
   const density = [perInch(ACROSS), perInch(DOWN)] as const;
   // Un temps de pose ne vient que d'un appareil photo : ces nombres n'y mesurent rien, et trahissent sa marque.
   const useful = !shot.has(EXPOSURE) && density.every((value) => value >= 1 && value <= 0xffff) && density.some((value) => value !== USUAL_DENSITY);
-  return { orientation: orientation >= 1 && orientation <= 8 ? orientation : 1, density: useful ? density : null, clues };
+  const space = u16(shot.get(COLOR_SPACE) ?? view.byteLength);
+  const rule = under(shot, RULE_DIRECTORY).get(RULE) ?? view.byteLength;
+  return {
+    orientation: orientation >= 1 && orientation <= 8 ? orientation : 1,
+    density: useful ? density : null,
+    adobeRgb: space === ADOBE_SPACE || (space === UNCALIBRATED && lettersOf(tiff.subarray(rule, rule + ADOBE_RULE.length)) === ADOBE_RULE),
+    clues,
+  };
 }
 
 const twoBytes = (value: number) => [value >>> 8, value & 0xff];
 const fourBytes = (value: number) => [...twoBytes(value >>> 16), ...twoBytes(value & 0xffff)];
-const entry = (tag: number, type: number, value: readonly number[]) => [...twoBytes(tag), ...twoBytes(type), ...fourBytes(1), ...value];
+const short = (value: number) => [...twoBytes(value), 0, 0];
+const entry = (tag: number, type: number, value: readonly number[], count = 1) => [...twoBytes(tag), ...twoBytes(type), ...fourBytes(count), ...value];
+const directoryOf = (entries: readonly (readonly number[])[]) => [...twoBytes(entries.length), ...entries.flat(), ...fourBytes(0)];
+const directoryBytes = (entries: number) => 2 + entries * ENTRY_BYTES + 4;
 
-/** Le même répertoire, réduit à ces mesures : sans elles, une photo arriverait couchée, et un scan d'une page A4 s'annoncerait large de 87 centimètres. */
-export function measuresOnly({ orientation, density }: Measures): Bytes {
-  const entries = [entry(ORIENTATION, SHORT, [...twoBytes(orientation), 0, 0])];
-  // Les fractions suivent les quatre entrées.
-  const after = VALUE_AT + 2 + 4 * ENTRY_BYTES + 4;
-  if (density !== null) entries.push(entry(ACROSS, FRACTION, fourBytes(after)), entry(DOWN, FRACTION, fourBytes(after + 8)), entry(UNIT, SHORT, [...twoBytes(INCH), 0, 0]));
+/** Deux répertoires, l'un derrière l'autre : les couleurs, puis la règle qui les nomme. `at` : où le premier commence. */
+function adobeColors(at: number): number[] {
+  const space = [entry(COLOR_SPACE, SHORT, short(UNCALIBRATED)), entry(RULE_DIRECTORY, LONG, fourBytes(at + directoryBytes(2)))];
+  return [...directoryOf(space), ...directoryOf([entry(RULE, LETTERS, Array.from(ADOBE_RULE, (letter) => letter.charCodeAt(0)), ADOBE_RULE.length)])];
+}
+
+/** Les notes réduites à ces mesures : sans elles, une photo arriverait couchée, et un scan d'une page A4 s'annoncerait large de 87 centimètres. */
+export function measuresOnly({ orientation, density, adobeRgb }: Measures): Bytes {
+  // Derrière le premier répertoire viennent les fractions, puis les deux qui disent les couleurs.
   const fractions = density?.flatMap((value) => [...fourBytes(value), ...fourBytes(1)]) ?? [];
-  return Uint8Array.from([0x4d, 0x4d, 0, 0x2a, ...fourBytes(VALUE_AT), ...twoBytes(entries.length), ...entries.flat(), ...fourBytes(0), ...fractions]);
+  const after = VALUE_AT + directoryBytes(1 + (density === null ? 0 : 3) + (adobeRgb ? 1 : 0));
+  const entries = [entry(ORIENTATION, SHORT, short(orientation))];
+  if (density !== null) entries.push(entry(ACROSS, FRACTION, fourBytes(after)), entry(DOWN, FRACTION, fourBytes(after + 8)), entry(UNIT, SHORT, short(INCH)));
+  if (adobeRgb) entries.push(entry(EXIF_DIRECTORY, LONG, fourBytes(after + fractions.length)));
+  const colors = adobeRgb ? adobeColors(after + fractions.length) : [];
+  return Uint8Array.from([0x4d, 0x4d, 0, 0x2a, ...fourBytes(VALUE_AT), ...directoryOf(entries), ...fractions, ...colors]);
 }
 
 /** Ce qu'on garde des notes de l'appareil ; null, comme pour presque toutes les photos déjà droites, quand rien n'y sert. */
 export function notesLeft(measures: Measures): Bytes | null {
-  return measures.orientation === 1 && measures.density === null ? null : measuresOnly(measures);
+  return measures.orientation === 1 && measures.density === null && !measures.adobeRgb ? null : measuresOnly(measures);
 }

@@ -13,7 +13,7 @@ import { FileChangedError } from "../../src/client/features/create/read-file";
 import { undatedName } from "../../src/client/features/create/photo/undated-name";
 import { readPhoto } from "../../src/client/features/create/photo/read-photo";
 import { isMarked, turnFor } from "../../src/client/features/create/photo/redraw";
-import { bytes, type Density, exif, JPEG, latin1, measuresOnly, profile, segment, sideOnly, SRGB, talkative, u16, u32, u32le } from "./support/photos";
+import { adobeAndMeasures, adobeOnly, bytes, type Colors, type Density, exif, JPEG, latin1, measuresOnly, profile, segment, sideOnly, SRGB, talkative, u16, u32, u32le } from "./support/photos";
 
 const photo = (content: Uint8Array<ArrayBuffer>, name = "photo.jpg") => new File([content], name, { type: "image/jpeg" });
 const contentOf = async (blob: Blob | null) => (blob === null ? null : new Uint8Array(await blob.arrayBuffer()));
@@ -129,6 +129,10 @@ describe("photo JPEG", () => {
     const notes = (orientation: number) => segment(0xe1, bytes("Exif", 0, 0, exif({ orientation })));
     expect((await read(bytes(START, notes(1), notes(6), TABLES, IMAGE, END)))?.cleaned).toEqual(PLAIN);
     expect((await read(bytes(START, notes(6), notes(3), TABLES, IMAGE, END)))?.cleaned).toEqual(bytes(START, side, TABLES, IMAGE, END));
+    // De vieux Kodak finissent le nom de ces notes autrement que par un zéro. Chrome les suit : on les écrit alors comme tout le monde.
+    for (const last of [1, 0xff]) {
+      expect((await read(bytes(START, segment(0xe1, bytes("Exif", 0, last, exif({ orientation: 6 }))), TABLES, IMAGE, END)))?.cleaned).toEqual(bytes(START, side, TABLES, IMAGE, END));
+    }
     // Une valeur qui n'existe pas ne se recopie pas : elle ne dit aucun sens.
     expect((await read(bytes(START, segment(0xe1, bytes("Exif", 0, 0, exif({ orientation: 77 }))), TABLES, IMAGE, END)))?.cleaned).toEqual(PLAIN);
   });
@@ -164,6 +168,22 @@ describe("photo JPEG", () => {
     for (const [density, expected] of sizes) expect(await kept({ density }), String(density)).toEqual(expected);
     // Avec un temps de pose, c'est un appareil photo : ce nombre ne mesure rien, mais trahit sa marque.
     expect(await kept({ density: [[350, 1], [350, 1], 2], shot: true })).toEqual(PLAIN);
+  });
+
+  it("garde ses couleurs « Adobe RGB », que bien des appareils n'annoncent que dans ces notes", async () => {
+    const noted = (notes: Uint8Array) => bytes(START, segment(0xe1, bytes("Exif", 0, 0, notes)), TABLES, IMAGE, END);
+    const kept = async (notes: Parameters<typeof exif>[0]) => (await read(noted(exif({ shot: true, ...notes }))))?.cleaned;
+    // Sans elles, Photoshop et darktable la montreraient plus terne qu'elle n'est.
+    expect(await kept({ colors: [0xffff, "R03"] })).toEqual(noted(adobeOnly(1)));
+    expect(await kept({ colors: [0xffff, "R03"], orientation: 6 })).toEqual(noted(adobeOnly(6)));
+    expect(await kept({ colors: [0xffff, "R03"], orientation: 6, shot: false, density: [[300, 1], [300, 1], 2] })).toEqual(noted(adobeAndMeasures(6, 300)));
+    // Quelques-uns l'écrivent hors de la norme : le nombre suffit alors.
+    expect(await kept({ colors: [2, "R98"] })).toEqual(noted(adobeOnly(1)));
+    // Déjà réduite à cela, elle ne change pas.
+    expect(await read(noted(adobeOnly(6)))).toEqual({ clues: [], cleaned: noted(adobeOnly(6)) });
+    // Les couleurs ordinaires n'ont pas besoin d'être dites, et « non calibré » seul ne dit rien.
+    const usual: readonly Colors[] = [[1, "R98"], [1, "R03"], [0xffff, "R98"]];
+    for (const colors of usual) expect(await kept({ colors }), String(colors)).toEqual(PLAIN);
   });
 
   it("ne garde que ce qui dessine l'image : tout morceau inconnu s'en va", async () => {

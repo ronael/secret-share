@@ -55,7 +55,7 @@ const FREE = new TextEncoder().encode("free");
  * À la place des notes de l'appareil, d'autres, qui ne disent que la taille d'impression s'il y en a une : des lecteurs
  * refusent la photo si elles sont mal formées. Le sens de l'image est ici une de ses propriétés, que tous suivent.
  */
-const newNotes = (density: Measures["density"]): Bytes => Uint8Array.from([0, 0, 0, 0, ...measuresOnly({ orientation: 1, density })]);
+const newNotes = (density: Measures["density"]): Bytes => Uint8Array.from([0, 0, 0, 0, ...measuresOnly({ orientation: 1, density, adobeRgb: false })]);
 
 /** Le répertoire d'une photo tient en quelques milliers d'octets ; au-delà de ceci, ce n'en est pas un. */
 const DIRECTORY_MAX_BYTES = 8 * 1024 * 1024;
