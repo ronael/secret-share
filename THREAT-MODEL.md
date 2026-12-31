@@ -56,7 +56,7 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
 - N7 User les cinq essais d'un secret dont on a l'identifiant, ou le plafond du jour avec des centaines de connexions. Reason: mesuré et annoncé. Source: `docs/security.fr.md`.
 - N8 L'historique du navigateur, l'image du sélecteur d'applications d'un iPhone. Reason: aucune page ne peut l'empêcher. Source: `docs/security.fr.md`.
 - N9 Un texte reçu qui agit sur un terminal resté hors de l'UTF-8, où certaines lettres passent pour des commandes. Reason: tout programme qui les affiche y fait de même, et les écrire en toutes lettres abîmerait les émojis et d'autres langues partout où `LANG` manque. Source: `docs/security.fr.md`.
-- N10 Épuiser les 100 000 requêtes par jour de l'offre gratuite, même depuis une seule connexion. Reason: Cloudflare les compte avant que le Worker réponde ; seule une règle de débit de la zone, ou l'offre payante, l'arrête. Source: `docs/security.fr.md`.
+- N10 Épuiser les 100 000 requêtes par jour de l'offre gratuite, même depuis une seule connexion ; fermer la création vers 90 000, et retarder avant cela, d'une heure au plus, qui attend une réponse ; savoir, en créant une demande, que la journée est chargée. Reason: Cloudflare les compte avant que le Worker réponde ; seule une règle de débit de la zone, ou l'offre payante, l'arrête. La pause conseillée ne donne aucun nombre. Source: `docs/security.fr.md`.
 
 - N11 Qui peut fusionner dans `main` écrit aussi la page qu'on lit avant d'approuver. Reason: GitHub lance le workflow de la version à approuver ; la comparaison qu'il dessine lui-même n'en dépend pas, et le guide y renvoie. Source: `docs/deploy.fr.md`.
 - N12 Ce que garde une photo nettoyée : les couleurs propres à l'écran d'une capture, sans son nom ni son numéro, et les autres images d'un HEIC. Une vidéo, un PDF ou un TIFF, qui partent tels quels. Un filigrane qu'un logiciel de retouche efface. Reason: annoncé. Source: `docs/security.fr.md`.
@@ -113,11 +113,11 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
   - I22 Un contenu lu ou échu quitte R2, même après une panne ; R2 efface de lui-même ce qui a plus de huit jours. Enforced: `src/worker/secret-box.ts` `alarm`.
   - I23 Le contenu, même chiffré, n'entre jamais dans un Durable Object, dont Cloudflare garde l'historique. Enforced: `src/worker/secret-box.ts` `BLOBS`.
   - I24 D'un secret détruit ou d'une demande finie, il ne reste que la raison et un jour, pendant 30 jours ; ce que l'alarme n'a pas pu effacer s'efface au premier appel suivant. Enforced: `src/worker/tombstone.ts` `tombstone`.
-  - I25 Un identifiant inconnu n'écrit rien. Enforced: `src/worker/secret-box.ts` `status`.
+  - I25 Un identifiant inconnu n'écrit rien dans l'objet qu'il désigne. Enforced: `src/worker/secret-box.ts` `status`.
   - I26 Le service ne garde aucune adresse IP : seulement un numéro de 14 bits, qui change chaque jour, tiré de l'adresse que donne Cloudflare ; le pays qu'il en déduit, deux lettres, ne s'ajoute qu'aux totaux du jour, jamais à un secret ni à une demande. Enforced: `src/worker/line.ts` `lineNumber`.
   - I27 Les plafonds de `projectConfig.limits` tiennent, même quand les requêtes arrivent ensemble ; se dire contrôle automatique n'en dispense pas, et ne cache rien aux alertes du tableau de bord ; compteur en panne, rien ne se crée. Enforced: `src/worker/daily-budget.ts` `reserve`.
   - I28 Une écriture venue de la page d'un autre site est refusée, création comprise, et rien n'est accepté en clair. Enforced: `src/worker/http.ts` `isSameOrigin`.
-  - I29 L'API n'a que les adresses de `apiPaths` ; aucune n'efface sans jeton, ni ne montre les totaux ; celle qui dit si le service est disponible n'écrit rien et ne donne aucun chiffre. Enforced: `src/shared/protocol.ts` `apiPaths`.
+  - I29 L'API n'a que les adresses de `apiPaths` ; aucune n'efface sans jeton, ni ne montre les totaux ; celle qui dit si le service est disponible n'écrit rien de plus qu'une autre (I60) et ne donne aucun chiffre. Enforced: `src/shared/protocol.ts` `apiPaths`.
   - I30 Objets et fichiers restent dans l'Union européenne. Enforced: `src/worker/objects.ts` `inJurisdiction`.
   - I31 Un secret ou une demande déposés avant une mise en ligne se lisent et s'effacent après elle, comme après un retour à la version précédente. Enforced: `src/worker/secret-box.ts` `RECORD_KEY`.
 - sinks: R2, stockage des objets, alarmes, journaux
@@ -183,6 +183,15 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
   - I57 Une photo que la page n'a pas su nettoyer ne part jamais comme si elle l'était : la page la nomme, et rien ne part. Enforced: `src/client/features/create/usecases/prepare-files.ts` `photo-not-cleaned`.
   - I58 Un filigrane demandé est sur chaque photo, ou rien ne part ; la page relit l'image qu'elle a dessinée avant de l'envoyer, et le texte doit s'y voir. Enforced: `src/client/features/create/photo/redraw.ts` `isMarked`.
 - sinks: le fichier à chiffrer
+
+### S9 Les requêtes du jour
+- paths: `src/worker/calls.ts`, `src/worker/daily-budget.ts`, `src/shared/pace.ts`, `src/client/core/repeat.ts`
+- reached by: P1, P3, P4
+- input: le nombre et le rythme des requêtes, la pause que conseille le serveur
+- invariants:
+  - I59 Les requêtes que l'offre de Cloudflare permet chaque jour se ménagent d'elles-mêmes : quand elles s'accumulent, qui attend une réponse la demande moins souvent, sans qu'une question perdue lui coûte une longue pause de plus ; vers 90 %, rien de nouveau ne se crée, et ce qui est déjà parti s'ouvre encore. Enforced: `src/worker/daily-budget.ts` `closesAt`.
+  - I60 Elles se comptent à peu près, sans rien garder de qui les fait : une sur 250 tirée au sort, y compris la question que le Worker pose au compteur, et d'avance celles que seuls les objets recevront ; ce compte muet ou en panne, chaque réponse arrive quand même. Enforced: `src/worker/calls.ts` `isDrawn`.
+- sinks: stockage du compteur du jour
 
 ## Global invariants
 

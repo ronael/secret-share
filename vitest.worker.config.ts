@@ -24,6 +24,7 @@ export default defineConfig({
   test: {
     name: "worker",
     include: ["test/worker/**/*.test.ts"],
+    setupFiles: ["test/worker/setup.ts"],
     // Une machine occupée à autre chose rend un test lent, pas faux : seul un test bloqué doit échouer ici.
     testTimeout: 30_000,
     // Les suites que test/worker/model.test.ts tire au hasard : la première graine, et leur nombre.

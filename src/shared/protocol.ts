@@ -212,8 +212,9 @@ export interface OwnerRequest {
   token: string;
 }
 
+/** `pauseSeconds`, les jours chargés : la plus longue pause que peut prendre, avant de redemander, qui attend une réponse. */
 export type CollectResponse =
-  | ({ state: "waiting"; expiresAt: number; keyring: string } & SpareKeys)
+  | ({ state: "waiting"; expiresAt: number; keyring: string; pauseSeconds?: number } & SpareKeys)
   | ({ state: "answered"; expiresAt: number; keyring: string; answer: string } & SpareKeys)
   | RequestGoneState;
 

@@ -7,6 +7,7 @@
  */
 import { projectConfig } from "../../../src/project/config/index";
 import { ENCRYPTED_RECORD_BYTES, PART_BYTES } from "../../../src/shared/layout";
+import { countedBytes } from "../../../src/worker/daily-budget";
 
 export const { limits } = projectConfig;
 export const MINUTE = 60_000;
@@ -143,11 +144,14 @@ export function count(world: World, what: string, amount = 1): World {
   return world.check ? add(counted, `check ${what}`, amount, world.now) : counted;
 }
 
-/** Un secret ou une demande de plus ; ceux d'un visiteur comptent aussi dans son pays, et pas ceux d'un contrôle. */
+/** Un secret ou une demande de plus ; ceux d'un visiteur comptent aussi dans son pays, et pas ceux d'un contrôle. Chacun prend quatre requêtes que seuls les objets reçoivent. */
 export function countCreated(world: World, what: "creations" | "requests"): World {
-  const counted = count(world, what);
+  const counted = add(count(world, what), "calls", 4, world.now);
   return world.check ? counted : add(counted, `from ${COUNTRY}`, 1, world.now);
 }
+
+/** Un morceau de fichier de plus : ses octets, et deux requêtes que seuls les objets reçoivent. */
+export const countPart = (world: World, size: number): World => add(count(world, "bytes", countedBytes(size)), "calls", 2, world.now);
 
 /** R2 n'a pas répondu, donc le service non plus : le tableau de bord le compte, selon ce que voulait la page, et sans dire qui elle est. */
 export const missed = (world: World, wanted: "create" | "open" | "download", { times }: Around): Outcome[] =>

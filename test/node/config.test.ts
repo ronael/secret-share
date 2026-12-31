@@ -1,10 +1,12 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { UNKNOWN_PAGE_FILE } from "../../scripts/pages.mjs";
+import { LONGEST_PAUSE_MS } from "../../src/cli/commands/await-answer";
 import { NETWORK_PROBE_PATH } from "../../src/client/core/http";
 import { SEND_ATTEMPTS } from "../../src/client/features/create/adapters/http-uploader";
 import { dashboardPaths } from "../../src/dashboard/protocol";
 import { dashboardConfig, deployConfig, pageTitle, projectConfig, publicPages } from "../../src/project/config";
+import { DAY_MS } from "../../src/shared/day";
 import { apiPaths } from "../../src/shared/protocol";
 import {
   FILE_CIPHERTEXT_MAX_BYTES,
@@ -12,6 +14,7 @@ import {
   partCountFor,
   TEXT_CIPHERTEXT_BYTES,
 } from "../../src/shared/layout";
+import { waitingPause } from "../../src/shared/pace";
 import { receiveWindowSeconds } from "../../src/shared/receive-window";
 import { WRITES_PER_PART, WRITES_PER_SECRET } from "../shared/writes";
 
@@ -190,14 +193,15 @@ describe("configuration", () => {
   });
 
   it("tient dans l'offre gratuite des Durable Objects, même au plafond du jour", () => {
-    const { countedFailures, countedPartMinBytes, daily, lineShares, spareKeyUses } = projectConfig.limits;
+    const { calls, countedFailures, countedPartMinBytes, daily, lineShares, spareKeyUses } = projectConfig.limits;
     const { creations, bytes } = daily;
     // Ce qu'écrivent un secret, avec toutes les erreurs permises, et un morceau de fichier (test/shared/writes.ts), puis
-    // une écriture par erreur que le service compte encore : l'offre en permet 100 000 par jour. Au pire, un script
-    // renvoie le même petit morceau tant que le volume du jour l'accepte ; ensuite, un morceau refusé n'écrit rien.
-    // Compter la part de chaque connexion n'en ajoute que 3 par jour, pour l'effacer à minuit.
+    // une écriture par erreur que le service compte encore, et par requête qui compte pour 250 : l'offre en permet
+    // 100 000 par jour. Au pire, un script renvoie le même petit morceau tant que le volume du jour l'accepte ;
+    // ensuite, un morceau refusé n'écrit rien. Compter la part de chaque connexion n'en ajoute que 3 par jour, pour
+    // l'effacer à minuit.
     const parts = Math.ceil(bytes / countedPartMinBytes);
-    expect(creations * WRITES_PER_SECRET + parts * WRITES_PER_PART + countedFailures + 3).toBeLessThan(100_000);
+    expect(creations * WRITES_PER_SECRET + parts * WRITES_PER_PART + countedFailures + calls.reports + 3).toBeLessThan(100_000);
     // Une demande n'écrit que 8 fois, mais chaque dépôt d'un double de sa clé et chaque essai de sa phrase écrit
     // aussi : il en faut assez pour qui y revient dix fois par jour pendant deux semaines. Une seule connexion, avec
     // toutes les demandes qu'elle peut créer un jour calme et tout ce qu'elles permettent, prend moins de la moitié de
@@ -209,6 +213,35 @@ describe("configuration", () => {
     // Environ 12 Ko pendant tout ce temps, un jour de plus pour l'arrondi, pour 5 Go en tout.
     const seconds = Math.max(...projectConfig.ttl.optionsSeconds) + projectConfig.limits.tombstoneSeconds + 24 * 3600;
     expect(creations * (seconds / (24 * 3600)) * 12 * 1024).toBeLessThan(5_000_000_000);
+  });
+
+  it("fait patienter de plus en plus ceux qui attendent une réponse, bien avant de fermer la création", () => {
+    const { closesAt, pauses } = projectConfig.limits.calls;
+    for (const [index, { from, seconds }] of pauses.entries()) {
+      const next = pauses[index + 1];
+      expect(from).toBeLessThan(closesAt);
+      expect(next === undefined || (next.from > from && next.seconds > seconds), String(from)).toBe(true);
+    }
+    // Plus courte que la pause que l'outil prend de lui-même, la première ne ralentirait personne.
+    expect(pauses[0].seconds * 1000).toBeGreaterThan(LONGEST_PAUSE_MS);
+  });
+
+  it("laisse un millier de personnes attendre toute la journée avec l'outil, au lieu de soixante-dix", () => {
+    /** Les requêtes prises à minuit, minute par minute, si toutes attendaient déjà la veille et que le serveur leur conseille ces pauses-là. */
+    function takenBy(people: number, advised: (calls: number, now: number) => number | null): number {
+      const next = Array.from({ length: people }, () => 0);
+      let calls = 0;
+      for (let now = 0; now < DAY_MS; now += 60_000) {
+        for (const [index, time] of next.entries()) {
+          if (time > now) continue;
+          calls += 1;
+          next[index] = now + Math.max(LONGEST_PAUSE_MS, (advised(calls, now) ?? 0) * 1000);
+        }
+      }
+      return calls;
+    }
+    expect(takenBy(70, () => null)).toBe(100_800);
+    expect(takenBy(1_000, waitingPause)).toBeLessThan(90_000);
   });
 
   it("resserre la part de chaque connexion à mesure que la journée se remplit, sans couper un fichier commencé", () => {

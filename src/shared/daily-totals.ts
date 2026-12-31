@@ -45,6 +45,12 @@ export interface DayTotals {
   readonly endings: Readonly<Record<Ending, number>>;
   /** Ce que des visiteurs n'ont pas pu faire par la faute du service, jusqu'à `limits.countedFailures`. */
   readonly failures?: Failures;
+  /**
+   * Requêtes reçues, à peu près (`limits.calls`) : une sur 250, tirée au sort, compte pour toutes les autres, et
+   * chaque création et chaque morceau de fichier ajoutent d'avance celles que seuls les objets recevront.
+   * Absent d'un jour où le service ne les comptait pas ; le jour où il commence, ce qui précède y manque.
+   */
+  readonly calls?: number;
   /** Ce qui vient des contrôles automatiques dans les nombres ci-dessus. Absent d'une journée commencée avant qu'ils se déclarent. */
   readonly checks?: Activity;
   /**

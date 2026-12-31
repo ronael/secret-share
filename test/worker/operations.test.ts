@@ -39,7 +39,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const operations = () => new Operations(createExecutionContext(), env);
 const status = async (id: string) => (await call("/api/status", { id, origin: null })).json() as StatusResponse;
 
-const NOTHING_COUNTED: DayTotals = { ...NO_ACTIVITY, failures: NO_FAILURES, checks: NO_ACTIVITY, countries: {} };
+const NOTHING_COUNTED: DayTotals = { ...NO_ACTIVITY, failures: NO_FAILURES, calls: 0, checks: NO_ACTIVITY, countries: {} };
 
 async function today(): Promise<DayTotals> {
   return (await dailyBudget(env).totals()) ?? NOTHING_COUNTED;
@@ -129,6 +129,8 @@ describe("totaux du jour", () => {
       bytes: 2 * part,
       endings: { ...NO_ENDINGS, opened: 3 },
       failures: NO_FAILURES,
+      // Ce que les objets reçoivent sans le Worker : quatre par secret ou demande, deux par morceau.
+      calls: 28,
       checks: { creations: 2, requests: 1, bytes: part, endings: { ...NO_ENDINGS, opened: 1 } },
       countries: {},
     });
@@ -162,8 +164,8 @@ describe("totaux du jour", () => {
     };
     // Compté en cours de route, ce qui manque passerait pour des visiteurs.
     const [created, ended] = [await begun("créé avant", USAGE_KEY, { creations: 4, requests: 1, bytes: 7 }), await begun("fini avant", "endings", { ...NO_ENDINGS, expired: 2 })];
-    expect(created).toEqual({ creations: 5, requests: 1, bytes: 7, endings: { ...NO_ENDINGS, opened: 1 }, failures: NO_FAILURES, countries: {} });
-    expect(ended).toEqual({ ...NO_ACTIVITY, creations: 1, endings: { ...NO_ENDINGS, opened: 1, expired: 2 }, failures: NO_FAILURES, countries: {} });
+    expect(created).toEqual({ creations: 5, requests: 1, bytes: 7, endings: { ...NO_ENDINGS, opened: 1 }, failures: NO_FAILURES, calls: 4, countries: {} });
+    expect(ended).toEqual({ ...NO_ACTIVITY, creations: 1, endings: { ...NO_ENDINGS, opened: 1, expired: 2 }, failures: NO_FAILURES, calls: 4, countries: {} });
   });
 
   it("compte les secrets et les demandes des visiteurs selon leur pays : ni les contrôles, ni les morceaux de fichiers", async () => {

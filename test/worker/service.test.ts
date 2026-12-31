@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { projectConfig } from "../../src/project/config";
 import { DAY_MS, utcDay } from "../../src/shared/day";
 import { FILE_CIPHERTEXT_MAX_BYTES } from "../../src/shared/layout";
+import type { ServiceState } from "../../src/shared/protocol";
 import { countedBytes, type DailyLimits, USAGE_KEY } from "../../src/worker/daily-budget";
 import { createWorker } from "../../src/worker/index";
 import { dailyBudget } from "../../src/worker/objects";
@@ -86,6 +87,18 @@ describe("disponibilité du service", () => {
       for (let time = 0; time < 5; time++) expect(await answer({ worker, bindings })).toEqual({ state: "ready" });
       expect(reads).toBe(read);
     }
+  });
+
+  it("oublie à minuit UTC ce qu'il savait de la veille", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.parse("2036-05-01T23:59:55Z") });
+    const serviceState = vi.fn<() => Promise<ServiceState>>(async () => (Date.now() < Date.parse("2036-05-02T00:00:00Z") ? "full" : "ready"));
+    const init = { worker: fresh(), bindings: { DAILY_BUDGET: { idFromName: String, get: () => ({ serviceState }) } } };
+    expect(await answer(init)).toEqual({ state: "full" });
+    vi.setSystemTime(Date.parse("2036-05-01T23:59:59.999Z"));
+    expect(await answer(init)).toEqual({ state: "full" });
+    expect(serviceState).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(Date.parse("2036-05-02T00:00:00Z"));
+    expect(await answer(init)).toEqual({ state: "ready" });
   });
 
   it("ne dit rien d'un secret qu'on lui désigne", async () => {
