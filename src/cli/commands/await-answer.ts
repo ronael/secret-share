@@ -66,7 +66,6 @@ function secretIn(reply: FinalReply, { terminal, texts }: Tools): SecretLink {
 
 /** Le secret déposé en réponse, dès que quelqu'un a répondu à cette demande, qui expire à `expiresAt`. */
 export async function awaitAnswer(asking: Asking, expiresAt: number, tools: Tools): Promise<SecretLink> {
-  tools.terminal.say(tools.texts.request.waiting);
   return secretIn(await finalReply(asking, expiresAt, tools), tools);
 }
 

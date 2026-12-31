@@ -31,6 +31,7 @@ async function openAnswer(asking: Asking, server: SecretServer, opening: Opening
   const { link, privateLink, expiresAt } = await asking.create();
   terminal.say(`${texts.request.link}\n${link}`);
   terminal.note(texts.expires(expiresAt));
+  terminal.say(texts.request.waitingHere);
   try {
     return await opening.unseal(server, await awaitAnswer(asking, expiresAt, tools));
   } catch (error) {

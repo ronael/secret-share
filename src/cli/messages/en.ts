@@ -140,6 +140,7 @@ export function terminalEn(f: Format): TerminalMessages {
       privateLink: `Private link, to keep to yourself. It opens the answer, with ${command} open. If you lose it, nobody can read the answer.`,
       linkLost: `The request was created, but its link could not be written. Cancel it with ${command} erase and this private link, then start again.`,
       waiting: "Waiting for the answer. You can stop with Ctrl+C, and the request will stay open.",
+      waitingHere: "Waiting for the answer. You can stop with Ctrl+C, which will give you what you need to resume. If you close the window, the answer will be lost.",
       slower: (seconds) => `The service is very busy right now. The answer may take up to ${f.duration(seconds)} to show up here. To check sooner, stop with Ctrl+C, then run ${command} open with your private link.`,
       resume: `To resume later, run ${command} open --wait with the same options and this private link, to keep to yourself.`,
       notYet: (expiresAt) => `No answer yet. The request expires ${f.deadline(expiresAt)}.`,

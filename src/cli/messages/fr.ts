@@ -150,6 +150,7 @@ export function terminalFr(f: Format) {
       privateLink: `Lien privé, à garder pour vous. Il ouvre la réponse, avec ${command} open. Si vous le perdez, personne ne pourra la lire.`,
       linkLost: `La demande est créée, mais son lien n'a pas pu s'écrire. Annulez-la avec ${command} erase et ce lien privé, puis recommencez.`,
       waiting: "En attente de la réponse. Vous pouvez arrêter avec Ctrl+C, la demande restera ouverte.",
+      waitingHere: "En attente de la réponse. Vous pouvez arrêter avec Ctrl+C, qui vous donnera de quoi reprendre. Si vous fermez la fenêtre, la réponse sera perdue.",
       slower: (seconds: number) => `Le service est très demandé en ce moment. La réponse peut mettre jusqu'à ${f.duration(seconds)} à s'afficher ici. Pour regarder plus tôt, arrêtez avec Ctrl+C, puis lancez ${command} open avec votre lien privé.`,
       resume: `Pour reprendre plus tard, lancez ${command} open --wait avec les mêmes options et ce lien privé, à garder pour vous.`,
       notYet: (expiresAt: number) => `Pas encore de réponse. La demande expire ${f.deadline(expiresAt)}.`,

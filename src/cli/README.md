@@ -51,7 +51,7 @@ If someone else has the password you need, send them the link that `readonce req
 
 The service does not know who answered: anyone who had the link could. If it's an account number, for instance, call the person to check.
 
-With `--wait`, the command stays open until the answer comes, then opens it like `readonce open`. Standard output is then kept for the answer, and the link to send is shown right away on standard error. Ctrl+C stops the wait without cancelling the request. The tool then gives you the private link, and `readonce open --wait` picks up from there. The answer opens within a minute of its arrival. On days when the service is very busy, it can take up to an hour, and the tool tells you. To add the answer to a `.env` file without showing it:
+With `--wait`, the command stays open until the answer comes, then opens it like `readonce open`. Standard output is then kept for the answer, and the link to send is shown right away on standard error. Ctrl+C stops the wait without cancelling the request. The tool then gives you the private link, and `readonce open --wait` picks up from there. If you close the window, that link is lost, and the answer with it. The answer opens within a minute of its arrival. On days when the service is very busy, it can take up to an hour, and the tool tells you. To add the answer to a `.env` file without showing it:
 
 ```sh
 key=$(readonce request --wait -o -) &&

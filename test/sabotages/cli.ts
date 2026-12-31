@@ -410,8 +410,8 @@ export default [
     title: "Affiche le lien privé dès le début de l'attente, au cas où la fenêtre se fermerait",
     breaks: "I48",
     file: "src/cli/commands/request.ts",
-    before: "  terminal.note(texts.expires(expiresAt));\n  try {",
-    after: "  terminal.note(`${texts.expires(expiresAt)}\\n${privateLink}`);\n  try {",
+    before: "terminal.say(texts.request.waitingHere);",
+    after: "terminal.say(`${texts.request.waitingHere}\\n${privateLink}`);",
     caughtBy: "test/node/cli/requests.test.ts",
   },
   {

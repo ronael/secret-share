@@ -124,7 +124,9 @@ describe("attendre la réponse", () => {
   it("garde la sortie standard pour le secret, et montre tout de suite le lien à envoyer", async () => {
     const { exit, terminal, said } = await type(["request", "--wait"], answeredAt(3, "hunter2"));
     expect({ exit, output: terminal.output }).toEqual({ exit: EXIT.done, output: "hunter2" });
-    expect(said).toBe(`${texts.request.link}\n${publicLinkIn(said)}\n${texts.request.waiting}`);
+    expect(said).toBe(`${texts.request.link}\n${publicLinkIn(said)}\n${texts.request.waitingHere}`);
+    // Le lien privé n'est encore nulle part : le terminal fermé, plus rien n'ouvrirait la réponse.
+    expect(said).toContain("If you close the window, the answer will be lost.");
     // Qui lit cet écran pendant l'attente ouvrirait la réponse avant la personne.
     expect(privateLinkIn(terminal.shown)).toBe("");
   });
