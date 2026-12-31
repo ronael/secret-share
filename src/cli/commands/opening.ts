@@ -1,6 +1,7 @@
 /** Ouvrir un secret et le rendre à la personne : à l'écran, dans un tube, ou dans un fichier. */
 import { basename, dirname, join } from "node:path";
 import { ApiError } from "../../client/core/http";
+import type { Inside } from "../../client/features/open/risky-archive";
 import { createUnsealer, peekSecret, type UnsealedSecret, type UnsealFn } from "../../client/features/open/usecases/open-secret";
 import { warningFor } from "../../client/features/open/warning";
 import { CryptoError, normalizePassphrase, type SecretLink } from "../../crypto";
@@ -9,6 +10,7 @@ import type { SecretInfo } from "../../shared/secret-state";
 import type { Options } from "../arguments";
 import { EXIT, type ExitCode, Failure } from "../exit";
 import { numbered, plainFileName, safeFileName } from "../file-names";
+import type { Messages } from "../messages/index";
 import type { SecretServer } from "../ports";
 import { explain, goneFailure, sentence } from "../problems";
 import { systemCode } from "../system-code";
@@ -97,10 +99,12 @@ function openingFailure(error: unknown, link: SecretLink, expiresAt: number, too
       if (!link.hasPassphrase) return new Failure(EXIT.damaged, sentence(end({ name: "invalid-link", reason: "refused" })));
       return new Failure(EXIT.passphrase, sealed.passphraseProblem("bad-passphrase", attemptsLeft));
     }
-    // Refusé avant d'arriver au Worker : rien n'a été ouvert, et ces phrases le disent.
     case "throttled":
     case "blocked":
     case "quota":
+      // Un essai d'avant est resté sans réponse, et a pu ouvrir le secret.
+      if ((error as ApiError).cause !== undefined) return withFate(error, texts.maybeLost, tools);
+      // Refusé avant d'arriver au Worker : rien n'a été ouvert, et ces phrases le disent.
       return new Failure(EXIT.refused, sealed.serviceProblem(code, expiresAt, false));
     default:
       return withFate(error, texts.maybeLost, tools);
@@ -147,22 +151,36 @@ async function saveAt(place: Place, name: string, content: Blob, tools: Tools): 
   }
 }
 
-/** Enregistre un secret qui n'existe plus qu'ici : si la place manque, on en demande une autre. */
+/** Un secret qui n'existe plus qu'ici, et que l'endroit prévu refuse, comme le dit `problem` : où le mettre ? */
+async function anotherPlace(error: unknown, problem: (code: string) => string, { files, signal, terminal, texts }: Tools): Promise<Place> {
+  const code = systemCode(error);
+  // Ctrl+C ferme aussi le programme qui lisait la sortie : ce refus-là ne se discute pas.
+  if (code === null || signal.aborted) throw error;
+  const folder = ((await terminal.ask(`${problem(code)} ${texts.open.askFolder}`)) ?? "").trim();
+  if (folder === "") throw new Failure(EXIT.file, problem(code));
+  const path = files.typed(folder);
+  return { to: "folder", path, room: path };
+}
+
 async function save(first: Place, name: string, content: Blob, tools: Tools): Promise<string> {
-  const { files, terminal, texts } = tools;
   let place = first;
   for (;;) {
     try {
       return await saveAt(place, name, content, tools);
     } catch (error) {
-      const code = systemCode(error);
-      if (code === null) throw error;
-      const problem = texts.open.notSaved(code);
-      const folder = ((await terminal.ask(`${problem} ${texts.open.askFolder}`)) ?? "").trim();
-      if (folder === "") throw new Failure(EXIT.file, problem);
-      const path = files.typed(folder);
-      place = { to: "folder", path, room: path };
+      place = await anotherPlace(error, tools.texts.open.notSaved, tools);
     }
+  }
+}
+
+/** Met un secret à l'endroit prévu : le chemin du fichier, ou null une fois que `print` l'a écrit sur la sortie standard. */
+async function put(destination: Destination, name: string, content: Blob, print: () => Promise<void>, tools: Tools): Promise<string | null> {
+  if (destination.to !== "output") return save(destination, name, content, tools);
+  try {
+    await print();
+    return null;
+  } catch (error) {
+    return save(await anotherPlace(error, tools.texts.open.notPrinted, tools), name, content, tools);
   }
 }
 
@@ -179,41 +197,53 @@ async function showText(text: string, { terminal, texts }: Tools): Promise<void>
 /** Un échec venu une fois le secret enregistré : rien n'est perdu, et il dit où. */
 class SavedFailure extends Failure {}
 
-async function announceFile(path: string, bytes: number, tools: Tools): Promise<void> {
+/** Donne le chemin du fichier ; l'échec, si la sortie standard n'en veut pas, dit où il est. */
+async function givePath(path: string, { to }: Destination, tools: Tools): Promise<SavedFailure | null> {
+  const kept = tools.texts.open.kept(path);
+  // Elle a déjà refusé le secret lui-même.
+  if (to === "output") return new SavedFailure(EXIT.file, kept);
+  try {
+    await tools.terminal.result(`${path}\n`);
+    return null;
+  } catch (error) {
+    const { exit, message } = explain(error, tools);
+    return new SavedFailure(exit, `${message}\n${kept}`);
+  }
+}
+
+/** Dit où est le fichier, et ce qu'il faut en savoir. */
+async function announceFile(path: string, bytes: number, destination: Destination, warnings: readonly string[], tools: Tools): Promise<void> {
   const { files, terminal, texts } = tools;
   if (terminal.showsResult) terminal.note(texts.open.saved(bytes));
-  await terminal.result(`${path}\n`).catch((error: unknown) => {
-    const { exit, message } = explain(error, tools);
-    throw new SavedFailure(exit, `${message}\n${texts.open.kept(path)}`);
-  });
+  const failure = await givePath(path, destination, tools);
   if (await files.exposed(path)) terminal.say(texts.open.exposed);
+  for (const warning of warnings) terminal.say(warning);
+  if (failure !== null) throw failure;
+}
+
+/** Ce qu'il faut savoir d'un fichier reçu avant de l'ouvrir : son nom d'origine s'il a changé, et s'il peut être dangereux. */
+function warningsAbout(received: string, inside: Inside, path: string, { to }: Destination, { open, site }: Messages): string[] {
+  const danger = warningFor(received, inside, site.open.file);
+  return [...(to !== "file" && basename(path) !== received ? [open.renamed(received)] : []), ...(danger === null ? [] : [danger])];
 }
 
 /** Rend le secret à la personne ; vrai si le serveur a confirmé avoir effacé sa copie. */
 async function deliver({ secret, destination }: Opened, tools: Tools): Promise<boolean> {
   const { terminal, texts } = tools;
+  /** Le nom du fichier que la personne a désigné ; sinon, celui-ci. */
+  const nameOr = (name: string) => (destination.to === "file" ? basename(destination.path) : name);
   if (secret.kind === "text") {
-    if (destination.to === "output") await showText(secret.text, tools);
-    else {
-      const content = new Blob([secret.text]);
-      await announceFile(await save(destination, basename(destination.path), content, tools), content.size, tools);
-    }
+    const content = new Blob([secret.text]);
+    const path = await put(destination, nameOr(texts.site.create.composer.asFileName), content, () => showText(secret.text, tools), tools);
+    if (path !== null) await announceFile(path, content.size, destination, [], tools);
     return secret.erased;
   }
 
   const { header, blob, inside } = await secret.download((received) => terminal.progress(texts.open.progress(received / secret.size)));
-  if (destination.to === "output") {
-    await terminal.result(blob);
-    return secret.received();
-  }
-  const name = destination.to === "file" ? basename(destination.path) : safeFileName(header.name);
-  const path = await save(destination, name, blob, tools);
+  const path = await put(destination, nameOr(safeFileName(header.name)), blob, () => terminal.result(blob), tools);
   // Pas avant : tant que le fichier n'est pas sur le disque, la copie du serveur peut encore servir.
   const erased = await secret.received();
-  await announceFile(path, header.size, tools);
-  if (destination.to === "folder" && basename(path) !== header.name) terminal.say(texts.open.renamed(header.name));
-  const warning = warningFor(header.name, inside, texts.site.open.file);
-  if (warning !== null) terminal.say(warning);
+  if (path !== null) await announceFile(path, header.size, destination, warningsAbout(header.name, inside, path, destination, texts), tools);
   return erased;
 }
 

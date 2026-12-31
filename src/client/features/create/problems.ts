@@ -10,12 +10,13 @@ const ABOUT_CONTENT: ReadonlySet<CreateProblem> = new Set<CreateProblem>([
   "folder",
   "file-changed",
   "photo-not-cleaned",
+  "photo-hides-part",
   "photo-not-stamped",
   "stamped-too-large",
 ]);
 
 /** Ceux dont le message nomme un fichier. */
-const NAMING: ReadonlySet<CreateProblem | null> = new Set<CreateProblem>(["file-changed", "photo-not-cleaned", "photo-not-stamped"]);
+const NAMING: ReadonlySet<CreateProblem | null> = new Set<CreateProblem>(["file-changed", "photo-not-cleaned", "photo-hides-part", "photo-not-stamped"]);
 
 export const namesFile = (problem: CreateProblem | null): boolean => NAMING.has(problem);
 

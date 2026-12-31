@@ -12,6 +12,9 @@ export class UnreadablePhotoError extends Error {
   }
 }
 
+/** Un recadrage n'a fait que cacher une partie de l'image : le fichier la contient encore. */
+export class HiddenPartError extends UnreadablePhotoError {}
+
 /** Une photo choisie, lue par fenêtres. */
 export class PhotoFile {
   private window: Bytes = new Uint8Array();

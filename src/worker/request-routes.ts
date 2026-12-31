@@ -61,12 +61,14 @@ export async function answerRequest(request: Request, env: Env, id: string): Pro
   return jsonResponse({ state: "answered" } satisfies AnswerResponse);
 }
 
-export async function collectAnswer(request: Request, env: Env, id: string): Promise<Response> {
+/** `waitingPause` : ce qu'on conseille à qui attend. La question ne se pose plus quand la réponse est là. */
+export async function collectAnswer(request: Request, env: Env, id: string, waitingPause: () => Promise<number | null>): Promise<Response> {
   const result = await box(env, id).collectAnswer(tokenField(await readJson(request), "token"));
   if (result.status === "gone") return gone(result.reason);
   if (result.status === "bad-token") return errorResponse("bad-token");
   const { status: state, ...rest } = result;
-  return jsonResponse({ state, ...rest } as CollectResponse);
+  const pauseSeconds = state === "waiting" ? await waitingPause() : null;
+  return jsonResponse({ state, ...rest, ...(pauseSeconds === null ? {} : { pauseSeconds }) } as CollectResponse);
 }
 
 function readSpareKey(body: unknown): SpareKey {

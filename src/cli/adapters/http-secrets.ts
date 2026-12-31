@@ -70,9 +70,9 @@ export class HttpSecretServer implements SecretServer {
     if (!isValidFileCiphertextSize(size)) throw new ApiError("too-large", 200);
     const headers = { ...secretHeader(id), Authorization: `Bearer ${readerToken}` };
     let delivered = 0;
-    await this.http.insist(receiving(receiveWindowSeconds(size)), async () => {
+    await this.http.insist({ ...receiving(receiveWindowSeconds(size)), opened: true }, async () => {
       let position = 0;
-      for await (const chunk of await this.http.askBytes({ method: "GET", path: apiPaths.download, headers }, size)) {
+      for await (const chunk of await this.http.askFile({ method: "GET", path: apiPaths.download, headers }, size)) {
         const fresh = chunk.subarray(Math.max(delivered - position, 0));
         position += chunk.length;
         if (fresh.length === 0) continue;

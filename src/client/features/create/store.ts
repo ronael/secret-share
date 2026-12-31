@@ -4,7 +4,8 @@ import { type CreationProblem, creationProblem } from "../../core/creation-probl
 import { ApiError, isAbort } from "../../core/http";
 import { suggestPassphrase } from "../../core/passphrase";
 import { createStore, type Store } from "../../core/store";
-import { leavingFiles, type Photos, type PhotoWishes, shownNames, uncleanedPhoto, whatPhotosTell } from "./photo/leaving";
+import { firstSum } from "./checksum";
+import { heldPhoto, leavingFiles, type Photos, type PhotoWishes, shownNames, whatPhotosTell } from "./photo/leaving";
 import { type PhotoReading, readPhoto } from "./photo/read-photo";
 import { FileChangedError } from "./read-file";
 import { tooHeavy } from "./usage";
@@ -40,7 +41,7 @@ export interface CreateState {
   text: string;
   /** Dans l'ordre où on les a choisis. Un seul part tel quel, plusieurs dans une archive. */
   files: readonly File[];
-  /** Ce que la page a lu des photos choisies ; une photo n'y est pas tant qu'on ne l'a pas lue. */
+  /** Ce que la page a lu des fichiers choisis ; un fichier n'y est pas tant qu'elle ne l'a pas lu. */
   photos: Photos;
   /** Les photos partent sans ce qu'elles disent sans le montrer : le lieu, la date, l'appareil. */
   photosCleaned: boolean;
@@ -139,15 +140,15 @@ function culpritOf(error: unknown, state: CreateState, ready: readonly File[]): 
 }
 
 /** Ce qui se voit dès qu'on choisit les fichiers, sans attendre l'envoi. */
-const FILES_PROBLEMS: ReadonlySet<CreateProblem | null> = new Set<CreateProblem>(["file-too-large", "files-too-large", "photo-not-cleaned"]);
+const FILES_PROBLEMS: ReadonlySet<CreateProblem | null> = new Set<CreateProblem>(["file-too-large", "files-too-large", "photo-not-cleaned", "photo-hides-part"]);
 
 /** Le même état, avec ce qui empêcherait ses fichiers de partir. */
 function checked(state: CreateState): CreateState {
   const heavy = tooHeavy(leaving(state));
-  const unclean = heavy === null ? uncleanedPhoto(state.files, state.photos, wishesOf(state)) : undefined;
+  const held = heavy === null ? heldPhoto(state.files, state.photos, wishesOf(state)) : undefined;
   return {
     ...state,
-    phase: unclean === undefined ? { name: "editing", problem: heavy } : { name: "editing", problem: "photo-not-cleaned", fileName: shownName(state, unclean) },
+    phase: held === undefined ? { name: "editing", problem: heavy } : { name: "editing", problem: held.problem, fileName: shownName(state, held.file) },
   };
 }
 
@@ -157,20 +158,26 @@ export function createCreateStore(createSecret: CreateSecretFn, stampPhoto: Stam
 
   const editable = () => store.get().phase.name === "editing";
 
-  /** Lit les photos parmi ces fichiers : la page dit ce qu'elles contiennent dès qu'elle le sait. */
+  /** Même sans rien de trop, les fichiers déjà lus dépassent ce qui peut partir : il faudra en retirer, quoi que disent les autres. */
+  function overflow(found: Photos): boolean {
+    const { files, photos } = store.get();
+    let bytes = 0;
+    for (const file of files) if (found.has(file) || photos.has(file)) bytes += ((found.get(file) ?? photos.get(file))?.cleaned ?? file).size;
+    return bytes > projectConfig.limits.fileMaxBytes;
+  }
+
+  /** Lit ces fichiers : la page dit ce que contiennent les photos dès qu'elle le sait. */
   async function readPhotos(files: readonly File[]): Promise<void> {
-    const found = new Map<File, PhotoReading>();
+    const found = new Map<File, PhotoReading | null>();
     for (const file of files) {
+      if (overflow(found)) break;
       if (file.size > projectConfig.limits.fileMaxBytes) continue;
-      // Illisible, il a changé depuis qu'on l'a choisi : cela se dit au moment d'envoyer, comme pour les autres fichiers.
-      const reading = await readPhoto(file).catch(() => null);
-      if (reading !== null) found.set(file, reading);
+      // Illisible, il a changé depuis qu'on l'a choisi : cela se dit au moment d'envoyer.
+      const reading = await readPhoto(file).catch(() => undefined);
+      if (reading !== undefined) found.set(file, reading);
     }
     store.set((state) => {
-      const here = state.files.flatMap((file) => {
-        const reading = found.get(file);
-        return reading === undefined ? [] : [[file, reading] as const];
-      });
+      const here = [...found].filter(([file]) => state.files.includes(file) && !state.photos.has(file));
       if (here.length === 0) return state;
       const next = { ...state, photos: new Map([...state.photos, ...here]) };
       if (state.mode !== "file" || state.phase.name !== "editing") return next;
@@ -179,6 +186,8 @@ export function createCreateStore(createSecret: CreateSecretFn, stampPhoto: Stam
       const speaks = phase.name === "editing" && phase.problem !== null;
       return speaks || FILES_PROBLEMS.has(state.phase.problem) ? { ...next, phase } : next;
     });
+    // Les autres fichiers se lisent en entier maintenant, eux aussi : c'est ainsi qu'on saura, au moment de partir, s'ils ont changé.
+    for (const file of found.keys()) await firstSum(file).catch(() => undefined);
   }
 
   return {
@@ -191,22 +200,22 @@ export function createCreateStore(createSecret: CreateSecretFn, stampPhoto: Stam
     },
     addFiles(added) {
       if (!editable()) return;
-      store.set((state) => {
-        const files = [...state.files, ...added];
-        if (files.length > projectConfig.limits.archiveMaxFiles) return { ...state, phase: { name: "editing", problem: "too-many-files" } };
-        // Trop lourds, on le dit dès qu'on les choisit, pas au moment d'envoyer.
-        return checked({ ...state, files });
-      });
+      const files = [...store.get().files, ...added];
+      if (files.length > projectConfig.limits.archiveMaxFiles) return store.set((state) => ({ ...state, phase: { name: "editing", problem: "too-many-files" } }));
+      // Trop lourds, on le dit dès qu'on les choisit, pas au moment d'envoyer.
+      store.set((state) => checked({ ...state, files }));
       void readPhotos(added);
     },
     removeFile(file) {
       if (!editable()) return;
+      const files = store.get().files.filter((other) => other !== file);
       store.set((state) => {
-        const files = state.files.filter((other) => other !== file);
         const photos = new Map([...state.photos].filter(([photo]) => photo !== file));
-        // Laisser partir une photo telle quelle vaut pour celle-là, pas pour la prochaine.
-        return checked({ ...state, files, photos, photosCleaned: state.photosCleaned || photos.size === 0 });
+        // Laisser partir une photo telle quelle vaut pour celle-là, pas pour la prochaine. Sans photo qui dise quelque chose, l'option ne se voit plus.
+        return checked({ ...state, files, photos, photosCleaned: state.photosCleaned || whatPhotosTell(files, photos).telling === 0 });
       });
+      // Un lot trop lourd ne se lit pas en entier : la place revenue, on lit ceux qui attendaient.
+      void readPhotos(files.filter((other) => !store.get().photos.has(other)));
     },
     refuseFolder() {
       if (editable()) store.set((state) => ({ ...state, phase: { name: "editing", problem: "folder" } }));

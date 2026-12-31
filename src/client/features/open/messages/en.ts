@@ -140,7 +140,7 @@ export function openEn(f: Format): OpenMessages {
       },
       risky: "This type of file can be dangerous. Only open it if you were expecting it.",
       riskyInside: (extension) => `This compressed file contains a type of file that can be dangerous (.${extension}). Only open it if you were expecting it.`,
-      unreadable: "This page can't see everything inside this compressed file. Only open it if you were expecting it.",
+      unreadable: "It's not possible to see everything inside this compressed file. Only open it if you were expecting it.",
       onlyHere: "This page is now the only place you can open the file. Save it before you close the page.",
       notSaved: "The file isn't saved on your device yet.",
       retry: "Try again",

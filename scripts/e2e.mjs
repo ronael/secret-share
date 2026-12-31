@@ -4,11 +4,11 @@
 // les pages publiques se lisent sans JavaScript et ne montrent rien avant leur script, puis une
 // visite enregistrée en HAR passe le contrôle hors ligne (`pnpm live-check --har`). Le tableau
 // de bord privé, relié à ce Worker, doit ensuite s'ouvrir avec sa passkey, que Chrome simule, et
-// avoir compté ces trois secrets, à part de ceux des visiteurs. Trois fichiers envoyés par un seul
+// avoir compté ces trois secrets, à part de ceux des visiteurs, et prévenir un jour chargé. Trois fichiers envoyés par un seul
 // lien doivent arriver tels quels, dans une archive. Un autre, trop gros pour l'onglet qui le reçoit, ne
 // s'y ouvre pas. Quelqu'un répond à une demande de secret, et la personne qui l'a faite lit la réponse en
-// revenant par le lien envoyé, avec une passkey. Un texte et un fichier au nom trompeur se lisent sur un
-// téléphone. Au clavier seul, un refus se redit à chaque essai, et le focus ne se perd pas. Le voyant du
+// revenant par le lien envoyé, avec une passkey ; un jour chargé, la page qui attend redemande moins souvent. Un
+// texte et un fichier au nom trompeur se lisent sur un téléphone. Au clavier seul, un refus se redit à chaque essai, et le focus ne se perd pas. Le voyant du
 // service n'est vert que si le Worker vient de le dire. Une photo part sans le lieu, la date ni l'appareil
 // qu'elle portait ; un filigrane est sur chacune, ou rien ne part. Tout du long, rien d'un secret ne doit
 // rester dans une page, ni en sortir (traces.mjs). Lancé par la CI (.github/workflows/ci.yml) ; en local,
@@ -19,7 +19,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { DASHBOARD_HEADERS } from "../src/dashboard/headers.ts";
-import { GITHUB_API } from "../src/dashboard/protocol.ts";
+import { dashboardPaths, GITHUB_API } from "../src/dashboard/protocol.ts";
 import { isPublished, pageTitle, projectConfig, publicPages } from "../src/project/config/index.ts";
 import { bytes as joined, exif, segment, sideOnly } from "../test/node/support/photos.ts";
 import { readZip } from "../test/node/support/zip-reader.ts";
@@ -59,6 +59,8 @@ const BOARD = {
   nobody: "No visitor has created a secret or a request in 7 days.",
   errors: /^No errors today/,
   verdict: /^Not online yet\./,
+  calls: "Cloudflare requests",
+  crowded: /^There are a lot of requests today\./,
 };
 
 /** Ce que voit un visiteur anglophone quand il envoie des fichiers ensemble, puis quand le destinataire les reçoit. */
@@ -85,7 +87,9 @@ const PHOTOS = {
   text: "Watermark text",
   preview: "Preview of the first photo with its watermark",
   archive: "2 files.zip",
-  unread: /^We couldn't remove the hidden information from/,
+  /** À plusieurs, l'option vaut pour toutes : la page le dit avant qu'on la désactive. */
+  unread: /^We couldn't remove the hidden information from “abîmée\S+\.jpg”\..* turn the option off: all your photos will then be sent with their hidden information\.$/,
+  unreadAlone: /^We couldn't remove the hidden information from “abîmée\S+\.jpg”\..* turn the option off to send it as it is\.$/,
   unmarked: /^We couldn't add the watermark to/,
 };
 
@@ -103,6 +107,7 @@ const REQUEST = {
   asking: "Did you create this request?",
   own: "Open with my passkey",
   waiting: /^No answer yet\./,
+  checked: /^Checked /,
   given: /^If someone else gave you this private link, don't use it/,
   another: "Create a new request",
   arrived: /^The answer is here\./,
@@ -148,7 +153,7 @@ const KEYBOARD = {
 };
 
 /** Ce que dit en anglais le voyant du service : tout passe, la journée est pleine, ou il n'en sait rien. */
-const LIGHT = { good: "Up and running", full: /^Sending paused until /, unknown: "Service status unknown", refused: /^The service has received too many secrets today\./ };
+const LIGHT = { good: "Up and running", full: /^Sending paused until /, unknown: "Service status unknown", refused: /^Sending failed, because the service has reached its limit for today\./ };
 
 /**
  * La page ne prend pas pour un oui un clic trop proche du premier (CONFIRM_AFTER_MS,
@@ -474,30 +479,37 @@ async function openComparison(browser, origin) {
   await questions.nth(few).waitFor();
 }
 
-/** Dans la page : dit si quelque chose y bouge, en la regardant une seconde après avoir attendu `delay` millisecondes. */
+/**
+ * Dans la page : dit si quelque chose y bouge, en la regardant une seconde après avoir attendu `delay` millisecondes.
+ * Une animation compte même invisible : elle garde un téléphone éveillé pour rien.
+ */
 async function movesAfter(delay) {
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   await wait(delay);
   const draw = () => [...document.querySelectorAll("canvas")].map((canvas) => canvas.toDataURL()).join();
+  const animated = () => document.getAnimations().some((animation) => animation.playState === "running");
   const before = draw();
   let changes = 0;
   const observer = new MutationObserver((records) => (changes += records.length));
   observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
   await wait(1000);
   observer.disconnect();
-  return changes > 0 || draw() !== before;
+  return changes > 0 || animated() || draw() !== before;
 }
 
 /**
- * Ce qui bouge tout seul à côté d'un texte gêne sa lecture : passé cinq secondes, l'accueil se pose
- * (WCAG 2.2.2). La fenêtre montre toute la page : chaque petite scène se joue dès l'arrivée.
+ * Ce qui bouge tout seul à côté d'un texte gêne sa lecture : passé cinq secondes, l'accueil se pose, et le bruit
+ * derrière un secret fermé aussi (WCAG 2.2.2). La fenêtre montre toute la page : chaque petite scène se joue dès l'arrivée.
  */
 async function settlesDown(browser, origin) {
-  const page = await visitor(browser);
-  await page.setViewportSize({ width: 1280, height: 9000 });
-  await page.goto(origin + projectConfig.pages.home.en.path);
-  if (!(await page.evaluate(movesAfter, 0))) throw new Error(say("rien ne bouge à l'arrivée : ce contrôle ne voit plus rien", "nothing moves on arrival: this check no longer sees anything"));
-  if (await page.evaluate(movesAfter, 5000)) throw new Error(say("l'accueil bouge encore après cinq secondes", "the home page still moves after five seconds"));
+  const settles = async (path) => {
+    const page = await visitor(browser);
+    await page.setViewportSize({ width: 1280, height: 9000 });
+    await page.goto(origin + path);
+    if (!(await page.evaluate(movesAfter, 0))) throw new Error(say(`${path} : rien ne bouge à l'arrivée, ce contrôle ne voit plus rien`, `${path}: nothing moves on arrival, this check no longer sees anything`));
+    if (await page.evaluate(movesAfter, 5000)) throw new Error(say(`${path} : la page bouge encore après cinq secondes`, `${path}: the page still moves after five seconds`));
+  };
+  await Promise.all([projectConfig.pages.home.en.path, DAMAGED.link].map(settles));
 }
 
 /** Les pages publiques, avec et sans leur script. */
@@ -561,6 +573,30 @@ async function readBoard(page) {
   await page.getByRole("heading", { name: BOARD.verdict }).waitFor();
 }
 
+/** La jauge des requêtes, un jour chargé, puis avec un service en ligne qui ne les compte pas encore : pas de jauge, plutôt que « zéro ». */
+async function readCalls(page) {
+  const today = page.getByRole("region", { name: BOARD.today });
+  const [gauge, crowded] = [today.getByRole("meter", { name: BOARD.calls }), today.getByText(BOARD.crowded)];
+  const latest = ({ pathname, searchParams }) => pathname === dashboardPaths.totals && !searchParams.has("before");
+  /** Le tableau relit la journée, avec ce compte-là. */
+  const counted = async (calls) => {
+    await page.route(latest, async (route) => {
+      const response = await route.fetch();
+      const { days } = await response.json();
+      const { day, totals } = days.pop();
+      await route.fulfill({ response, json: { days: [...days, { day, totals: { ...totals, calls } }] } });
+    });
+    await page.reload();
+  };
+  await counted(82_250);
+  await gauge.and(page.locator('[aria-valuenow="82"][aria-valuetext="about 82%"]')).waitFor();
+  await crowded.waitFor();
+  await counted(undefined);
+  await readBoard(page);
+  if ((await gauge.count()) + (await crowded.count()) > 0) throw new Error(say("le tableau montre des requêtes que personne n'a comptées", "the dashboard shows requests nobody counted"));
+  await page.unroute(latest);
+}
+
 /**
  * Cloudflare sert le tableau sans son Worker, sauf la page et l'API : chaque appel au Worker entame le
  * quota du jour, que le site partage. Lui répondrait en JSON à ces adresses, et sans page.
@@ -606,6 +642,7 @@ async function dashboardProblem(site) {
       await page.getByRole("heading", { name: DOOR.left }).waitFor();
       await page.getByRole("button", { name: DOOR.enter }).click();
       await readBoard(page);
+      await readCalls(page);
       if (errors.length > 0) throw new Error(errors.join(" ; "));
       await page.goto(new URL(UNKNOWN_ADDRESS, origin).href);
       await page.getByRole("link", { name: WAY_BACK }).click();
@@ -854,11 +891,14 @@ async function photosProblem(origin) {
       cramped.on("request", (request) => (asked += request.url().includes("/api/new") ? 1 : 0));
       await cramped.addInitScript(returnBlankImages);
       await cramped.goto(creationPage(origin));
-      await choose(cramped, photo(`${secretWord("abîmée")}.jpg`, [0xff, 0xd8, 0xff, 0, 1, 2, 3]));
+      const [torn, permit] = [`${secretWord("abîmée")}.jpg`, `${secretWord("permis")}.jpg`];
+      await choose(cramped, photo(permit, taken), photo(torn, [0xff, 0xd8, 0xff, 0, 1, 2, 3]));
       await cramped.getByText(PHOTOS.unread).waitFor();
       await expectTraces(cramped);
+      await press(cramped, `Remove ${permit}`);
+      await cramped.getByText(PHOTOS.unreadAlone).waitFor();
       await press(cramped, READING.remove);
-      await choose(cramped, photo(`${secretWord("permis")}.jpg`, taken));
+      await choose(cramped, photo(permit, taken));
       await cramped.getByRole("switch", { name: PHOTOS.watermark }).click();
       await cramped.getByLabel(PHOTOS.text).fill(secretWord("Copy for"));
       await press(cramped, FILES.create);
@@ -1116,6 +1156,44 @@ async function requestProblem(origin) {
   }
 }
 
+/**
+ * Un jour chargé, le serveur conseille une heure de pause à qui attend une réponse. La page, qui redemande d'habitude
+ * tous les quarts d'heure, doit le suivre, et redemander quand même. Ici, seule l'horloge du navigateur est fausse.
+ */
+async function busyDayProblem(origin) {
+  if (!isPublished("request")) return null;
+  const browser = await openBrowser();
+  try {
+    return await stage(say("attente d'une réponse un jour chargé", "waiting for an answer on a busy day"), async () => {
+      const page = await visitor(browser);
+      await page.route("**/api/request/collect", async (route) => {
+        const response = await route.fetch();
+        await route.fulfill({ response, json: { ...(await response.json()), pauseSeconds: 3600 } });
+      });
+      await page.clock.install();
+      await page.goto(new URL(projectConfig.pages.request.en.path, origin).href);
+      await declareCheck(page);
+      await press(page, REQUEST.create);
+      await linkShownBy(page, "d");
+      // L'heure d'avant s'efface en fondu, donc jamais tant que l'horloge est fausse : la plus récente est la dernière.
+      const checked = page.getByText(REQUEST.checked).last();
+      /** Un quart d'heure passe, et la page redemande : elle affiche alors une autre heure. Sinon, échoue. */
+      const asksAgain = async (timeout) => {
+        const before = await checked.textContent();
+        await page.clock.fastForward("15:00");
+        await checked.filter({ hasNotText: before }).waitFor({ timeout });
+      };
+      // Chaque pause s'allonge d'un quart : après la vingt-quatrième question, la suivante dépasse un quart d'heure.
+      for (let question = 0; question < 24; question++) await asksAgain();
+      const early = await asksAgain(5000).then(() => true, () => false);
+      if (early) throw new Error(say("la page redemande sans suivre le conseil du serveur", "the page asks again without following the server's advice"));
+      await asksAgain();
+    });
+  } finally {
+    await browser.close();
+  }
+}
+
 const service = await startWorker("wrangler.jsonc", { ...LOCAL, DEV_SKIP_ACCESS: "1" });
 /** Une faute volontaire est-elle à l'essai ? Le premier problème suffit alors à la refuser. */
 const firstOnly = process.env.FIRST_PROBLEM_ONLY === "1";
@@ -1123,7 +1201,7 @@ const problems = [];
 try {
   const { origin } = await service.url;
   const counted = [withdrawalProblem, publicPagesProblem, checkLiveSite, recordedVisitProblems];
-  const others = [severalFilesProblem, littleRoomProblem, photosProblem, longTextProblem, requestProblem, phoneProblem, keyboardProblem, serviceLightProblem];
+  const others = [severalFilesProblem, littleRoomProblem, photosProblem, longTextProblem, requestProblem, busyDayProblem, phoneProblem, keyboardProblem, serviceLightProblem];
   // Pendant un sabotage (scripts/sabotage.mjs), les écrans où passe un secret viennent d'abord, et le tableau de bord,
   // dont les comptes supposent l'autre ordre, attend le parcours ordinaire.
   const journeys = firstOnly ? [...others.toReversed(), ...counted] : [...counted, dashboardProblem, ...others];

@@ -53,7 +53,7 @@ export function legalEn(): LegalMessages {
         },
         {
           term: "Daily totals",
-          text: `How many secrets and requests are created, and from which countries, what becomes of the secrets (opened, expired, erased), the volume of files, and the number of service errors. These numbers are kept for ${limits.totalsDays} days, and none of them points to a secret or a person.`,
+          text: `How many secrets and requests are created, and from which countries, what becomes of the secrets (opened, expired, erased), the volume of files, the number of service errors and, roughly, how much traffic it gets. These numbers are kept for ${limits.totalsDays} days, and none of them points to a secret or a person.`,
         },
         {
           term: "Your IP address",
@@ -77,6 +77,6 @@ export function legalEn(): LegalMessages {
       title: "No warranty",
       body: "The service is free, needs no account, and is provided as is. It may refuse a secret once the daily limit is reached, and may shut down someday.",
     },
-    updated: "Updated December 30, 2026.",
+    updated: "Updated December 31, 2026.",
   };
 }

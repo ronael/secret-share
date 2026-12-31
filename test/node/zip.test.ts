@@ -2,8 +2,9 @@
 import { crc32 as zlibCrc32 } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { archiveEntries } from "../../src/client/features/create/archive-entries";
+import { crc32 } from "../../src/client/features/create/checksum";
 import { FileChangedError } from "../../src/client/features/create/read-file";
-import { crc32, zip, zipSize } from "../../src/client/features/create/zip";
+import { zip, zipSize } from "../../src/client/features/create/zip";
 import type { FileContent } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
 import { readZip } from "./support/zip-reader";
@@ -54,6 +55,10 @@ describe("archive ZIP", () => {
     expect(crc32(new TextEncoder().encode("123456789"))).toBe(0xcbf43926);
     expect(crc32(bytes)).toBe(zlibCrc32(bytes));
     expect(crc32(bytes.subarray(70_001), crc32(bytes.subarray(0, 70_001)))).toBe(zlibCrc32(bytes));
+    // Elle avance de quatre octets en quatre octets : aucun ne se perd, où que tombent le début et la fin.
+    for (let start = 0; start < 9; start++) {
+      for (let end = start; end < 20; end++) expect(crc32(bytes.subarray(start, end), 0xdeadbeef)).toBe(zlibCrc32(bytes.subarray(start, end), 0xdeadbeef));
+    }
   });
 
   it("range chaque fichier tel quel, avec son nom et sa somme", async () => {
@@ -62,6 +67,18 @@ describe("archive ZIP", () => {
     expect(archive.map(({ name }) => name)).toEqual(["contrat signé 📄.pdf", "vide.txt", "photo.jpg"]);
     const originals = await Promise.all(files.map(async (file) => Buffer.from(await file.arrayBuffer())));
     expect(archive.every(({ content }, index) => originals[index]?.equals(content))).toBe(true);
+  });
+
+  it("s'écrit toujours ainsi : un champ faux, et un outil la refuse, ou perd les accents des noms", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 11, 24, 18, 42) });
+    // Format 2.0, nom en UTF-8, rien de compressé, à minuit, le 24 décembre 2026 ; la somme, les deux tailles, la longueur du nom, aucun champ en plus.
+    const [common, name] = ["1400 0008 0000 0000 985d 4001ecda 03000000 03000000 0600 0000", "c3a92e747874"];
+    const front = `504b0304 ${common} ${name} 6f7569`;
+    // Dans le répertoire : écrite sous Unix, un fichier que son propriétaire peut modifier et les autres lire, au début de l'archive.
+    const listed = `504b0102 1403 ${common} 0000 0000 0000 0000a481 00000000 ${name}`;
+    const end = "504b0506 0000 0000 0100 0100 34000000 27000000 0000";
+    const archive = Buffer.from(await readAll(await zip([fileOf("é.txt", "oui")])));
+    expect(archive.toString("hex")).toBe(`${front}${listed}${end}`.replaceAll(" ", ""));
   });
 
   it("donne les mêmes octets, quelle que soit la taille des tranches lues", async () => {

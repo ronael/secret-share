@@ -23,7 +23,7 @@ vault read -field=key db | readonce send   # sends what a command prints
 
 The tool sends every file as it is: a photo keeps the place, the date and the device noted in it, whereas the site removes them before sending.
 
-Standard output gets the link and nothing else, so `readonce send contract.pdf | pbcopy` copies it. Standard error gets a second link, the status link. Keep that one: `readonce status` uses it to tell whether the secret was opened, and `readonce erase` to erase it before that.
+Standard output gets the link and nothing else: on a Mac, `readonce send contract.pdf | pbcopy` copies it. Standard error gets a second link, the status link. Keep that one: `readonce status` uses it to tell whether the secret was opened, and `readonce erase` to erase it before that.
 
 Never type a secret as an argument. It would stay in your terminal's history, and any program on the computer could read it while the command runs. The tool refuses it, as it refuses `--passphrase=…`.
 
@@ -51,7 +51,7 @@ If someone else has the password you need, send them the link that `readonce req
 
 The service does not know who answered: anyone who had the link could. If it's an account number, for instance, call the person to check.
 
-With `--wait`, the command stays open until the answer comes, then opens it like `readonce open`. Standard output is then kept for the answer, and the link to send is shown right away on standard error. Ctrl+C stops the wait without cancelling the request. The tool then gives you the private link, and `readonce open --wait` picks up from there. To add the answer to a `.env` file without showing it:
+With `--wait`, the command stays open until the answer comes, then opens it like `readonce open`. Standard output is then kept for the answer, and the link to send is shown right away on standard error. Ctrl+C stops the wait without cancelling the request. The tool then gives you the private link, and `readonce open --wait` picks up from there. If you close the window, that link is lost, and the answer with it. The answer opens within a minute of its arrival. On days when the service is very busy, it can take up to an hour, and the tool tells you. To add the answer to a `.env` file without showing it:
 
 ```sh
 key=$(readonce request --wait -o -) &&
@@ -69,9 +69,22 @@ The key is then not in the conversation, but the agent can still read it in that
 
 Some agents cannot leave a command running. They can run `readonce request`, give you the first link, then try `readonce open -o key.txt '<private link>'` from time to time: it ends with code 11 as long as you have not answered. The private link is then in the conversation, but it is of no use once the answer has been opened.
 
+## On Windows
+
+PowerShell and the Command Prompt leave `photos/*.jpg` as it is, and the tool finds no file by that name. In PowerShell, make the list first, then pass it with an `@`:
+
+```powershell
+$photos = @((Get-ChildItem photos/*.jpg).FullName)
+readonce send @photos
+```
+
+PowerShell also rewrites what goes through `|` or `>`, and the one that comes with Windows even turns accented letters into question marks. So to send, type the text when the tool asks for it, or give it a file. To receive, save with `-o`.
+
+If PowerShell says that running scripts is disabled, write `readonce.cmd` instead of `readonce`. If a file has `&` in its name, rename it first: Windows would run what follows as another command. In a Git Bash older than Git 2.54, the tool may not see the keyboard: it asks for nothing, and what you type shows on the screen. Update Git, or use PowerShell.
+
 ## In a script
 
-`READONCE_PASSPHRASE` gives the passphrase instead of typing it. `READONCE_SITE` gives the address of another instance, if you host your own; `--site` does the same for one command. The passphrase in the variable is only sent to that instance: a link with a passphrase that leads elsewhere is refused. The exit code tells what happened:
+`READONCE_PASSPHRASE` gives the passphrase instead of typing it. Do not write it in front of the command yourself, in a terminal: it would stay in its history, whereas `-p` asks for it without showing it. `READONCE_SITE` gives the address of another instance, if you host your own; `--site` does the same for one command. The passphrase in the variable is only sent to that instance: a link with a passphrase that leads elsewhere is refused. The exit code tells what happened:
 
 | Code | Meaning |
 | ---: | --- |
@@ -98,5 +111,7 @@ A secret is a text or a file, whichever its sender chose. Without `-o`, standard
 The tool doesn't collect or keep anything. It only talks to an instance of the service, over HTTPS, either yours or the one a link leads to. If that is not the one it expects, it tells you first. Its source is in the [same repository](https://github.com/ronael/secret-share/tree/main/src/cli) as the site, and it encrypts with the very same code. `readonce --version` gives the commit it was built from: `pnpm build` on that commit gives back the same file, byte for byte. What the service protects against, and what it does not, is written in [docs/security.md](https://github.com/ronael/secret-share/blob/main/docs/security.md).
 
 The tool always checks the instance's certificate, even if the `NODE_TLS_REJECT_UNAUTHORIZED` variable tells Node to accept any. If you host your own with a certificate signed by your own authority, give Node that authority's certificate: `NODE_EXTRA_CA_CERTS=/path/to/authority.pem`.
+
+If your network requires a proxy, tell Node to follow it: `NODE_USE_ENV_PROXY=1`, with the proxy's address in `HTTPS_PROXY`. This takes Node 22.21, or 24.5 and later.
 
 MIT license.

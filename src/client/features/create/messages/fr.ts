@@ -10,6 +10,8 @@ export interface ProblemContext {
   /** Taille de ce qui partirait, archive comprise. */
   bytes: number;
   fileName: string;
+  /** Combien de photos sont choisies. L'outil n'en lit aucune, et n'en dit rien. */
+  photos?: number;
 }
 
 /** Les photos en cause : la seule choisie, une parmi d'autres, ou plusieurs. */
@@ -120,7 +122,7 @@ export function createFr(f: Format) {
       submitAnswer: "Envoyer le secret",
     },
     /** Ce qu'on dit à la personne quand la création bloque, avec ce qu'elle peut faire. */
-    problem(problem: CreateProblem, { mode, bytes, fileName }: ProblemContext): string {
+    problem(problem: CreateProblem, { mode, bytes, fileName, photos = 0 }: ProblemContext): string {
       switch (problem) {
         case "empty":
           return mode === "text" ? "Écrivez ou collez d'abord ce que vous voulez envoyer." : "Choisissez d'abord un fichier.";
@@ -136,8 +138,13 @@ export function createFr(f: Format) {
           return "On ne peut pas envoyer un dossier entier. Déposez les fichiers qu'il contient, ou compressez-\u2060le d'abord en .zip.";
         case "file-changed":
           return `«\u00a0${fileName}\u00a0» a changé, ou n'est plus à sa place. Retirez-\u2060le de la liste, puis ajoutez-\u2060le de nouveau.`;
-        case "photo-not-cleaned":
-          return `On n'a pas su retirer les informations cachées de « ${fileName} ». Retirez ce fichier de la liste, ou désactivez l'option pour l'envoyer tel quel.`;
+        case "photo-not-cleaned": {
+          // L'option vaut pour toutes les photos : la désactiver pour celle-là fait partir les autres telles quelles aussi.
+          const off = photos > 1 ? "désactivez l'option\u00a0: toutes vos photos partiront alors avec leurs informations cachées" : "désactivez l'option pour l'envoyer tel quel";
+          return `On n'a pas su retirer les informations cachées de «\u00a0${fileName}\u00a0». Retirez ce fichier de la liste, ou ${off}.`;
+        }
+        case "photo-hides-part":
+          return `La photo «\u00a0${fileName}\u00a0» a été recadrée, mais la partie coupée est encore dans le fichier. Faites-\u2060en une capture d'écran, et choisissez-\u2060la à sa place.`;
         case "photo-not-stamped":
           return `Le filigrane n'a pas pu être posé sur « ${fileName} », et rien n'est parti. Essayez avec un autre navigateur, ou choisissez une capture d'écran de cette photo.`;
         case "stamped-too-large":
@@ -155,10 +162,11 @@ export function createFr(f: Format) {
         case "throttled":
           return "Ce site a reçu trop de visites depuis votre connexion internet en peu de temps. Attendez une minute, puis réessayez.";
         case "daily-limit": {
-          const reopens = f.deadline(nextUtcDay(Date.now()));
+          const again = `Vous pourrez réessayer ${f.deadline(nextUtcDay(Date.now()))}.`;
+          // Un fichier peut être refusé quand un plus petit, ou un texte, passerait encore.
           return mode === "text"
-            ? `Le service a reçu trop de secrets aujourd'hui. Il en acceptera de nouveau ${reopens}.`
-            : `Le service a déjà reçu trop de secrets et de fichiers aujourd'hui pour accepter celui-\u2060ci. Vous pourrez réessayer ${reopens}.`;
+            ? `L'envoi n'a pas abouti, car le service a atteint sa limite pour aujourd'hui. ${again}`
+            : `Le service est trop près de sa limite du jour pour accepter cet envoi. ${again}`;
         }
         case "line-limit":
           return `Ce site limite ce que chaque connexion internet peut envoyer par jour, et la vôtre a atteint cette limite. Vous pourrez réessayer ${f.deadline(nextUtcDay(Date.now()))}, ou dès maintenant depuis une autre connexion.`;

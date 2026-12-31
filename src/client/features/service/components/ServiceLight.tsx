@@ -20,7 +20,7 @@ const DOT: Record<Tone, string> = {
 const GAP = { list: "gap-2", footer: "gap-2.5" } as const;
 
 /** Une page qu'on garde sous les yeux regarde au moins toutes les minutes si la réponse vaut encore. */
-const LOOK_AGAIN_MS = 60_000;
+const lookAgainMs = () => 60_000;
 
 /**
  * Dit si le service marche, là où on le regarde : la question ne part que quand le voyant est à l'écran, et repart
@@ -36,7 +36,7 @@ export function ServiceLight({ store, place }: { store: ServiceStore; place: key
   }, [inView, store]);
   useEffect(() => void look(), [look]);
   useReturn(look);
-  useRepeat(inView, look, LOOK_AGAIN_MS);
+  useRepeat(inView, look, lookAgainMs);
 
   const face = (shown: Exclude<ServiceStatus, "silent">) => (
     <span className={cn("flex items-start", GAP[place])}>

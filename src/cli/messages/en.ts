@@ -78,6 +78,7 @@ export function terminalEn(f: Format): TerminalMessages {
     tooMany: (most) => (most === 0 ? "This command takes no argument." : "This command takes only one argument."),
     badExpiry: `That expiry time doesn't exist. Choose from ${durations.join(", ")}.`,
     badSite: "This address won't work. Give the site's full address, starting with https:// (http:// only for localhost).",
+    badSiteVariable: `The address in the ${env.site} variable won't work. Give the site's full address, starting with https:// (http:// only for localhost), or remove the variable.`,
     expires: (timestamp) => `Expires ${f.deadline(timestamp)}.`,
     passphrase: {
       inArgument: `Don't give a passphrase as an argument, because it stays in your terminal's history. Remove this line from it, then write --passphrase with nothing after it, and you will be asked for the passphrase. A script can give it through the ${env.passphrase} variable.`,
@@ -88,6 +89,7 @@ export function terminalEn(f: Format): TerminalMessages {
       again: "The same one again:",
       different: "The two do not match. Start again.",
       suggested: (passphrase) => `Random passphrase: ${passphrase}`,
+      fromVariable: `This secret is protected by the passphrase in the ${env.passphrase} variable.`,
       apart: "Give the passphrase over the phone, and don't send it with the link.",
       ask: "Passphrase:",
     },
@@ -103,11 +105,13 @@ export function terminalEn(f: Format): TerminalMessages {
       ifLink: `This is a link. ${command} open opens a secret, and ${command} answer answers a request.`,
       folder: (path) => `"${path}" is a folder. Make an archive of it first, or give the files it holds.`,
       notRegular: (path) => `"${path}" is not a regular file. Send its content through a pipe instead.`,
+      unreadable: (path, code) => `"${path}" could not be read (${code}).`,
       changed: (file) => `"${file}" changed while it was being sent, so nothing was sent. Start again.`,
       progress: (fraction) => `Sending: ${f.percent(fraction)}`,
       bundled: (archive, bytes) => `Your files go together, in "${archive}" (${f.size(bytes)}).`,
       link: "Link to send. Don't try it yourself, because it only opens once.",
       follow: "Status link, to keep to yourself. It tells whether the secret was opened, and can erase it before that.",
+      linkLost: `The secret is stored, but its link could not be written. Erase it with ${command} erase and this status link, then start again.`,
     },
     link: {
       ask: "Link (it is not shown):",
@@ -134,7 +138,10 @@ export function terminalEn(f: Format): TerminalMessages {
     request: {
       link: "Link to send. It lets someone answer you, not read the answer.",
       privateLink: `Private link, to keep to yourself. It opens the answer, with ${command} open. If you lose it, nobody can read the answer.`,
+      linkLost: `The request was created, but its link could not be written. Cancel it with ${command} erase and this private link, then start again.`,
       waiting: "Waiting for the answer. You can stop with Ctrl+C, and the request will stay open.",
+      waitingHere: "Waiting for the answer. You can stop with Ctrl+C, which will give you what you need to resume. If you close the window, the answer will be lost.",
+      slower: (seconds) => `The service is very busy right now. The answer may take up to ${f.duration(seconds)} to show up here. To check sooner, stop with Ctrl+C, then run ${command} open with your private link.`,
       resume: `To resume later, run ${command} open --wait with the same options and this private link, to keep to yourself.`,
       notYet: (expiresAt) => `No answer yet. The request expires ${f.deadline(expiresAt)}.`,
       answered: `Someone has answered. To open the answer, run ${command} open with this same link.`,
@@ -164,6 +171,7 @@ export function terminalEn(f: Format): TerminalMessages {
       exposed: "Other accounts on this computer can read this file, because its disk does not keep permissions. Move it to your home folder, then run chmod 600 on it.",
       renamed: (original) => `Its original name: "${original}".`,
       notSaved: (code) => `The secret could not be saved there (${code}).`,
+      notPrinted: (code) => `The secret could not be written to standard output (${code}).`,
       askFolder: "Which folder should it be saved in?",
       kept: (path) => `The secret was saved in "${path}".`,
       lost: "The secret had already been opened, and it is lost. Ask the person to send it to you again.",
@@ -171,6 +179,9 @@ export function terminalEn(f: Format): TerminalMessages {
     },
     server: {
       waiting: "The server stopped responding. This will resume as soon as it is back (Ctrl+C to give up).",
+      waitingUpTo: (seconds) => `The server stopped responding. This will resume if it is back within ${f.duration(Math.ceil(seconds / 60) * 60)} (Ctrl+C to give up).`,
+      waitingBehind: (seconds) =>
+        `Something else is answering instead of the server, such as a Wi-Fi sign-in page or a filter. Sign in to that Wi-Fi in a browser, or switch networks. This will resume if the server answers within ${f.duration(Math.ceil(seconds / 60) * 60)} (Ctrl+C to give up).`,
       elsewhere: "This address redirects to another one, or asks to sign in. Give the instance's exact address; if creating secrets is restricted there, use its site.",
       unexpected: (code) => `Unexpected answer from the server (${code}). Check the address, or update ${command}.`,
     },

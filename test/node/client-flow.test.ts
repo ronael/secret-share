@@ -472,6 +472,18 @@ describe("écran d'ouverture (store)", () => {
     expect(store.get().passphrase).toBe("");
   });
 
+  it("ne paie qu'une fois une phrase fausse dont la réponse s'est perdue en route", async () => {
+    const server = new MemorySecretServer();
+    const store = openStoreFor(server, (await create(server, "texte protégé", "bonne phrase")).link);
+    store.setPassphrase("mauvaise");
+    server.loseNextAnswer = "open";
+    await store.open();
+    expect(store.get().phase).toEqual({ name: "sealed", problem: "network", attemptsLeft: null });
+    // Le bouton « Réessayer » renvoie la même phrase, avec le même jeton de lecture : c'est la même erreur.
+    await store.open();
+    expect(store.get().phase).toEqual({ name: "sealed", problem: "bad-passphrase", attemptsLeft: 4 });
+  });
+
   it("demande la phrase de passe plutôt que d'envoyer des espaces seules", async () => {
     const server = new MemorySecretServer();
     const store = openStoreFor(server, (await create(server, "texte protégé", "bonne phrase")).link);

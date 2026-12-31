@@ -3,13 +3,15 @@
  * l'image, sans longueur, jusqu'à la marque suivante. Spécification : ITU-T T.81, annexe B.
  */
 import type { Bytes } from "../../../../crypto";
-import { EXIF_PREFIX, orientationOnly, readExif } from "./exif";
+import { EXIF_PREFIX, isExif, notesLeft, readExif } from "./exif";
 import { lettersOf, type PhotoFile, startsWith, UnreadablePhotoError, WINDOW_BYTES } from "./photo-file";
 import { cleanedProfile } from "./profile";
 import { cluesInText, Keeping, rewritten, type Stripped } from "./stripped";
 
 const END = 0xd9;
 const SCAN = 0xda;
+/** Derrière l'image, son nombre de lignes, que les navigateurs sautent. */
+const LINES = 0xdc;
 const JFIF = 0xe0;
 const EXIF = 0xe1;
 const COLORS = 0xe2;
@@ -18,12 +20,15 @@ const ADOBE = 0xee;
 /** L'en-tête JFIF sans sa vignette, et celui d'Adobe, qui dit comment lire les couleurs. */
 const JFIF_BYTES = 14;
 const ADOBE_BYTES = 12;
+/** Dans le premier, derrière son nom et sa version : la taille d'impression, ici celle qu'écrivent les téléphones, 72 points par pouce. */
+const SIZE_AT = 7;
+const USUAL_SIZE = [1, 0, 72, 0, 72];
 /** Devant chaque bout du profil de couleurs, trop long parfois pour un seul morceau : son nom, son rang, et leur nombre. */
 const PROFILE_PREFIX = "ICC_PROFILE\0";
 const PROFILE_HEAD_BYTES = PROFILE_PREFIX.length + 2;
 
 /** Mesures, tables, données et fin : ce qui dessine l'image. Tout autre morceau s'en va, même inconnu. */
-const draws = (marker: number) => (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc8) || (marker >= END && marker <= 0xdf);
+const draws = (marker: number) => (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc8) || (marker >= END && marker <= 0xdf && marker !== LINES);
 
 interface Segment {
   readonly marker: number;
@@ -38,7 +43,7 @@ function segment(marker: number, content: readonly number[]): Bytes {
   return Uint8Array.from([0xff, marker, length >>> 8, length & 0xff, ...content]);
 }
 
-/** Où commence le morceau suivant, après l'image, du remplissage ou des octets perdus ; s'il n'y en a plus, au bout du fichier. */
+/** Où commence le morceau suivant, après l'image, du remplissage ou des octets perdus. */
 async function nextMark(photo: PhotoFile, from: number): Promise<number> {
   let at = from;
   while (at + 1 < photo.size) {
@@ -51,14 +56,14 @@ async function nextMark(photo: PhotoFile, from: number): Promise<number> {
     // Le dernier octet lu revient en tête de la fenêtre suivante : une marque peut être à cheval.
     at += bytes.length - 1;
   }
-  return photo.size;
+  throw new UnreadablePhotoError();
 }
 
 async function* segments(photo: PhotoFile): AsyncGenerator<Segment> {
   let at = 2;
   let drawn = false;
-  // Sans marque de fin, le fichier s'arrête avec les données de l'image : tous les lecteurs l'acceptent.
-  while (!drawn || at < photo.size) {
+  // Jusqu'à la marque de fin. Des lecteurs s'en passent, pas nous : sans elle, un texte collé derrière l'image passerait pour l'image.
+  for (;;) {
     const [mark, marker = 0] = await photo.bytes(at, 2);
     if (mark !== 0xff || marker === 0 || marker === 0xff) {
       // Les navigateurs sautent ce qui traîne entre deux morceaux : on le saute aussi, sans le garder.
@@ -88,7 +93,14 @@ function helpful(marker: number, content: Bytes): Bytes | null {
     return segment(marker, [...content.subarray(0, JFIF_BYTES - 2), 0, 0]);
   }
   if (marker === ADOBE && startsWith(content, "Adobe") && content.length >= ADOBE_BYTES) return segment(marker, [...content.subarray(0, ADOBE_BYTES)]);
-  return null;
+  return marker === LINES ? segment(marker, [...content.subarray(0, 2)]) : null;
+}
+
+/** Garde ce morceau-là. Celle d'un appareil photo, la taille d'impression y deviendra celle de tout le monde. */
+function keepHelpful(keeping: Keeping, { marker, from, bytes }: Segment, help: Bytes): void {
+  const usual = help.slice();
+  if (marker === JFIF) usual.set(USUAL_SIZE, 4 + SIZE_AT);
+  keeping.keepSize(rewritten(from, bytes, help), rewritten(from, bytes, usual));
 }
 
 /** Un bout du profil de couleurs, et sa place parmi les morceaux gardés. */
@@ -126,7 +138,8 @@ export async function readJpeg(photo: PhotoFile): Promise<Stripped> {
   const keeping = new Keeping();
   const colors: ProfilePart[] = [];
   keeping.keep({ from: 0, to: 2 });
-  for await (const { marker, from, to, bytes } of segments(photo)) {
+  for await (const part of segments(photo)) {
+    const { marker, from, to, bytes } = part;
     const content = bytes.subarray(4);
     const help = helpful(marker, content);
     if (draws(marker)) {
@@ -135,11 +148,12 @@ export async function readJpeg(photo: PhotoFile): Promise<Stripped> {
     } else if (marker === COLORS && startsWith(content, PROFILE_PREFIX) && content.length >= PROFILE_HEAD_BYTES) {
       colors.push({ index: keeping.keep({ from, to }), from, bytes });
     } else if (help !== null) {
-      keeping.keep(rewritten(from, bytes, help));
-    } else if (marker === EXIF && startsWith(content, EXIF_PREFIX)) {
-      const { clues, orientation } = readExif(content);
-      keeping.learn(clues);
-      keeping.turn(orientation, rewritten(from, bytes, segment(EXIF, [...content.subarray(0, EXIF_PREFIX.length), ...orientationOnly(orientation)])));
+      keepHelpful(keeping, part, help);
+    } else if (marker === EXIF && isExif(content)) {
+      const facts = readExif(content);
+      const left = notesLeft(facts);
+      keeping.learn(facts.clues);
+      keeping.note(facts, left && rewritten(from, bytes, segment(EXIF, [...new TextEncoder().encode(EXIF_PREFIX), ...left])));
     } else {
       keeping.learn(cluesInText(content));
     }

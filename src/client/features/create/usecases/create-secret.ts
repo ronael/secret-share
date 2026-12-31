@@ -20,8 +20,8 @@ import {
 } from "../../../../crypto";
 import { toBase64Url } from "../../../../shared/base64url";
 import type { CreatedResponse } from "../../../../shared/protocol";
+import { contentOf } from "../checksum";
 import type { SecretUploader } from "../ports";
-import { contentOf } from "../read-file";
 import { zip } from "../zip";
 
 /** Un fichier part tel quel ; plusieurs, dans une seule archive ZIP. */
@@ -57,7 +57,7 @@ async function packed(files: readonly File[], options: CreateOptions): Promise<{
   const [file] = files;
   if (file === undefined) throw new RangeError("Aucun fichier à envoyer");
   if (files.length === 1) {
-    return { header: { name: clampFileName(cleanFileName(file.name)), type: file.type, size: file.size }, content: contentOf(file) };
+    return { header: { name: clampFileName(cleanFileName(file.name)), type: file.type, size: file.size }, content: await contentOf(file, options.signal) };
   }
   const archive = await zip(files, options.signal);
   return { header: { name: options.archiveName(files.length), type: "application/zip", size: archive.size }, content: archive };

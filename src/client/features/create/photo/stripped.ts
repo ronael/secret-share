@@ -12,8 +12,8 @@ export interface Stripped {
   readonly clues: ReadonlySet<Clue>;
   /** De 1 à 8 : comment tourner l'image pour la voir droite. 1 : elle l'est déjà. */
   readonly orientation: number;
-  /** Ce qu'on garde, dans l'ordre. Sans `side`, il ne reste rien non plus qui dise le sens de l'image. */
-  pieces(side: boolean): readonly Piece[];
+  /** Ce qu'on garde, dans l'ordre. Sans `notes`, il ne reste rien non plus de celles de l'appareil, pas même le sens de l'image. */
+  pieces(notes: boolean): readonly Piece[];
 }
 
 export const sameBytes = (one: Uint8Array, other: Uint8Array): boolean => one.length === other.length && one.every((byte, index) => byte === other[index]);
@@ -28,9 +28,12 @@ export class Keeping implements Stripped {
   readonly clues = new Set<Clue>();
   orientation = 1;
   private readonly kept: Piece[] = [];
-  /** Ce qui dit le sens de l'image reste à sa place parmi les autres morceaux. */
-  private side: { readonly index: number; readonly piece: Piece } | null = null;
-  private turned = false;
+  /** Les morceaux qui disent une taille d'impression, et de quoi les remplacer si c'est un appareil photo qui l'a choisie. */
+  private readonly sizes = new Map<number, Piece>();
+  private camera = false;
+  /** Ce qu'on garde des notes de l'appareil reste à sa place parmi les autres morceaux. */
+  private notes: { readonly index: number; readonly piece: Piece } | null = null;
+  private noted = false;
 
   /** Rend la place du morceau, de quoi le remplacer ensuite. */
   keep(piece: Piece): number {
@@ -41,20 +44,30 @@ export class Keeping implements Stripped {
     this.kept[index] = piece;
   }
 
+  keepSize(piece: Piece, otherwise: Piece): void {
+    this.sizes.set(this.keep(piece), otherwise);
+  }
+
   learn(clues: readonly Clue[]): void {
     for (const clue of clues) this.clues.add(clue);
   }
 
-  /** Des notes, et le sens qu'elles disent. Les premières comptent seules, même muettes : ce sont elles que suivent les navigateurs. */
-  turn(orientation: number, piece: Piece): void {
-    if (this.turned) return;
-    this.turned = true;
+  /** Des notes, et ce qu'on en garde. Les premières comptent seules, même muettes : ce sont elles que suivent les navigateurs. */
+  note({ orientation, camera }: { readonly orientation: number; readonly camera: boolean }, piece: Piece | null): void {
+    this.camera ||= camera;
+    if (this.noted) return;
+    this.noted = true;
     this.orientation = orientation;
-    if (orientation !== 1) this.side = { index: this.kept.length, piece };
+    if (piece !== null) this.notes = { index: this.kept.length, piece };
   }
 
-  pieces(side: boolean): readonly Piece[] {
-    return side && this.side !== null ? this.kept.toSpliced(this.side.index, 0, this.side.piece) : this.kept;
+  get hasNotes(): boolean {
+    return this.notes !== null;
+  }
+
+  pieces(notes: boolean): readonly Piece[] {
+    const kept = this.kept.map((piece, index) => (this.camera ? (this.sizes.get(index) ?? piece) : piece));
+    return notes && this.notes !== null ? kept.toSpliced(this.notes.index, 0, this.notes.piece) : kept;
   }
 }
 

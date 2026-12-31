@@ -21,7 +21,7 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
 - P5 Le serveur, son stockage et Cloudflare : Controls: tout ce que le service garde et répond. Trusted for: être disponible et n'ouvrir qu'une fois ; jamais pour garder un contenu secret.
 - P6 L'auteur d'une dépendance, d'une action GitHub ou d'un outil de construction : Controls: le code qu'il publie. Trusted for: rien avant relecture.
 - P7 Un contributeur ou un agent : Controls: le changement qu'il propose, et les textes qu'il lit en chemin. Trusted for: proposer, jamais fusionner ni mettre en ligne.
-- P8 Le propriétaire : Controls: les comptes GitHub et Cloudflare. Trusted for: fusionner, approuver une mise en ligne, changer un réglage.
+- P8 Le propriétaire : Controls: les comptes GitHub, Cloudflare et npm. Trusted for: fusionner, approuver une mise en ligne, publier l'outil, changer un réglage.
 - P9 Un autre compte de l'ordinateur où tourne l'outil : Controls: ses fichiers, ses tubes, ce qu'il pose dans un dossier partagé. Trusted for: rien.
 
 ## Assets
@@ -29,8 +29,8 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
 - A1 Le contenu des secrets et des réponses : des mots de passe et des fichiers réels.
 - A2 Les clés et les jetons des liens, les phrases de passe : de quoi lire A1.
 - A3 L'anonymat : qui envoie, qui lit, quand, depuis quelle adresse.
-- A4 Le code servi aux visiteurs : une version piégée lit tout ce qui passe ensuite.
-- A5 Le jeton Cloudflare et l'approbation d'une mise en ligne : de quoi remplacer A4.
+- A4 Le code servi aux visiteurs, et l'outil que donne npm : une version piégée lit tout ce qui passe ensuite.
+- A5 Le jeton Cloudflare, l'approbation d'une mise en ligne et le compte npm : de quoi remplacer A4.
 - A6 La passkey du tableau de bord : les totaux, et l'effacement d'un secret dont on a déjà le lien.
 - A7 Les quotas de l'offre Cloudflare : une fois épuisés, plus rien ne s'ouvre jusqu'au lendemain.
 
@@ -41,7 +41,7 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
 - W3 Une clé, une phrase ou un contenu en clair qui sort du navigateur ou de l'outil, par une requête, une adresse, un journal, un stockage ou un tiers. Where: S1, S2, S6. Why: le serveur ne doit jamais pouvoir lire.
 - W4 Un contenu qui survit à sa lecture ou à son échéance. Where: S3. Why: l'effacement est promis.
 - W5 Essayer une phrase de passe plus de cinq fois en ligne. Where: S3, S4. Why: un lien intercepté ne doit pas suffire.
-- W6 Mettre un code en ligne sans l'accord du propriétaire, ou sans que le contrôle quotidien voie l'écart. Where: S7. Why: ce code voit tout.
+- W6 Mettre un code en ligne ou publier une version de l'outil sans l'accord du propriétaire, ou changer le site sans que le contrôle quotidien voie l'écart. Where: S7. Why: ce code voit tout.
 - W7 Entrer dans le tableau de bord, ou en tirer autre chose que des totaux. Where: S5. Why: il ne doit rien savoir des secrets.
 - W8 Apprendre d'un secret ou d'une personne plus que ce qu'annonce `docs/security.fr.md`. Where: S1, S3, S5. Why: l'anonymat est promis.
 
@@ -52,14 +52,14 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
 - N3 Qui peut changer les messages remplace un lien par le sien. Reason: le service ne sait pas qui est de l'autre côté. Source: `docs/security.fr.md`.
 - N4 Une phrase de passe faible se devine hors ligne, par qui a le lien et le chiffré. Reason: annoncé. Source: `docs/security.fr.md`.
 - N5 Cloudflare voit les adresses IP, les heures et les tailles arrondies. Reason: c'est l'hébergeur. Source: `docs/security.fr.md`.
-- N6 Qui contrôle le compte Cloudflare, ou le compte GitHub et son approbation, peut servir un code piégé. Reason: annoncé ; un chemin qui se passe de ces comptes, lui, nous intéresse. Source: `docs/security.fr.md`.
+- N6 Qui contrôle le compte Cloudflare, ou le compte GitHub et son approbation, peut servir un code piégé ; qui contrôle le compte npm, publier un outil piégé. Reason: annoncé ; un chemin qui se passe de ces comptes, lui, nous intéresse. Source: `docs/security.fr.md`.
 - N7 User les cinq essais d'un secret dont on a l'identifiant, ou le plafond du jour avec des centaines de connexions. Reason: mesuré et annoncé. Source: `docs/security.fr.md`.
 - N8 L'historique du navigateur, l'image du sélecteur d'applications d'un iPhone. Reason: aucune page ne peut l'empêcher. Source: `docs/security.fr.md`.
 - N9 Un texte reçu qui agit sur un terminal resté hors de l'UTF-8, où certaines lettres passent pour des commandes. Reason: tout programme qui les affiche y fait de même, et les écrire en toutes lettres abîmerait les émojis et d'autres langues partout où `LANG` manque. Source: `docs/security.fr.md`.
-- N10 Épuiser les 100 000 requêtes par jour de l'offre gratuite, même depuis une seule connexion. Reason: Cloudflare les compte avant que le Worker réponde ; seule une règle de débit de la zone, ou l'offre payante, l'arrête. Source: `docs/security.fr.md`.
+- N10 Épuiser les 100 000 requêtes par jour de l'offre gratuite, même depuis une seule connexion ; fermer la création vers 90 000, et retarder avant cela, d'une heure au plus, qui attend une réponse ; savoir, en créant une demande, que la journée est chargée. Reason: Cloudflare les compte avant que le Worker réponde ; seule une règle de débit de la zone, ou l'offre payante, l'arrête. La pause conseillée ne donne aucun nombre. Source: `docs/security.fr.md`.
 
 - N11 Qui peut fusionner dans `main` écrit aussi la page qu'on lit avant d'approuver. Reason: GitHub lance le workflow de la version à approuver ; la comparaison qu'il dessine lui-même n'en dépend pas, et le guide y renvoie. Source: `docs/deploy.fr.md`.
-- N12 Ce que garde une photo nettoyée : les couleurs propres à l'écran d'une capture, sans son nom ni son numéro, et les autres images d'un HEIC. Une vidéo, un PDF ou un TIFF, qui partent tels quels. Un filigrane qu'un logiciel de retouche efface. Reason: annoncé. Source: `docs/security.fr.md`.
+- N12 Ce que garde une photo nettoyée : les couleurs propres à l'écran d'une capture, sans son nom ni son numéro, les autres images d'un HEIC, les quelques points que son encodeur cache au bord pour arrondir sa taille, ce qu'un logiciel a laissé sous une partie transparente, et une date sans heure dans le nom du fichier, que quelqu'un a peut-être écrite. Une vidéo, un PDF ou un TIFF, qui partent tels quels. Un filigrane qu'un logiciel de retouche efface. Un fichier que Firefox laisse réenregistrer avant que la page l'ait lu, ce qu'elle remet à plus tard quand l'envoi est trop lourd. Reason: annoncé. Source: `docs/security.fr.md`.
 
 ## Validation
 
@@ -82,7 +82,7 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
   - I5 La page se vide quand on la quitte : « Retour » ne remontre rien. Enforced: `src/client/app/mount.tsx` `pagehide`.
   - I6 Un champ où l'on écrit un secret refuse correction, suggestion, traduction et mémorisation ; un secret ou un lien affiché ne se traduit pas. Enforced: `src/client/design-system/Field.tsx` `SECRET_FIELD`.
   - I7 Un fichier reçu perd les caractères qui déguisent son nom, et prend une forme que tous les disques acceptent avant d'être jugé et montré ; il s'enregistre toujours sous un type neutre, et la page prévient s'il est dangereux, ou si elle ne voit pas tout d'une archive. Enforced: `src/client/core/save-file.ts` `application/octet-stream`.
-  - I8 Rien n'est reçu, donc effacé du serveur, avant d'avoir été déchiffré et, pour un fichier, relu là où le navigateur le garde ; un fichier trop gros pour l'appareil se refuse avant l'ouverture, quand la page peut le savoir ; elle ne dit « effacé », ou le service disponible, que si le serveur vient de le confirmer, et ne dit plus qu'un secret attend dès qu'un essai perdu en route a pu l'ouvrir. Enforced: `src/client/features/open/usecases/open-secret.ts` `received`.
+  - I8 Rien n'est reçu, donc effacé du serveur, avant d'avoir été déchiffré et, pour un fichier, relu là où le navigateur le garde ; un fichier trop gros pour l'appareil se refuse avant l'ouverture, quand la page peut le savoir ; elle ne dit « effacé », ou le service disponible, que si le serveur vient de le confirmer, et ne dit plus qu'un secret attend dès qu'un essai perdu en route a pu l'ouvrir ; ce qu'un filtre ou un Wi-Fi envoie à la place d'un fichier ne passe pas pour un fichier abîmé, et se redemande. Enforced: `src/client/features/open/usecases/open-secret.ts` `received`.
   - I9 La politique de sécurité n'admet ni autre origine, ni code en ligne, ni politique Trusted Types, ni base, ni formulaire, ni cadre. Enforced: `src/shared/security-headers.ts` `contentSecurityPolicy`.
   - I10 Avant de laisser répondre à une demande, la page dit qu'elle ne sait pas qui demande ; ouverte par un lien privé, elle dit que la personne qui l'a donné lira aussi la réponse. Enforced: `src/client/features/answer/components/Writing.tsx` `t.caution`.
 - sinks: requêtes à l'API, stockage du navigateur, adresse, presse-papiers, fichier enregistré
@@ -108,16 +108,16 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
 - input: méthode, chemin, en-têtes, corps JSON, morceaux de fichier, et l'ordre où tout cela arrive
 - invariants:
   - I19 Un contenu ne se donne qu'à une seule page, même si plusieurs l'ouvrent au même instant. Enforced: `src/worker/secret-box.ts` `open`.
-  - I20 Cinq jetons faux détruisent le secret, arrivés un par un ou ensemble, avant qu'il s'ouvre comme après ; tant qu'il attend, un objet qui ne peut plus écrire, donc plus compter, refuse tous les jetons pareil, le bon comme les faux. Enforced: `src/worker/secret-box.ts` `attemptsLeft`.
+  - I20 Cinq jetons faux détruisent le secret, arrivés un par un ou ensemble, avant qu'il s'ouvre comme après ; celui que la même page redonne, faute de réponse, ne compte qu'une fois, et ne laisse rien où chercher la phrase tapée, même avec le lien ; tant qu'il attend, un objet qui ne peut plus écrire, donc plus compter, refuse tous les jetons pareil, le bon comme les faux. Enforced: `src/worker/secret-box.ts` `attemptsLeft`.
   - I21 Passé l'échéance ou le délai de réception, rien ne s'ouvre ni ne se télécharge, que l'alarme ait sonné ou non. Enforced: `src/worker/secret-box.ts` `authorizeDownload`.
   - I22 Un contenu lu ou échu quitte R2, même après une panne ; R2 efface de lui-même ce qui a plus de huit jours. Enforced: `src/worker/secret-box.ts` `alarm`.
   - I23 Le contenu, même chiffré, n'entre jamais dans un Durable Object, dont Cloudflare garde l'historique. Enforced: `src/worker/secret-box.ts` `BLOBS`.
   - I24 D'un secret détruit ou d'une demande finie, il ne reste que la raison et un jour, pendant 30 jours ; ce que l'alarme n'a pas pu effacer s'efface au premier appel suivant. Enforced: `src/worker/tombstone.ts` `tombstone`.
-  - I25 Un identifiant inconnu n'écrit rien. Enforced: `src/worker/secret-box.ts` `status`.
+  - I25 Un identifiant inconnu n'écrit rien dans l'objet qu'il désigne. Enforced: `src/worker/secret-box.ts` `status`.
   - I26 Le service ne garde aucune adresse IP : seulement un numéro de 14 bits, qui change chaque jour, tiré de l'adresse que donne Cloudflare ; le pays qu'il en déduit, deux lettres, ne s'ajoute qu'aux totaux du jour, jamais à un secret ni à une demande. Enforced: `src/worker/line.ts` `lineNumber`.
   - I27 Les plafonds de `projectConfig.limits` tiennent, même quand les requêtes arrivent ensemble ; se dire contrôle automatique n'en dispense pas, et ne cache rien aux alertes du tableau de bord ; compteur en panne, rien ne se crée. Enforced: `src/worker/daily-budget.ts` `reserve`.
   - I28 Une écriture venue de la page d'un autre site est refusée, création comprise, et rien n'est accepté en clair. Enforced: `src/worker/http.ts` `isSameOrigin`.
-  - I29 L'API n'a que les adresses de `apiPaths` ; aucune n'efface sans jeton, ni ne montre les totaux ; celle qui dit si le service est disponible n'écrit rien et ne donne aucun chiffre. Enforced: `src/shared/protocol.ts` `apiPaths`.
+  - I29 L'API n'a que les adresses de `apiPaths` ; aucune n'efface sans jeton, ni ne montre les totaux ; celle qui dit si le service est disponible n'écrit rien de plus qu'une autre (I60) et ne donne aucun chiffre. Enforced: `src/shared/protocol.ts` `apiPaths`.
   - I30 Objets et fichiers restent dans l'Union européenne. Enforced: `src/worker/objects.ts` `inJurisdiction`.
   - I31 Un secret ou une demande déposés avant une mise en ligne se lisent et s'effacent après elle, comme après un retour à la version précédente. Enforced: `src/worker/secret-box.ts` `RECORD_KEY`.
 - sinks: R2, stockage des objets, alarmes, journaux
@@ -156,7 +156,7 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
   - I44 L'outil ne parle qu'à l'instance choisie, en HTTPS vérifié, sans suivre de redirection, et dit quand un lien mène ailleurs. Enforced: `src/cli/adapters/http.ts` `httpsRequest`.
   - I45 `READONCE_PASSPHRASE` ne part que vers l'instance attendue, comparée par son origine entière. Enforced: `src/cli/commands/shared.ts` `origin`.
   - I46 Un fichier reçu n'écrit que dans le dossier voulu, ne remplace rien sans accord, et n'est lisible que par la personne, même à la place d'un ancien ; rien ne s'écrit dans un fichier ou un tube d'un autre compte. Sous Windows, les droits sont ceux du dossier ; ailleurs, l'outil prévient quand le disque montre qu'il ne les garde pas, ce qu'un disque externe ne montre pas sur un Mac. Enforced: `src/cli/adapters/node-files.ts` `0o600`.
-  - I47 L'outil ne dit « reçu » qu'une fois le fichier sur le disque ; une perte ou une sortie cassée finit par un code d'erreur. Enforced: `src/cli/commands/opening.ts` `received`.
+  - I47 Un fichier part entier, ou pas du tout. L'outil redemande un secret ouvert tant que le serveur le garde, même si autre chose répond à sa place, et ne dit « reçu » qu'une fois le fichier sur le disque ; si l'endroit prévu refuse un secret déjà ouvert, il en demande un autre à la personne, quand elle est là ; une perte se dit, même seulement possible, et finit par un code d'erreur, comme une sortie cassée. Enforced: `src/cli/commands/opening.ts` `received`.
   - I48 Rien de reçu n'agit sur un terminal en UTF-8, et l'outil n'écrit rien d'autre que ce qu'on lui demande. Enforced: `src/cli/visible-text.ts` `visibleText`.
 - sinks: disque, terminal, réseau
 
@@ -172,17 +172,26 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
   - I53 Seul le job de signature a le droit de signer, et il ne lance ni code du dépôt, ni paquet. Enforced: `.github/workflows/ci.yml` `attest`.
   - I54 Le même commit donne partout les mêmes octets. Enforced: `scripts/build.mjs` `commitOf`.
   - I55 Aucun paquet ne lance de script à l'installation hors d'une courte liste ; pnpm ne choisit pas une version de moins de sept jours, et un verrou qui change se relit paquet par paquet. Enforced: `pnpm-workspace.yaml` `minimumReleaseAge`.
-- sinks: `wrangler deploy`, étiquettes `deploy-…`, attestations
+- sinks: `wrangler deploy`, étiquettes `deploy-…`, attestations, paquet `readonce` sur npm
 
 ### S8 Les photos
 - paths: `src/client/features/create/photo/**`, `src/client/features/create/usecases/prepare-files.ts`
 - reached by: P2, P3
 - input: une photo choisie, son nom, ce qu'un appareil ou une application y a écrit, le texte d'un filigrane
 - invariants:
-  - I56 Une photo part sans ce qu'elle dit sans le montrer (le lieu, la date, l'appareil, l'écran d'une capture), jusque dans son nom, à moins que la personne ne choisisse de le laisser ; on n'en garde que ce qui dessine l'image : un morceau inconnu s'en va aussi. Modifiée depuis qu'on l'a choisie, elle ne part pas. Enforced: `src/client/features/create/photo/read-photo.ts` `assembled`.
-  - I57 Une photo que la page n'a pas su nettoyer ne part jamais comme si elle l'était : la page la nomme, et rien ne part. Enforced: `src/client/features/create/usecases/prepare-files.ts` `photo-not-cleaned`.
+  - I56 Une photo part sans ce qu'elle dit sans le montrer (le lieu, la date, l'appareil, l'écran d'une capture), jusque dans son nom, à moins que la personne ne choisisse de le laisser ; on n'en garde que ce qui dessine l'image, et la taille d'impression d'un scan : un morceau inconnu s'en va aussi. Aucun fichier, photo ou non, ne part s'il a été modifié depuis qu'on l'a choisi. Enforced: `src/client/features/create/photo/read-photo.ts` `assembled`.
+  - I57 Une photo que la page n'a pas su nettoyer ne part jamais comme si elle l'était : la page la nomme, et rien ne part. À plusieurs, elle prévient que désactiver l'option vaut pour toutes. Une photo dont le recadrage n'a fait que cacher une partie ne reçoit pas non plus de filigrane : un navigateur la redessinerait entière. Enforced: `src/client/features/create/photo/leaving.ts` `obstacleTo`.
   - I58 Un filigrane demandé est sur chaque photo, ou rien ne part ; la page relit l'image qu'elle a dessinée avant de l'envoyer, et le texte doit s'y voir. Enforced: `src/client/features/create/photo/redraw.ts` `isMarked`.
 - sinks: le fichier à chiffrer
+
+### S9 Les requêtes du jour
+- paths: `src/worker/calls.ts`, `src/worker/daily-budget.ts`, `src/shared/pace.ts`, `src/client/core/repeat.ts`
+- reached by: P1, P3, P4
+- input: le nombre et le rythme des requêtes, la pause que conseille le serveur
+- invariants:
+  - I59 Les requêtes que l'offre de Cloudflare permet chaque jour se ménagent d'elles-mêmes : quand elles s'accumulent, qui attend une réponse la demande moins souvent, sans qu'une question perdue lui coûte une longue pause de plus ; vers 90 %, rien de nouveau ne se crée, et ce qui est déjà parti s'ouvre encore. Enforced: `src/worker/daily-budget.ts` `closesAt`.
+  - I60 Elles se comptent à peu près, sans rien garder de qui les fait : une sur 250 tirée au sort, y compris la question que le Worker pose au compteur, et d'avance celles que seuls les objets recevront ; ce compte muet ou en panne, chaque réponse arrive quand même. Enforced: `src/worker/calls.ts` `isDrawn`.
+- sinks: stockage du compteur du jour
 
 ## Global invariants
 

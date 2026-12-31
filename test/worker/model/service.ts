@@ -33,6 +33,8 @@ export class Service {
   /** Le jeton de la page qui a créé le secret ou la demande, et celui que porte le lien envoyé. */
   private readonly owner = randomToken();
   private readonly guest = randomToken();
+  /** Un jeton faux, qui n'est celui de personne. */
+  private readonly other = randomToken();
   private readonly pages: Readonly<Record<string, string>> = { A: randomToken(), B: randomToken(), C: randomToken() };
   /** Le jeton de chaque phrase de passe. */
   private readonly phrases: Readonly<Record<string, string>> = { 1: randomToken(), 2: randomToken() };
@@ -118,7 +120,7 @@ export class Service {
       part: () => this.sendPart(Number(first), second === "short"),
       complete: () => call(apiPaths.fileComplete, { id, method: "POST" }),
       status: () => call(apiPaths.status, { id, origin: null }),
-      open: () => post(apiPaths.open, { token: guest, readerToken }),
+      open: () => post(apiPaths.open, { token: second === "other" ? this.other : guest, readerToken }),
       download: () => call(apiPaths.download, { id, headers: { Authorization: `Bearer ${readerToken}` } }),
       received: () => post(apiPaths.received, { readerToken }),
       withdraw: () => post(apiPaths.withdraw, { followToken: owner }),

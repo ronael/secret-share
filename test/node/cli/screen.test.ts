@@ -2,6 +2,7 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NodeFiles } from "../../../src/cli/adapters/node-files";
 import { NodeTerminal } from "../../../src/cli/adapters/node-terminal";
@@ -21,6 +22,7 @@ vi.mock("node:tty", async (original) => {
     setRawMode(raw: boolean) {
       tty.raw = raw;
     }
+    resume() {}
     destroy() {}
   }
   return { ...(await original<typeof import("node:tty")>()), isatty: () => true, ReadStream: Keyboard };
@@ -111,7 +113,25 @@ describe("une question", () => {
     // Un terminal qui n'annonce pas le collage en donne les lignes une à une, à quelques millisecondes d'écart.
     vi.advanceTimersByTime(40);
     tty.type("ligne 2\r");
-    vi.advanceTimersByTime(60);
-    expect(await answer).toBe("ligne 1\nligne 2");
+    // Sur une connexion lente, la fin d'un long collage se fait attendre bien plus.
+    vi.advanceTimersByTime(400);
+    tty.type("ligne 3\r");
+    vi.advanceTimersByTime(600);
+    expect(await answer).toBe("ligne 1\nligne 2\nligne 3");
   });
+
+  it("peut en suivre une autre sous Windows, où le clavier est l'entrée du programme, mise en pause entre les deux", async () => {
+    const keys = Object.assign(new PassThrough(), { setRawMode: () => keys }) as unknown as typeof process.stdin & PassThrough;
+    vi.spyOn(process, "platform", "get").mockReturnValue("win32");
+    vi.spyOn(process, "stdin", "get").mockReturnValue(keys);
+    vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    const terminal = openTerminal();
+    const typing = (answer: Promise<string | null>, typed: string) => {
+      keys.write(typed);
+      return answer;
+    };
+    expect(await typing(terminal.askHidden("Phrase de passe :"), "hunter2\r")).toBe("hunter2");
+    expect(await typing(terminal.askHidden("La même :"), "hunter2\r")).toBe("hunter2");
+    expect(await typing(terminal.ask("Remplacer ?"), "oui\r\n")).toBe("oui");
+  }, 5000);
 });

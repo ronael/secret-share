@@ -55,7 +55,7 @@ function sequence(seed: number): () => number {
 const DAILY_CHECK: Activity = { creations: 2, requests: 0, bytes: projectConfig.limits.countedPartMinBytes, endings: { ...NO_ENDINGS, opened: 2 } };
 
 /** Ce que compte le service : la journée des visiteurs, et ces secrets de test, qui ne viennent d'aucun pays. */
-function counted({ creations, requests = 0, bytes, endings, failures = NO_FAILURES, countries = {} }: DayTotals, checks = DAILY_CHECK): DayTotals {
+function counted({ creations, requests = 0, bytes, endings, failures = NO_FAILURES, calls = 0, countries = {} }: DayTotals, checks = DAILY_CHECK): DayTotals {
   const both = (name: keyof Activity["endings"]) => endings[name] + checks.endings[name];
   return {
     creations: creations + checks.creations,
@@ -63,6 +63,7 @@ function counted({ creations, requests = 0, bytes, endings, failures = NO_FAILUR
     bytes: bytes + checks.bytes,
     endings: { opened: both("opened"), expired: both("expired"), withdrawn: both("withdrawn"), attempts: both("attempts") },
     failures,
+    calls,
     checks,
     countries,
   };
@@ -133,6 +134,7 @@ const QUIET_DAY = counted({
   requests: 5,
   bytes: 148_000_000,
   endings: { opened: 29, expired: 5, withdrawn: 1, attempts: 0 },
+  calls: 1_250,
   countries: { FR: 29, BE: 6, CH: 4, CA: 4, US: 2, DE: 1, [TOR_COUNTRY]: 1 },
 });
 const BUSY_DAY = counted({
@@ -140,6 +142,7 @@ const BUSY_DAY = counted({
   requests: 310,
   bytes: 1_920_000_000,
   endings: { opened: 310, expired: 6, withdrawn: 2, attempts: 12 },
+  calls: 82_250,
   countries: { US: 2_301, FR: 142, BE: 31, GB: 27, CA: 22, CH: 17 },
 });
 /** Des essais avant de mettre en ligne, en plus du contrôle quotidien. */

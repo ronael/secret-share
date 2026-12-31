@@ -76,8 +76,8 @@ describe("voyant du service", () => {
     expect([toneOf("silent"), toneOf("checking")]).toEqual(["unknown", "unknown"]);
   });
 
-  it("ne redemande « disponible » qu'au bout de cinq minutes : chaque question entame le quota du jour", async () => {
-    const { heard, store } = server("ready");
+  it.each(["ready", "limited", "full"] as const)("ne redemande « %s » qu'au bout de cinq minutes : chaque question entame le quota du jour", async (state) => {
+    const { heard, store } = server(state);
     void store.look();
     await vi.advanceTimersByTimeAsync(5 * MINUTE_MS - 1);
     void store.look();
@@ -87,7 +87,21 @@ describe("voyant du service", () => {
     expect(heard.questions).toBe(2);
   });
 
-  it("redemande tout le reste presque aussitôt, et dit la reprise", async () => {
+  it("redemande dès minuit UTC, quand les compteurs du jour repartent de zéro", async () => {
+    vi.setSystemTime(Date.UTC(2026, 11, 31, 23, 58));
+    const { heard, store } = server("full");
+    void store.look();
+    await vi.advanceTimersByTimeAsync(2 * MINUTE_MS - 1);
+    void store.look();
+    heard.answer = "ready";
+    expect(heard.questions).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    void store.look();
+    await vi.advanceTimersByTimeAsync(0);
+    expect([store.get(), heard.questions]).toEqual(["ready", 2]);
+  });
+
+  it("redemande presque aussitôt après une panne, et dit la reprise", async () => {
     const { heard, store } = server("unavailable");
     void store.look();
     await vi.advanceTimersByTimeAsync(0);

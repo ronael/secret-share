@@ -4,16 +4,18 @@ import { nextUtcDay, utcDay } from "../../../../../shared/day";
 import type { CheckLine } from "../../../core/check";
 import type { BoardFormat } from "../../../i18n/format";
 import type { Measure } from "../choices";
-import { type ActivityCheck, DAYS_TO_COMPARE } from "../usecases/activity-checks";
+import { type ActivityCheck, type Budget, DAYS_TO_COMPARE } from "../usecases/activity-checks";
 import type { TestCount } from "../usecases/visitors";
 
-const { daily, countedFailures } = projectConfig.limits;
+const { calls, daily, countedFailures } = projectConfig.limits;
+const longestPause = Math.max(...calls.pauses.map(({ seconds }) => seconds));
 
 /** Ce qui n'est pas un pays. */
 const ELSEWHERE: Readonly<Record<string, string>> = { [TOR_COUNTRY]: "Réseau Tor", [UNKNOWN_COUNTRY]: "Pays inconnu" };
 
 type FailureCheck = Extract<ActivityCheck, { name: "failures" }>;
 type Problem = Extract<ActivityCheck, { state: "problem" }>;
+type BudgetProblem = Extract<Problem, { name: "budget" }>;
 type Words = Pick<CheckLine, "label" | "detail" | "explain"> & { readonly link?: string };
 
 /** L'usage du service. Une espace insécable lie chaque nombre à son unité, et chaque deux-points à son mot. */
@@ -27,6 +29,11 @@ export function activityFr(format: BoardFormat) {
     return creations === 0 ? `${requests(asked)} de test` : `${many(creations, "secret", "secrets")} et ${requests(asked)} de test`;
   }
   const reset = () => format.time(nextUtcDay(Date.now()));
+  /** Les requêtes se comptent à peu près : leur part suffit, et ne promet rien de plus précis. */
+  function taken(called: number): string {
+    const share = called / calls.perDay;
+    return share < 0.01 ? `moins de ${format.percent(0.01)}` : `environ ${format.percent(share)}`;
+  }
   // Le pluriel commence à deux : « 1 % utilisé », « 2 % utilisés ».
   const spent = (share: number) => `${format.percent(share)} ${Math.round(share * 100) > 1 ? "utilisés" : "utilisé"}`;
   /**
@@ -60,6 +67,31 @@ export function activityFr(format: BoardFormat) {
     return { label: `Le service a renvoyé des erreurs ${asked.when === "today" ? "aujourd'hui" : "hier"}`, explain: `${what} ${where}`, link };
   }
 
+  /** Un plafond du jour : atteint la veille, atteint, ou tout près de l'être. */
+  function spentBudget({ budget, kind, used, when }: BudgetProblem): Words {
+    const limit = ({ creations: "La limite du jour", bytes: "La limite de fichiers", calls: "La limite de requêtes" } satisfies Record<Budget, string>)[budget];
+    if (when === "yesterday") {
+      const closed = budget === "bytes" ? "Des fichiers ont été refusés" : "La création a été fermée";
+      const remedy = budget === "calls" ? "prenez l'offre payante de Cloudflare, puis relevez la limite" : "relevez la limite";
+      return { label: `${limit} a été atteinte hier`, explain: `${closed} jusqu'à minuit UTC. Si cela se répète, cherchez un abus, ou ${remedy}.` };
+    }
+    const until = `jusqu'à ${reset()}`;
+    if (kind === "reached") {
+      const explain = {
+        creations: `La création est fermée ${until}. Les liens déjà envoyés s'ouvrent toujours.`,
+        bytes: `Les gros fichiers sont refusés ${until}. Les textes passent encore.`,
+        calls: `La création est fermée ${until}. Les requêtes qui restent servent à ouvrir les liens déjà envoyés.`,
+      } satisfies Record<Budget, string>;
+      return { label: `${limit} est atteinte`, explain: explain[budget] };
+    }
+    const explain = {
+      creations: `${count(used)} secrets et demandes sur ${count(daily.creations)}. Une fois la limite atteinte, la création fermera ${until}.`,
+      bytes: `${size(used)} reçus sur ${size(daily.bytes)}. Une fois la limite atteinte, les gros fichiers seront refusés ${until}.`,
+      calls: `Le service a déjà pris ${taken(used)} des ${count(calls.perDay)}\u00a0requêtes que Cloudflare permet par jour. À ${format.percent(calls.closesAt)}, la création fermera ${until}, pour que les liens déjà envoyés s'ouvrent encore.`,
+    } satisfies Record<Budget, string>;
+    return { label: `${limit} est presque atteinte`, explain: explain[budget] };
+  }
+
   function problem(found: Problem): Words {
     if (found.name === "usage") {
       const when = found.when === "today" ? "aujourd'hui" : "hier";
@@ -74,21 +106,7 @@ export function activityFr(format: BoardFormat) {
         explain: `${many(found.creations, "créé", "créés")} ${when}, tests compris, contre ${count(Math.round(found.ordinary))} un jour ordinaire. On parle peut-être du site quelque part, ou un script s'en sert.`,
       };
     }
-    const files = found.budget === "bytes";
-    if (found.when === "yesterday") {
-      return {
-        label: files ? "La limite de fichiers a été atteinte hier" : "La limite du jour a été atteinte hier",
-        explain: `${files ? "Des fichiers ont été refusés" : "La création a été fermée"} jusqu'à minuit UTC. Si cela se répète, cherchez un abus, ou relevez la limite.`,
-      };
-    }
-    if (found.kind === "reached") {
-      return files
-        ? { label: "La limite de fichiers est atteinte", explain: `Les gros fichiers sont refusés jusqu'à ${reset()}. Les textes passent encore.` }
-        : { label: "La limite du jour est atteinte", explain: `La création est fermée jusqu'à ${reset()}. Les liens déjà envoyés s'ouvrent toujours.` };
-    }
-    return files
-      ? { label: "La limite de fichiers est presque atteinte", explain: `${size(found.used)} reçus sur ${size(daily.bytes)}. Une fois la limite atteinte, les gros fichiers seront refusés jusqu'à ${reset()}.` }
-      : { label: "La limite du jour est presque atteinte", explain: `${count(found.used)} secrets et demandes sur ${count(daily.creations)}. Une fois la limite atteinte, la création fermera jusqu'à ${reset()}.` };
+    return spentBudget(found);
   }
 
   function check(asked: ActivityCheck): Words {
@@ -115,7 +133,12 @@ export function activityFr(format: BoardFormat) {
       budgets: "Limites du jour",
       creations: "Secrets et demandes",
       files: "Fichiers",
+      /** Tout ce que reçoit le service, visites comprises : une « demande », ici, est celle d'un secret. */
+      calls: "Requêtes Cloudflare",
+      taken,
       of: (used: string, limit: string) => `${used} sur ${limit}`,
+      slowed: () =>
+        `Les requêtes sont nombreuses aujourd'hui. Pour qu'il en reste jusqu'à ${reset()}, la réponse à une demande de secret peut mettre jusqu'à ${format.duration(longestPause)} de plus que d'habitude à s'afficher.`,
       reset: () => `Secrets de test compris. Remise à zéro à ${reset()}.`,
     },
     usage: {

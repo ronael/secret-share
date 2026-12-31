@@ -93,7 +93,7 @@ export function createEn(f: Format): CreateMessages {
       submit: "Create the link",
       submitAnswer: "Send the secret",
     },
-    problem(problem, { mode, bytes, fileName }) {
+    problem(problem, { mode, bytes, fileName, photos = 0 }) {
       switch (problem) {
         case "empty":
           return mode === "text" ? "First, type or paste what you want to send." : "Choose a file first.";
@@ -109,8 +109,12 @@ export function createEn(f: Format): CreateMessages {
           return "You can't send a whole folder. Open it and drop its files here, or zip the folder first.";
         case "file-changed":
           return `“${fileName}” has changed, or is no longer where it was. Remove it from the list, then add it again.`;
-        case "photo-not-cleaned":
-          return `We couldn't remove the hidden information from “${fileName}”. Take this file off the list, or turn the option off to send it as it is.`;
+        case "photo-not-cleaned": {
+          const off = photos > 1 ? "turn the option off: all your photos will then be sent with their hidden information" : "turn the option off to send it as it is";
+          return `We couldn't remove the hidden information from “${fileName}”. Take this file off the list, or ${off}.`;
+        }
+        case "photo-hides-part":
+          return `The photo “${fileName}” was cropped, but the part cut out is still in the file. Take a screenshot of the photo, and choose that instead.`;
         case "photo-not-stamped":
           return `We couldn't add the watermark to “${fileName}”, and nothing was sent. Try another browser, or choose a screenshot of this photo instead.`;
         case "stamped-too-large":
@@ -128,10 +132,10 @@ export function createEn(f: Format): CreateMessages {
         case "throttled":
           return "This site has had too many visits from your internet connection in a short time. Wait a minute, then try again.";
         case "daily-limit": {
-          const reopens = f.deadline(nextUtcDay(Date.now()));
+          const again = `You can try again ${f.deadline(nextUtcDay(Date.now()))}.`;
           return mode === "text"
-            ? `The service has received too many secrets today. It will accept new ones ${reopens}.`
-            : `The service has already received too many secrets and files today to accept this one. You can try again ${reopens}.`;
+            ? `Sending failed, because the service has reached its limit for today. ${again}`
+            : `The service is too close to its daily limit to accept what you're sending. ${again}`;
         }
         case "line-limit":
           return `This site limits how much each internet connection can send in a day, and yours has reached that limit. You can try again ${f.deadline(nextUtcDay(Date.now()))}, or right now from a different connection.`;

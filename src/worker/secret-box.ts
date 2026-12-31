@@ -74,6 +74,11 @@ interface WholeSecret extends Marked {
   followHash?: string | null;
   size: number;
   attemptsLeft: number;
+  /**
+   * Chaque jeton faux déjà compté, sous une empreinte tirée aussi du jeton de la page qui l'a donné. Rien ne garde ce
+   * dernier : même avec le lien, on ne peut pas y chercher la phrase qui a été tapée, parfois un autre mot de passe.
+   */
+  refused?: readonly string[];
   deadline: number;
 }
 
@@ -386,13 +391,15 @@ export class SecretBox extends DurableObject<Env> {
    */
   async open(token: string, readerToken: string): Promise<OpenResult> {
     // Calculs asynchrones d'abord : ensuite, lecture et décision sans interruption.
-    const presented = await sha256(fromBase64Url(token));
-    const reader = await sha256(fromBase64Url(readerToken));
+    const [given, page] = [fromBase64Url(token), fromBase64Url(readerToken)];
+    const presented = await sha256(given);
+    const reader = await sha256(page);
+    const attempt = await sha256(new Uint8Array([...page, ...given]));
 
     const found = this.load();
     if (found?.state !== "ready" && !isOpenedBy(found, reader)) return this.gone(found, reader);
     if (Date.now() >= found.deadline) return this.gone(found, reader);
-    if (!sameBytes(presented, fromBase64Url(found.tokenHash))) return this.refuse(found);
+    if (!sameBytes(presented, fromBase64Url(found.tokenHash))) return this.refuse(found, toBase64Url(attempt));
 
     // Un texte part avec la réponse. Il est lu avant l'ouverture : si R2 ne répond pas,
     // rien n'a changé, et le secret attend toujours.
@@ -409,7 +416,7 @@ export class SecretBox extends DurableObject<Env> {
     if (record.state === "ready") {
       const deadline = Date.now() + receiveWindowSeconds(record.kind === "file" ? record.size : 0) * 1000;
       // Des essais neufs : cette page a donné le bon jeton, et peut encore se tromper en le redonnant après une coupure.
-      this.save({ ...record, state: "opened", readerHash: toBase64Url(reader), attemptsLeft: projectConfig.limits.openAttempts, deadline });
+      this.save({ ...record, state: "opened", readerHash: toBase64Url(reader), attemptsLeft: projectConfig.limits.openAttempts, refused: [], deadline });
       await this.ctx.storage.setAlarm(deadline);
     }
     return ciphertext === null ? { status: "file", size: record.size } : { status: "text", ciphertext: toBase64Url(ciphertext) };
@@ -434,11 +441,17 @@ export class SecretBox extends DurableObject<Env> {
    * redemander le contenu, mais pas la phrase, et quelqu'un d'autre peut le rouvrir. Le secret finit alors « ouvert » :
    * qui intercepte le lien et le lit n'aurait sinon qu'à se tromper cinq fois ensuite pour que le destinataire lise
    * « trop d'essais » au lieu de « déjà lu ».
+   *
+   * Le même, que redonne la même page, n'en coûte pas un autre : elle n'a pas eu la réponse, et la demande est repartie.
+   * Une seule faute de frappe effacerait sinon le secret sur un mauvais réseau. Qui essaie des phrases n'y gagne rien :
+   * il savait déjà celle-ci fausse.
    */
-  private async refuse(record: ReadyRecord | OpenedRecord): Promise<OpenResult> {
+  private async refuse(record: ReadyRecord | OpenedRecord, attempt: string): Promise<OpenResult> {
+    const { refused = [] } = record;
+    if (refused.includes(attempt)) return { status: "bad-token", attemptsLeft: record.attemptsLeft };
     const attemptsLeft = record.attemptsLeft - 1;
     if (attemptsLeft <= 0) await this.end(record, record.state === "opened" ? "opened" : "attempts");
-    else this.save({ ...record, attemptsLeft });
+    else this.save({ ...record, attemptsLeft, refused: [...refused, attempt] });
     return { status: "bad-token", attemptsLeft: Math.max(attemptsLeft, 0) };
   }
 

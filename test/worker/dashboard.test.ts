@@ -62,7 +62,7 @@ describe("ce que demande la page du tableau de bord", () => {
     const checks = { creations: count, requests: count, bytes: count, endings };
     // Ici, Cloudflare ne donne aucun pays.
     const countries = { XX: count };
-    expect(days.at(-1)).toEqual({ day: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), totals: { creations: count, requests: count, bytes: count, endings, failures, checks, countries } });
+    expect(days.at(-1)).toEqual({ day: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), totals: { creations: count, requests: count, bytes: count, endings, failures, calls: count, checks, countries } });
   });
 
   it("n'existe qu'ici : le site public ne connaît aucune de ces adresses", async () => {

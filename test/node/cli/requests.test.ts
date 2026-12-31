@@ -2,7 +2,7 @@
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EXIT } from "../../../src/cli/exit";
 import { ApiError } from "../../../src/client/core/http";
 import { createSecret } from "../../../src/client/features/create/usecases/create-secret";
@@ -48,6 +48,15 @@ describe("demander un secret", () => {
     expect(exit).toBe(EXIT.done);
     expect(terminal.output).toMatch(/^https:\/\/\S+\/#d1\.\S+\n$/);
     expect(said).toBe(`${texts.request.privateLink}\n${privateLinkIn(said)}`);
+  });
+
+  it("donne le lien privé d'une demande dont le lien à envoyer n'a pas pu sortir", async () => {
+    const { exit, said } = await type(["request"], { closed: true });
+    expect({ exit, said }).toEqual({
+      exit: 10,
+      said: `A file could not be read or written (EPIPE).\nThe request was created, but its link could not be written. Cancel it with readonce erase and this private link, then start again.\n${privateLinkIn(said)}`,
+    });
+    expect((await type(["erase", privateLinkIn(said)])).exit).toBe(EXIT.done);
   });
 
   it("ouvre la réponse par le lien privé, une seule fois", async () => {
@@ -115,7 +124,9 @@ describe("attendre la réponse", () => {
   it("garde la sortie standard pour le secret, et montre tout de suite le lien à envoyer", async () => {
     const { exit, terminal, said } = await type(["request", "--wait"], answeredAt(3, "hunter2"));
     expect({ exit, output: terminal.output }).toEqual({ exit: EXIT.done, output: "hunter2" });
-    expect(said).toBe(`${texts.request.link}\n${publicLinkIn(said)}\n${texts.request.waiting}`);
+    expect(said).toBe(`${texts.request.link}\n${publicLinkIn(said)}\n${texts.request.waitingHere}`);
+    // Le lien privé n'est encore nulle part : le terminal fermé, plus rien n'ouvrirait la réponse.
+    expect(said).toContain("If you close the window, the answer will be lost.");
     // Qui lit cet écran pendant l'attente ouvrirait la réponse avant la personne.
     expect(privateLinkIn(terminal.shown)).toBe("");
   });
@@ -167,6 +178,45 @@ describe("attendre la réponse", () => {
     expect(pauses.slice(0, 3)).toEqual([5000, 6250, 7812.5]);
     expect(pauses).toEqual(pauses.toSorted((a, b) => a - b));
     expect(pauses.at(-1)).toBe(60_000);
+  });
+
+  it("ralentit les jours où le serveur le conseille, dit jusqu'où, et reprend son rythme ensuite", async () => {
+    const { pauses, said } = await type(["request", "--wait"], {
+      async meanwhile(count, { said: written }) {
+        requests.pauseSeconds = [undefined, 300, 3600, undefined, 300][Math.floor(count / 20)];
+        if (count === 99) await answer(publicLinkIn(written.join("\n")), "a");
+      },
+    });
+    expect([19, 39, 79, 98].map((pause) => pauses[pause])).toEqual([60_000, 300_000, 60_000, 300_000]);
+    // Jamais plus d'un quart du temps déjà attendu, même quand le serveur permet une heure.
+    const waited = pauses.slice(0, 40).reduce((sum, pause) => sum + pause, 0);
+    expect(pauses[40]).toBe(5000 + waited / 4);
+    expect(Math.max(...pauses)).toBeLessThanOrEqual(3_600_000);
+    const [fiveMinutes, hour] = [texts.request.slower(300), texts.request.slower(3600)];
+    expect(said.split("\n").filter((line) => line.startsWith("The service is very busy"))).toEqual([fiveMinutes, hour]);
+  });
+
+  it("ne fait pas payer une coupure d'une longue pause de plus, un jour chargé", async () => {
+    requests.pauseSeconds = 3600;
+    const { pauses } = await type(["request", "--wait"], {
+      async meanwhile(count, { said: written }) {
+        requests.offline = count === 60;
+        if (count === 62) await answer(publicLinkIn(written.join("\n")), "a");
+      },
+    });
+    // La question qui suit la soixantième pause se perd : la suivante vient vite, puis le conseil du serveur revient.
+    expect(pauses.slice(58)).toEqual([3_600_000, 3_600_000, 60_000, 3_600_000]);
+  });
+
+  it("n'attend pas au-delà de la fin de la demande, et dit combien de temps au juste", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const create = requests.create.bind(requests);
+    requests.create = async (request) => ({ ...(await create(request)), expiresAt: Date.now() + 600_500 });
+    requests.pauseSeconds = 3600;
+    const { pauses, said } = await type(["request", "--wait"], answeredAt(40, "a"));
+    vi.useRealTimers();
+    expect(Math.max(...pauses)).toBe(600_500);
+    expect(said).toContain("The answer may take up to 11\u00a0minutes to show up here.");
   });
 
   it("survit à une panne du réseau, et la dit une fois", async () => {
@@ -288,6 +338,30 @@ describe("répondre", () => {
     expect((await type(["status", terminal.output])).link).toBe("waiting");
     await type(["open", privateLink]);
     expect((await type(["status", terminal.output])).link).toBe("opened");
+  });
+
+  it("donne le lien de suivi à côté si la sortie standard n'en veut pas", async () => {
+    const { link } = await ask();
+    const { exit, said } = await type(["answer", link], { piped: "hunter2", closed: true });
+    expect(exit).toBe(EXIT.file);
+    expect(said).toMatch(/Your answer was sent\.[^]*\nA file could not be read or written \(EPIPE\)\.\nhttps:\/\/\S+\/#s1\.\S+$/);
+  });
+
+  it("donne aussi le lien de suivi quand on ne sait pas si la réponse est arrivée", async () => {
+    const { link, privateLink } = await ask();
+    const deliver = requests.answer.bind(requests);
+    // Arrivée, mais la confirmation s'est perdue.
+    requests.answer = async (...given) => {
+      await deliver(...given);
+      throw new ApiError("network", 0);
+    };
+    const { exit, said, link: output } = await answer(link, "hunter2");
+    expect({ exit, output }).toEqual({ exit: EXIT.network, output: "" });
+    expect(said).toMatch(/Your answer may not have arrived\.[^\n]*\nStatus link, to keep to yourself\.[^\n]*\nhttps:\/\/\S+\/#s1\.\S+$/);
+    const [followLink = ""] = /https:\/\/\S+\/#s1\.\S+/.exec(said) ?? [];
+    expect((await type(["status", followLink])).link).toBe("waiting");
+    expect((await type(["open", privateLink])).link).toBe("hunter2");
+    expect((await type(["status", followLink])).link).toBe("opened");
   });
 
   it("lit le secret dans un tube, jamais le lien", async () => {

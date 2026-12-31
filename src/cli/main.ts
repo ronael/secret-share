@@ -11,6 +11,7 @@ import { HttpRequestServer } from "./adapters/http-requests";
 import { HttpSecretServer } from "./adapters/http-secrets";
 import { NodeFiles } from "./adapters/node-files";
 import { NodeTerminal } from "./adapters/node-terminal";
+import { EXIT } from "./exit";
 import { messagesIn } from "./messages/index";
 import { run } from "./run";
 
@@ -44,8 +45,8 @@ const languages = [systemLanguage()];
 const locale = detectLocale(languages);
 const texts = messagesIn(locale, createFormat(locale, regionalTag(locale, languages)));
 const terminal = new NodeTerminal({ signal, interrupt: () => stop("SIGINT") });
-const onWaiting = (waiting: boolean) => {
-  if (waiting) terminal.say(texts.server.waiting);
+const onWaiting = (seconds: number, stray: boolean) => {
+  terminal.say(stray ? texts.server.waitingBehind(seconds) : texts.server.waitingUpTo(seconds));
 };
 
 // npm prévient aussi, à l'installation, mais l'oubli se paie ici d'une erreur que personne ne comprendrait.
@@ -72,5 +73,7 @@ if (received === null) {
 } else {
   // Le signal reprend son effet ordinaire, et qui a lancé l'outil voit qu'il a été interrompu.
   await new Promise((resolve) => process.stderr.write("", resolve));
+  // Windows n'a pas de signaux : `kill` y finirait par 1, le code d'une panne.
+  if (process.platform === "win32") process.exit(EXIT.interrupted);
   process.kill(process.pid, received);
 }

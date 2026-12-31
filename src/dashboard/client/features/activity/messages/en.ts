@@ -3,16 +3,18 @@ import { failedActions, type Failures, TOR_COUNTRY, UNKNOWN_COUNTRY } from "../.
 import { nextUtcDay, utcDay } from "../../../../../shared/day";
 import type { CheckLine } from "../../../core/check";
 import type { BoardFormat } from "../../../i18n/format";
-import { type ActivityCheck, DAYS_TO_COMPARE } from "../usecases/activity-checks";
+import { type ActivityCheck, type Budget, DAYS_TO_COMPARE } from "../usecases/activity-checks";
 import type { TestCount } from "../usecases/visitors";
 import type { ActivityMessages } from "./fr";
 
-const { daily, countedFailures } = projectConfig.limits;
+const { calls, daily, countedFailures } = projectConfig.limits;
+const longestPause = Math.max(...calls.pauses.map(({ seconds }) => seconds));
 
 const ELSEWHERE: Readonly<Record<string, string>> = { [TOR_COUNTRY]: "Tor network", [UNKNOWN_COUNTRY]: "Unknown country" };
 
 type FailureCheck = Extract<ActivityCheck, { name: "failures" }>;
 type Problem = Extract<ActivityCheck, { state: "problem" }>;
+type BudgetProblem = Extract<Problem, { name: "budget" }>;
 type Words = Pick<CheckLine, "label" | "detail" | "explain"> & { readonly link?: string };
 
 export function activityEn(format: BoardFormat): ActivityMessages {
@@ -27,6 +29,11 @@ export function activityEn(format: BoardFormat): ActivityMessages {
   }
 
   const reset = () => format.time(nextUtcDay(Date.now()));
+
+  function taken(called: number): string {
+    const share = called / calls.perDay;
+    return share < 0.01 ? `under ${format.percent(0.01)}` : `about ${format.percent(share)}`;
+  }
 
   function wanted({ create, open, download, other }: Failures): string {
     const named = [
@@ -55,6 +62,30 @@ export function activityEn(format: BoardFormat): ActivityMessages {
     return { label: `The service returned errors ${asked.when}`, explain: `${what} ${where}`, link };
   }
 
+  function spentBudget({ budget, kind, used, when }: BudgetProblem): Words {
+    const limit = ({ creations: "The daily limit", bytes: "The file limit", calls: "The Cloudflare limit" } satisfies Record<Budget, string>)[budget];
+    if (when === "yesterday") {
+      const closed = budget === "bytes" ? "Files were refused" : "Creation was closed";
+      const remedy = budget === "calls" ? "get Cloudflare's paid plan, then raise the limit" : "raise the limit";
+      return { label: `${limit} was reached yesterday`, explain: `${closed} until midnight UTC. If it happens again, look for abuse, or ${remedy}.` };
+    }
+    const until = `until ${reset()}`;
+    if (kind === "reached") {
+      const explain = {
+        creations: `Creation is closed ${until}. Links already sent still open.`,
+        bytes: `Large files are refused ${until}. Texts still go through.`,
+        calls: `Creation is closed ${until}. The requests that are left are for opening links already sent.`,
+      } satisfies Record<Budget, string>;
+      return { label: `${limit} is reached`, explain: explain[budget] };
+    }
+    const explain = {
+      creations: `${count(used)} secrets and requests out of ${count(daily.creations)}. Once the limit is reached, creation will close ${until}.`,
+      bytes: `${size(used)} received out of ${size(daily.bytes)}. Once the limit is reached, large files will be refused ${until}.`,
+      calls: `The service has already used ${taken(used)} of the ${count(calls.perDay)}\u00a0requests Cloudflare allows per day. At ${format.percent(calls.closesAt)}, creation will close ${until}, so that links already sent can still be opened.`,
+    } satisfies Record<Budget, string>;
+    return { label: `${limit} is almost reached`, explain: explain[budget] };
+  }
+
   function problem(found: Problem): Words {
     if (found.name === "usage") {
       const { when } = found;
@@ -69,21 +100,7 @@ export function activityEn(format: BoardFormat): ActivityMessages {
         explain: `${count(found.creations)} created ${when}, tests included, against ${count(Math.round(found.ordinary))} on an ordinary day. Someone may be talking about the site, or a script is using it.`,
       };
     }
-    const files = found.budget === "bytes";
-    if (found.when === "yesterday") {
-      return {
-        label: files ? "The file limit was reached yesterday" : "The daily limit was reached yesterday",
-        explain: `${files ? "Files were refused" : "Creation was closed"} until midnight UTC. If it happens again, look for abuse, or raise the limit.`,
-      };
-    }
-    if (found.kind === "reached") {
-      return files
-        ? { label: "The file limit is reached", explain: `Large files are refused until ${reset()}. Texts still go through.` }
-        : { label: "The daily limit is reached", explain: `Creation is closed until ${reset()}. Links already sent still open.` };
-    }
-    return files
-      ? { label: "The file limit is almost reached", explain: `${size(found.used)} received out of ${size(daily.bytes)}. Once the limit is reached, large files will be refused until ${reset()}.` }
-      : { label: "The daily limit is almost reached", explain: `${count(found.used)} secrets and requests out of ${count(daily.creations)}. Once the limit is reached, creation will close until ${reset()}.` };
+    return spentBudget(found);
   }
 
   function check(asked: ActivityCheck): Words {
@@ -109,7 +126,11 @@ export function activityEn(format: BoardFormat): ActivityMessages {
       budgets: "Daily limits",
       creations: "Secrets and requests",
       files: "Files",
+      calls: "Cloudflare requests",
+      taken,
       of: (used, limit) => `${used} of ${limit}`,
+      slowed: () =>
+        `There are a lot of requests today. So that some are left until ${reset()}, the answer to a secret request can take up to ${format.duration(longestPause)} longer than usual to show up.`,
       reset: () => `Test secrets included. Back to zero at ${reset()}.`,
     },
     usage: {

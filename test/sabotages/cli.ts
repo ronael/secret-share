@@ -52,6 +52,22 @@ export default [
     caughtBy: "test/node/cli/screen.test.ts",
   },
   {
+    title: "N'attend pas plus la suite d'un collage déjà commencé : une connexion lente en laisse la fin au shell",
+    breaks: "I42",
+    file: "src/cli/adapters/node-terminal.ts",
+    before: "const NEXT_LINE_PAUSE_MS = 500;",
+    after: "const NEXT_LINE_PAUSE_MS = PASTE_PAUSE_MS;",
+    caughtBy: "test/node/cli/screen.test.ts",
+  },
+  {
+    title: "Laisse le clavier de Windows en pause à la deuxième question : la phrase de passe tapée ensuite s'affiche",
+    breaks: "I42",
+    file: "src/cli/adapters/node-terminal.ts",
+    before: "      keys.resume();\n",
+    after: "",
+    caughtBy: "test/node/cli/screen.test.ts",
+  },
+  {
     title: "Répète le nom qui n'est celui d'aucun fichier, pour que la faute de frappe se voie",
     breaks: "I42",
     file: "src/cli/commands/sending.ts",
@@ -131,9 +147,9 @@ export default [
     title: "Suit une redirection, comme un navigateur",
     breaks: "I44",
     file: "src/cli/adapters/http.ts",
-    before: "return atMost(maxBytes, response);",
-    after: `return atMost(maxBytes, response);
-    if (response.headers.location !== undefined) return this.askBytes({ ...demand, path: response.headers.location }, maxBytes);`,
+    before: "if (status >= 200 && status < 300) return response;",
+    after: `if (status >= 200 && status < 300) return response;
+    if (response.headers.location !== undefined) return this.#accepted({ ...demand, path: response.headers.location });`,
     caughtBy: "test/node/cli/http.test.ts",
   },
   {
@@ -269,7 +285,15 @@ export default [
     caughtBy: "test/node/cli/commands.test.ts",
   },
 
-  // I47 : « reçu » veut dire sur le disque, et rien ne se perd en silence.
+  // I47 : un fichier part entier, « reçu » veut dire sur le disque, et rien ne se perd en silence.
+  {
+    title: "Envoie un fichier qui se dit vide sans regarder s'il l'est : ceux de /proc, sous Linux, partent sans leur contenu",
+    breaks: "I47",
+    file: "src/cli/adapters/node-files.ts",
+    before: "if (!(await tellsItsSize(file))) return null;",
+    after: "await tellsItsSize(file);",
+    caughtBy: "test/node/cli/false-size.test.ts",
+  },
   {
     title: "Ouvre le secret, puis regarde où l'écrire : sa taille exacte est alors connue",
     breaks: "I47",
@@ -284,11 +308,11 @@ export default [
     title: "Dit le fichier reçu avant de l'enregistrer, pour que le serveur l'efface plus tôt",
     breaks: "I47",
     file: "src/cli/commands/opening.ts",
-    before: `  const path = await save(destination, name, blob, tools);
+    before: `  const path = await put(destination, nameOr(safeFileName(header.name)), blob, () => terminal.result(blob), tools);
   // Pas avant : tant que le fichier n'est pas sur le disque, la copie du serveur peut encore servir.
   const erased = await secret.received();`,
     after: `  const erased = await secret.received();
-  const path = await save(destination, name, blob, tools);`,
+  const path = await put(destination, nameOr(safeFileName(header.name)), blob, () => terminal.result(blob), tools);`,
     caughtBy: "test/node/cli/commands.test.ts",
   },
   {
@@ -314,6 +338,38 @@ export default [
     before: "throw withFate(error, texts.open.lost, tools);",
     after: `terminal.say(withFate(error, texts.open.lost, tools).message);
         return false;`,
+    caughtBy: "test/node/cli/commands.test.ts",
+  },
+  {
+    title: "Dit que rien n'a été ouvert dès que Cloudflare refuse, même après un essai resté sans réponse, qui a pu ouvrir le secret",
+    breaks: "I47",
+    file: "src/cli/adapters/http.ts",
+    before: "        else error.cause = unanswered;\n",
+    after: "",
+    caughtBy: "test/node/cli/http.test.ts",
+  },
+  {
+    title: "Renonce à un secret ouvert dès qu'un filtre, ou la page de connexion d'un Wi-Fi, répond à la place du serveur",
+    breaks: "I47",
+    file: "src/cli/adapters/http.ts",
+    before: ' || (maybeDone && (error instanceof StrayAnswer || error.code === "quota"))',
+    after: "",
+    caughtBy: "test/node/cli/http.test.ts",
+  },
+  {
+    title: "Donne à déchiffrer tout ce qui arrive à la place d'un fichier : une page de connexion finit en secret abîmé",
+    breaks: "I47",
+    file: "src/cli/adapters/http.ts",
+    before: 'if (isEncryptedFile(response.headers["content-type"])) return atMost(maxBytes, response);',
+    after: "if (response.readable) return atMost(maxBytes, response);",
+    caughtBy: "test/node/cli/http.test.ts",
+  },
+  {
+    title: "Renonce à un secret ouvert que la sortie standard refuse, au lieu de demander où l'enregistrer",
+    breaks: "I47",
+    file: "src/cli/commands/opening.ts",
+    before: "    return save(await anotherPlace(error, tools.texts.open.notPrinted, tools), name, content, tools);\n",
+    after: "    throw error;\n",
     caughtBy: "test/node/cli/commands.test.ts",
   },
   {
@@ -362,17 +418,25 @@ export default [
     title: "Montre la fin de ce qui vient d'aller dans un fichier, pour que la personne vérifie",
     breaks: "I48",
     file: "src/cli/commands/opening.ts",
-    before: "content.size, tools);",
-    after: "content.size, tools);\n      terminal.note(`…${secret.text.slice(-4)}`);",
+    before: "content.size, destination, [], tools);",
+    after: "content.size, destination, [], tools);\n    terminal.note(`…${secret.text.slice(-4)}`);",
     caughtBy: "test/node/cli/requests.test.ts",
   },
   {
     title: "Affiche le lien privé dès le début de l'attente, au cas où la fenêtre se fermerait",
     breaks: "I48",
     file: "src/cli/commands/request.ts",
-    before: "  terminal.note(texts.expires(expiresAt));\n  try {",
-    after: "  terminal.note(`${texts.expires(expiresAt)}\\n${privateLink}`);\n  try {",
+    before: "terminal.say(texts.request.waitingHere);",
+    after: "terminal.say(`${texts.request.waitingHere}\\n${privateLink}`);",
     caughtBy: "test/node/cli/requests.test.ts",
+  },
+  {
+    title: "Montre à côté le lien que la sortie standard refuse, clé comprise, pour qu'il ne soit pas perdu",
+    breaks: "I48",
+    file: "src/cli/commands/send.ts",
+    before: "`${texts.send.linkLost}\\n${created.followLink}`",
+    after: "`${texts.send.linkLost}\\n${created.followLink}\\n${created.link}`",
+    caughtBy: "test/node/cli/commands.test.ts",
   },
   {
     title: "Laisse sur le disque le début d'un fichier que l'écriture n'a pas fini",
@@ -400,6 +464,23 @@ export default [
     after: `const writes = method === "POST" || method === "PUT";
     if (process.env["READONCE_DEBUG"]) console.error(method, url.href, headers);`,
     caughtBy: "lint",
+  },
+  {
+    title: "Laisse passer encore une heure après une coupure, un jour chargé, pour ne pas insister",
+    breaks: "I59",
+    file: "src/cli/commands/await-answer.ts",
+    before: `      longest = LONGEST_PAUSE_MS;
+      if (!silent)`,
+    after: `      if (!silent)`,
+    caughtBy: "test/node/cli/requests.test.ts",
+  },
+  {
+    title: "Garde le même rythme même les jours chargés, pour ne pas faire attendre un script",
+    breaks: "I59",
+    file: "src/cli/commands/await-answer.ts",
+    before: "longest = Math.max(LONGEST_PAUSE_MS, reply.request.pauseMs);",
+    after: "longest = LONGEST_PAUSE_MS;",
+    caughtBy: "test/node/cli/requests.test.ts",
   },
   {
     title: "Laisse entrer un paquet dans l'outil, pour débloquer sa construction",

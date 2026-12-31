@@ -1,5 +1,4 @@
 /** Ce que le service promet pour un secret : un texte, ou un fichier envoyé en morceaux. */
-import { countedBytes } from "../../../src/worker/daily-budget";
 import {
   amid,
   type Around,
@@ -8,6 +7,7 @@ import {
   buried,
   count,
   countCreated,
+  countPart,
   each,
   fileSize,
   isFile,
@@ -38,7 +38,7 @@ export function finish(world: World, reason: string, { broken }: Around, missedB
 /** L'échéance est passée. La page qui l'avait ouvert apprendra qu'elle est arrivée trop tard. */
 export const expire = (world: World, around: Around): World[] => finish(world, why(world), around, world.box.is === "opened" ? world.box.by : null);
 
-const sealed = (world: World, time: number): Outcome => [`201 ${time + LIFETIME}`, become(world, { is: "sealed", until: time + LIFETIME, tries: limits.openAttempts })];
+const sealed = (world: World, time: number): Outcome => [`201 ${time + LIFETIME}`, become(world, { is: "sealed", until: time + LIFETIME, tries: limits.openAttempts, guesses: [] })];
 
 export const create: Rule = (world, around, kind) => {
   const begun = countCreated(world, "creations");
@@ -63,7 +63,7 @@ export const part: Rule = (world, around, number, short) => {
   // Un morceau refusé n'écrit rien : il ne compte pas non plus.
   if (short !== undefined) return [...only("400 invalid-request", world), ...refused];
 
-  const received = count(world, "bytes", countedBytes(size));
+  const received = countPart(world, size);
   const lost = missed(become(received, sent), "create", around);
   return [
     ...only("204", become(received, { ...sent, parts: box.parts.with(index, true) })),
@@ -101,12 +101,15 @@ export const open: Rule = (world, around, page = "", wrong) => {
   if (box.is !== "sealed" && (box.is !== "opened" || box.by !== page)) return only(`${GONE}${why(world, page)}`, world);
   if (isLate(world)) return expire(world, around).flatMap((gone) => only(`${GONE}${why(gone, page)}`, gone));
   if (wrong !== undefined) {
+    const guess = `${page} ${wrong}`;
+    // La même page redonne le même jeton faux : elle n'avait pas eu la réponse, et il est déjà compté.
+    if (box.guesses.includes(guess)) return only(`403 bad-token ${box.tries}`, world);
     // Ouvert, il l'est pour de bon : d'autres erreurs l'effacent, mais ne changent pas ce que lit le destinataire.
     if (box.tries === 1) return each("403 bad-token 0", finish(world, box.is === "opened" ? " opened" : " attempts", around));
-    return only(`403 bad-token ${box.tries - 1}`, become(world, { ...box, tries: box.tries - 1 }));
+    return only(`403 bad-token ${box.tries - 1}`, become(world, { ...box, tries: box.tries - 1, guesses: [...box.guesses, guess].toSorted() }));
   }
   // La page qui l'a ouvert peut le redemander, sans gagner ni temps, ni essais.
-  const opened = box.is === "opened" ? box : ({ is: "opened", until: world.now + limits.receiveWindowSeconds * 1000, by: page, tries: limits.openAttempts } as const);
+  const opened = box.is === "opened" ? box : ({ is: "opened", until: world.now + limits.receiveWindowSeconds * 1000, by: page, tries: limits.openAttempts, guesses: [] } as const);
   return [
     ...only(isFile(creation) ? `200 file ${fileSize(creation)}` : "200 text content", become(world, opened)),
     ...(around.broken ? missed(world, "open", around) : []),

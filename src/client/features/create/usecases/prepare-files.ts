@@ -1,19 +1,18 @@
 /**
- * Préparer les photos avant de les chiffrer : chacune perd ce qu'elle dit sans le montrer, ou se redessine avec
+ * Préparer les fichiers avant de les chiffrer : chaque photo perd ce qu'elle dit sans le montrer, ou se redessine avec
  * son filigrane. Au moindre doute, rien ne part : la personne croirait avoir envoyé une photo nettoyée, ou marquée.
  */
-import { cleanedPhoto, type PhotoWishes, redrawnPhoto } from "../photo/leaving";
+import { expectUnchanged, firstSum } from "../checksum";
+import { cleanedPhoto, type Obstacle, obstacleTo, type PhotoWishes, redrawnPhoto } from "../photo/leaving";
 import { type PhotoReading, readPhoto } from "../photo/read-photo";
 import { FileChangedError } from "../read-file";
 import { tooHeavy } from "../usage";
-import { checksum } from "../zip";
 
 /** Redessine une photo, avec ce texte en travers. */
 export type StampPhoto = (photo: PhotoReading, text: string, signal?: AbortSignal) => Promise<Blob>;
 
 export type PhotoProblem =
-  /** On n'a pas su retirer ce qu'elle dit sans le montrer. */
-  | "photo-not-cleaned"
+  | Obstacle
   /** Le filigrane n'a pas pu y être posé. */
   | "photo-not-stamped"
   /** Un filigrane est demandé, sans le texte qu'il doit porter. */
@@ -32,42 +31,49 @@ export class PhotoError extends Error {
   }
 }
 
-function clean(file: File, reading: PhotoReading): File {
-  const cleaned = cleanedPhoto(file, reading);
-  if (cleaned === null) throw new PhotoError("photo-not-cleaned", file);
-  return cleaned;
-}
-
 async function stamped(file: File, reading: PhotoReading, text: string, stamp: StampPhoto, signal: AbortSignal | undefined): Promise<File> {
   try {
     const redrawn = redrawnPhoto(file, await stamp(reading, text, signal));
     // Un navigateur joint parfois ses propres notes à l'image qu'il produit : elle repasse par le même nettoyage.
     const result = await readPhoto(redrawn);
-    return clean(redrawn, result ?? { ...reading, cleaned: null });
+    const cleaned = result === null ? null : cleanedPhoto(redrawn, result);
+    if (cleaned === null) throw new Error("L'image rendue ne se laisse pas nettoyer");
+    return cleaned;
   } catch (error) {
     signal?.throwIfAborted();
     if (error instanceof FileChangedError) throw error;
+    // Un dessin échoue aussi parce que la photo a changé : c'est alors elle qu'il faut choisir de nouveau.
+    await expectUnchanged(file, signal);
     throw new PhotoError("photo-not-stamped", file);
   }
 }
 
+/** Le fichier tel qu'il doit partir : lui-même, si ce n'est pas une photo ou si la personne n'y veut rien changer. */
+async function prepared(file: File, reading: PhotoReading | null, wishes: PhotoWishes, stamp: StampPhoto, signal: AbortSignal | undefined): Promise<File> {
+  if (reading === null) return file;
+  if (wishes.watermark === "") throw new PhotoError("watermark-empty", file);
+  const problem = obstacleTo(reading, wishes);
+  if (problem !== null) throw new PhotoError(problem, file);
+  if (wishes.watermark !== null) return stamped(file, reading, wishes.watermark, stamp, signal);
+  return (wishes.cleaned ? cleanedPhoto(file, reading) : null) ?? file;
+}
+
 /** Les mêmes fichiers, dans le même ordre, prêts à partir. */
-export async function prepareFiles(files: readonly File[], { cleaned, watermark }: PhotoWishes, stamp: StampPhoto, signal?: AbortSignal): Promise<File[]> {
-  if (!cleaned && watermark === null) return [...files];
+export async function prepareFiles(files: readonly File[], wishes: PhotoWishes, stamp: StampPhoto, signal?: AbortSignal): Promise<File[]> {
   const ready: File[] = [];
   // L'une après l'autre : redessiner une seule grande photo occupe déjà beaucoup de mémoire.
   for (const file of files) {
     signal?.throwIfAborted();
     const reading = await readPhoto(file);
-    if (reading === null) {
-      ready.push(file);
-      continue;
+    await expectUnchanged(file, signal);
+    const leaving = await prepared(file, reading, wishes, stamp, signal);
+    if (leaving !== file) {
+      // Nettoyée, une photo se lit encore dans son fichier. Sa somme se prend pendant qu'il n'a pas changé : l'envoi s'y fie ensuite.
+      await firstSum(leaving, signal);
+      await expectUnchanged(file, signal);
     }
-    if (watermark === "") throw new PhotoError("watermark-empty", file);
-    // Réenregistrée depuis, elle ne porte plus ce qu'on y a lu. Des navigateurs refusent alors de la relire ; Firefox, lui, n'en dit rien.
-    if ((await checksum(file, signal)) !== reading.sum) throw new FileChangedError(file);
-    ready.push(watermark === null ? clean(file, reading) : await stamped(file, reading, watermark, stamp, signal));
-    if (watermark !== null && tooHeavy(ready) !== null) throw new PhotoError("stamped-too-large", file);
+    ready.push(leaving);
+    if (wishes.watermark !== null && tooHeavy(ready) !== null) throw new PhotoError("stamped-too-large", file);
   }
   signal?.throwIfAborted();
   return ready;

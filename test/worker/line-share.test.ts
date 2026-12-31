@@ -106,10 +106,10 @@ describe("part de chaque connexion", () => {
     expect((await record(budget))?.lines?.[7]).toBe(1);
     expect((await footprint(budget)).alarm).toBe(nextUtcDay(Date.now()));
     const totals = await budget.totals();
-    expect(Object.keys(totals ?? {}).toSorted()).toEqual(["bytes", "checks", "countries", "creations", "endings", "failures", "requests"]);
+    expect(Object.keys(totals ?? {}).toSorted()).toEqual(["bytes", "calls", "checks", "countries", "creations", "endings", "failures", "requests"]);
 
     expect(await runDurableObjectAlarm(budget)).toBe(true);
-    expect(await record(budget)).toEqual({ creations: 2, requests: 0, bytes: 0, checks: { creations: 0, requests: 0, bytes: 0 }, countries: { FR: 2 } });
+    expect(await record(budget)).toEqual({ creations: 2, requests: 0, bytes: 0, calls: 8, checks: { creations: 0, requests: 0, bytes: 0 }, countries: { FR: 2 } });
     expect(await budget.totals()).toEqual(totals);
     const { alarm } = await footprint(budget);
     expect(alarm).toBeLessThanOrEqual(promised);

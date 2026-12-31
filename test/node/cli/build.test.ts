@@ -3,7 +3,7 @@ import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { createServer as createWebServer } from "node:http";
+import { createServer as createWebServer, type ServerResponse } from "node:http";
 import { type AddressInfo, createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -41,11 +41,14 @@ async function listening(server: Server): Promise<string> {
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
 
+/** Fait croire à l'outil qu'il tourne sous Windows. */
+const AS_WINDOWS = ["--import", 'data:text/javascript,Object.defineProperty(process,"platform",{value:"win32"})'];
+
 /** Lance ces commandes contre un serveur qui se tait : elles restent ouvertes, comme pendant une longue attente. */
-async function waiting(commands: (origin: string) => string[][]) {
+async function waiting(commands: (origin: string) => string[][], node: readonly string[] = []) {
   const sockets: Socket[] = [];
   const origin = await listening(createServer((socket) => void sockets.push(socket)));
-  const running = commands(origin).map((args) => spawn(process.execPath, [tool, ...args], { stdio: "ignore" }));
+  const running = commands(origin).map((args) => spawn(process.execPath, [...node, tool, ...args], { stdio: "ignore" }));
   onTestFinished(() => {
     for (const child of running) child.kill("SIGKILL");
     for (const socket of sockets) socket.destroy();
@@ -89,6 +92,39 @@ describe("paquet de l'outil", () => {
     // esbuild écrit au-dessus de chaque module d'où il vient : un paquet réuni au reste, lui, n'est plus importé.
     expect(code).toContain("\n// src/cli/main.ts\n");
     expect(code).not.toContain("node_modules/");
+  });
+
+  it("se charge même dans un Node trop ancien, pour pouvoir le dire", () => {
+    // Une fonction importée par son nom, et que ce Node n'a pas, arrête tout avant la première ligne, sans explication.
+    const imports = [...text(`cli/${FILE}`).matchAll(/^import [^;"]*\{([^}]*)\} from "node:([^"]+)";$/gm)];
+    const names = imports.flatMap(([, list = "", module]) => list.split(",").map((name) => `${module} ${name.trim().replace(/ as .*/, "")}`));
+    // Celles-ci existent toutes depuis Node 16. Une plus récente se prend dans son module : `util.parseArgs`.
+    expect([...new Set(names)].toSorted()).toEqual([
+      "crypto randomUUID",
+      "fs closeSync",
+      "fs constants",
+      "fs fstatSync",
+      "fs fsyncSync",
+      "fs openSync",
+      "fs writeFileSync",
+      "fs writeSync",
+      "fs/promises open",
+      "fs/promises rm",
+      "fs/promises stat",
+      "fs/promises writeFile",
+      "http request",
+      "https request",
+      "os homedir",
+      "path basename",
+      "path dirname",
+      "path join",
+      "stream addAbortSignal",
+      "stream/consumers text",
+      "string_decoder StringDecoder",
+      "timers/promises setTimeout",
+      "tty ReadStream",
+      "tty isatty",
+    ]);
   });
 
   it("ne se construit pas si un paquet y entre", async () => {
@@ -161,6 +197,13 @@ describe("paquet de l'outil", () => {
     expect(await Promise.all(ends)).toEqual(signals.map((signal) => [null, signal]));
   });
 
+  it("interrompu sous Windows, qui n'a pas de signaux, finit par 130, et non par le code d'une panne", async () => {
+    const [running] = await waiting((origin) => [["status", buildLink(origin, { id: newSecretId(), master: newMasterSecret(), hasPassphrase: false })]], AS_WINDOWS);
+    const end = running && once(running, "exit");
+    running?.kill("SIGINT");
+    expect(await end).toEqual([130, null]);
+  });
+
   it.skipIf(process.platform === "win32")("ne laisse pas le lien dans la liste des programmes de l'ordinateur, que tous peuvent lire", async () => {
     const { requestKey, ownerKey } = await newRequest();
     const running = await waiting((origin) => {
@@ -174,6 +217,27 @@ describe("paquet de l'outil", () => {
     const listed = execFileSync("/bin/ps", ["-ww", "-o", "args=", "-p", running.map(({ pid }) => pid).join(",")], { encoding: "utf8" });
     expect(listed.trimEnd().split("\n").map((args) => args.trim())).toEqual(running.map(() => cliConfig.command));
   }, 300_000);
+
+  it("dit, pendant qu'il attend, si le serveur se tait ou si autre chose répond à sa place", async () => {
+    const secrets = service();
+    const page = (response: ServerResponse) => void response.writeHead(200, { "Content-Type": "text/html" }).end("<!doctype html>");
+    const before = [(response: ServerResponse) => void response.destroy(), page];
+    const web = createWebServer((request, response) => {
+      if (request.method === "HEAD") return void response.end();
+      const inTheWay = request.url === apiPaths.open ? before.shift() : undefined;
+      if (inTheWay === undefined) secrets.emit("request", request, response);
+      else inTheWay(response);
+    });
+    const env = { LANG: "en", [cliConfig.env.site]: await listening(web) };
+    const sending = promisify(execFile)(process.execPath, [tool, "send"], { env });
+    sending.child.stdin?.end("hunter2");
+    const { stdout, stderr } = await promisify(execFile)(process.execPath, [tool, "open", (await sending).stdout.trim()], { env });
+    expect(stdout.trim()).toBe("hunter2");
+    expect(stderr.split("\n").filter((line) => line.includes("Ctrl+C"))).toEqual([
+      "The server stopped responding. This will resume if it is back within 15\u00a0minutes (Ctrl+C to give up).",
+      "Something else is answering instead of the server, such as a Wi-Fi sign-in page or a filter. Sign in to that Wi-Fi in a browser, or switch networks. This will resume if the server answers within 15\u00a0minutes (Ctrl+C to give up).",
+    ]);
+  });
 
   it("n'écrit que le fichier demandé : rien dans le dossier de la personne, ni dans celui des fichiers temporaires", async () => {
     const folder = emptyFolder();

@@ -2,7 +2,8 @@
  * Le voyant du service : ce que le serveur vient de dire de lui-même, et rien de plus. Il n'est vert que sur
  * une réponse, jamais à l'arrivée, ni quand elle ne vient pas, ni quand la dernière date trop.
  */
-import type { ServiceState } from "../../../shared/protocol";
+import { nextUtcDay } from "../../../shared/day";
+import { isServiceState, type ServiceState } from "../../../shared/protocol";
 import { type ServiceProblem, serviceProblem } from "../../core/service-problem";
 import { createStore, type Readable } from "../../core/store";
 import { CHECK_PATIENCE_MS } from "../../core/watch";
@@ -18,10 +19,10 @@ export interface ServiceStore extends Readable<ServiceStatus> {
   doubt(): Promise<void>;
 }
 
-/** « Disponible » ressert ce temps-là : chaque question entame les requêtes du jour, que tout le service partage. */
-const READY_MS = 5 * 60_000;
-/** Le reste ne ressert qu'un instant, le temps qu'un second voyant pose la même question : la reprise se dit vite. */
-const OTHERWISE_MS = 3000;
+/** Ce que le serveur dit de sa journée ressert ce temps-là : chaque question entame les requêtes du jour, que tout le service partage. */
+const SAID_MS = 5 * 60_000;
+/** Une panne ne ressert qu'un instant, le temps qu'un second voyant pose la même question : la reprise se dit vite. */
+const PROBLEM_MS = 3000;
 /** Plus vieille, une réponse ne se montre plus : on retrouve un onglet oublié, et on ne sait plus rien. */
 const STALE_MS = 10 * 60_000;
 
@@ -64,9 +65,13 @@ export function createServiceStore(desk: ServiceDesk): ServiceStore {
     status.set(next);
   }
 
+  /** Jusqu'à quand ressert ce qu'on sait. À minuit UTC, les compteurs repartent de zéro : ce qui était plein ne l'est plus. */
+  function goodUntil(): number {
+    return isServiceState(status.get()) ? Math.min(answeredAt + SAID_MS, nextUtcDay(answeredAt)) : answeredAt + PROBLEM_MS;
+  }
+
   function look(): Promise<void> {
-    const worth = status.get() === "ready" ? READY_MS : OTHERWISE_MS;
-    if (asking === null && Date.now() - answeredAt >= worth) asking = ask();
+    if (asking === null && Date.now() >= goodUntil()) asking = ask();
     return asking ?? Promise.resolve();
   }
 

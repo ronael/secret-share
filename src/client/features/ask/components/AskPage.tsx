@@ -12,7 +12,7 @@ import { Crossfade } from "../../../design-system/Crossfade";
 import { ServerChecking, ServerUnreachable } from "../../../design-system/ServerWait";
 import { useLocale, useMessages } from "../../../i18n/context";
 import { type AskMessages, askMessages } from "../messages";
-import { type Answered, type AskPhase, type AskState, type AskStore, hasWayBack } from "../store";
+import { type Answered, type AskPhase, type AskState, type AskStore, hasWayBack, longestPause } from "../store";
 import { headingFor, RequestScreen } from "./RequestScreen";
 
 /** Ce que l'écran peut montrer : une fois la réponse arrivée, la page d'ouverture prend la suite. */
@@ -58,6 +58,7 @@ export function AskPage({ store, follows }: AskPageProps) {
   useRepeat(
     waiting,
     useCallback(() => store.refresh(), [store]),
+    useCallback(() => longestPause(store.get()), [store]),
   );
 
   return (

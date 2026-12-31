@@ -40,6 +40,11 @@ export function isToken(value: unknown): value is string {
   return typeof value === "string" && TOKEN_PATTERN.test(value);
 }
 
+/** Un fichier chiffré arrive toujours sous ce type. Sous un autre, c'est la page d'un intermédiaire, et le serveur garde encore le fichier. */
+export function isEncryptedFile(contentType: string | null | undefined): boolean {
+  return /^application\/octet-stream\s*(?:;|$)/i.test(contentType ?? "");
+}
+
 export const apiPaths = {
   service: "/api/service",
   newText: "/api/new/text",
@@ -212,8 +217,9 @@ export interface OwnerRequest {
   token: string;
 }
 
+/** `pauseSeconds`, les jours chargés : la plus longue pause que peut prendre, avant de redemander, qui attend une réponse. */
 export type CollectResponse =
-  | ({ state: "waiting"; expiresAt: number; keyring: string } & SpareKeys)
+  | ({ state: "waiting"; expiresAt: number; keyring: string; pauseSeconds?: number } & SpareKeys)
   | ({ state: "answered"; expiresAt: number; keyring: string; answer: string } & SpareKeys)
   | RequestGoneState;
 

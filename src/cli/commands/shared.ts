@@ -4,7 +4,7 @@ import { projectConfig } from "../../project/config/index";
 import { EXIT, Failure } from "../exit";
 import { type Link, type LinkKind, parseGivenLink, secureOrigin } from "../links";
 import type { Messages } from "../messages/index";
-import { sentence } from "../problems";
+import { explain, sentence } from "../problems";
 import type { Tools } from "./command";
 
 /** Un lien tient en une centaine de caractères : ce qui dépasse n'en est pas un. */
@@ -13,8 +13,16 @@ const LINK_MAX_BYTES = 4096;
 /** L'instance dont on se sert : celle de l'option, sinon celle de la variable, sinon le site. */
 export function chosenSite(option: string | undefined, { env, texts }: Tools): string {
   const origin = secureOrigin(option ?? env.site ?? `https://${projectConfig.domain}`);
-  if (origin === null) throw new Failure(EXIT.usage, texts.badSite);
+  if (origin === null) throw new Failure(EXIT.usage, option === undefined ? texts.badSiteVariable : texts.badSite);
   return origin;
+}
+
+/** Ce lien, seul sur la sortie standard. Si elle n'en veut pas, `otherwise` dit ce qui existe déjà, et comment y revenir. */
+export async function giveLink(link: string, otherwise: string, tools: Tools): Promise<void> {
+  await tools.terminal.result(`${link}\n`).catch((error: unknown) => {
+    const { exit, message } = explain(error, tools);
+    throw new Failure(exit, `${message}\n${otherwise}`);
+  });
 }
 
 /** Le lien mène où il veut : on le dit quand ce n'est pas là qu'on s'attendait à aller. */

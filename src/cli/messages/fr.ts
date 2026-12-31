@@ -85,6 +85,7 @@ export function terminalFr(f: Format) {
     tooMany: (most: number): string => (most === 0 ? "Cette commande ne prend pas d'argument." : "Cette commande ne prend qu'un argument."),
     badExpiry: `Cette durée n'existe pas. Choisissez parmi ${durations.join(", ")}.`,
     badSite: "Cette adresse ne convient pas. Donnez l'adresse complète du site, qui commence par https:// (http:// seulement pour localhost).",
+    badSiteVariable: `L'adresse que donne la variable ${env.site} ne convient pas. Donnez l'adresse complète du site, qui commence par https:// (http:// seulement pour localhost), ou retirez la variable.`,
     expires: (timestamp: number) => `Expire ${f.deadline(timestamp)}.`,
     passphrase: {
       inArgument: `Ne donnez pas une phrase de passe en argument, car elle reste dans l'historique du terminal. Retirez-en cette ligne, puis écrivez --passphrase sans rien après, et l'outil vous la demandera. Un script peut la donner par la variable ${env.passphrase}.`,
@@ -95,6 +96,7 @@ export function terminalFr(f: Format) {
       again: "La même, encore une fois\u00a0:",
       different: "Les deux ne sont pas pareilles. Recommencez.",
       suggested: (passphrase: string) => `Phrase de passe tirée au hasard\u00a0: ${passphrase}`,
+      fromVariable: `Ce secret est protégé par la phrase de passe de la variable ${env.passphrase}.`,
       apart: "Donnez la phrase de passe par téléphone, et ne l'envoyez pas avec le lien.",
       ask: "Phrase de passe\u00a0:",
     },
@@ -112,11 +114,13 @@ export function terminalFr(f: Format) {
       ifLink: `C'est un lien. ${command} open ouvre un secret, et ${command} answer répond à une demande.`,
       folder: (path: string) => `«\u00a0${path}\u00a0» est un dossier. Faites-en d'abord une archive, ou donnez les fichiers qu'il contient.`,
       notRegular: (path: string) => `«\u00a0${path}\u00a0» n'est pas un fichier ordinaire. Envoyez plutôt son contenu par un tube.`,
+      unreadable: (path: string, code: string) => `«\u00a0${path}\u00a0» ne peut pas être lu (${code}).`,
       changed: (file: string) => `«\u00a0${file}\u00a0» a changé pendant l'envoi, qui est annulé. Recommencez.`,
       progress: (fraction: number) => `Envoi\u00a0: ${f.percent(fraction)}`,
       bundled: (archive: string, bytes: number) => `Vos fichiers partent ensemble, dans «\u00a0${archive}\u00a0» (${f.size(bytes)}).`,
       link: "Lien à envoyer. Ne l'essayez pas, il ne s'ouvre qu'une fois.",
       follow: "Lien de suivi, à garder pour vous. Il dit si le secret a été ouvert, et permet de l'effacer avant.",
+      linkLost: `Le secret est déposé, mais son lien n'a pas pu s'écrire. Effacez-le avec ${command} erase et ce lien de suivi, puis recommencez.`,
     },
     link: {
       ask: "Lien (il ne s'affiche pas)\u00a0:",
@@ -144,7 +148,10 @@ export function terminalFr(f: Format) {
     request: {
       link: "Lien à envoyer. Il permet de vous répondre, pas de lire la réponse.",
       privateLink: `Lien privé, à garder pour vous. Il ouvre la réponse, avec ${command} open. Si vous le perdez, personne ne pourra la lire.`,
+      linkLost: `La demande est créée, mais son lien n'a pas pu s'écrire. Annulez-la avec ${command} erase et ce lien privé, puis recommencez.`,
       waiting: "En attente de la réponse. Vous pouvez arrêter avec Ctrl+C, la demande restera ouverte.",
+      waitingHere: "En attente de la réponse. Vous pouvez arrêter avec Ctrl+C, qui vous donnera de quoi reprendre. Si vous fermez la fenêtre, la réponse sera perdue.",
+      slower: (seconds: number) => `Le service est très demandé en ce moment. La réponse peut mettre jusqu'à ${f.duration(seconds)} à s'afficher ici. Pour regarder plus tôt, arrêtez avec Ctrl+C, puis lancez ${command} open avec votre lien privé.`,
       resume: `Pour reprendre plus tard, lancez ${command} open --wait avec les mêmes options et ce lien privé, à garder pour vous.`,
       notYet: (expiresAt: number) => `Pas encore de réponse. La demande expire ${f.deadline(expiresAt)}.`,
       answered: `Quelqu'un a répondu. Pour ouvrir la réponse, lancez ${command} open avec ce même lien.`,
@@ -174,6 +181,7 @@ export function terminalFr(f: Format) {
       exposed: "D'autres comptes de cet ordinateur peuvent lire ce fichier, car son disque ne garde pas les droits. Déplacez-le dans votre dossier personnel, puis lancez chmod 600 sur ce fichier.",
       renamed: (original: string) => `Son nom d'origine\u00a0: «\u00a0${original}\u00a0».`,
       notSaved: (code: string) => `Impossible d'enregistrer le secret à cet endroit (${code}).`,
+      notPrinted: (code: string) => `Impossible d'écrire le secret sur la sortie standard (${code}).`,
       askFolder: "Dans quel dossier l'enregistrer\u00a0?",
       kept: (path: string) => `Le secret est bien enregistré dans «\u00a0${path}\u00a0».`,
       lost: "Le secret avait déjà été ouvert, et il est perdu. Demandez à la personne de vous le renvoyer.",
@@ -181,6 +189,10 @@ export function terminalFr(f: Format) {
     },
     server: {
       waiting: "Le serveur ne répond plus. La suite reprendra dès son retour (Ctrl+C pour abandonner).",
+      waitingUpTo: (seconds: number) =>
+        `Le serveur ne répond plus. La suite reprendra s'il revient d'ici ${f.duration(Math.ceil(seconds / 60) * 60)} (Ctrl+C pour abandonner).`,
+      waitingBehind: (seconds: number) =>
+        `Autre chose répond à la place du serveur, comme la page de connexion d'un Wi-Fi ou un filtre. Connectez-vous à ce Wi-Fi dans un navigateur, ou changez de réseau. La suite reprendra si le serveur répond d'ici ${f.duration(Math.ceil(seconds / 60) * 60)} (Ctrl+C pour abandonner).`,
       elsewhere: "Cette adresse renvoie vers une autre, ou demande de se connecter. Donnez l'adresse exacte de l'instance\u00a0; si la création y est réservée, passez par son site.",
       unexpected: (code: string) => `Réponse inattendue du serveur (${code}). Vérifiez l'adresse, ou mettez ${command} à jour.`,
     },

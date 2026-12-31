@@ -125,6 +125,7 @@ const CREATE_PROBLEMS: Record<CreateProblem, true> = {
   folder: true,
   "file-changed": true,
   "photo-not-cleaned": true,
+  "photo-hides-part": true,
   "photo-not-stamped": true,
   "stamped-too-large": true,
   "watermark-empty": true,
@@ -180,7 +181,9 @@ function everyText(locale: Locale): Texts {
   const context = { bytes: 112_400_000, fileName: "a.pdf" };
   const { file } = create.composer;
   const calls = {
-    problems: Object.keys(CREATE_PROBLEMS).flatMap((problem) => modes.map((mode) => create.problem(problem as CreateProblem, { ...context, mode }))),
+    problems: Object.keys(CREATE_PROBLEMS).flatMap((problem) =>
+      modes.flatMap((mode) => [1, 3].map((photos) => create.problem(problem as CreateProblem, { ...context, mode, photos }))),
+    ),
     files: [
       file.archiveName(3),
       file.removeNamed("a.pdf"),
@@ -304,10 +307,34 @@ describe("dictionnaires", () => {
     expect(en.tells("only", new Set())).toBe("This photo may contain information you can't see.");
   });
 
+  it("préviennent qu'une photo illisible ne part pas seule telle quelle, si d'autres sont choisies : l'option vaut pour toutes", () => {
+    const problem = (locale: Locale, photos: number) => build(createMessages, locale).problem("photo-not-cleaned", { mode: "file", bytes: 1000, fileName: "a.jpg", photos });
+    expect(problem("fr", 1)).toBe(`On n'a pas su retirer les informations cachées de «${NBSP}a.jpg${NBSP}». Retirez ce fichier de la liste, ou désactivez l'option pour l'envoyer tel quel.`);
+    expect(problem("fr", 2)).toBe(
+      `On n'a pas su retirer les informations cachées de «${NBSP}a.jpg${NBSP}». Retirez ce fichier de la liste, ou désactivez l'option${NBSP}: toutes vos photos partiront alors avec leurs informations cachées.`,
+    );
+    expect(problem("en", 1)).toBe("We couldn't remove the hidden information from “a.jpg”. Take this file off the list, or turn the option off to send it as it is.");
+    expect(problem("en", 2)).toBe("We couldn't remove the hidden information from “a.jpg”. Take this file off the list, or turn the option off: all your photos will then be sent with their hidden information.");
+  });
+
+  it("disent d'une photo recadrée que la partie coupée est encore là, et comment s'en défaire", () => {
+    const problem = (locale: Locale) => build(createMessages, locale).problem("photo-hides-part", { mode: "file", bytes: 1000, fileName: "a.avif", photos: 1 });
+    expect(problem("fr")).toBe(`La photo «${NBSP}a.avif${NBSP}» a été recadrée, mais la partie coupée est encore dans le fichier. Faites-\u2060en une capture d'écran, et choisissez-\u2060la à sa place.`);
+    expect(problem("en")).toBe("The photo “a.avif” was cropped, but the part cut out is still in the file. Take a screenshot of the photo, and choose that instead.");
+  });
+
   it("disent ce que pèsent des fichiers trop lourds, et ce qu'il faut en retirer", () => {
     const problem = (locale: Locale) => build(createMessages, locale).problem("files-too-large", { mode: "file", bytes: 112_400_000, fileName: "" });
     expect(problem("fr")).toMatch(/112,4\sMo en tout.* 12,4\sMo/);
     expect(problem("en")).toMatch(/112\.4\sMB.* 12\.4\sMB/);
+  });
+
+  it("ne disent pas le service plein à qui envoie un fichier : un plus petit, ou un texte, passerait peut-être encore", () => {
+    const refused = (locale: Locale, mode: "text" | "file") => build(createMessages, locale).problem("daily-limit", { mode, bytes: 90_000_000, fileName: "plan.pdf" });
+    expect(refused("fr", "text")).toMatch(/^L'envoi n'a pas abouti, car le service a atteint sa limite pour aujourd'hui\. /);
+    expect(refused("fr", "file")).toMatch(/^Le service est trop près de sa limite du jour pour accepter cet envoi\. /);
+    expect(refused("en", "text")).toMatch(/^Sending failed, because the service has reached its limit for today\. /);
+    expect(refused("en", "file")).toMatch(/^The service is too close to its daily limit to accept what you're sending\. /);
   });
 
   it("disent bien les essais qui restent", () => {

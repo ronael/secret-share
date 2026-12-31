@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../src/client/core/http";
 import { CONFIRM_AFTER_MS, FRESH_MS } from "../../src/client/core/watch";
 import { type AnswerStore, createAnswerStore, DELIVERY_ATTEMPTS, DELIVERY_PAUSE_MS } from "../../src/client/features/answer/store";
-import { type AskStore, hasWayBack, whenAnswered } from "../../src/client/features/ask/store";
+import { type AskStore, hasWayBack, longestPause, whenAnswered } from "../../src/client/features/ask/store";
 import { newRequest, parseLinkFragment, parseOwnerFragment, parseRequestFragment } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
 import { asked, hashOf, parsed, requestOn, service } from "./support/request-pages";
@@ -72,6 +72,36 @@ describe("demander un secret", () => {
     const { phase } = store.get();
     if (phase.name !== "answered") throw new Error(`demande « ${phase.name} »`);
     expect(await read(phase.secret)).toMatchObject({ kind: "text", text: "le mot de passe du wifi" });
+  });
+
+  it("redemande moins souvent les jours où le serveur le conseille, et ne se fie pas à une pause qui n'en est pas une", async () => {
+    const { store, requests } = await asked();
+    const [quarter, hour] = [15 * 60_000, 3_600_000];
+    expect(longestPause(store.get())).toBe(quarter);
+    for (const [told, pause] of [[3600, hour], [300, quarter], [7200, 2 * hour], [undefined, quarter], [3600, hour], ["7200", quarter], [-7200, quarter], [null, quarter]] as const) {
+      requests.pauseSeconds = told;
+      await store.refresh();
+      expect(longestPause(store.get()), String(told)).toBe(pause);
+    }
+  });
+
+  it("ne suit plus ce conseil après une question sans réponse, ni au-delà de la fin de la demande", async () => {
+    const { store, requests } = await asked();
+    const [quarter, hour] = [15 * 60_000, 3_600_000];
+    const after = async (ms: number) => {
+      vi.advanceTimersByTime(ms);
+      await store.refresh();
+      return longestPause(store.get());
+    };
+    requests.pauseSeconds = 3600;
+    expect(await after(0)).toBe(hour);
+    requests.offline = true;
+    expect(await after(hour)).toBe(quarter);
+    requests.offline = false;
+    expect(await after(quarter)).toBe(hour);
+    // Il reste vingt minutes, puis cinq.
+    expect(await after(requestSeconds * 1000 - hour - quarter - 20 * 60_000)).toBe(20 * 60_000);
+    expect(await after(quarter)).toBe(quarter);
   });
 
   it("change de titre une fois le lien parti, quand on revient sur la page", async () => {

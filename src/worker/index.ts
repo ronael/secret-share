@@ -29,6 +29,7 @@ import {
 import { assetCacheControl, PAGE_CACHE_CONTROL } from "../shared/security-headers";
 import { AccessKeyCache, verifyAccessJwt } from "./access";
 import { Availability } from "./availability";
+import { DailyCalls } from "./calls";
 import type { DailyBudget, DailyLimits, DailyTerms } from "./daily-budget";
 import {
   binaryField,
@@ -78,6 +79,7 @@ export interface WorkerOptions {
 /** Ses réglages, et ce qu'il retient d'une requête à l'autre. */
 interface Assembled extends WorkerOptions {
   readonly availability: Availability;
+  readonly calls: DailyCalls;
 }
 
 /** Le compteur du jour, et ce que cette connexion peut y prendre. */
@@ -299,7 +301,7 @@ async function create(request: Request, url: URL, env: WorkerEnv, options: Worke
   return uploadPart(request, env, targetId(request), Number(part), (await today()).terms);
 }
 
-async function route(request: Request, url: URL, env: WorkerEnv, options: Assembled): Promise<Response> {
+async function route(request: Request, url: URL, env: WorkerEnv, ctx: ExecutionContext, options: Assembled): Promise<Response> {
   const { pathname } = url;
   const { method } = request;
 
@@ -324,7 +326,7 @@ async function route(request: Request, url: URL, env: WorkerEnv, options: Assemb
       case `POST ${apiPaths.requestAnswer}`:
         return answerRequest(request, env, targetId(request));
       case `POST ${apiPaths.requestCollect}`:
-        return collectAnswer(request, env, targetId(request));
+        return collectAnswer(request, env, targetId(request), () => options.calls.waitingPause(env, ctx));
       case `POST ${apiPaths.requestCancel}`:
         return cancelRequest(request, env, targetId(request));
       case `POST ${apiPaths.requestSpareKey}`:
@@ -379,13 +381,14 @@ async function countFailure(env: Env, action: FailedAction): Promise<void> {
 
 /** Le Worker, pour un mode de création donné ; les tests essaient les deux. */
 export function createWorker(options: WorkerOptions) {
-  const assembled: Assembled = { ...options, availability: new Availability(options.daily) };
+  const assembled: Assembled = { ...options, availability: new Availability(options.daily), calls: new DailyCalls() };
   return {
     async fetch(request: Request, env: WorkerEnv, ctx: ExecutionContext): Promise<Response> {
+      if (assembled.calls.isDrawn()) ctx.waitUntil(assembled.calls.count(env));
       const url = new URL(request.url);
       if (url.protocol === "http:" && !isLocal(url)) return secured(inHttps(url), url);
       try {
-        return secured(await route(request, url, env, assembled), url);
+        return secured(await route(request, url, env, ctx, assembled), url);
       } catch (error) {
         if (error instanceof HttpError) return secured(errorResponse(error.code, error.extra), url);
         const action = actionOf(url.pathname);

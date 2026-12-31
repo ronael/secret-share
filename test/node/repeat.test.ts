@@ -1,6 +1,6 @@
 /** Redemander de temps en temps, de moins en moins souvent. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { REPEAT_FIRST_MS, REPEAT_LAST_MS, repeat } from "../../src/client/core/repeat";
+import { nextPause, REPEAT_FIRST_MS, REPEAT_LAST_MS, repeat } from "../../src/client/core/repeat";
 
 const HOUR_MS = 3_600_000;
 
@@ -28,6 +28,29 @@ describe("redemander de temps en temps", () => {
     expect(Math.max(...pauses.filter((_, index) => (times[index] ?? 0) <= 2 * 60_000))).toBeLessThan(40_000);
     // Les 100 000 requêtes par jour de l'offre gratuite servent à tout le monde.
     expect(times.length).toBeLessThan(150);
+  });
+
+  it("attend environ un quart du temps déjà passé, et jamais plus que la pause permise", () => {
+    expect([0, 5000, 11_250].map((waited) => nextPause(waited, HOUR_MS))).toEqual([5000, 6250, 7812.5]);
+    expect([60_000, 4 * HOUR_MS].map((waited) => nextPause(waited, HOUR_MS))).toEqual([20_000, HOUR_MS]);
+  });
+
+  it("relit la pause permise avant chaque attente : elle s'allonge et se raccourcit aussitôt", async () => {
+    const times = [Date.now()];
+    let longest = 60_000;
+    const stop = repeat(async () => void times.push(Date.now()), () => longest);
+    const lastPause = async (ms: number) => {
+      await vi.advanceTimersByTimeAsync(ms);
+      const [before = 0, last = 0] = times.slice(-2);
+      return last - before;
+    };
+    expect(await lastPause(HOUR_MS)).toBe(60_000);
+    longest = 5 * 60_000;
+    // La pause en cours finit d'abord ; la suivante est déjà la longue.
+    expect(await lastPause(6 * 60_000)).toBe(5 * 60_000);
+    longest = 60_000;
+    expect(await lastPause(6 * 60_000)).toBe(60_000);
+    stop();
   });
 
   it("n'en lance jamais deux à la fois", async () => {

@@ -254,6 +254,41 @@ export const projectConfig = {
     /** Morceaux qu'un fichier commencé peut envoyer au-delà de cette part : les 12 d'un fichier de 100 Mo, et quelques renvois. */
     linePartsBeyondShare: 15,
     /**
+     * Requêtes du jour, comptées à peu près. L'offre gratuite de Cloudflare en permet autant au Worker
+     * et autant aux Durable Objects, puis plus rien ne répond jusqu'à minuit UTC, pas même l'ouverture
+     * d'un secret. Quand elles s'accumulent, les règles qui suivent se durcissent d'elles-mêmes, puis se
+     * relâchent. Avec l'offre payante, relevez `perDay` : le reste suit.
+     */
+    calls: {
+      perDay: 100_000,
+      /**
+       * Écritures que prend au plus ce compte en un jour. Une requête sur 250, tirée au sort, se signale au
+       * compteur du jour, et y compte pour les 250 : les écrire une à une épuiserait les écritures du jour.
+       */
+      reports: 400,
+      /**
+       * Un secret demande plus aux Durable Objects qu'au Worker : ses alarmes, et ce que son objet et le compteur
+       * du jour se disent. Ces requêtes-là se comptent d'avance, dans ce qui s'écrit déjà à sa création et à chaque
+       * morceau de fichier : le total vaut pour la limite qui cédera la première. test/worker/calls.test.ts les mesure.
+       */
+      onlyObjects: { perCreation: 4, perPart: 2 },
+      /** Part du jour à partir de laquelle on ne crée plus rien : le reste sert à ouvrir ce qui est déjà parti. */
+      closesAt: 0.9,
+      /**
+       * La plus longue pause que peut prendre, entre deux questions, qui attend une réponse à sa demande.
+       * `from` : la part du jour qui serait prise à minuit, à ce rythme. En dessous, chacun garde le sien :
+       * une minute au plus pour l'outil, un quart d'heure pour la page. Un millier de personnes peuvent
+       * ainsi attendre toute la journée ; sans cela, soixante-dix suffiraient à fermer le service.
+       */
+      pauses: [
+        { from: 0.4, seconds: 5 * 60 },
+        { from: 0.6, seconds: 15 * 60 },
+        { from: 0.8, seconds: 1 * HOUR },
+      ],
+      /** Le jour ne compte jamais pour moins que cette part, soit quatre heures : juste après minuit, quelques requêtes passeraient pour une foule. */
+      shortestDay: 1 / 6,
+    },
+    /**
      * Vie d'une demande de secret : le temps d'attendre une réponse, puis de la lire. C'est
      * aussi la durée de vie du secret qui y répond, donc l'une de `ttl.optionsSeconds`.
      */
@@ -301,7 +336,7 @@ export const projectConfig = {
      * panne qui dure n'épuise pas celles dont le reste a besoin, et à ce nombre, le tableau de bord
      * en sait assez.
      */
-    countedFailures: 900,
+    countedFailures: 500,
     /** Corps d'une requête JSON. */
     jsonBodyMaxBytes: 256 * KIB,
   },
@@ -420,7 +455,7 @@ export const cliConfig = {
   /** Le nom du paquet, et la commande qu'on tape. */
   command: "readonce",
   /** À augmenter à chaque publication : npm n'accepte jamais deux fois la même. */
-  version: "0.1.0",
+  version: "0.1.1",
   /** Ce que npm affiche dans ses résultats de recherche. */
   description: "Send or request a password, a text or a file through a link that works only once, encrypted on your computer.",
   /** Les variables d'environnement qu'il lit, pour les scripts et pour qui héberge son instance. */

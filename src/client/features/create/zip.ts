@@ -13,7 +13,7 @@
  */
 import type { Bytes, FileContent } from "../../../crypto";
 import { archiveEntries } from "./archive-entries";
-import { FileChangedError, readSlice } from "./read-file";
+import { contentOf, firstSum } from "./checksum";
 
 const FILE_SIGNATURE = 0x04034b50;
 const DIRECTORY_SIGNATURE = 0x02014b50;
@@ -33,36 +33,7 @@ const NOT_COMPRESSED = 0;
 const RECORD_BYTES = 30 + 46;
 const END_BYTES = 22;
 
-/** Lu à la fois pour calculer une somme : aucun fichier n'entre entier en mémoire. */
-const READ_BYTES = 1024 * 1024;
-
 const encoder = new TextEncoder();
-
-const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, index) => {
-  let value = index;
-  for (let bit = 0; bit < 8; bit++) value = (value & 1) === 1 ? (value >>> 1) ^ 0xedb88320 : value >>> 1;
-  return value;
-});
-
-/** La somme de contrôle du format. `seen` : celle des octets d'avant, pour la calculer en plusieurs fois. */
-export function crc32(bytes: Uint8Array, seen = 0): number {
-  let value = ~seen;
-  for (let index = 0; index < bytes.length; index++) {
-    value = (value >>> 8) ^ (CRC_TABLE[(value ^ (bytes[index] ?? 0)) & 0xff] ?? 0);
-  }
-  return ~value >>> 0;
-}
-
-/** Celle d'un fichier entier, lu bout par bout. */
-export async function checksum(file: File, signal?: AbortSignal): Promise<number> {
-  let sum = 0;
-  for (let start = 0; start < file.size; start += READ_BYTES) {
-    const bytes = await readSlice(file, start, Math.min(start + READ_BYTES, file.size));
-    signal?.throwIfAborted();
-    sum = crc32(bytes, sum);
-  }
-  return sum;
-}
 
 type Field = readonly [bytes: 2 | 4, value: number];
 
@@ -99,17 +70,6 @@ interface Section {
   read(start: number, end: number): Bytes | Promise<Bytes>;
 }
 
-/** Relit un fichier pour l'envoyer, et vérifie à la fin que c'est bien celui de la première lecture. */
-function verified(file: File, sum: number): Section["read"] {
-  let seen = 0;
-  return async (start, end) => {
-    const bytes = await readSlice(file, start, end);
-    seen = crc32(bytes, seen);
-    if (end === file.size && seen !== sum) throw new FileChangedError(file);
-    return bytes;
-  };
-}
-
 /** La taille exacte de l'archive, connue sans rien lire. */
 export function zipSize(files: readonly File[]): number {
   return archiveEntries(files).reduce((total, { file, name }) => total + RECORD_BYTES + 2 * encoder.encode(name).length + file.size, END_BYTES);
@@ -136,7 +96,8 @@ export async function zip(files: readonly File[], signal?: AbortSignal): Promise
   for (const entry of archiveEntries(files)) {
     const { file } = entry;
     const name = encoder.encode(entry.name);
-    const sum = await checksum(file, signal);
+    const sum = await firstSum(file, signal);
+    const content = await contentOf(file, signal);
     // Devant le fichier et dans le répertoire, la même fiche.
     const common: Field[] = [
       [2, VERSION],
@@ -161,7 +122,7 @@ export async function zip(files: readonly File[], signal?: AbortSignal): Promise
     ]);
     directory.push(listed, name);
     write(record([[4, FILE_SIGNATURE], ...common]), name);
-    add(file.size, verified(file, sum));
+    add(file.size, async (start, end) => new Uint8Array(await content.slice(start, end).arrayBuffer()));
   }
 
   const directoryStart = size;

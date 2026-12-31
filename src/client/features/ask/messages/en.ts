@@ -48,7 +48,7 @@ export function askEn(f: Format): AskMessages {
         case "throttled":
           return "This site has had too many visits from your internet connection in a short time. Wait a minute, then try again.";
         case "daily-limit":
-          return `The service has received too many secrets and requests today. It will accept new ones ${f.deadline(nextUtcDay(Date.now()))}.`;
+          return `The request couldn't be created, because the service has reached its limit for today. You can try again ${f.deadline(nextUtcDay(Date.now()))}.`;
         case "line-limit":
           return `This site limits how much each internet connection can create in a day, and yours has reached that limit. You can try again ${f.deadline(nextUtcDay(Date.now()))}, or right now from a different connection.`;
         case "quota":

@@ -16,6 +16,7 @@ type Answer = () => Promise<Response>;
 
 const answers = (body: unknown, status = 200): Answer => () => Promise.resolve(Response.json(body, { status }));
 const cutBefore: Answer = () => Promise.reject(new TypeError("Failed to fetch"));
+const FILE = { "Content-Type": "application/octet-stream" };
 /** Les en-têtes arrivent, puis la connexion lâche au milieu du corps. */
 const cutDuring: Answer = async () =>
   new Response(
@@ -126,10 +127,18 @@ describe("connexion qui lâche", () => {
     await expect(new HttpSecretFetcher().open(id, newReaderToken(), newReaderToken())).rejects.toMatchObject({ name: "ApiError", code: "network" });
   });
 
+  it("prend la page d'un intermédiaire, à la place d'un fichier, pour une coupure : le fichier n'est pas abîmé, il est à redemander", async () => {
+    const page: Answer = () => Promise.resolve(new Response("<html>Identifiez-vous</html>", { headers: { "Content-Type": "text/html" } }));
+    network(page);
+    const receive = vi.fn<(chunk: Uint8Array) => Promise<void>>(async () => {});
+    await expect(new HttpSecretFetcher().download(id, newReaderToken(), 10, receive)).rejects.toMatchObject({ name: "ApiError", code: "network" });
+    expect(receive).not.toHaveBeenCalled();
+  });
+
   it("prend un fichier arrivé trop court, même sans erreur, pour une coupure", async () => {
     const chunks: number[] = [];
     const receive = async (chunk: Uint8Array) => void chunks.push(chunk.length);
-    const answer: Answer = () => Promise.resolve(new Response(new Uint8Array(10)));
+    const answer: Answer = () => Promise.resolve(new Response(new Uint8Array(10), { headers: FILE }));
     network(answer, answer);
     await expect(new HttpSecretFetcher().download(id, newReaderToken(), 11, receive)).rejects.toMatchObject({ code: "network" });
     await new HttpSecretFetcher().download(id, newReaderToken(), 10, receive);
@@ -139,7 +148,7 @@ describe("connexion qui lâche", () => {
   it("ne fait pas venir la suite d'un fichier que la page ne peut plus garder", async () => {
     const stopped = vi.fn<() => void>();
     const endless = new ReadableStream({ pull: (controller) => controller.enqueue(new Uint8Array(10)), cancel: stopped });
-    network(() => Promise.resolve(new Response(endless)));
+    network(() => Promise.resolve(new Response(endless, { headers: FILE })));
     const full = new Error("plus de place");
     await expect(new HttpSecretFetcher().download(id, newReaderToken(), 1000, () => Promise.reject(full))).rejects.toBe(full);
     expect(stopped).toHaveBeenCalledTimes(1);
@@ -160,7 +169,6 @@ describe("identifiant d'un secret ou d'une demande", () => {
     const calls = [
       () => secret.status(id),
       () => secret.open(id, newReaderToken(), token),
-      () => secret.download(id, token, 0, async () => {}),
       () => secret.received(id, token),
       () => sending.completeFile(id),
       () => followed.status(id),
@@ -173,9 +181,10 @@ describe("identifiant d'un secret ou d'une demande", () => {
       () => asking.cancel(id, token),
       () => asking.keepSpareKey(id, { token, kind: "passkey", spareKey: "" }),
     ];
-    const requests = network(...calls.map(() => answers({})));
+    const requests = network(...calls.map(() => answers({})), () => Promise.resolve(new Response("", { headers: FILE })));
     for (const call of calls) await call();
-    expect(requests).toHaveLength(calls.length);
+    await secret.download(id, token, 0, async () => {});
+    expect(requests).toHaveLength(calls.length + 1);
     for (const { path, init } of requests) {
       expect(path).not.toContain(id);
       expect(new Headers(init.headers).get(SECRET_ID_HEADER), path).toBe(id);

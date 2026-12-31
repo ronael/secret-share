@@ -344,6 +344,14 @@ export default [
     caughtBy: "test/node/client-flow.test.ts",
   },
   {
+    title: "Prendre pour le fichier la page de connexion d'un Wi-Fi, et le dire abîmé alors que le serveur le garde encore",
+    breaks: "I8",
+    file: "src/client/features/open/adapters/http-fetcher.ts",
+    before: 'if (response.body === null || !isEncryptedFile(response.headers.get("Content-Type")))',
+    after: "if (response.body === null)",
+    caughtBy: "test/node/http.test.ts",
+  },
+  {
     title: "Dire prêt un fichier sans relire ce que le navigateur en a gardé : il l'a pris sans rien signaler",
     breaks: "I8",
     file: "src/crypto/file.ts",
@@ -547,19 +555,148 @@ export default [
     caughtBy: "test/node/photo-sending.test.ts",
   },
   {
+    title: "Ne reconnaître dans un nom de photo que l'heure du téléphone le plus courant",
+    breaks: "I56",
+    file: "src/client/features/create/photo/undated-name.ts",
+    before: "  [NUMERIC, [...SURE, ...CLOSING, APART, EDGE]],\n",
+    after: "",
+    caughtBy: "test/node/photo.test.ts",
+  },
+  {
     title: "Laisser tel quel le profil de couleurs d'une capture, pour ne pas toucher aux couleurs",
     breaks: "I56",
     file: "src/client/features/create/photo/profile.ts",
-    before: "if (SHARED.has(nameOf(profile, tags)) && tags.every(({ name }) => COLORS.has(name) || DESCRIBING.has(name))) return profile;",
-    after: "return profile;",
+    before: "  if (isStandard(profile)) return profile;\n",
+    after: "  return profile;\n",
+    caughtBy: "test/node/photo-colors.test.ts",
+  },
+  {
+    title: "Se fier au nom d'un profil de couleurs pour le laisser entier, sans regarder si c'est vraiment lui",
+    breaks: "I56",
+    file: "src/client/features/create/photo/profile.ts",
+    before: "  if (isStandard(profile)) return profile;\n",
+    after: `  if (isStandard(profile) || (tagsOf(profile) ?? []).some(({ name, from, to }) => name === "desc" && SHARED.has(nameOf(profile.subarray(from, to))))) return profile;
+`,
+    caughtBy: "test/node/photo-colors.test.ts",
+  },
+  {
+    title: "Laisser à un profil le nom qu'un PNG lui donne, quand le profil lui-même ne dit rien",
+    breaks: "I56",
+    file: "src/client/features/create/photo/png.ts",
+    before: "if (cleaned === profile && (isSharedName(name) || TECHNICAL_NAME.test(name))) {",
+    after: "if (cleaned === profile) {",
+    caughtBy: "test/node/photo.test.ts",
+  },
+  {
+    title: "Retirer d'un PNG un profil de couleurs illisible, sans dire que ses couleurs vont changer",
+    breaks: "I57",
+    file: "src/client/features/create/photo/png.ts",
+    before: 'const profile = await through(packed, new DecompressionStream("deflate"));',
+    after: `const profile = await through(packed, new DecompressionStream("deflate")).catch(() => null);
+  if (profile === null) return;`,
+    caughtBy: "test/node/photo.test.ts",
+  },
+  {
+    title: "Accepter un JPEG sans sa marque de fin, comme le font les navigateurs",
+    breaks: "I57",
+    file: "src/client/features/create/photo/jpeg.ts",
+    before: `  throw new UnreadablePhotoError();
+}
+
+async function* segments(photo: PhotoFile): AsyncGenerator<Segment> {
+  let at = 2;
+  let drawn = false;
+  // Jusqu'à la marque de fin. Des lecteurs s'en passent, pas nous : sans elle, un texte collé derrière l'image passerait pour l'image.
+  for (;;) {
+`,
+    after: `  return photo.size;
+}
+
+async function* segments(photo: PhotoFile): AsyncGenerator<Segment> {
+  let at = 2;
+  let drawn = false;
+  while (!drawn || at < photo.size) {
+`,
+    caughtBy: "test/node/photo.test.ts",
+  },
+  {
+    title: "Retirer d'un PNG tout morceau inconnu, même celui sans lequel l'image ne se lit plus",
+    breaks: "I57",
+    file: "src/client/features/create/photo/png.ts",
+    before: "} else if (isVital(type)) {",
+    after: '} else if (type === "") {',
+    caughtBy: "test/node/photo.test.ts",
+  },
+  {
+    title: "Dire propre un HEIC recadré par une simple consigne, qui contient encore le reste de l'image",
+    breaks: "I57",
+    file: "src/client/features/create/photo/heif.ts",
+    before: "  if (directory.hidesPixels) throw new HiddenPartError();\n",
+    after: "",
+    caughtBy: "test/node/photo.test.ts",
+  },
+  {
+    title: "Garder dans un HEIC une boîte inconnue, quand elle est rangée avec les propriétés de l'image",
+    breaks: "I56",
+    file: "src/client/features/create/photo/heif.ts",
+    before: "      ...this.boxesIn(list.body, list.to).filter(({ type }) => !PROPERTIES.has(type)),\n",
+    after: "",
+    caughtBy: "test/node/photo.test.ts",
+  },
+  {
+    title: "Garder la taille d'impression de toute photo, même celle qui trahit la marque de l'appareil",
+    breaks: "I56",
+    file: "src/client/features/create/photo/exif.ts",
+    before: "const useful = !camera && density.every(",
+    after: "const useful = density.every(",
+    caughtBy: "test/node/photo.test.ts",
+  },
+  {
+    title: "Laisser l'en-tête d'une photo répéter la taille d'impression de son appareil, une fois ses notes vidées",
+    breaks: "I56",
+    file: "src/client/features/create/photo/stripped.ts",
+    before: "(this.camera ? (this.sizes.get(index) ?? piece) : piece)",
+    after: "piece",
+    caughtBy: "test/node/photo.test.ts",
+  },
+  {
+    title: "Garder entier un morceau plus long qu'il ne peut l'être, avec le texte que les lecteurs y sautent",
+    breaks: "I56",
+    file: "src/client/features/create/photo/png.ts",
+    before: "length > room ? chunk(type, await photo.bytes(at + HEAD_BYTES, room)) : { from: at, to: end }",
+    after: "{ from: at, to: end }",
     caughtBy: "test/node/photo.test.ts",
   },
   {
     title: "Se fier à ce qu'on a lu d'une photo en la choisissant, même si elle a changé depuis",
     breaks: "I56",
-    file: "src/client/features/create/usecases/prepare-files.ts",
-    before: "if ((await checksum(file, signal)) !== reading.sum) throw new FileChangedError(file);",
+    file: "src/client/features/create/checksum.ts",
+    before: "if ((await checksum(file, signal)) !== sum) throw new FileChangedError(file);",
     after: "",
+    caughtBy: "test/node/photo-sending.test.ts",
+  },
+  {
+    title: "Ne plus regarder si une photo change une fois l'envoi commencé, puisqu'on vient de la vérifier",
+    breaks: "I56",
+    file: "src/client/features/create/checksum.ts",
+    before: "if (end === file.size && seen !== sum) throw new FileChangedError(file);",
+    after: "",
+    caughtBy: "test/node/photo-sending.test.ts",
+  },
+  {
+    title: "Ne lire d'avance que les photos : un document réenregistré ensuite part coupé, sans que personne le sache",
+    breaks: "I56",
+    file: "src/client/features/create/store.ts",
+    before: "for (const file of found.keys()) await firstSum(file).catch(() => undefined);",
+    after: "",
+    caughtBy: "test/node/photo-sending.test.ts",
+  },
+  {
+    title: "Ne pas revérifier la photo après l'avoir préparée, et envoyer ce qu'une application y a remis entre-temps",
+    breaks: "I56",
+    file: "src/client/features/create/usecases/prepare-files.ts",
+    before: "      await firstSum(leaving, signal);\n      await expectUnchanged(file, signal);\n",
+    after: "      await firstSum(leaving, signal);\n",
     caughtBy: "test/node/photo-sending.test.ts",
   },
   {
@@ -568,6 +705,14 @@ export default [
     file: "src/client/features/create/store.ts",
     before: "    photosCleaned: true,\n",
     after: "    photosCleaned: false,\n",
+    caughtBy: "test/node/photo-sending.test.ts",
+  },
+  {
+    title: "Laisser éteinte l'option qui nettoie les photos quand elle quitte l'écran, et la prochaine partir avec sa date",
+    breaks: "I56",
+    file: "src/client/features/create/store.ts",
+    before: "state.photosCleaned || whatPhotosTell(files, photos).telling === 0",
+    after: "state.photosCleaned || photos.size === 0",
     caughtBy: "test/node/photo-sending.test.ts",
   },
   {
@@ -581,16 +726,40 @@ export default [
   {
     title: "Envoyer telle quelle une photo illisible, plutôt que de bloquer l'envoi",
     breaks: "I57",
-    file: "src/client/features/create/usecases/prepare-files.ts",
-    before: 'if (cleaned === null) throw new PhotoError("photo-not-cleaned", file);',
-    after: "if (cleaned === null) return file;",
+    file: "src/client/features/create/photo/leaving.ts",
+    before: 'return cleaned === null && wishes.watermark === null ? "photo-not-cleaned" : null;',
+    after: "return null;",
     caughtBy: "test/node/photo-sending.test.ts",
+  },
+  {
+    title: "Poser un filigrane sur une photo dont le recadrage n'a fait que cacher une partie, que Chrome redessine parfois",
+    breaks: "I57",
+    file: "src/client/features/create/photo/leaving.ts",
+    before: 'if (hidesPart) return "photo-hides-part";',
+    after: 'if (hidesPart && wishes.watermark === null) return "photo-hides-part";',
+    caughtBy: "test/node/photo-sending.test.ts",
+  },
+  {
+    title: "Proposer d'envoyer telle quelle une photo illisible, sans dire que les autres partiraient ainsi aussi",
+    breaks: "I57",
+    file: "src/client/features/create/messages/fr.ts",
+    before: "const off = photos > 1 ? ",
+    after: "const off = photos > 99 ? ",
+    caughtBy: "test/node/i18n.test.ts",
+  },
+  {
+    title: "Oublier de dire au message combien de photos sont choisies",
+    breaks: "I57",
+    file: "src/client/features/create/components/Composer.tsx",
+    before: "photos: whatPhotosTell(files, photos).photos })",
+    after: "photos: 1 })",
+    caughtBy: "e2e",
   },
   {
     title: "Ne rien dire d'une photo abîmée, puisqu'on ne sait pas la lire",
     breaks: "I57",
     file: "src/client/features/create/photo/read-photo.ts",
-    before: "return { clues: new Set(), cleaned: null, image: file, orientation: 1, sum };",
+    before: "return { clues: new Set(), cleaned: null, hidesPart: error instanceof HiddenPartError, image: file, orientation: 1 };",
     after: "return null;",
     caughtBy: "test/node/photo.test.ts",
   },
@@ -617,5 +786,29 @@ export default [
     before: "return missing < asked / 2 && total / drawn.length < MAX_GAP;",
     after: "return total / drawn.length < MAX_GAP;",
     caughtBy: "test/node/photo.test.ts",
+  },
+  {
+    title: "Redemande tous les quarts d'heure même un jour chargé, pour montrer la réponse plus tôt",
+    breaks: "I59",
+    file: "src/client/features/ask/components/AskPage.tsx",
+    before: "useCallback(() => longestPause(store.get()), [store]),",
+    after: "useCallback(() => 15 * 60_000, []),",
+    caughtBy: "e2e",
+  },
+  {
+    title: "Suit encore le conseil d'une heure après une question sans réponse",
+    breaks: "I59",
+    file: "src/client/features/ask/store.ts",
+    before: "now - checkedAt < FRESH_MS ? Math.min(info.pauseMs, info.expiresAt - now) : 0",
+    after: "Math.min(info.pauseMs, info.expiresAt - Math.min(now, checkedAt + FRESH_MS))",
+    caughtBy: "test/node/ask-flow.test.ts",
+  },
+  {
+    title: "Prend la pause que conseille le serveur sans vérifier que c'est un nombre",
+    breaks: "I59",
+    file: "src/client/features/ask/usecases/ask-secret.ts",
+    before: `typeof seconds === "number" && seconds > 0 ? seconds * 1000 : 0;`,
+    after: `Number(seconds ?? 0) * 1000;`,
+    caughtBy: "test/node/ask-flow.test.ts",
   },
 ] satisfies Sabotage[];

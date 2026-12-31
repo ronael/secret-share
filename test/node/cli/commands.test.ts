@@ -115,6 +115,47 @@ describe("envoyer", () => {
     for (const path of paths) expect(archive).toContain(Buffer.from(`contenu de ${path}`).toString("latin1"));
   });
 
+  it("nomme le fichier qu'elle n'a pas le droit de lire, avant que rien ne parte", async () => {
+    const [readable, forbidden] = [join(folder, "a.txt"), join(folder, "cle.pem")];
+    for (const path of [readable, forbidden]) writeFileSync(path, "a");
+    chmodSync(forbidden, 0o000);
+    const created = vi.spyOn(server, "startFile");
+    expect(await type(["send", readable, forbidden])).toMatchObject({ exit: EXIT.file, said: `"${forbidden}" could not be read (EACCES).` });
+    // Dans un dossier fermé, on ne sait même pas si c'est un fichier.
+    const closed = join(folder, "ferme");
+    mkdirSync(closed);
+    chmodSync(closed, 0o000);
+    const inside = join(closed, "cle.pem");
+    const refused = await type(["send", readable, inside]);
+    chmodSync(closed, 0o700);
+    expect(refused).toMatchObject({ exit: EXIT.file, said: `"${inside}" could not be read (EACCES).` });
+    expect(created).not.toHaveBeenCalled();
+  });
+
+  it("ne répète pas un nom que le système ne reconnaît pas : c'est peut-être un secret", async () => {
+    const files = Object.assign(new NodeFiles(), { kind: () => Promise.reject(Object.assign(new Error("inconnu"), { code: "UNKNOWN" })) });
+    const { exit, terminal } = await type(["send", "hunter2"], { files });
+    expect(exit).toBe(EXIT.file);
+    expect(terminal.shown).toBe("A file could not be read or written (UNKNOWN).");
+  });
+
+  it("lit les fichiers l'un après l'autre, et les referme : ouverts tous ensemble, des centaines dépasseraient ce que permet le système", async () => {
+    const paths = Array.from({ length: 20 }, (_, index) => join(folder, `${index}.txt`));
+    for (const path of paths) writeFileSync(path, "a");
+    let [reading, most] = [0, 0];
+    const files = new NodeFiles();
+    const read = files.read.bind(files);
+    files.read = async (path) => {
+      most = Math.max(most, ++reading);
+      return read(path).finally(() => reading--);
+    };
+    const openFiles = () => readdirSync("/dev/fd").length;
+    const before = openFiles();
+    expect((await type(["send", ...paths], { files })).exit).toBe(EXIT.done);
+    expect(most).toBe(1);
+    expect(openFiles()).toBeLessThan(before + paths.length);
+  });
+
   it("refuse des fichiers trop lourds, seuls ou ensemble, ou trop nombreux", async () => {
     const path = join(folder, "a.txt");
     writeFileSync(path, "a");
@@ -165,6 +206,20 @@ describe("envoyer", () => {
     expect(chosen.link).toMatch(/^https:\/\/autre\.exemple\/#/);
   });
 
+  it("accuse la variable, et non le lien, quand c'est elle qui donne une mauvaise adresse, même vide", async () => {
+    const { link } = await send("a");
+    for (const site of ["", "pli.exemple"]) {
+      for (const args of [["send"], ["status", link], ["open", link]]) {
+        const { exit, said, connected } = await type(args, { piped: "a", env: { site } });
+        expect({ exit, said, connected }, args.join(" ")).toEqual({
+          exit: 2,
+          said: "The address in the READONCE_SITE variable won't work. Give the site's full address, starting with https:// (http:// only for localhost), or remove the variable.",
+          connected: [],
+        });
+      }
+    }
+  });
+
   it("ne donne aucun lien quand le fichier change pendant l'envoi", async () => {
     const path = join(folder, "journal.txt");
     writeFileSync(path, "avant");
@@ -174,6 +229,16 @@ describe("envoyer", () => {
       return startFile(request);
     };
     expect(await type(["send", path])).toMatchObject({ exit: EXIT.file, said: texts.send.changed("journal.txt"), link: "" });
+  });
+
+  it("donne le lien de suivi d'un secret déposé dont le lien n'a pas pu sortir : « send … | une commande qui n'existe pas »", async () => {
+    const { exit, said } = await type(["send"], { piped: "a", closed: true });
+    const [followLink = ""] = /https:\/\/\S+\/#s1\.\S+/.exec(said) ?? [];
+    expect({ exit, said }).toEqual({
+      exit: 10,
+      said: `A file could not be read or written (EPIPE).\nThe secret is stored, but its link could not be written. Erase it with readonce erase and this status link, then start again.\n${followLink}`,
+    });
+    expect(await type(["erase", followLink])).toMatchObject({ exit: EXIT.done });
   });
 
   it("dit pourquoi la création est refusée", async () => {
@@ -226,6 +291,10 @@ describe("phrase de passe", () => {
     const env = { passphrase: "cheval agrafe" };
     const { link, terminal } = await type(["send"], { piped: "a", env });
     expect(terminal.asked).toEqual([]);
+    // Restée dans le terminal, elle protège aussi les envois suivants : la personne doit le savoir.
+    const told = "This secret is protected by the passphrase in the READONCE_PASSPHRASE variable. Give the passphrase over the phone, and don't send it with the link.";
+    expect(terminal.noted).toContain(told);
+    expect((await type(["send"], { piped: "a" })).terminal.noted).not.toContain(told);
     expect(parseLinkFragment(new URL(link).hash)?.hasPassphrase).toBe(true);
     expect((await type(["open", link], { env })).terminal.output).toBe("a");
 
@@ -580,11 +649,37 @@ describe("ouvrir un fichier", () => {
     expect(sync).toHaveBeenCalledBefore(received);
   });
 
-  it("le dit perdu, et non reçu, quand la sortie standard qui devait le prendre casse", async () => {
+  it("le dit perdu, et non reçu, quand la sortie standard qui devait le prendre casse et que personne n'est là", async () => {
     const received = vi.spyOn(server, "received");
     const { exit, said } = await type(["open", (await sendFile("reçu", "a.txt")).link, "-o", "-"], { closed: true });
-    expect({ exit, said }).toEqual({ exit: EXIT.file, said: `${texts.fileProblem("EPIPE")}\n${texts.open.lost}` });
+    expect({ exit, said }).toEqual({
+      exit: EXIT.file,
+      said: "The secret could not be written to standard output (EPIPE).\nThe secret had already been opened, and it is lost. Ask the person to send it to you again.",
+    });
     expect(received).not.toHaveBeenCalled();
+  });
+
+  it("demande où enregistrer ce que la sortie standard refuse, si quelqu'un est là : « open … | une commande qui n'existe pas »", async () => {
+    const { risky } = texts.site.open.file;
+    for (const { args, name, before } of [
+      { args: [(await send("reçu")).link], name: "secret.txt", before: "" },
+      { args: [(await sendFile("reçu", "a.txt")).link, "-o", "-"], name: "a.txt", before: "" },
+      // Ce qu'il faut savoir d'un fichier enregistré se dit là aussi.
+      { args: [(await sendFile("reçu", ".notes")).link, "-o", "-"], name: "notes", before: `Its original name: ".notes".\n` },
+      { args: [(await sendFile("reçu", "facture.command")).link, "-o", "-"], name: "facture.command", before: `${risky}\n` },
+    ]) {
+      const { exit, terminal, said } = await type(["open", ...args], { closed: true, answers: [folder] });
+      const path = join(folder, name);
+      expect(terminal.asked).toEqual(["The secret could not be written to standard output (EPIPE). Which folder should it be saved in?"]);
+      expect({ exit, said }).toEqual({ exit: 10, said: `${before}The secret was saved in "${path}".` });
+      expect(readFileSync(path, "utf8")).toBe("reçu");
+    }
+    for (const { ciphertext } of server.secrets.values()) expect(ciphertext).toHaveLength(0);
+  });
+
+  it("ne demande plus rien après Ctrl+C, qui ferme aussi le programme auquel la sortie était destinée", async () => {
+    const { exit, terminal } = await type(["open", (await send("reçu")).link], { closed: true, answers: [folder], signal: AbortSignal.abort() });
+    expect({ exit, asked: terminal.asked, saved: readdirSync(folder) }).toEqual({ exit: EXIT.interrupted, asked: [], saved: [] });
   });
 
   it("le garde sous un nom ordinaire quand le disque refuse celui d'origine, au lieu de le perdre", async () => {
@@ -664,7 +759,9 @@ describe("ouvrir un fichier", () => {
     expect((await type(["open", (await sendFile("x", "facture.command")).link, "-o", folder])).said).toBe(texts.site.open.file.risky);
     const { link } = await sendFiles(new File(["x"], "a.txt"), new File(["x"], "facture.command"));
     expect((await type(["open", link, "-o", folder])).said).toBe(texts.site.open.file.riskyInside("command"));
-    expect((await type(["open", (await sendFile("x", "factures.rar")).link, "-o", folder])).said).toBe(texts.site.open.file.unreadable);
+    expect((await type(["open", (await sendFile("x", "factures.rar")).link, "-o", folder])).said).toBe(
+      "It's not possible to see everything inside this compressed file. Only open it if you were expecting it.",
+    );
   });
 });
 

@@ -4,7 +4,8 @@ import { text } from "node:stream/consumers";
 import { setTimeout as delay } from "node:timers/promises";
 import { ApiError, type ApiErrorCode, errorFor, NETWORK_PROBE_PATH } from "../../client/core/http";
 import { cliConfig, projectConfig } from "../../project/config/index";
-import { GONE_REASONS, REQUEST_GONE_REASONS } from "../../shared/protocol";
+import { nextUtcDay } from "../../shared/day";
+import { GONE_REASONS, isEncryptedFile, REQUEST_GONE_REASONS } from "../../shared/protocol";
 
 /** Le réseau coupé ne se dit pas toujours : sans un octet pendant ce temps, on le tient pour coupé. */
 const SILENCE_MS = 30_000;
@@ -22,7 +23,25 @@ const ANSWER_MAX_BYTES = projectConfig.limits.jsonBodyMaxBytes;
 /** Pourquoi un secret, ou une demande, n'est plus là : ce que cet outil sait en dire. */
 const REASONS: ReadonlySet<unknown> = new Set([...GONE_REASONS, ...REQUEST_GONE_REASONS]);
 
-const RETRYABLE: ReadonlySet<ApiErrorCode> = new Set<ApiErrorCode>(["network", "unavailable", "throttled"]);
+/** Sans réponse, ou en panne : le serveur a pu faire ce qu'on lui demandait. Les autres erreurs disent qu'il ne l'a pas fait. */
+const UNANSWERED: ReadonlySet<ApiErrorCode> = new Set<ApiErrorCode>(["network", "unavailable"]);
+const RETRYABLE: ReadonlySet<ApiErrorCode> = new Set<ApiErrorCode>([...UNANSWERED, "throttled"]);
+
+/**
+ * Autre chose que le service a répondu : un autre site à cette adresse, la page de connexion d'un Wi-Fi, un filtre.
+ * Cela ne dit rien de ce que le service a fait, ni de ce qu'il garde.
+ */
+class StrayAnswer extends ApiError {}
+/** Ces refus-là, sans être du Worker, disent qu'on est à la bonne adresse : Cloudflare parle pour lui. */
+const FROM_CLOUDFLARE: ReadonlySet<ApiErrorCode> = new Set<ApiErrorCode>(["quota", "throttled", "unavailable"]);
+
+function refusal(status: number, body: string): ApiError {
+  // Le Worker ne redirige jamais l'API : c'est une autre adresse, ou Cloudflare Access.
+  if (status >= 300 && status < 400) return new StrayAnswer("session-expired", status);
+  const error = errorFor(status, body);
+  // Le Worker dit toujours, dans un objet, pourquoi il refuse.
+  return FROM_CLOUDFLARE.has(error.code) || /^\s*\{/.test(body) ? error : new StrayAnswer(error.code, status);
+}
 
 export interface Demand {
   method: "GET" | "HEAD" | "POST" | "PUT";
@@ -37,6 +56,8 @@ export interface Demand {
 export interface Patience {
   sends: number;
   until: () => number;
+  /** Ce qu'on demande est déjà ouvert, à ce seul programme. */
+  opened?: boolean;
 }
 
 /** Comme le navigateur (features/create/adapters/http-uploader.ts), pour ce qu'on envoie. */
@@ -45,8 +66,11 @@ export const SENDING: Patience = { sends: 3, until: () => Date.now() + 60_000 };
 export interface HttpOptions {
   /** Ctrl+C. */
   signal: AbortSignal;
-  /** Le serveur ne répond plus, et on attend son retour (vrai) ; il répond de nouveau (faux). */
-  onWaiting: (waiting: boolean) => void;
+  /**
+   * Le serveur ne répond plus, et on attend son retour ce nombre de secondes au plus. `stray` : autre chose répond à sa
+   * place. Une même demande ne le redit que si cela change, et non à chaque essai.
+   */
+  onWaiting: (seconds: number, stray: boolean) => void;
   /** La première pause avant de recommencer ; les suivantes doublent. */
   pauseMs?: number;
   silenceMs?: number;
@@ -79,27 +103,50 @@ export class Http {
     this.#options = options;
   }
 
-  /** Recommence une demande que le serveur peut recevoir deux fois sans dommage, si la réponse n'arrive pas. */
-  async insist<T>({ sends, until }: Patience, attempt: () => Promise<T>): Promise<T> {
-    const { signal, onWaiting, pauseMs = 1000 } = this.#options;
+  /**
+   * Recommence une demande que le serveur peut recevoir deux fois sans dommage, si la réponse n'arrive pas.
+   * Un refus ne vaut que pour l'essai refusé : sa `cause` est alors celui, avant lui, qui est resté sans réponse.
+   * Le service a pu y faire ce qu'on demandait : lui seul peut dire ensuite que c'est fini.
+   */
+  async insist<T>(patience: Patience, attempt: () => Promise<T>): Promise<T> {
+    let unanswered: ApiError | undefined;
+    let told: boolean | undefined;
     for (let tries = 1; ; tries++) {
       try {
         return await attempt();
       } catch (error) {
-        const code = error instanceof ApiError ? error.code : null;
-        if (signal.aborted || tries >= sends || code === null || !RETRYABLE.has(code)) throw error;
-        onWaiting(true);
-        // Cloudflare freine une connexion dix secondes d'un coup : inutile de revenir plus tôt.
-        const pause = pauseMs * (code === "throttled" ? 10 : 2 ** (tries - 1));
-        const back = await this.#answersAgain(Math.min(pause, RETRY_PAUSE_MS), until());
-        onWaiting(false);
-        if (!back) throw error;
+        if (!(error instanceof ApiError)) throw error;
+        if (UNANSWERED.has(error.code)) unanswered = error;
+        else error.cause = unanswered;
+        const maybeDone = patience.opened === true || unanswered !== undefined;
+        const passing = RETRYABLE.has(error.code) || (maybeDone && (error instanceof StrayAnswer || error.code === "quota"));
+        if (tries >= patience.sends || !passing || !(await this.#comesBack(patience, error, tries, told))) throw error;
+        told = error instanceof StrayAnswer;
       }
     }
   }
 
+  /** Après cet essai raté, attend que le serveur réponde de nouveau ; faux s'il faut renoncer. `told` : ce qu'on a déjà dit de cette attente. */
+  async #comesBack({ until }: Patience, error: ApiError, tries: number, told?: boolean): Promise<boolean> {
+    const { signal, onWaiting, pauseMs = 1000 } = this.#options;
+    // La fin d'abord : l'heure lue ensuite ne fait pas annoncer deux minutes au lieu d'une.
+    const [end, now] = [until(), Date.now()];
+    const left = Math.ceil((end - now) / 1000);
+    if (signal.aborted || left <= 0) return false;
+    // Les requêtes du jour, une fois épuisées, ne reviennent qu'à minuit UTC.
+    if (error.code === "quota" && nextUtcDay(now) >= end) return false;
+    const stray = error instanceof StrayAnswer;
+    if (stray !== told) onWaiting(left, stray);
+    // Cloudflare freine une connexion dix secondes d'un coup : inutile de revenir plus tôt.
+    const pause = pauseMs * (error.code === "throttled" ? 10 : 2 ** (tries - 1));
+    return this.#answersAgain(Math.min(pause, RETRY_PAUSE_MS), end);
+  }
+
   async askJson<T>(demand: Demand): Promise<T> {
-    const body = await this.askText(demand);
+    const response = await this.#accepted(demand);
+    const body = await text(atMost(ANSWER_MAX_BYTES, response));
+    // Le service répond par un objet, même coupé en route.
+    if (/^\s*[^\s{]/.test(body)) throw new StrayAnswer("network", response.statusCode ?? 0);
     try {
       // Une raison inventée depuis, par un serveur plus récent que cet outil, est comme une raison absente.
       return JSON.parse(body, (name, value: unknown) => (name === "reason" && !REASONS.has(value) ? undefined : value)) as T;
@@ -109,17 +156,23 @@ export class Http {
   }
 
   async askText(demand: Demand): Promise<string> {
-    return text(await this.askBytes(demand));
+    return text(atMost(ANSWER_MAX_BYTES, await this.#accepted(demand)));
   }
 
-  /** Le corps d'une réponse, à mesure qu'il arrive. Coupé en route, c'est une erreur réseau comme une autre. */
-  async askBytes(demand: Demand, maxBytes = ANSWER_MAX_BYTES): Promise<AsyncIterable<Uint8Array>> {
+  /** Un fichier chiffré, à mesure qu'il arrive. Coupé en route, c'est une erreur réseau comme une autre. */
+  async askFile(demand: Demand, maxBytes: number): Promise<AsyncIterable<Uint8Array>> {
+    const response = await this.#accepted(demand);
+    if (isEncryptedFile(response.headers["content-type"])) return atMost(maxBytes, response);
+    response.destroy();
+    throw new StrayAnswer("network", response.statusCode ?? 0);
+  }
+
+  /** Le début d'une réponse, si le serveur accepte la demande ; sinon, l'erreur qu'il en dit. */
+  async #accepted(demand: Demand): Promise<IncomingMessage> {
     const response = await this.#exchange(demand);
     const status = response.statusCode ?? 0;
-    if (status >= 200 && status < 300) return atMost(maxBytes, response);
-    const body = await text(atMost(ANSWER_MAX_BYTES, response)).catch(() => "");
-    // Le Worker ne redirige jamais l'API : c'est une autre adresse, ou Cloudflare Access.
-    throw status >= 300 && status < 400 ? new ApiError("session-expired", status) : errorFor(status, body);
+    if (status >= 200 && status < 300) return response;
+    throw refusal(status, await text(atMost(ANSWER_MAX_BYTES, response)).catch(() => ""));
   }
 
   /** Attend, puis demande au serveur s'il répond, de plus en plus espacé. Rien d'autre ne repart avant. */

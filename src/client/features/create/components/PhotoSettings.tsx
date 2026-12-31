@@ -65,7 +65,7 @@ export function PhotoSettings({ store, state, working, error, inputRef }: PhotoS
           <WatermarkField
             value={state.watermark}
             onValueChange={(text) => store.setWatermark(text)}
-            photo={state.files.map((file) => state.photos.get(file)).find((photo) => photo !== undefined)}
+            photo={state.files.map((file) => state.photos.get(file) ?? null).find((photo) => photo !== null)}
             several={several}
             others={others}
             error={error}

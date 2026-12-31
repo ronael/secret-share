@@ -7,6 +7,7 @@
  */
 import { projectConfig } from "../../../src/project/config/index";
 import { ENCRYPTED_RECORD_BYTES, PART_BYTES } from "../../../src/shared/layout";
+import { countedBytes } from "../../../src/worker/daily-budget";
 
 export const { limits } = projectConfig;
 export const MINUTE = 60_000;
@@ -23,6 +24,8 @@ export const COUNTRY = "BE";
 export type Page = "A" | "B" | "C";
 /** « wrong » : le jeton d'un autre lien, celui de l'expéditeur au lieu de celui du destinataire, ou l'inverse. */
 type Token = "" | " wrong";
+/** « other » : un jeton faux de plus, qui n'est celui de personne. */
+type Guess = Token | " other";
 
 /** Une action, dans des mots qui se relisent et se rejouent : une suite d'actions est une liste de ces textes. */
 export type Action =
@@ -33,7 +36,7 @@ export type Action =
   | `part ${1 | 2}${"" | " short"}`
   | "complete"
   | "status"
-  | `open ${Page}${Token}`
+  | `open ${Page}${Guess}`
   | `download ${Page}`
   | `received ${Page}`
   | `withdraw${Token}`
@@ -63,8 +66,9 @@ export type Box =
       /** Les morceaux arrivés. */
       readonly parts: readonly boolean[];
     }
-  | { readonly is: "sealed"; readonly until: number; readonly tries: number }
-  | { readonly is: "opened"; readonly until: number; readonly by: string; readonly tries: number }
+  /** `guesses` : les jetons faux déjà comptés, chacun avec la page qui l'a donné. */
+  | { readonly is: "sealed"; readonly until: number; readonly tries: number; readonly guesses: readonly string[] }
+  | { readonly is: "opened"; readonly until: number; readonly by: string; readonly tries: number; readonly guesses: readonly string[] }
   | {
       readonly is: "request";
       readonly until: number;
@@ -143,11 +147,14 @@ export function count(world: World, what: string, amount = 1): World {
   return world.check ? add(counted, `check ${what}`, amount, world.now) : counted;
 }
 
-/** Un secret ou une demande de plus ; ceux d'un visiteur comptent aussi dans son pays, et pas ceux d'un contrôle. */
+/** Un secret ou une demande de plus ; ceux d'un visiteur comptent aussi dans son pays, et pas ceux d'un contrôle. Chacun prend quatre requêtes que seuls les objets reçoivent. */
 export function countCreated(world: World, what: "creations" | "requests"): World {
-  const counted = count(world, what);
+  const counted = add(count(world, what), "calls", 4, world.now);
   return world.check ? counted : add(counted, `from ${COUNTRY}`, 1, world.now);
 }
+
+/** Un morceau de fichier de plus : ses octets, et deux requêtes que seuls les objets reçoivent. */
+export const countPart = (world: World, size: number): World => add(count(world, "bytes", countedBytes(size)), "calls", 2, world.now);
 
 /** R2 n'a pas répondu, donc le service non plus : le tableau de bord le compte, selon ce que voulait la page, et sans dire qui elle est. */
 export const missed = (world: World, wanted: "create" | "open" | "download", { times }: Around): Outcome[] =>
