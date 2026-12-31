@@ -4,6 +4,7 @@ import { type CreationProblem, creationProblem } from "../../core/creation-probl
 import { ApiError, isAbort } from "../../core/http";
 import { suggestPassphrase } from "../../core/passphrase";
 import { createStore, type Store } from "../../core/store";
+import { firstSum } from "./checksum";
 import { leavingFiles, type Photos, type PhotoWishes, shownNames, uncleanedPhoto, whatPhotosTell } from "./photo/leaving";
 import { type PhotoReading, readPhoto } from "./photo/read-photo";
 import { FileChangedError } from "./read-file";
@@ -185,6 +186,8 @@ export function createCreateStore(createSecret: CreateSecretFn, stampPhoto: Stam
       const speaks = phase.name === "editing" && phase.problem !== null;
       return speaks || FILES_PROBLEMS.has(state.phase.problem) ? { ...next, phase } : next;
     });
+    // Les autres fichiers se lisent en entier maintenant, eux aussi : c'est ainsi qu'on saura, au moment de partir, s'ils ont changé.
+    for (const file of found.keys()) await firstSum(file).catch(() => undefined);
   }
 
   return {

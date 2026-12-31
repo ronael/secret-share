@@ -3,7 +3,7 @@
  * Spécification : PNG, troisième édition (W3C).
  */
 import type { Bytes } from "../../../../crypto";
-import { crc32 } from "../zip";
+import { crc32 } from "../checksum";
 import { notesLeft, readExif } from "./exif";
 import { lettersOf, type PhotoFile, startsWith, UnreadablePhotoError, WINDOW_BYTES } from "./photo-file";
 import { cleanedProfile, isSharedName, PROFILE_NAME } from "./profile";

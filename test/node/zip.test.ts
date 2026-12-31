@@ -2,8 +2,9 @@
 import { crc32 as zlibCrc32 } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { archiveEntries } from "../../src/client/features/create/archive-entries";
+import { crc32 } from "../../src/client/features/create/checksum";
 import { FileChangedError } from "../../src/client/features/create/read-file";
-import { crc32, zip, zipSize } from "../../src/client/features/create/zip";
+import { zip, zipSize } from "../../src/client/features/create/zip";
 import type { FileContent } from "../../src/crypto";
 import { projectConfig } from "../../src/project/config";
 import { readZip } from "./support/zip-reader";
@@ -54,6 +55,10 @@ describe("archive ZIP", () => {
     expect(crc32(new TextEncoder().encode("123456789"))).toBe(0xcbf43926);
     expect(crc32(bytes)).toBe(zlibCrc32(bytes));
     expect(crc32(bytes.subarray(70_001), crc32(bytes.subarray(0, 70_001)))).toBe(zlibCrc32(bytes));
+    // Elle avance de quatre octets en quatre octets : aucun ne se perd, où que tombent le début et la fin.
+    for (let start = 0; start < 9; start++) {
+      for (let end = start; end < 20; end++) expect(crc32(bytes.subarray(start, end), 0xdeadbeef)).toBe(zlibCrc32(bytes.subarray(start, end), 0xdeadbeef));
+    }
   });
 
   it("range chaque fichier tel quel, avec son nom et sa somme", async () => {

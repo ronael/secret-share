@@ -1,4 +1,4 @@
-import type { Bytes, FileContent } from "../../../crypto";
+import type { Bytes } from "../../../crypto";
 
 /** Un fichier choisi, mais modifié, déplacé ou effacé depuis : ce qu'on en lirait n'est plus ce qui a été choisi. */
 export class FileChangedError extends Error {
@@ -22,9 +22,4 @@ export async function readSlice(file: File, start: number, end: number): Promise
   }
   if (bytes.length !== end - start) throw new FileChangedError(file);
   return bytes;
-}
-
-/** Le contenu d'un fichier choisi ; s'il a changé, l'erreur dit lequel. */
-export function contentOf(file: File): FileContent {
-  return { size: file.size, slice: (start, end) => ({ arrayBuffer: async () => (await readSlice(file, start, end)).buffer }) };
 }

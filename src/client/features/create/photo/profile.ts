@@ -5,7 +5,7 @@
  * Spécification : ICC.1:2022.
  */
 import type { Bytes } from "../../../../crypto";
-import { crc32 } from "../zip";
+import { crc32 } from "../checksum";
 import { lettersOf, startsWith } from "./photo-file";
 import { sameBytes } from "./stripped";
 

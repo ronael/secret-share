@@ -2,13 +2,17 @@
  * Les photos qu'on envoie : ce qu'elles disent sans le montrer, et ce qu'il en reste une fois ces informations
  * retirées. Chaque fichier est monté ici octet par octet, et le résultat attendu écrit en toutes lettres.
  */
+import { openAsBlob, rmSync } from "node:fs";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { deflateSync, inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
+import { crc32 } from "../../src/client/features/create/checksum";
 import { FileChangedError } from "../../src/client/features/create/read-file";
 import { undatedName } from "../../src/client/features/create/photo/undated-name";
 import { readPhoto } from "../../src/client/features/create/photo/read-photo";
 import { isMarked, turnFor } from "../../src/client/features/create/photo/redraw";
-import { crc32 } from "../../src/client/features/create/zip";
 import { bytes, type Density, exif, JPEG, latin1, measuresOnly, profile, segment, sideOnly, SRGB, talkative, u16, u32, u32le } from "./support/photos";
 
 const photo = (content: Uint8Array<ArrayBuffer>, name = "photo.jpg") => new File([content], name, { type: "image/jpeg" });
@@ -525,6 +529,29 @@ describe("photo : le reste", () => {
       value: () => ({ arrayBuffer: () => Promise.reject(new DOMException("introuvable", "NotFoundError")) }),
     });
     await expect(readPhoto(moved)).rejects.toThrow(FileChangedError);
+  });
+
+  it("dit qu'elle a bougé, et non qu'on n'a pas su la nettoyer, même si c'est au dernier moment", async () => {
+    const path = join(await mkdtemp(join(tmpdir(), "photo-")), "photo.jpg");
+    await writeFile(path, talkative());
+    const whole = await openAsBlob(path);
+    // Lue depuis son début, puis réunie sans ses notes : c'est alors seulement qu'on en demande un bout qui commence plus loin.
+    const slice = (start: number, end: number) => {
+      if (start > 0) rmSync(path, { force: true });
+      return whole.slice(start, end);
+    };
+    await expect(readPhoto(Object.defineProperty(photo(talkative()), "slice", { value: slice }))).rejects.toThrow(FileChangedError);
+    await rm(dirname(path), { recursive: true });
+  });
+
+  it("ne mêle pas deux contenus si elle est réenregistrée à l'instant où la page commence à la lire", async () => {
+    // Firefox lit sans rien dire ce qui a pris la place du fichier. L'ancien contenu n'avait rien à cacher, le nouveau, si.
+    const after = talkative();
+    const before = bytes(JPEG.PLAIN, new Uint8Array(after.length - JPEG.PLAIN.length));
+    let reads = 0;
+    const slice = (start: number, end: number) => new Blob([(reads++ === 0 ? before : after).slice(start, end)]);
+    const reading = await readPhoto(Object.defineProperty(photo(before), "slice", { value: slice }));
+    expect(await contentOf(reading?.cleaned ?? null)).toEqual(JPEG.PLAIN);
   });
 
   it("perd la date que son nom répète", () => {

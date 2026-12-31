@@ -7,8 +7,8 @@
  * ne connaissait ici s'en va aussi. Et une photo qu'on ne sait pas lire est dite telle, jamais supposée propre.
  */
 import type { Bytes } from "../../../../crypto";
-import { FileChangedError } from "../read-file";
-import { checksum } from "../zip";
+import { firstSum } from "../checksum";
+import { FileChangedError, readSlice } from "../read-file";
 import { isHeif, readHeif } from "./heif";
 import { readJpeg } from "./jpeg";
 import { PhotoFile, startsWith } from "./photo-file";
@@ -32,8 +32,6 @@ export interface PhotoReading {
   /** De quoi la redessiner : l'image telle que l'appareil l'a écrite, et comment la tourner (de 1 à 8) pour la voir droite. */
   readonly image: Blob;
   readonly orientation: number;
-  /** La somme de contrôle du fichier au moment de le lire : s'il a changé depuis, rien de ce qui précède ne vaut plus. */
-  readonly sum: number;
 }
 
 function readerFor(start: Bytes): ((photo: PhotoFile) => Promise<Stripped>) | null {
@@ -60,20 +58,22 @@ async function assembled(file: File, pieces: readonly Piece[]): Promise<Blob> {
 
 async function read(file: File): Promise<PhotoReading | null> {
   if (isVideo(file)) return null;
-  const photo = new PhotoFile(file);
-  const reader = readerFor(await photo.bytes(0, Math.min(START_BYTES, file.size)));
+  const reader = readerFor(await readSlice(file, 0, Math.min(START_BYTES, file.size)));
   if (reader === null) return null;
-  const sum = await checksum(file);
+  // S'il change après cette somme, rien de ce qu'on va y lire ne vaudra plus, et il ne partira pas. On le relit donc depuis son début.
+  await firstSum(file);
   try {
-    const stripped = await reader(photo);
+    const stripped = await reader(new PhotoFile(file));
     const cleaned = await assembled(file, stripped.pieces(true));
     const clues = new Set(stripped.clues);
     if (cleaned !== file) clues.add("other");
-    return { clues, cleaned, image: await assembled(file, stripped.pieces(false)), orientation: stripped.orientation, sum };
+    return { clues, cleaned, image: await assembled(file, stripped.pieces(false)), orientation: stripped.orientation };
   } catch (error) {
     if (error instanceof FileChangedError) throw error;
+    // Disparue pendant qu'on en réunissait les morceaux : le navigateur le dit à sa façon.
+    if (error instanceof DOMException) throw new FileChangedError(file);
     // Abîmée, ou d'une forme qu'on ne suit pas. Quoi qu'il soit arrivé en la lisant, elle ne passe pas pour propre.
-    return { clues: new Set(), cleaned: null, image: file, orientation: 1, sum };
+    return { clues: new Set(), cleaned: null, image: file, orientation: 1 };
   }
 }
 
