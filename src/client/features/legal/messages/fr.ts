@@ -55,7 +55,7 @@ export function legalFr() {
         },
         {
           term: "Des totaux par jour",
-          text: `Combien de secrets et de demandes de secret sont créés, et depuis quels pays, ce que deviennent les secrets (ouverts, expirés, effacés), le volume des fichiers, et le nombre d'erreurs du service. Ces nombres sont gardés ${limits.totalsDays}\u00a0jours, et aucun ne désigne un secret ni une personne.`,
+          text: `Combien de secrets et de demandes de secret sont créés, et depuis quels pays, ce que deviennent les secrets (ouverts, expirés, effacés), le volume des fichiers, le nombre d'erreurs du service et, à peu près, le trafic qu'il reçoit. Ces nombres sont gardés ${limits.totalsDays}\u00a0jours, et aucun ne désigne un secret ni une personne.`,
         },
         {
           term: "Votre adresse IP",
@@ -79,7 +79,7 @@ export function legalFr() {
       title: "Sans garantie",
       body: "Le service est gratuit, sans compte, et fourni tel quel. Il peut refuser un secret quand la limite du jour est atteinte, et pourrait s'arrêter un jour.",
     },
-    updated: "Mis à jour le 30\u00a0décembre 2026.",
+    updated: "Mis à jour le 31\u00a0décembre 2026.",
   };
 }
 

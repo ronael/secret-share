@@ -371,6 +371,8 @@ describe("documentation du format", () => {
     // En toutes lettres : une page ouverte avant une mise en ligne envoie encore cet en-tête.
     expect(secretHeader("<id>")).toEqual({ "Secret-Id": "<id>" });
     expect(text).toContain("`Secret-Id: <id>`");
+    // Ce qu'une réponse n'a pas toujours, et qu'un autre lecteur ne devinerait pas.
+    for (const member of ["passkey", "passphrase", "pauseSeconds"]) expect(text).toContain(`\`${member}\``);
     const { limits, crypto, ttl } = projectConfig;
     const written = (value: number) => value.toLocaleString(locale).replaceAll("\u202f", " ");
     for (const value of [

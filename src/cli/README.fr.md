@@ -51,7 +51,7 @@ Si quelqu'un a le mot de passe qu'il vous faut, envoyez-lui le lien que donne `r
 
 Le service ne sait pas qui a répondu : toute personne qui avait le lien a pu le faire. Si c'est un numéro de compte, par exemple, appelez la personne pour vérifier.
 
-Avec `--wait`, la commande reste ouverte jusqu'à la réponse, puis l'ouvre comme `readonce open`. La sortie standard est alors pour la réponse, et le lien à envoyer s'affiche tout de suite sur la sortie d'erreur. Ctrl+C arrête l'attente sans annuler la demande. L'outil donne alors le lien privé, et `readonce open --wait` reprend l'attente. Pour ajouter la réponse à un fichier `.env` sans l'afficher :
+Avec `--wait`, la commande reste ouverte jusqu'à la réponse, puis l'ouvre comme `readonce open`. La sortie standard est alors pour la réponse, et le lien à envoyer s'affiche tout de suite sur la sortie d'erreur. Ctrl+C arrête l'attente sans annuler la demande. L'outil donne alors le lien privé, et `readonce open --wait` reprend l'attente. La réponse s'ouvre une minute au plus après son arrivée. Les jours où le service est très demandé, cela peut prendre jusqu'à une heure, et l'outil vous le dit. Pour ajouter la réponse à un fichier `.env` sans l'afficher :
 
 ```sh
 cle=$(readonce request --wait -o -) &&
