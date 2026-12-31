@@ -1,8 +1,11 @@
 import { useInView, useReducedMotion } from "motion/react";
 import { type RefObject, useEffect, useState } from "react";
 
-/** Les instants où la scène change, depuis son arrivée à l'écran : elle finit sur ce qu'elle montre. */
-const TURNS_MS = [400, 2400, 4400];
+/**
+ * Les instants où la scène change, depuis son arrivée à l'écran : elle finit sur ce qu'elle montre. La plus longue met
+ * plus d'une seconde à changer : le dernier lui laisse le temps de finir.
+ */
+const TURNS_MS = [400, 2000, 3600];
 
 /**
  * Faux, vrai, faux, puis vrai pour de bon : une petite scène se joue deux fois à chaque arrivée à

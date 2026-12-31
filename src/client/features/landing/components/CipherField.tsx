@@ -4,6 +4,7 @@ import { cn } from "../../../design-system/cn";
 import { randomIndexes } from "../../../../shared/random-indexes";
 import { CIPHER_ALPHABET } from "../../../design-system/glyphs";
 import type { Pulse } from "../pulse";
+import { fade, TWINKLE_GLOW, TWINKLE_MS } from "../twinkle";
 
 const CELL_W = 13;
 const CELL_H = 24;
@@ -12,8 +13,6 @@ const FRAME_MS = 1000 / 30;
 /** Vitesse de l'onde, en pixels par seconde. */
 const WAVE_SPEED = 1100;
 const WAVE_LIFE_MS = 1600;
-/** Le scintillement s'arrête avant cinq secondes : au-delà, ce qui bouge tout seul gêne la lecture. */
-const TWINKLE_MS = 4500;
 
 interface Wave {
   x: number;
@@ -162,10 +161,23 @@ export function CipherField({ pulse, origin, className }: { pulse: Pulse; origin
     const tick = (now: number) => {
       if (!running) return;
       frame = requestAnimationFrame(tick);
-      if (!ready || now - last < FRAME_MS) return;
+      const elapsed = now - last;
+      if (!ready || elapsed < FRAME_MS) return;
       last = now;
       const count = cols * rows;
       if (count === 0) return;
+
+      // Les lueurs d'avant s'éteignent, puis les nouvelles s'allument.
+      let glowing = false;
+      for (let index = 0; index < count; index++) {
+        const value = glow[index] ?? 0;
+        if (value <= 0) continue;
+        glowing = true;
+        const next = fade(value, elapsed);
+        glow[index] = next;
+        if (next < 0.04) tint[index] = 0;
+        drawCell(index);
+      }
 
       // Scintillement : quelques caractères changent à chaque image.
       const twinkle = now < twinklesUntil ? Math.max(2, Math.round(count * 0.0016)) : 0;
@@ -174,7 +186,8 @@ export function CipherField({ pulse, origin, className }: { pulse: Pulse; origin
       for (let i = 0; i < twinkle; i++) {
         const index = cells[i] ?? 0;
         glyphs[index] = (letters[i] ?? 0) & 63;
-        glow[index] = Math.max(glow[index] ?? 0, 0.09);
+        glow[index] = Math.max(glow[index] ?? 0, TWINKLE_GLOW);
+        drawCell(index);
       }
 
       // Ondes : les cases que le front vient de franchir changent et s'allument.
@@ -197,21 +210,12 @@ export function CipherField({ pulse, origin, className }: { pulse: Pulse; origin
             glyphs[index] = fresh[index] ?? 0;
             glow[index] = Math.max(glow[index] ?? 0, strength);
             tint[index] = 1;
+            drawCell(index);
           }
         }
         wave.reached = radius;
       }
 
-      let glowing = false;
-      for (let index = 0; index < count; index++) {
-        const value = glow[index] ?? 0;
-        if (value <= 0) continue;
-        glowing = true;
-        const next = value < 0.004 ? 0 : value * 0.9;
-        glow[index] = next;
-        if (next < 0.04) tint[index] = 0;
-        drawCell(index);
-      }
       if (twinkle === 0 && waves.length === 0 && !glowing) stop();
     };
 

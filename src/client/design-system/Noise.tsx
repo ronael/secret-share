@@ -1,5 +1,6 @@
 import { useReducedMotion } from "motion/react";
 import { type CSSProperties, useEffect, useRef } from "react";
+import { calmAfter } from "./calm";
 import { cn } from "./cn";
 import { randomIndexes } from "../../shared/random-indexes";
 import { randomGlyphs } from "./glyphs";
@@ -12,9 +13,6 @@ export interface NoiseProps {
   className?: string;
   style?: CSSProperties | undefined;
 }
-
-/** Ce qui bouge tout seul s'arrête avant cinq secondes : au-delà, on ne peut plus lire à côté. */
-const CALM_MS = 4500;
 
 /**
  * Ce que verrait quelqu'un sans la clé : des caractères sans suite, qui changent
@@ -42,23 +40,22 @@ export function Noise({ length = 900, activity = "calm", className, style }: Noi
 
     const busy = activity === "busy";
     const share = busy ? 0.14 : 0.018;
-    let ticks = 0;
-    const every = busy ? 55 : 150;
+    const calmed = calmAfter(performance.now());
     const timer = setInterval(
       () => {
-        if (!visible || document.hidden) return;
-        ticks += 1;
-        if (!busy && ticks * every > CALM_MS) {
+        const seen = visible && !document.hidden;
+        if (calmed(performance.now(), seen) && !busy) {
           clearInterval(timer);
           return;
         }
+        if (!seen) return;
         const count = Math.max(1, Math.round(length * share));
         const places = randomIndexes(count, length);
         const glyphs = randomGlyphs(count);
         for (let i = 0; i < count; i++) text.current[places[i] ?? 0] = glyphs[i] ?? "";
         element.textContent = text.current.join("");
       },
-      every,
+      busy ? 55 : 150,
     );
     return () => {
       clearInterval(timer);

@@ -494,15 +494,18 @@ async function movesAfter(delay) {
 }
 
 /**
- * Ce qui bouge tout seul à côté d'un texte gêne sa lecture : passé cinq secondes, l'accueil se pose
- * (WCAG 2.2.2). La fenêtre montre toute la page : chaque petite scène se joue dès l'arrivée.
+ * Ce qui bouge tout seul à côté d'un texte gêne sa lecture : passé cinq secondes, l'accueil se pose, et le bruit
+ * derrière un secret fermé aussi (WCAG 2.2.2). La fenêtre montre toute la page : chaque petite scène se joue dès l'arrivée.
  */
 async function settlesDown(browser, origin) {
-  const page = await visitor(browser);
-  await page.setViewportSize({ width: 1280, height: 9000 });
-  await page.goto(origin + projectConfig.pages.home.en.path);
-  if (!(await page.evaluate(movesAfter, 0))) throw new Error(say("rien ne bouge à l'arrivée : ce contrôle ne voit plus rien", "nothing moves on arrival: this check no longer sees anything"));
-  if (await page.evaluate(movesAfter, 5000)) throw new Error(say("l'accueil bouge encore après cinq secondes", "the home page still moves after five seconds"));
+  const settles = async (path) => {
+    const page = await visitor(browser);
+    await page.setViewportSize({ width: 1280, height: 9000 });
+    await page.goto(origin + path);
+    if (!(await page.evaluate(movesAfter, 0))) throw new Error(say(`${path} : rien ne bouge à l'arrivée, ce contrôle ne voit plus rien`, `${path}: nothing moves on arrival, this check no longer sees anything`));
+    if (await page.evaluate(movesAfter, 5000)) throw new Error(say(`${path} : la page bouge encore après cinq secondes`, `${path}: the page still moves after five seconds`));
+  };
+  await Promise.all([projectConfig.pages.home.en.path, DAMAGED.link].map(settles));
 }
 
 /** Les pages publiques, avec et sans leur script. */
