@@ -14,6 +14,7 @@ import { demoPulse, type Pulse } from "../pulse";
 import type { DemoStore } from "../store";
 import { CipherField } from "./CipherField";
 import { DemoWindow } from "./DemoWindow";
+import { useRestingPlace } from "./use-resting-place";
 
 const FACT_ICONS = { free: "check", source: "github", encrypted: "lock", europe: "server" } as const satisfies Record<string, IconName>;
 /** Ce qui compte d'abord : ne rien payer, là où chacun crée ses liens ; sinon, le code pour installer le sien. */
@@ -69,6 +70,12 @@ const FIELD_MASK = {
   demo: `${FIELD} max-lg:[mask-image:linear-gradient(to_bottom,transparent_33rem,#000_42rem,#000_54rem,transparent_66rem)]`,
 } as const;
 
+/**
+ * La carte est à mi-hauteur du texte voisin, et remonte dans une fenêtre basse, pour que son bouton reste à l'écran. Sous
+ * l'en-tête et la marge de la page (8,5rem), il faut sa hauteur, plus de quoi ouvrir la phrase de passe (2,5rem).
+ */
+const LEVEL_WITH_TEXT = "lg:mt-[clamp(-2.5rem,calc(100svh-11rem-var(--rest-height)),var(--to-middle))] lg:self-start lg:pt-10";
+
 interface HeroParts {
   onLearnMore: () => void;
   light: ReactNode;
@@ -81,6 +88,8 @@ export function Hero({ start, ...parts }: { start: HeroStart } & HeroParts) {
 /** Création ouverte : le titre, puis le formulaire tout de suite, sans détour. */
 function ToolHero({ start, onLearnMore, light }: { start: Extract<HeroStart, { kind: "tool" }> } & HeroParts) {
   const toolRef = useRef<HTMLDivElement>(null);
+  const side = useRef<HTMLDivElement>(null);
+  useRestingPlace(side);
   const locale = useLocale();
   const { hero } = useMessages(landingMessages);
   return (
@@ -92,7 +101,7 @@ function ToolHero({ start, onLearnMore, light }: { start: Extract<HeroStart, { k
         <m.div {...rise(0.05)} className={cn(TITLE_FIT, "lg:col-start-1 lg:row-start-1 lg:pt-10")}>
           <Title />
         </m.div>
-        <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
+        <div ref={side} className={cn(LEVEL_WITH_TEXT, "lg:col-start-2 lg:row-span-2 lg:row-start-1")}>
           <m.div {...rise(0.18)} ref={toolRef}>
             {start.tool}
           </m.div>
@@ -103,7 +112,7 @@ function ToolHero({ start, onLearnMore, light }: { start: Extract<HeroStart, { k
             </a>
           </m.p>
         </div>
-        <m.div {...rise(0.26)} className="lg:col-start-1 lg:row-start-2">
+        <m.div {...rise(0.26)} className="lg:col-start-1 lg:row-start-2 lg:self-start">
           <p className="max-w-[31rem] text-lead text-muted-foreground">{hero.intro}</p>
           <Facts light={light} className={cn(FACTS_GRID, "mt-8 text-sm text-muted-foreground lg:mt-10")} />
           <Button variant="secondary" size="lg" iconEnd="arrow-down" onClick={onLearnMore} className="mt-8">
