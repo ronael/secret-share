@@ -19,7 +19,7 @@ import { isPublished, pageTitle, projectConfig, publicPages } from "../../src/pr
 import { built, builtFiles } from "./support/built";
 import { strings, type Texts } from "./support/texts";
 
-const { domain, name: service, pages, locales, fallbackLocale, preview, creation, sourceUrl, contact } = projectConfig;
+const { domain, name: service, pages, locales, fallbackLocale, preview, creation, sourceUrl, supportUrl, contact } = projectConfig;
 const address = (path: string) => `https://${domain}${path}`;
 const formatFor = (locale: Locale) => createFormat(locale, regionalTag(locale, []));
 
@@ -69,15 +69,24 @@ describe.each(publicPages())("page $path, sans script", ({ name, locale, path, d
     // Une page de texte n'a pas de script du tout.
     expect(program).toEqual(name === "home" || name === "request" ? [ours] : []);
   });
+
+  it("propose d'offrir un café une seule fois, dans un nouvel onglet, et jamais là où l'on demande un secret", () => {
+    const offers = [...html.matchAll(/<a ([^>]*)>([\s\S]*?)<\/a>/g)]
+      .map(([, attributes = "", inside = ""]) => ({ attributes, text: inside.split(/<[^>]+>/).join("") }))
+      .filter(({ attributes }) => attributes.includes(`href="${supportUrl}"`));
+    const offer = { attributes: expect.stringContaining('target="_blank" rel="noopener noreferrer"'), text: { fr: "Offrir un café", en: "Buy me a coffee" }[locale] };
+    expect(offers).toEqual(supportUrl === null || name === "request" ? [] : [offer]);
+  });
 });
 
 /** Ce que l'accueil ne dit qu'avec son script : les essais, les scènes animées, et ce qui accompagne le formulaire. */
 const NEEDS_SCRIPT = ["demo", "scene", "closing", "hero.learnMore", "hero.receive", "proof.label", "proof.placeholder", "proof.examples", "proof.code", "proof.message", "proof.page", "received.trial", "ask.sample", "files.rounded"];
-/** Ce qui dépend de qui peut créer un secret, de ce que cette instance publie, de son dépôt, de son adresse de signalement, ou d'un commit connu. */
+/** Ce qui dépend de qui peut créer un secret, de ce que cette instance publie, de son dépôt, de sa page de soutien, de son adresse de signalement, ou d'un commit connu. */
 const ELSEWHERE = [
   ...(creation === "private" ? ["ask", "footer.create", "footer.request", "hero.facts.free", "sentPassword.create", "trust.create"] : ["footer.createPrivate", "openSource.private", "hero.facts.source"]),
   ...(isPublished("compare") ? [] : ["compare", "footer.compare"]),
   ...(sourceUrl === null ? ["hero.viewSource", "proof.once", "proof.daily", "openSource.viewSource", "footer.source", "footer.security", "trust.own.code"] : []),
+  ...(supportUrl === null ? ["footer.support", "trust.own.keeper.support"] : []),
   ...(contact.abuse === null ? ["footer.abuse", "legal.publisher.contact", "legal.report", "legal.data.rights", "compare.correction"] : []),
   ...(sourceUrl === null || commitOf(fileURLToPath(new URL("../..", import.meta.url))) === null ? ["footer.checked", "footer.version"] : []),
 ];

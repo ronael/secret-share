@@ -193,6 +193,14 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
   - I60 Elles se comptent à peu près, sans rien garder de qui les fait : une sur 250 tirée au sort, y compris la question que le Worker pose au compteur, et d'avance celles que seuls les objets recevront ; ce compte muet ou en panne, chaque réponse arrive quand même. Enforced: `src/worker/calls.ts` `isDrawn`.
 - sinks: stockage du compteur du jour
 
+### S10 Le lien pour offrir un café
+- paths: `src/client/features/landing/components/Footer.tsx`, `src/client/app/App.tsx`, `src/client/app/PlainPage.tsx`
+- reached by: P2, P3, P4
+- input: l'adresse de `projectConfig.supportUrl`, qu'aucun visiteur ne choisit
+- invariants:
+  - I61 L'écran d'un lien (ouvrir, suivre, demander, répondre) ne demande jamais d'argent : la personne croirait devoir payer, ou quelqu'un le lui ferait croire. Sur les autres pages, rien ne part vers le site de dons tant qu'on ne clique pas. Enforced: `src/client/features/landing/components/Footer.tsx` `support = false`.
+- sinks: un autre site, dans un nouvel onglet
+
 ## Global invariants
 
 - G1 Une clé, une phrase de passe ou un contenu en clair ne part jamais au serveur : il ne reçoit que du chiffré et des empreintes. Enforced: `src/client/features/create/usecases/create-secret.ts` `encryptText`.

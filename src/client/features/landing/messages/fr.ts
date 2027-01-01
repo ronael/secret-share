@@ -212,6 +212,7 @@ export function landingFr(f: Format) {
       security: "Signaler une faille de sécurité",
       abuse: "Signaler un lien illégal",
       legal: "Mentions légales",
+      support: "Offrir un café",
       create: "Envoyer un mot de passe",
       request: "Demander un mot de passe",
       createPrivate: "Créer un lien (accès réservé)",

@@ -1,18 +1,25 @@
 // Ce qu'une copie du projet garde de l'instance d'origine sans le vouloir.
 //
 // Ses réglages arrivent déjà remplis, avec ceux de l'auteur. Une valeur oubliée enverrait chez lui
-// les fichiers, les visiteurs ou les signalements de la copie, et ne se verrait qu'une fois le site
-// en ligne : la mise en ligne les cherche donc toutes d'abord (scripts/deploy.mjs).
+// les fichiers, les visiteurs, les signalements ou les dons de la copie, et ne se verrait qu'une fois
+// le site en ligne : la mise en ligne les cherche donc toutes d'abord (scripts/deploy.mjs).
 import { deployConfig, isPublished } from "../src/project/config/index.ts";
 import { capture, DASHBOARD_FILE, root, SITE_FILE } from "./cloudflare.mjs";
 
 /**
- * Le dépôt, le nom, le domaine et le compte Cloudflare de l'instance d'origine, tels que git les
- * cherche. Les crochets n'y changent rien : ils évitent qu'un remplacement dans tout le dépôt change
- * aussi cette liste.
+ * Le dépôt, le nom, le domaine, le compte Cloudflare et la page de soutien de l'instance d'origine,
+ * tels que git les cherche. Les crochets n'y changent rien : ils évitent qu'un remplacement dans tout
+ * le dépôt change aussi cette liste.
  */
 const REPOSITORY = "[r]onael/secret-share";
-export const MARKS = [REPOSITORY, '"[R]ead Once Secret"', "[r]eadoncesecret\\.com", "[9]c3767f30db3e7da9021e3975ff07b2e"];
+export const MARKS = [
+  REPOSITORY,
+  '"[R]ead Once Secret"',
+  "[r]eadoncesecret\\.com",
+  "[9]c3767f30db3e7da9021e3975ff07b2e",
+  "buymeacoffee\\.com/[r]onael",
+  "buy_me_a_coffee: [r]onael",
+];
 
 /** Là où une copie écrit ses propres valeurs. La documentation, elle, peut parler de l'original. */
 const PLACES = [

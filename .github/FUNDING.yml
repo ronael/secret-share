@@ -1,0 +1,3 @@
+# Le bouton « Sponsor » du dépôt : il mène à la page où offrir un café, la même que `supportUrl` dans
+# src/project/config/index.ts. Une copie du projet met la sienne, ou retire ce fichier.
+buy_me_a_coffee: ronael

@@ -54,6 +54,7 @@ export function TrustPage() {
       <GuideSection id="editeur" title={keeper.title}>
         <p>
           <Template text={keeper.body} slots={{ legal: <PageLink name="legal" label={keeper.legal} /> }} />
+          {projectConfig.supportUrl === null ? null : ` ${keeper.support}`}
         </p>
       </GuideSection>
       <GuideSection id="autrement" title={otherwise.title}>

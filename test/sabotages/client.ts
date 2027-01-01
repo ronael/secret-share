@@ -811,4 +811,12 @@ async function* segments(photo: PhotoFile): AsyncGenerator<Segment> {
     after: `Number(seconds ?? 0) * 1000;`,
     caughtBy: "test/node/ask-flow.test.ts",
   },
+  {
+    title: "Propose aussi un café à qui vient de lire son secret : c'est là qu'on dit le plus volontiers merci",
+    breaks: "I61",
+    file: "src/client/app/App.tsx",
+    before: `"request" : undefined} footer={<Footer light=`,
+    after: `"request" : undefined} footer={<Footer support light=`,
+    caughtBy: "e2e",
+  },
 ] satisfies Sabotage[];

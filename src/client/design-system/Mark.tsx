@@ -12,6 +12,19 @@ const WINK: Keyframe[] = [
 ];
 const WINK_MS = 280;
 
+/** La pastille d'ambre et son 1, au centre de l'œil. La tasse (Cup.tsx) porte la même. */
+export function SealedOne() {
+  return (
+    <>
+      <circle cx="12" cy="16.481" r="5.633" className="fill-seal" />
+      <path
+        d="M11.635 12.577A1.418 1.418 0 0 1 13.905 13.712V19.25A1.418 1.418 0 0 1 11.068 19.25V17.255A.675 .675 0 0 0 10.282 16.589A1.27 1.27 0 0 1 9.311 14.321Z"
+        className="fill-seal-foreground"
+      />
+    </>
+  );
+}
+
 /**
  * La marque : un œil fermé à clé, dont la pupille est un 1. Le cadenas garde le secret
  * jusqu'à son destinataire, le 1 dit qu'il ne se lit qu'une fois.
@@ -40,11 +53,7 @@ export function Mark({ className, winks = 0 }: { className?: string; winks?: num
         className="fill-foreground"
       />
       <g ref={iris} className="origin-center [transform-box:fill-box]">
-        <circle cx="12" cy="16.481" r="5.633" className="fill-seal" />
-        <path
-          d="M11.635 12.577A1.418 1.418 0 0 1 13.905 13.712V19.25A1.418 1.418 0 0 1 11.068 19.25V17.255A.675 .675 0 0 0 10.282 16.589A1.27 1.27 0 0 1 9.311 14.321Z"
-          className="fill-seal-foreground"
-        />
+        <SealedOne />
       </g>
     </svg>
   );
