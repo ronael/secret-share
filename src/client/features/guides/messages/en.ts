@@ -193,6 +193,7 @@ export function guidesEn(): GuidesMessages {
         title: "Who runs this site",
         body: "“We” is really just one person, who pays for the site out of their own pocket. They sell nothing, and the site has no ads and no trackers. The {legal} says how to reach them.",
         legal: "legal notice",
+        support: "You can buy them a coffee, but the service stays the same for everyone.",
       },
       otherwise: {
         title: "If these limits bother you",

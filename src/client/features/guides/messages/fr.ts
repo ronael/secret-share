@@ -201,6 +201,8 @@ export function guidesFr() {
         /** `{legal}` : le lien vers les mentions légales. */
         body: "Derrière ce «\u00a0nous\u00a0», il y a un particulier, qui paie le site de sa poche. Il ne vend rien, et le site n'a ni publicité ni traceur. Les {legal} disent comment le joindre.",
         legal: "mentions légales",
+        /** Dite à la suite, seulement si cette instance a une page de soutien. */
+        support: "Vous pouvez lui offrir un café, mais le service reste le même pour tout le monde.",
       },
       otherwise: {
         title: "Si ces limites vous gênent",

@@ -10,9 +10,9 @@
 // revenant par le lien envoyé, avec une passkey ; un jour chargé, la page qui attend redemande moins souvent. Un
 // texte et un fichier au nom trompeur se lisent sur un téléphone. Au clavier seul, un refus se redit à chaque essai, et le focus ne se perd pas. Le voyant du
 // service n'est vert que si le Worker vient de le dire. Une photo part sans le lieu, la date ni l'appareil
-// qu'elle portait ; un filigrane est sur chacune, ou rien ne part. Tout du long, rien d'un secret ne doit
-// rester dans une page, ni en sortir (traces.mjs). Lancé par la CI (.github/workflows/ci.yml) ; en local,
-// `pnpm e2e` demande Google Chrome.
+// qu'elle portait ; un filigrane est sur chacune, ou rien ne part. Le lien pour offrir un café est au pied de
+// l'accueil, jamais sur l'écran d'un lien. Tout du long, rien d'un secret ne doit rester dans une page, ni en
+// sortir (traces.mjs). Lancé par la CI (.github/workflows/ci.yml) ; en local, `pnpm e2e` demande Google Chrome.
 import { randomBytes } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -158,6 +158,9 @@ const START = { write: "Secret to send", create: "Create the link", lock: "Passp
 /** Ce que dit en anglais le voyant du service : tout passe, la journée est pleine, ou il n'en sait rien. */
 const LIGHT = { good: "Up and running", full: /^Sending paused until /, unknown: "Service status unknown", refused: /^Sending failed, because the service has reached its limit for today\./ };
 
+/** Le lien pour offrir un café, tel qu'un visiteur anglophone le lit au pied de l'accueil. */
+const SUPPORT = "Buy me a coffee";
+
 /**
  * La page ne prend pas pour un oui un clic trop proche du premier (CONFIRM_AFTER_MS,
  * src/client/core/watch.ts), et la question finit d'abord de s'ouvrir.
@@ -227,6 +230,15 @@ async function expectNotErased(page, heading) {
   if (!title.endsWith("Our copy will be erased.")) throw new Error(say(`effacement annoncé, mais pas confirmé : ${title}`, `erasure announced, but not confirmed: ${title}`));
 }
 
+/** Les liens de la page qui mènent là où l'on offre un café. */
+const supportLinks = (page) => page.locator(`a[href="${projectConfig.supportUrl}"]`);
+
+/** Refuse que l'écran d'un lien demande de l'argent : la personne croirait devoir payer pour lire, ou pour répondre. */
+async function expectNoSupportLink(page) {
+  await page.locator("footer").getByRole("link").first().waitFor();
+  if ((await supportLinks(page).count()) > 0) throw new Error(say("l'écran d'un lien propose d'offrir un café", "a link's screen offers to buy a coffee"));
+}
+
 /** Dans la page : attend qu'un élément soit en entier à l'écran, ou refuse au bout de cinq secondes. */
 function untilInSight(element, refusal) {
   return new Promise((resolve, reject) => {
@@ -254,7 +266,10 @@ async function withdrawalProblem(origin) {
       await reader.goto(keepSecret(link));
       await reader.getByRole("heading", { name: SCREEN.withdrawn }).waitFor();
       // Le lien de suivi reste dans l'adresse de l'une ; celui du secret, qui n'ouvre plus rien, a quitté l'onglet de l'autre.
-      for (const page of [follow, reader]) await expectTraces(page);
+      for (const page of [follow, reader]) {
+        await expectTraces(page);
+        await expectNoSupportLink(page);
+      }
     });
   } finally {
     await browser.close();
@@ -567,6 +582,18 @@ async function keepCardLevel(browser, origin) {
   if (moved !== 0 || pushed !== 0) throw new Error(say(`la carte bouge quand on s'en sert, de ${moved} puis ${pushed} px`, `the card moves while in use, by ${moved} then ${pushed} px`));
 }
 
+/** Le lien pour offrir un café est au pied de l'accueil, une seule fois. Ce parcours ne le suit pas : il refuse toute demande à un autre site. */
+async function findSupportLink(browser, origin) {
+  const { supportUrl, pages } = projectConfig;
+  if (supportUrl === null) return;
+  const page = await visitor(browser);
+  await page.goto(origin + pages.home.en.path);
+  const inNewTab = page.locator(`[href="${supportUrl}"][target="_blank"][rel="noopener noreferrer"]`);
+  await page.locator("footer").getByRole("link", { name: SUPPORT, exact: true }).and(inNewTab).waitFor();
+  const count = await supportLinks(page).count();
+  if (count !== 1) throw new Error(say(`${count} liens pour offrir un café au lieu d'un`, `${count} links to buy a coffee instead of one`));
+}
+
 /** Les pages publiques, avec et sans leur script. */
 async function publicPagesProblem(origin) {
   const browser = await openBrowser();
@@ -584,6 +611,7 @@ async function publicPagesProblem(origin) {
       })) ??
       (await stage(say("langue de la page", "page language"), () => switchLanguage(browser, origin))) ??
       (await stage(say("comparaison", "comparison"), () => openComparison(browser, origin))) ??
+      (await stage(say("lien pour offrir un café", "link to buy a coffee"), () => findSupportLink(browser, origin))) ??
       (await stage(say("carte de l'accueil", "home page card"), () => keepCardLevel(browser, origin))) ??
       (await stage(say("page au repos", "page at rest"), () => settlesDown(browser, origin)))
     );
@@ -1018,6 +1046,7 @@ async function readTextOnPhone(sender, reader, origin) {
   await press(reader, READING.show);
   await reader.getByRole("button", { name: READING.line }).last().waitFor();
   await expectTraces(reader);
+  await expectNoSupportLink(reader);
   for (const leave of [() => press(reader, READING.copy), () => reader.evaluate(() => window.dispatchEvent(new Event("blur")))]) {
     await leave();
     await expectGone(reader);
@@ -1141,6 +1170,7 @@ async function requestProblem(origin) {
       await asker.getByText(REQUEST.added, { exact: true }).waitFor();
       // Le temps d'attendre, l'onglet garde le lien privé dans son état, et nulle part ailleurs.
       await expectTraces(asker, "history.state");
+      await expectNoSupportLink(asker);
       await asker.reload();
       await linkShownBy(asker, "d");
       if ((await asker.getByText(REQUEST.given).count()) > 0) throw new Error(say("la page met en garde contre sa propre demande", "the page warns about one's own request"));
@@ -1158,6 +1188,7 @@ async function requestProblem(origin) {
       await helper.goto(link);
       await declareCheck(helper);
       await helper.getByText(REQUEST.caution).evaluate(untilInSight, say("l'avertissement reste hors de l'écran", "the warning stays off screen"));
+      await expectNoSupportLink(helper);
       await helper.getByLabel(REQUEST.write, { exact: true }).fill(secret);
       await press(helper, REQUEST.send);
       await helper.getByRole("heading", { name: REQUEST.sent }).waitFor();

@@ -60,7 +60,7 @@ export function App({ routes, service }: { routes: Store<Route>; service: Servic
   }
 }
 
-/** Le cadre reste en place quand un écran prend la suite d'un autre. Son pied dit où signaler un lien abusif. */
+/** Le cadre reste en place quand un écran prend la suite d'un autre. Son pied dit où signaler un lien abusif, et ne propose pas d'offrir un café. */
 function LinkPage({ route, service }: { route: LinkRoute; service: ServiceStore }) {
   const [first] = useState(route);
   return (
@@ -109,7 +109,7 @@ interface HomeParts {
 function DemoHome({ demo, trial, origin, service }: { demo: DemoStore } & HomeParts) {
   useDocumentTitle(pageTitle("home", useLocale()));
   return (
-    <Shell page="home" footer={<Footer light={<ServiceLight store={service} place="footer" />} />}>
+    <Shell page="home" footer={<Footer support light={<ServiceLight store={service} place="footer" />} />}>
       <HomePage start={{ kind: "demo", demo }} trial={trial} origin={origin} light={<ServiceLight store={service} place="list" />} />
     </Shell>
   );
@@ -130,7 +130,7 @@ function ToolHome({ store, trial, origin, service }: { store: CreateStore } & Ho
   );
   const create = () => panel.current?.focus();
   return (
-    <Shell page="home" footer={<Footer onCreate={create} light={<ServiceLight store={service} place="footer" />} />}>
+    <Shell page="home" footer={<Footer support onCreate={create} light={<ServiceLight store={service} place="footer" />} />}>
       <HomePage
         start={{ kind: "tool", tool: <CreatePanel ref={panel} store={store} variant="embedded" />, pulse, onCreate: create }}
         trial={trial}

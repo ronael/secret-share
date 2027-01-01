@@ -2,6 +2,8 @@ import { Children, type ReactNode, useId } from "react";
 import { isPublished, projectConfig } from "../../../../project/config/index";
 import { COMMIT } from "../../../core/commit";
 import { IN_PLACE, NEW_TAB } from "../../../core/links";
+import { buttonClass } from "../../../design-system/Button";
+import { Cup } from "../../../design-system/Cup";
 import { Mark } from "../../../design-system/Mark";
 import { Template } from "../../../design-system/Template";
 import { useLocale, useMessages } from "../../../i18n/context";
@@ -15,10 +17,11 @@ const LINK_IN_TEXT = `${LINK} underline decoration-border-strong underline-offse
 
 /**
  * `onCreate` : la création est sur cette page ; le lien y ramène au lieu d'en ouvrir une autre. `light` : le
- * voyant du service, que les pages sans script n'ont pas.
+ * voyant du service, que les pages sans script n'ont pas. `support` : proposer d'offrir un café. L'écran d'un
+ * lien ne le fait jamais : la personne croirait devoir payer pour lire, ou pour répondre.
  */
-export function Footer({ onCreate, light }: { onCreate?: () => void; light?: ReactNode }) {
-  const { sourceUrl, creation, paths, pages, name, contact } = projectConfig;
+export function Footer({ onCreate, light, support = false }: { onCreate?: () => void; light?: ReactNode; support?: boolean }) {
+  const { sourceUrl, supportUrl, creation, paths, pages, name, contact } = projectConfig;
   const locale = useLocale();
   const t = useMessages(landingMessages).footer;
   return (
@@ -31,6 +34,12 @@ export function Footer({ onCreate, light }: { onCreate?: () => void; light?: Rea
           </p>
           {light === undefined ? null : <div className="mt-2">{light}</div>}
           <Version />
+          {support && supportUrl !== null ? (
+            <a href={supportUrl} {...NEW_TAB} className={buttonClass("secondary", "md", "group mt-6")}>
+              <Cup className="size-6 transition-transform duration-150 ease-out motion-safe:group-hover:-rotate-6" />
+              {t.support}
+            </a>
+          ) : null}
         </div>
         {/* Deux colonnes sur un téléphone : les pages à lire, aux titres plus longs, passent dessous. */}
         <nav aria-label={t.nav} className="grid grid-cols-2 gap-x-8 gap-y-10 sm:grid-cols-[auto_auto_auto] sm:justify-between lg:gap-x-16">

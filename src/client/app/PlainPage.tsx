@@ -21,7 +21,7 @@ export function PlainPage({ page }: { page: PageName }) {
   if (isTextPage(page)) {
     const TextPage = TEXT_PAGES[page];
     return (
-      <Shell page={page} footer={<Footer />}>
+      <Shell page={page} footer={<Footer support />}>
         <TextPage />
       </Shell>
     );
@@ -34,7 +34,7 @@ export function PlainPage({ page }: { page: PageName }) {
         <span className="no-script" />
       </noscript>
       <div className="plain">
-        <Shell page={page} footer={<Footer />}>
+        <Shell page={page} footer={<Footer support={page === "home"} />}>
           {page === "home" ? <PlainHome notice={notice} /> : <PlainRequest notice={notice} />}
         </Shell>
       </div>

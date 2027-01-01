@@ -139,6 +139,14 @@ export const projectConfig = {
   /** Adresse publique du code source, affichée sur la page une fois le dépôt publié. */
   sourceUrl: "https://github.com/ronael/secret-share" as string | null,
 
+  /**
+   * La page où offrir un café à qui tient le service. Le lien est au pied de l'accueil et des pages à lire,
+   * jamais sur l'écran d'un lien : qui ouvre un secret, ou répond à une demande, croirait devoir payer. `null`
+   * le retire du site. Si cette page ferme un jour, un autre pourrait en reprendre le nom : remettre `null`, et
+   * retirer aussi son adresse des README et de `.github/FUNDING.yml`.
+   */
+  supportUrl: "https://buymeacoffee.com/ronael" as string | null,
+
   /** Ce que les pages donnent à vérifier dans ce dépôt ; un test s'assure que chaque fichier existe. */
   evidence: {
     /** Le test où plusieurs visiteurs ouvrent le même lien au même instant. */
