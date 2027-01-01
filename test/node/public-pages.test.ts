@@ -83,7 +83,7 @@ describe.each(publicPages())("page $path, sans script", ({ name, locale, path, d
 const NEEDS_SCRIPT = ["demo", "scene", "closing", "hero.learnMore", "hero.receive", "proof.label", "proof.placeholder", "proof.examples", "proof.code", "proof.message", "proof.page", "received.trial", "ask.sample", "files.rounded"];
 /** Ce qui dépend de qui peut créer un secret, de ce que cette instance publie, de son dépôt, de sa page de soutien, de son adresse de signalement, ou d'un commit connu. */
 const ELSEWHERE = [
-  ...(creation === "private" ? ["ask", "footer.create", "footer.request", "hero.facts.free", "sentPassword.create", "trust.create"] : ["footer.createPrivate", "openSource.private", "hero.facts.source"]),
+  ...(creation === "private" ? ["ask", "footer.create", "footer.request", "hero.facts.account", "sentPassword.create", "trust.create"] : ["footer.createPrivate", "openSource.private", "hero.facts.source"]),
   ...(isPublished("compare") ? [] : ["compare", "footer.compare"]),
   ...(sourceUrl === null ? ["hero.viewSource", "proof.once", "proof.daily", "openSource.viewSource", "footer.source", "footer.security", "trust.own.code"] : []),
   ...(supportUrl === null ? ["footer.support", "trust.own.keeper.support"] : []),

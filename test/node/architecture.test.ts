@@ -294,8 +294,19 @@ describe("frontières", () => {
     expect(using(/https?:\/\//).filter((path) => !cites.test(path))).toEqual(["client/features/open/components/LinkHelp.tsx"]);
   });
 
+  it("ne parle du site officiel, de son hébergeur ou de ses promesses que dans ses pages publiques : les autres écrans servent à tous les sites", () => {
+    expect(using(/cloudflare|europe|particulier|private individual|gratuit|for free|101 townsend/i).filter((path) => path.startsWith("client/"))).toEqual([
+      "client/features/guides/messages/en.ts",
+      "client/features/guides/messages/fr.ts",
+      "client/features/landing/messages/en.ts",
+      "client/features/landing/messages/fr.ts",
+      "client/features/legal/messages/en.ts",
+      "client/features/legal/messages/fr.ts",
+    ]);
+  });
+
   it("n'écrit le nom du service qu'à un seul endroit", () => {
-    for (const file of where((path) => path !== "project/config/index.ts")) {
+    for (const file of where((path) => path !== "project/config/instance.ts")) {
       // Le nom d'origine, et pas celui de la configuration : une copie peut porter un mot que le code emploie.
       expect(file.code, file.path).not.toContain("Read Once Secret");
     }

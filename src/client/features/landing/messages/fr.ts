@@ -6,6 +6,7 @@ import type { Format } from "../../../i18n/format";
  * Des phrases qu'on dirait à voix haute : un titre annonce ce qui suit, il n'est pas une formule.
  */
 export function landingFr(f: Format) {
+  const { checked, free, legal } = projectConfig;
   const shortest = Math.min(...projectConfig.ttl.optionsSeconds);
   const longest = Math.max(...projectConfig.ttl.optionsSeconds);
   return {
@@ -14,7 +15,13 @@ export function landingFr(f: Format) {
       lead: "Envoyez un mot de passe",
       soft: "sans le laisser traîner.",
       intro: "Vous envoyez un lien à la place du mot de passe. Il s'ouvre une seule fois, puis le mot de passe est effacé. Dans votre messagerie, il ne reste qu'un lien qui ne marche plus.",
-      facts: { free: "Gratuit, sans compte", encrypted: "Chiffré de bout en bout", europe: "Stocké en Europe", source: "Code source public" },
+      facts: {
+        account: free ? "Gratuit, sans compte" : "Sans compte",
+        source: "Code source public",
+        encrypted: "Chiffré de bout en bout",
+        /** Le réglage de Cloudflare qui y garde les données ; ailleurs, seul qui tient la machine sait où elle est. */
+        storage: legal.host === null ? "Rien à installer" : "Stocké en Europe",
+      },
       learnMore: "Comment ça marche",
       /** Sous le formulaire : c'est parfois l'autre qui a le mot de passe. */
       receive: { question: "Vous attendez un mot de passe\u00a0?", action: "Demandez-\u2060le avec un lien" },
@@ -138,14 +145,25 @@ export function landingFr(f: Format) {
           title: "Quelqu'un qui ouvre le lien avant la bonne personne",
           body: "Le premier qui clique lit le mot de passe. Le plus souvent, votre destinataire s'en rend compte, mais trop tard. Vous pouvez l'éviter en ajoutant une phrase de passe, que vous donnerez par téléphone.",
         },
-        code: {
-          title: "Un pirate qui modifie ce site",
-          body: "À chaque visite, ce site envoie à votre navigateur le programme qui chiffre. Un pirate qui le modifierait pourrait lire ce que vous envoyez. Un contrôle automatique vérifie ce programme chaque jour, mais un pirate habile pourrait tromper ce contrôle.",
-        },
-        traces: {
-          title: "Notre hébergeur, qui voit votre adresse IP",
-          body: "Ce site est installé chez Cloudflare, une entreprise américaine. Comme tout hébergeur, elle voit l'adresse IP et l'heure de chaque visite, et nous en montre des statistiques pour les 30\u00a0derniers jours environ. Nous n'enregistrons pas cette adresse nous-\u2060mêmes, et ce que vous envoyez est chiffré avant d'arriver chez elle.",
-        },
+        code: checked
+          ? {
+              title: "Un pirate qui modifie ce site",
+              body: "À chaque visite, ce site envoie à votre navigateur le programme qui chiffre. Un pirate qui le modifierait pourrait lire ce que vous envoyez. Un contrôle automatique vérifie ce programme chaque jour, mais un pirate habile pourrait tromper ce contrôle.",
+            }
+          : {
+              title: "Quelqu'un qui modifie ce site",
+              body: `À chaque visite, ce site envoie à votre navigateur le programme qui chiffre. Un pirate, ou la personne qui tient ce site, pourrait le modifier pour lire ce que vous envoyez. N'envoyez rien ici si vous ne faites pas confiance à ${legal.operator ?? "cette personne"}.`,
+            },
+        traces:
+          legal.host === null
+            ? {
+                title: "Quelqu'un qui garde votre adresse IP",
+                body: "Comme tout site, celui-ci reçoit votre adresse IP à chaque visite. Le service ne l'enregistre pas, mais la personne qui tient ce site, ou son hébergeur, peut la voir et la garder. Ce que vous envoyez, lui, arrive déjà chiffré.",
+              }
+            : {
+                title: "Notre hébergeur, qui voit votre adresse IP",
+                body: "Ce site est installé chez Cloudflare, une entreprise américaine. Comme tout hébergeur, elle voit l'adresse IP et l'heure de chaque visite, et nous en montre des statistiques pour les 30\u00a0derniers jours environ. Nous n'enregistrons pas cette adresse nous-\u2060mêmes, et ce que vous envoyez est chiffré avant d'arriver chez elle.",
+              },
       },
       /** Le chemin vers la page qui en dit plus (`pages.trust`). */
       trust: "Comment vérifier ce site, et qui le tient",
@@ -198,13 +216,13 @@ export function landingFr(f: Format) {
       elsewhere: "Nous y citons aussi {names}.",
     },
     closing: {
-      title: "Essayez, c'est gratuit et sans compte",
+      title: free ? "Essayez, c'est gratuit et sans compte" : "Essayez, sans créer de compte",
       create: "Créer un lien",
     },
     footer: {
       license: "logiciel libre, licence MIT",
-      /** Le commit en ligne, puis les contrôles : deux liens vers GitHub. */
-      version: "Version {commit}, {checked}",
+      /** Le commit en ligne, puis les contrôles s'il y en a : deux liens vers GitHub. */
+      version: checked ? "Version {commit}, {checked}" : "Version {commit}",
       checked: "vérifiée chaque jour",
       nav: "Liens du site",
       groups: { service: "Le service", project: "Le projet", reading: "À lire" },

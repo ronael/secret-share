@@ -56,7 +56,7 @@ Le format du lien (`v1`) ne change pas en place : un lien déjà envoyé doit p
 
 La politique de sécurité du contenu (CSP) interdit le HTML inséré par chaîne et les styles en ligne : pas de `dangerouslySetInnerHTML`, pas de `setAttribute("style", …)`. Les propriétés `style` de React restent possibles, sauf dans une page qui se lit sans JavaScript : là, elles finiraient dans le HTML.
 
-Tout ce qui définit l'application (nom, langues, durées, limites, réglages) vient de `src/project/config/index.ts`, jamais d'une valeur écrite en dur ailleurs.
+Tout ce qui définit l'application (nom, langues, durées, limites, réglages) vient de `projectConfig`, dans `src/project/config/index.ts`, jamais d'une valeur écrite en dur ailleurs. Ce qui n'est vrai que d'un site (son nom, son domaine, qui en répond) est à côté, dans `instance.ts`. Le même code sert à d'autres : un texte qui parle du nôtre, de son hébergeur ou de ses contrôles ne s'affiche que si la configuration dit qu'il est vrai.
 
 Les commentaires du code et les noms des tests sont en français pour l'instant. Les scripts parlent la langue du système : chaque message passe par `say(fr, en)` de `scripts/language.mjs`, dans les deux langues.
 

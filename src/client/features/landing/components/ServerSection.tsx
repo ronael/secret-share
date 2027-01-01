@@ -1,6 +1,6 @@
 import { useInView } from "motion/react";
 import { useRef, useState } from "react";
-import { projectConfig } from "../../../../project/config/index";
+import { isPublished, projectConfig } from "../../../../project/config/index";
 import { TEXT_CIPHERTEXT_BYTES } from "../../../../shared/layout";
 import { IN_PLACE } from "../../../core/links";
 import { CipherText } from "../../../design-system/CipherText";
@@ -26,7 +26,7 @@ export function Limit({ limit }: { limit: LimitName }) {
       <Icon name={LIMIT_ICONS[limit]} className="size-5 text-ink-muted" />
       <h4 className="mt-4 font-medium text-ink-foreground">{title}</h4>
       <p className="mt-2 text-ink-muted">{body}</p>
-      {limit === "code" ? (
+      {limit === "code" && isPublished("trust") ? (
         <a
           href={projectConfig.pages.trust[locale].path}
           {...IN_PLACE}

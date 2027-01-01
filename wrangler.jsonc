@@ -1,5 +1,5 @@
 // Aucun secret dans ce fichier : il est public, comme tout le dépôt.
-// Le domaine doit rester égal à `projectConfig.domain` (src/project/config/index.ts),
+// Le domaine doit rester égal à `projectConfig.domain` (src/project/config/instance.ts),
 // ce que vérifie test/node/config.test.ts.
 {
   "$schema": "node_modules/wrangler/config-schema.json",

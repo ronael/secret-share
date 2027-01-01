@@ -84,16 +84,17 @@ globalThis.fetch = async (address) => {
  * réservée à quelques personnes, joue ainsi les mêmes essais que l'original.
  */
 const EXAMPLE: [RegExp, string][] = [
-  [/(\bdisplay: )"[^"]*"/g, '$1"Coffre"'],
+  [/^( {2}name: )"[^"]*"/gm, '$1"Coffre"'],
+  [/(\blogo: )"[^"]*"/g, '$1"padlock"'],
   [/(\bdomain: )"[^"]*"/g, '$1"coffre.example"'],
   [/(\bcreation: )"[^"]*"/g, '$1"public"'],
-  [/(\babuse: )(?:null|"[^"]*")/g, '$1"abuse@coffre.example"'],
+  [/(\bcontact: )(?:null|"[^"]*")/g, '$1"abuse@coffre.example"'],
   [/(\bgithubRepo: )(?:null|"[^"]*")/g, '$1"exemple/coffre"'],
   [/("account_id": )"[^"]*"/g, `$1"${"0".repeat(32)}"`],
   // Ce qui reste de l'original : un lien vers son dépôt, son domaine dans une route.
   ...MARKS.map((mark): [RegExp, string] => [new RegExp(mark, "g"), "exemple"]),
 ];
-const CONFIGURED = ["src/project/config/index.ts", "src/project/comparison.ts", "wrangler.jsonc", "wrangler.dashboard.jsonc"];
+const CONFIGURED = ["src/project/config/instance.ts", "src/project/config/index.ts", "src/project/comparison.ts", "wrangler.jsonc", "wrangler.dashboard.jsonc"];
 
 function write(path: string, text: string, mode = 0o644) {
   mkdirSync(dirname(join(bench, path)), { recursive: true });

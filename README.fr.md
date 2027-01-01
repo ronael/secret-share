@@ -111,7 +111,7 @@ Les pages publiques se lisent aussi sans JavaScript : un moteur de recherche, u
 
 La comparaison avec d'autres services, sur `/compare` et `/fr/comparaison`, a ses réponses à part, dans `src/project/comparison.ts` : une par service et par question, dans les deux langues, avec l'adresse où elle a été lue. Les pages n'en répètent aucune, et un test refuse une réponse sans source.
 
-Tout ce qui définit l'application (nom, langues, durées, limites, réglages du chiffrement) tient dans `src/project/config/index.ts`. Un test vérifie que les domaines y concordent avec ceux de `wrangler.jsonc` et de `wrangler.dashboard.jsonc`.
+Tout ce qui définit l'application (nom, langues, durées, limites, réglages du chiffrement) tient dans `src/project/config`. `instance.ts` dit ce qui distingue un site d'un autre (son nom, son adresse, qui en répond), `index.ts` tout le reste. Un test vérifie que les domaines y concordent avec ceux de `wrangler.jsonc` et de `wrangler.dashboard.jsonc`.
 
 ## Héberger votre instance
 

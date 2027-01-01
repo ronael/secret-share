@@ -111,7 +111,7 @@ The public pages can also be read without JavaScript: a search engine, an assist
 
 The comparison with other services, at `/compare` and `/fr/comparaison`, keeps its answers apart, in `src/project/comparison.ts`: one per service and question, in both languages, with the address where it was read. The pages repeat none of them, and a test refuses an answer without a source.
 
-Everything that defines the application (name, languages, durations, limits, encryption settings) lives in `src/project/config/index.ts`. A test checks that the domains there match those in `wrangler.jsonc` and `wrangler.dashboard.jsonc`.
+Everything that defines the application (name, languages, durations, limits, encryption settings) lives in `src/project/config`. `instance.ts` says what sets one site apart from another (its name, its address, who answers for it), `index.ts` everything else. A test checks that the domains there match those in `wrangler.jsonc` and `wrangler.dashboard.jsonc`.
 
 ## Host your own instance
 

@@ -18,13 +18,13 @@ import { fileURLToPath } from "node:url";
 import { build, context } from "esbuild";
 // Node lit directement ce fichier TypeScript (types effacés) : une seule source pour le nom.
 import { DASHBOARD_HEADERS } from "../src/dashboard/headers.ts";
-import { projectConfig, publicPages } from "../src/project/config/index.ts";
+import { projectConfig } from "../src/project/config/index.ts";
 import { assetCacheControl, HTTPS_ONLY_HEADERS, PAGE_CACHE_CONTROL, SECURITY_HEADERS } from "../src/shared/security-headers.ts";
 import { buildCli } from "./build-cli.mjs";
 import { commitOf } from "./commit.mjs";
 import { listFiles, SENT_LIST, sentFiles, sha256 } from "./fingerprints.mjs";
 import { say } from "./language.mjs";
-import { fill, pageFields, pageFile, sitemap, sitemapLine, UNKNOWN_PAGE_FILE } from "./pages.mjs";
+import { fill, sitemap, sitemapLine, UNKNOWN_PAGE_FILE, writtenPages } from "./pages.mjs";
 
 const watch = process.argv.includes("--watch");
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -142,20 +142,14 @@ function reference(attribute, { name, integrity }) {
   return integrity === undefined ? address : `${address} integrity="${integrity}"`;
 }
 
-/**
- * Écrit chaque page publique du site, dans sa langue, avec un contenu qui se lit sans script :
- * `code` est src/client/plain.tsx, compilé, qu'on exécute ici.
- */
+/** Écrit les pages publiques du site : `code` est src/client/plain.tsx, compilé, qu'on exécute ici. */
 async function writePages(code, script, style) {
   const template = withFonts(await readFile(join(root, site.page), "utf8"));
-  const { isTextPage, renderPage } = await import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
-  for (const page of publicPages()) {
-    const file = join(site.out, pageFile(page.path));
-    await mkdir(dirname(file), { recursive: true });
-    const program = isTextPage(page.name) ? [] : [`<script type="module" ${reference("src", script)}></script>`];
-    await writeFile(file, fill(template, { ...pageFields(page), script: program, style: reference("href", style), content: renderPage(page.name, page.locale) }));
+  const plain = await import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
+  for (const { file, html } of writtenPages({ template, script: reference("src", script), style: reference("href", style), ...plain })) {
+    await mkdir(dirname(join(site.out, file)), { recursive: true });
+    await writeFile(join(site.out, file), html);
   }
-  await copyFile(join(site.out, pageFile(projectConfig.paths.open)), join(site.out, UNKNOWN_PAGE_FILE));
 }
 
 /** Écrit une page du tableau de bord, la même pour tous : son script la traduit, ou elle parle les deux langues. */

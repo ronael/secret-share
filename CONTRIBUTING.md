@@ -56,7 +56,7 @@ The link format (`v1`) does not change in place: a link already sent must open u
 
 The Content Security Policy forbids HTML inserted from strings and inline styles: no `dangerouslySetInnerHTML`, no `setAttribute("style", …)`. React `style` properties remain possible, except in a page that can be read without JavaScript: there, they would end up in the HTML.
 
-Everything that defines the application (name, languages, durations, limits, settings) comes from `src/project/config/index.ts`, never from a value written out elsewhere.
+Everything that defines the application (name, languages, durations, limits, settings) comes from `projectConfig`, in `src/project/config/index.ts`, never from a value written out elsewhere. What is true of one site only (its name, its domain, who answers for it) sits beside it, in `instance.ts`. Others run the same code: a text about ours, its host or its checks only shows if the configuration says it is true.
 
 Code comments and test names are in French for now. The scripts speak the system's language: each message goes through `say(fr, en)` from `scripts/language.mjs`, in both languages.
 

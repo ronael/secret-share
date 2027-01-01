@@ -1,5 +1,6 @@
 import { useReducedMotion } from "motion/react";
 import { useEffect, useRef } from "react";
+import { projectConfig } from "../../project/config/index";
 import { cn } from "./cn";
 import { EASE_OUT } from "./motion";
 
@@ -11,6 +12,28 @@ const WINK: Keyframe[] = [
   { transform: "scaleY(1)" },
 ];
 const WINK_MS = 280;
+
+interface MarkProps {
+  className?: string;
+  /** Chaque hausse fait un clin d'œil. */
+  winks?: number;
+}
+
+/** La marque du site : l'œil fermé à clé chez l'officiel, un cadenas partout ailleurs (`projectConfig.logo`). */
+export function Mark(props: MarkProps) {
+  return projectConfig.logo === "eye" ? <LockedEye {...props} /> : <Padlock {...props} />;
+}
+
+/** Un cadenas comme un autre : il dit à quoi sert le site, pas chez qui l'on est. Le même dessin que src/server/public/favicon.svg. */
+function Padlock({ className }: MarkProps) {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" className={cn("shrink-0", className ?? "size-7")}>
+      <path d="M4 8V5A4 4 0 0 1 12 5V8" strokeWidth="2" className="fill-none stroke-foreground" />
+      <rect x="2" y="7" width="12" height="9" rx="2" className="fill-foreground" />
+      <path d="M8 10.5V12.5" strokeWidth="2" strokeLinecap="round" className="stroke-background" />
+    </svg>
+  );
+}
 
 /** La pastille d'ambre et son 1, au centre de l'œil. La tasse (Cup.tsx) porte la même. */
 export function SealedOne() {
@@ -26,15 +49,14 @@ export function SealedOne() {
 }
 
 /**
- * La marque : un œil fermé à clé, dont la pupille est un 1. Le cadenas garde le secret
+ * Un œil fermé à clé, dont la pupille est un 1. Le cadenas garde le secret
  * jusqu'à son destinataire, le 1 dit qu'il ne se lit qu'une fois.
  * L'encre dessine l'anse et l'œil, l'ambre fait l'iris : seul, il serait trop pâle sur le papier.
  * public/favicon.svg en reprend le dessin, calé sur la grille de 16 pixels.
  *
- * Chaque hausse de `winks` fait un clin d'œil. Un clin d'œil commencé va jusqu'au bout,
- * et en mouvement réduit l'œil reste ouvert.
+ * Un clin d'œil commencé va jusqu'au bout, et en mouvement réduit l'œil reste ouvert.
  */
-export function Mark({ className, winks = 0 }: { className?: string; winks?: number }) {
+function LockedEye({ className, winks = 0 }: MarkProps) {
   const iris = useRef<SVGGElement>(null);
   const played = useRef(winks);
   const reduce = useReducedMotion() ?? false;

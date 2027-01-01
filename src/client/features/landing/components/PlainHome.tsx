@@ -37,7 +37,7 @@ export function PlainHome({ notice }: { notice: ReactNode }) {
       {isPublished("request") ? <Asking /> : null}
       <Storage />
       <Proof />
-      <OpenSource />
+      {projectConfig.checked ? <OpenSource /> : null}
       {isPublished("compare") ? <Comparing /> : null}
     </>
   );
@@ -68,14 +68,14 @@ function Start({ notice }: { notice: ReactNode }) {
 
 function Proof() {
   const { proof } = useMessages(landingMessages);
-  const { sourceUrl } = projectConfig;
+  const { repository } = projectConfig.evidence;
   return (
     <section aria-labelledby="preuve-titre" className={cn(WIDTH, TWO_COLUMNS, "py-20 lg:py-28")}>
       <div>
         <Heading id="preuve-titre" level={2} size="heading" lead={proof.title} />
         <p className={BODY}>{proof.body}</p>
       </div>
-      {sourceUrl === null ? null : <Evidence sourceUrl={sourceUrl} />}
+      {repository === null ? null : <Evidence repository={repository} />}
     </section>
   );
 }

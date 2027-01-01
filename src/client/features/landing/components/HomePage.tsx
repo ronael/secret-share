@@ -1,5 +1,5 @@
 import { type ReactNode, useRef } from "react";
-import { isPublished } from "../../../../project/config/index";
+import { isPublished, projectConfig } from "../../../../project/config/index";
 import type { DemoStore } from "../store";
 import { AskSection } from "./AskSection";
 import { ClosingSection } from "./ClosingSection";
@@ -42,7 +42,7 @@ export function HomePage({ start, trial, origin, light }: HomePageProps) {
       {isPublished("request") ? <AskSection /> : null}
       <ServerSection />
       <ProofSection trial={trial} />
-      <OpenSourceSection origin={origin} />
+      {projectConfig.checked ? <OpenSourceSection origin={origin} /> : null}
       {isPublished("compare") ? <CompareSection /> : null}
       {start.kind === "tool" ? <ClosingSection onCreate={start.onCreate} /> : null}
     </>

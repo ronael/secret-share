@@ -1,5 +1,5 @@
 import { type Ref, useEffect, useRef, useState } from "react";
-import { projectConfig } from "../../../../project/config/index";
+import { isPublished, projectConfig } from "../../../../project/config/index";
 import { IN_PLACE } from "../../../core/links";
 import { cn } from "../../../design-system/cn";
 import { Heading } from "../../../design-system/Heading";
@@ -70,7 +70,7 @@ export function HowItWorks({ ref }: { ref?: Ref<HTMLElement> }) {
   );
 }
 
-/** Le texte d'une étape. La dernière mène à la page qui dit ce que devient un mot de passe envoyé par mail. */
+/** Le texte d'une étape. La dernière mène à la page qui dit ce que devient un mot de passe envoyé par mail, si ce site la publie. */
 export function StepText({ text }: { text: string }) {
   const locale = useLocale();
   const { mail } = useMessages(landingMessages).steps;
@@ -78,10 +78,12 @@ export function StepText({ text }: { text: string }) {
     <Template
       text={text}
       slots={{
-        mail: (
+        mail: isPublished("sentPassword") ? (
           <a href={projectConfig.pages.sentPassword[locale].path} {...IN_PLACE} className={TEXT_LINK}>
             {mail}
           </a>
+        ) : (
+          mail
         ),
       }}
     />

@@ -4,6 +4,7 @@ import type { LandingMessages } from "./fr";
 
 /** The home page and footer, in English: sentences you would say out loud, never slogans. */
 export function landingEn(f: Format): LandingMessages {
+  const { checked, free, legal } = projectConfig;
   const shortest = Math.min(...projectConfig.ttl.optionsSeconds);
   const longest = Math.max(...projectConfig.ttl.optionsSeconds);
   return {
@@ -11,7 +12,12 @@ export function landingEn(f: Format): LandingMessages {
       lead: "Send a password",
       soft: "as a link that opens once.",
       intro: "Paste it here and send the link. Once your recipient has opened it, the password is erased. All that's left in the email or chat is a dead link.",
-      facts: { free: "Free, no account", encrypted: "End-\u2060to-\u2060end encrypted", europe: "Stored in Europe", source: "Open source" },
+      facts: {
+        account: free ? "Free, no account" : "No account",
+        source: "Open source",
+        encrypted: "End-\u2060to-\u2060end encrypted",
+        storage: legal.host === null ? "Nothing to install" : "Stored in Europe",
+      },
       learnMore: "How it works",
       receive: { question: "Need a password from someone?", action: "Ask for it with a link" },
       viewSource: "View the source code",
@@ -123,14 +129,25 @@ export function landingEn(f: Format): LandingMessages {
           title: "The wrong person opening the link first",
           body: "Whoever clicks first reads the password. Your recipient will usually notice, but too late. You can prevent it by adding a passphrase, which you give them over the phone.",
         },
-        code: {
-          title: "A hacker changing this site",
-          body: "On every visit, this site sends your browser the program that does the encrypting. A hacker who changed it could read what you send. An automatic check looks at that program every day, but a skilled hacker could fool the check.",
-        },
-        traces: {
-          title: "Our host seeing your IP address",
-          body: "This site is hosted by Cloudflare, an American company. Like any host, it sees the IP address and time of every visit, and shows us statistics about them for roughly the last 30\u00a0days. We don't record this address ourselves, and what you send is encrypted before it gets there.",
-        },
+        code: checked
+          ? {
+              title: "A hacker changing this site",
+              body: "On every visit, this site sends your browser the program that does the encrypting. A hacker who changed it could read what you send. An automatic check looks at that program every day, but a skilled hacker could fool the check.",
+            }
+          : {
+              title: "Someone changing this site",
+              body: `On every visit, this site sends your browser the program that does the encrypting. A hacker, or the person running this site, could change it to read what you send. Don't send anything here if you don't trust ${legal.operator ?? "that person"}.`,
+            },
+        traces:
+          legal.host === null
+            ? {
+                title: "Someone keeping your IP address",
+                body: "Like any site, this one receives your IP address on every visit. The service doesn't record it, but the person running this site, or their hosting company, can see it and keep it. What you send is already encrypted when it gets there.",
+              }
+            : {
+                title: "Our host seeing your IP address",
+                body: "This site is hosted by Cloudflare, an American company. Like any host, it sees the IP address and time of every visit, and shows us statistics about them for roughly the last 30\u00a0days. We don't record this address ourselves, and what you send is encrypted before it gets there.",
+              },
       },
       trust: "How to check this site, and who runs it",
     },
@@ -177,12 +194,12 @@ export function landingEn(f: Format): LandingMessages {
       elsewhere: "We also mention {names}.",
     },
     closing: {
-      title: "It's free, no account needed",
+      title: free ? "It's free, no account needed" : "Try it, no account needed",
       create: "Create a link",
     },
     footer: {
       license: "open source, MIT license",
-      version: "Version {commit}, {checked}",
+      version: checked ? "Version {commit}, {checked}" : "Version {commit}",
       checked: "checked every day",
       nav: "Site links",
       groups: { service: "The service", project: "The project", reading: "Guides" },

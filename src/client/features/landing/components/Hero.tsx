@@ -16,9 +16,9 @@ import { CipherField } from "./CipherField";
 import { DemoWindow } from "./DemoWindow";
 import { useRestingPlace } from "./use-resting-place";
 
-const FACT_ICONS = { free: "check", source: "github", encrypted: "lock", europe: "server" } as const satisfies Record<string, IconName>;
-/** Ce qui compte d'abord : ne rien payer, là où chacun crée ses liens ; sinon, le code pour installer le sien. */
-const FACTS = [projectConfig.creation === "public" ? "free" : "source", "encrypted", "europe"] as const;
+const FACT_ICONS = { account: "check", source: "github", encrypted: "lock", storage: projectConfig.legal.host === null ? "laptop" : "server" } as const satisfies Record<string, IconName>;
+/** Ce qui compte d'abord : n'avoir ni compte ni prix, là où chacun crée ses liens ; sinon, le code pour installer le sien. */
+const FACTS = [projectConfig.creation === "public" ? "account" : "source", "encrypted", "storage"] as const;
 
 const rise = (delay: number) => ({
   initial: { opacity: 0, y: 16, filter: "blur(8px)" },

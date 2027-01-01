@@ -59,11 +59,25 @@ function facts() {
   return [`<script type="application/ld+json">${JSON.stringify(data).replaceAll("<", "\\u003c")}</script>`];
 }
 
+/** L'image de l'aperçu, si ce site en a une, et la façon de la montrer. */
+function previewImage(locale) {
+  const { name, preview } = projectConfig;
+  if (preview.image === null) return ['<meta name="twitter:card" content="summary" />'];
+  const text = [`${name.display}.`, ...preview.headline[locale]].join(" ");
+  return [
+    `<meta property="og:image" content="${address(preview.image[locale])}" />`,
+    '<meta property="og:image:width" content="1200" />',
+    '<meta property="og:image:height" content="630" />',
+    `<meta property="og:image:alt" content="${escaped(text)}" />`,
+    '<meta name="twitter:card" content="summary_large_image" />',
+  ];
+}
+
 /**
  * Ce que le modèle public/index.html demande sur une page. L'aperçu d'un lien porte le titre de la page, sauf
  * à l'accueil : celui d'un secret est le même, et ne dit que le nom du service.
  */
-export function pageFields({ name, locale, path, title, description }) {
+function pageFields({ name, locale, path, title, description }) {
   const { name: service, preview } = projectConfig;
   return {
     lang: locale,
@@ -74,10 +88,23 @@ export function pageFields({ name, locale, path, title, description }) {
     description: escaped(description),
     url: address(path),
     translations: translations(name).map(({ language, url }) => `<link rel="alternate" hreflang="${language}" href="${url}" />`),
-    image: address(preview.image[locale]),
-    imageAlt: escaped(`${service.display}. ${preview.headline[locale].join(" ")}`),
+    image: previewImage(locale),
     facts: name === "home" ? facts() : [],
   };
+}
+
+/**
+ * Chaque page publique, écrite : son fichier et son contenu, qui se lit sans script. `script` et `style`
+ * sont les attributs qui y mènent, et `settings` ce que le script trouve avant lui dans la page.
+ * `isTextPage` et `renderPage` viennent de src/client/plain.tsx, compilé.
+ */
+export function writtenPages({ template, script, style, settings = [], isTextPage, renderPage }) {
+  const pages = publicPages().map((page) => {
+    const program = isTextPage(page.name) ? [] : [...settings, `<script type="module" ${script}></script>`];
+    return { file: pageFile(page.path), html: fill(template, { ...pageFields(page), script: program, style, content: renderPage(page.name, page.locale) }) };
+  });
+  const home = pages.find(({ file }) => file === pageFile(projectConfig.paths.open));
+  return [...pages, { ...home, file: UNKNOWN_PAGE_FILE }];
 }
 
 /** Le plan du site : chaque page publique, avec l'adresse de ses autres langues. */
