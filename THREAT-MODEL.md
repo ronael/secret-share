@@ -143,7 +143,7 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
   - I38 Un lien de création ne crée qu'une passkey, dans l'heure, jamais après un lien plus récent, et ferme toutes les sessions ; rien d'asynchrone entre ce contrôle et l'écriture. Enforced: `src/dashboard/worker/doorkeeper.ts` `create`.
   - I39 Une session dure sept jours au plus, finit côté serveur, et son cookie n'est lisible ni par la page, ni par le site. Enforced: `src/dashboard/worker/entrance.ts` `__Host-`.
   - I40 Le tableau n'a que deux opérations, des totaux sans identifiant et un effacement, qui arrête aussi un envoi en cours ; ni R2, ni objets des secrets. Enforced: `src/worker/operations.ts` `Operations`.
-  - I41 D'un lien signalé, seul l'identifiant quitte la page, dans le corps d'une requête. Enforced: `src/dashboard/client/features/report/usecases/find-reported.ts` `findReported`.
+  - I41 D'un lien signalé, seul l'identifiant quitte la page, dans le corps d'une requête. Enforced: `src/shared/reported.ts` `findReported`.
 - sinks: `Operations.neutralize`, stockage du portier
 
 ### S6 L'outil en ligne de commande

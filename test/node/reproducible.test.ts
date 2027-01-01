@@ -21,7 +21,7 @@ afterAll(() => rmSync(elsewhere, { recursive: true, force: true }));
 
 describe("construction", () => {
   it("rend les mêmes fichiers dans un autre dossier, un autre fuseau horaire et une autre langue", () => {
-    for (const file of trackedFiles("src", "public", "scripts", "package.json", "tsconfig*.json", "LICENSE", "README*")) cpSync(join(root, file), join(elsewhere, file));
+    for (const file of trackedFiles("src", "public", "scripts", "package.json", "r2-lifecycle.json", "tsconfig*.json", "LICENSE", "README*")) cpSync(join(root, file), join(elsewhere, file));
     symlinkSync(join(root, "node_modules"), join(elsewhere, "node_modules"), "dir");
     const { status, stderr } = spawnSync(process.execPath, ["scripts/build.mjs"], {
       cwd: elsewhere,

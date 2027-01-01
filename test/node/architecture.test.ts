@@ -95,6 +95,10 @@ describe("frontières", () => {
       "dashboard/client/core/http.ts",
       // Le tableau regarde la page du site, comme un visiteur.
       "dashboard/worker/index.ts",
+      // L'hôte sans Cloudflare écoute, et n'appelle que lui-même : voir « garde à part l'hôte », plus bas.
+      "server/front.ts",
+      "server/health.ts",
+      "server/serve.ts",
       // Les clés publiques de Cloudflare Access, si la création est réservée.
       "worker/access.ts",
     ]);
@@ -203,9 +207,11 @@ describe("frontières", () => {
     expect(where((path) => path.startsWith("cli/adapters/")).filter(({ code }) => /process\.env/.test(code))).toEqual([]);
   });
 
-  it("ne donne les totaux et l'effacement sans jeton qu'au tableau de bord", () => {
+  it("ne donne les totaux et l'effacement sans jeton qu'au tableau de bord, et à la machine de qui s'en passe", () => {
     expect(using(/\.(?:totals|dailyTotals|neutralize)\(/)).toEqual([
       "dashboard/worker/index.ts",
+      // L'ordre vient de la commande `erase`, par le dossier de données (src/server/erasures.ts) : rien ne l'écoute sur le réseau.
+      "server/serve.ts",
       "worker/operations.ts",
       // L'objet d'un secret passe l'ordre à la demande qu'il abrite peut-être.
       "worker/secret-box.ts",
@@ -219,8 +225,33 @@ describe("frontières", () => {
 
   it("compare chaque empreinte sans que la durée dise où elle diffère", () => {
     // Aucun test de comportement ne le verrait : la fonction et son seul appelant sont nommés ici.
-    expect(using(/timingSafeEqual/)).toEqual(["worker/digest.ts"]);
+    expect(using(/timingSafeEqual/)).toEqual(["server/workers.ts", "worker/digest.ts"]);
     expect(where((path) => path === "worker/digest.ts").map(({ code }) => /crypto\.subtle\.timingSafeEqual\(left, right\)/.test(code))).toEqual([true]);
+    // Sans Cloudflare, celle de Node, telle quelle.
+    const [{ code = "" } = {}] = where((path) => path === "server/workers.ts");
+    expect(code.match(/^.*timingSafeEqual.*$/gm)).toEqual(['import { timingSafeEqual } from "node:crypto";', "Object.assign(crypto.subtle, { timingSafeEqual });"]);
+  });
+
+  it("garde à part l'hôte sans Cloudflare : il entoure le Worker, sans aucun paquet, et rien n'en dépend", () => {
+    const host = where((path) => path.startsWith("server/"));
+    expect(host.length).toBeGreaterThan(0);
+    for (const file of host) {
+      for (const target of imports(file.code)) {
+        expect(target, file.path).toMatch(/^(?:node:|\.)/);
+        expect(target, file.path).not.toMatch(/\/(?:client|crypto|dashboard|cli)\//);
+      }
+    }
+    // Il écoute, et n'appelle personne : ni mesure d'usage, ni recherche de mise à jour. « health » demande au service, sur la même machine.
+    const network = host.flatMap(({ path, code }) => (code.match(/^.*"node:(?:https?|http2|net|tls|dgram|dns)\b.*$/gm) ?? []).map((line) => `${path} : ${line}`));
+    expect(network.toSorted()).toEqual([
+      'server/front.ts : import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";',
+      'server/front.ts : import { isIP } from "node:net";',
+      'server/health.ts : import { request } from "node:http";',
+      'server/serve.ts : import type { AddressInfo } from "node:net";',
+    ]);
+    for (const file of where((path) => !path.startsWith("server/"))) {
+      for (const target of imports(file.code)) expect(target, file.path).not.toMatch(/\/server\//);
+    }
   });
 
   it("n'insère jamais de HTML par chaîne de caractères", () => {
@@ -243,8 +274,8 @@ describe("frontières", () => {
 
   it("n'utilise que WebCrypto pour l'aléa et le chiffrement", () => {
     expect(using(/Math\.random\b/)).toEqual([]);
-    // Un UUID n'a que 122 bits au hasard, et se lit comme une clé entière : ici, il ne nomme qu'un fichier d'essai.
-    expect(using(/randomUUID/)).toEqual(["cli/adapters/node-files.ts"]);
+    // Un UUID n'a que 122 bits au hasard, et se lit comme une clé entière : ici, il ne nomme que des fichiers, sur leur propre machine.
+    expect(using(/randomUUID/)).toEqual(["cli/adapters/node-files.ts", "server/files.ts"]);
     // Le chiffrement ne s'écrit que là : ni ailleurs dans la page, ni par le module de Node.
     expect(using(/subtle\.(?:encrypt|decrypt|deriveKey|deriveBits|generateKey|wrapKey|unwrapKey)|node:crypto/)).toEqual([
       "cli/adapters/node-files.ts",
@@ -253,13 +284,17 @@ describe("frontières", () => {
       "crypto/hpke.ts",
       "crypto/keys.ts",
       "crypto/sealed-bytes.ts",
+      // L'empreinte d'un fichier du site, le nom d'un brouillon, et la comparaison que Cloudflare fournit.
+      "server/assets.ts",
+      "server/files.ts",
+      "server/workers.ts",
     ]);
   });
 
   it("n'emploie dans les pages et le chiffrement que React et Motion", () => {
     // Chaque paquet livré voit les secrets en clair (CONTRIBUTING.fr.md). Le HTML sans script se rend à la construction.
     const known = ["motion/react", "react", "react-dom", "react-dom/client", "react-dom/server.edge"];
-    const packages = where((path) => !/(?:^|\/)worker\/|^cli\//.test(path)).flatMap((file) => imports(file.code).filter((target) => !target.startsWith(".")).map((target) => ({ target, path: file.path })));
+    const packages = where((path) => !/(?:^|\/)worker\/|^(?:cli|server)\//.test(path)).flatMap((file) => imports(file.code).filter((target) => !target.startsWith(".")).map((target) => ({ target, path: file.path })));
     expect(packages.filter(({ target }) => !known.includes(target))).toEqual([]);
     expect(packages.filter(({ target }) => target.includes("server")).map(({ path }) => path)).toEqual(["client/plain.tsx"]);
   });
@@ -290,8 +325,14 @@ describe("frontières", () => {
     // Un bouton de partage, une police, une image : chacun donnerait au tiers le lien, ou l'adresse du visiteur.
     // Les autres pages citent des sources ; celles-ci n'ont personne à citer.
     const cites = /^(?:client\/features\/(?:compare|guides|landing|legal)|dashboard|cli|worker|project)\//;
-    // Un exemple de lien, montré à qui n'a collé que sa fin.
-    expect(using(/https?:\/\//).filter((path) => !cites.test(path))).toEqual(["client/features/open/components/LinkHelp.tsx"]);
+    expect(using(/https?:\/\//).filter((path) => !cites.test(path))).toEqual([
+      // Un exemple de lien, montré à qui n'a collé que sa fin.
+      "client/features/open/components/LinkHelp.tsx",
+      // Où répond l'hôte sans Cloudflare, dans ses journaux, et l'exemple que donne un de ses réglages.
+      "server/options.ts",
+      "server/serve.ts",
+      "server/settings.ts",
+    ]);
   });
 
   it("ne parle du site officiel, de son hébergeur ou de ses promesses que dans ses pages publiques : les autres écrans servent à tous les sites", () => {

@@ -6,9 +6,9 @@ import { SourceError } from "../../../src/dashboard/client/core/problem";
 import { HttpEraser } from "../../../src/dashboard/client/features/report/adapters/http-eraser";
 import type { Erasure } from "../../../src/dashboard/client/features/report/ports";
 import { createReportStore } from "../../../src/dashboard/client/features/report/store";
-import { findReported } from "../../../src/dashboard/client/features/report/usecases/find-reported";
 import { projectConfig } from "../../../src/project/config";
 import { newSecretId } from "../../../src/shared/protocol";
+import { findReported } from "../../../src/shared/reported";
 
 const ORIGIN = `https://${projectConfig.domain}`;
 const id = newSecretId();

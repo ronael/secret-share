@@ -5,6 +5,7 @@ dist/
 worker-configuration.d.ts
 dashboard-configuration.d.ts
 coverage/
+/data/
 *.log
 .DS_Store
 .vscode/

@@ -1,5 +1,10 @@
-import { isSecretId } from "../../../../../shared/protocol";
-import type { Reported } from "../ports";
+import { isSecretId } from "./protocol";
+
+/** Ce que désigne un lien signalé : un secret, ou la demande de quelqu'un qui en attend un. */
+export interface Reported {
+  readonly kind: "secret" | "request";
+  readonly id: string;
+}
 
 /**
  * L'identifiant dans un lien de secret (`#v1.…`), de suivi (`#s1.…`) ou de demande (`#d1.…`,

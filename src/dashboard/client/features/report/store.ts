@@ -1,7 +1,7 @@
 import { createStore, type Store } from "../../../../client/core/store";
+import { findReported, type Reported } from "../../../../shared/reported";
 import { type Problem, problemOf } from "../../core/problem";
-import type { Erasure, Reported, SecretEraser } from "./ports";
-import { findReported } from "./usecases/find-reported";
+import type { Erasure, SecretEraser } from "./ports";
 
 export type ReportPhase =
   /** On attend un lien ; `unreadable` : ce qu'on a collé n'en contient pas. */

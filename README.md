@@ -103,6 +103,8 @@ The dashboard, in `src/dashboard`, is another page and another Worker, built sep
 
 The command line tool, in `src/cli`, reuses the site's encryption, protocol and use cases as they are: create, open, follow, request, answer. It gives them adapters made for Node, a terminal, a disk and the network, which only `src/cli/main.ts` assembles. A command is one file in `src/cli/commands`. `scripts/build-cli.mjs` turns it into an npm package in `dist/cli`, and nothing else in the repository depends on it.
 
+The host without Cloudflare, in `src/server`, gives the same Worker what Cloudflare provides: its objects, its storage and the site's files, with Node, SQLite and a folder. `scripts/build-server.mjs` puts them together in `dist/server`, and nothing else in the repository depends on it.
+
 Each feature keeps its texts in `messages/en.ts` and `messages/fr.ts`, side by side. The French file is the reference: the types reject an English dictionary that lacks a text. `src/client/i18n` picks the language, writes sizes, dates and durations the local way, and remembers, on the device, the language chosen with the button.
 
 `test/node/architecture.test.ts` enforces these boundaries: a feature does not import another, only adapters talk to the network, no HTML is inserted from strings, randomness and encryption go through WebCrypto. The Content Security Policy forbids any script or style from elsewhere.

@@ -3,10 +3,11 @@
 // La sortie est déterministe : depuis le même commit, n'importe qui obtient
 // exactement les mêmes octets, et peut comparer leurs empreintes au site.
 //
-// Construit aussi le tableau de bord privé (dist/dashboard), que sert un autre Worker, et l'outil
-// en ligne de commande (dist/cli, par build-cli.mjs) : rien d'eux n'entre dans les fichiers du
-// site, ni dans leur liste d'empreintes. Une autre liste, dist/deployment.json, donne tout ce qui part
-// en ligne, tableau et en-têtes compris : la mise en ligne la recompte (scripts/fingerprints.mjs).
+// Construit aussi le tableau de bord privé (dist/dashboard), que sert un autre Worker, l'outil en
+// ligne de commande (dist/cli, par build-cli.mjs) et le service pour une machine ordinaire
+// (dist/server, par build-server.mjs) : rien d'eux n'entre dans les fichiers du site, ni dans leur
+// liste d'empreintes. Une autre liste, dist/deployment.json, donne tout ce qui part en ligne, tableau
+// et en-têtes compris : la mise en ligne la recompte (scripts/fingerprints.mjs).
 //
 // `--watch` reconstruit le site à chaque modification, pour le développement ; avec
 // `--dashboard`, le tableau de bord aussi, et sa page d'exemple (src/dashboard/client/example).
@@ -21,6 +22,7 @@ import { DASHBOARD_HEADERS } from "../src/dashboard/headers.ts";
 import { projectConfig } from "../src/project/config/index.ts";
 import { assetCacheControl, HTTPS_ONLY_HEADERS, PAGE_CACHE_CONTROL, SECURITY_HEADERS } from "../src/shared/security-headers.ts";
 import { buildCli } from "./build-cli.mjs";
+import { buildServer, withInstance } from "./build-server.mjs";
 import { commitOf } from "./commit.mjs";
 import { listFiles, SENT_LIST, sentFiles, sha256 } from "./fingerprints.mjs";
 import { say } from "./language.mjs";
@@ -55,6 +57,8 @@ const dashboard = {
   style: "src/dashboard/client/styles/dashboard.css",
   headers: DASHBOARD_HEADERS,
 };
+/** Ce que sert le service installé chez soi : les fichiers du site, moins ce qui n'est vrai que de l'officiel. Ses pages s'écrivent à son démarrage. */
+const ownSite = { out: join(dist, "server", "site"), assets: join(dist, "server", "site", "assets") };
 /** Le même, rempli de données inventées, pour en voir chaque état. En développement seulement. */
 const EXAMPLE = { page: "example.html", script: "src/dashboard/client/example/main.tsx" };
 /** La page du tableau de bord aux adresses inconnues : elle n'a pas de script. */
@@ -255,9 +259,23 @@ async function buildOnce(target) {
   return [await fingerprint(target, "app.js"), await fingerprint(target, "app.css")];
 }
 
+/** Rend la feuille de style, que le service installé chez soi sert aussi. */
 async function buildSite() {
   const [names, plain] = await Promise.all([buildOnce(site), build(plainOptions)]);
   await writePages(plain.outputFiles[0].contents, ...names);
+  return names[1];
+}
+
+/** Le service installé chez soi, et ses fichiers : le même script, qui lit dans la page de quel site il s'agit. */
+async function buildOwnSite(style) {
+  await copyFonts(ownSite);
+  await cp(join(root, "src/server/public"), ownSite.out, { recursive: true });
+  await copyFile(join(root, "public", "robots.txt"), join(ownSite.out, "robots.txt"));
+  await copyFile(join(site.assets, style.name), join(ownSite.assets, style.name));
+  await build({ ...scriptOptions(ownSite, site.script, "app"), plugins: [withInstance(root, "src/client/core/instance.ts")] });
+  const script = await fingerprint(ownSite, "app.js");
+  const template = withFonts(await readFile(join(root, site.page), "utf8"));
+  await buildServer(root, { template, script: reference("src", script), style: reference("href", style) });
 }
 
 async function buildDashboard() {
@@ -315,7 +333,7 @@ if (watch) {
   const folders = targets.map(({ out }) => relative(root, out)).join(", ");
   console.log(say(`${folders} : reconstruit à chaque modification (Ctrl+C pour arrêter)`, `${folders}: rebuilt on every change (Ctrl+C to stop)`));
 } else {
-  await Promise.all([buildSite(), buildDashboard()]);
+  const [style] = await Promise.all([buildSite(), buildDashboard()]);
   await Promise.all(targets.map(writeHeaders));
   const count = await writeManifest();
   await writeList(SENT_LIST, await sentFiles(dist));
@@ -323,4 +341,6 @@ if (watch) {
   console.log(say("dist/dashboard : le tableau de bord privé", "dist/dashboard: the private dashboard"));
   await buildCli(root);
   console.log(say("dist/cli : l'outil en ligne de commande, prêt pour npm", "dist/cli: the command line tool, ready for npm"));
+  await buildOwnSite(style);
+  console.log(say("dist/server : le service sans Cloudflare, à lancer par « pnpm start »", 'dist/server: the service without Cloudflare, started by "pnpm start"'));
 }
