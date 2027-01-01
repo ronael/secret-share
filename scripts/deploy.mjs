@@ -100,8 +100,8 @@ async function checkConfiguration() {
   if (projectConfig.domain.endsWith(".invalid")) {
     missing.push(
       say(
-        "domain dans src/project/config/index.ts et routes dans wrangler.jsonc : le domaine dédié",
-        "domain in src/project/config/index.ts and routes in wrangler.jsonc: the dedicated domain",
+        "domain dans src/project/config/instance.ts et routes dans wrangler.jsonc : le domaine dédié",
+        "domain in src/project/config/instance.ts and routes in wrangler.jsonc: the dedicated domain",
       ),
     );
   }
@@ -123,8 +123,8 @@ async function checkConfiguration() {
   if (projectConfig.creation === "public" && !/^[^@\s]+@[^@\s.]+(?:\.[^@\s.]+)+$/.test(projectConfig.contact.abuse ?? "")) {
     missing.push(
       say(
-        "contact.abuse dans src/project/config/index.ts : l'adresse où signaler un lien abusif, obligatoire quand la création est ouverte à tous",
-        "contact.abuse in src/project/config/index.ts: the address for reporting an abusive link, required when creation is open to everyone",
+        "contact dans src/project/config/instance.ts : l'adresse où signaler un lien abusif, obligatoire quand la création est ouverte à tous",
+        "contact in src/project/config/instance.ts: the address for reporting an abusive link, required when creation is open to everyone",
       ),
     );
   }

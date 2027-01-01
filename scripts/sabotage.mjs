@@ -64,6 +64,7 @@ const BUILD = [process.execPath, "scripts/build.mjs"];
 const TYPES = [
   [/^src\/(?:worker|dashboard\/worker)\//, "tsconfig.worker.json"],
   [/^src\/cli\//, "tsconfig.cli.json"],
+  [/^(?:src|test)\/server\//, "tsconfig.server.json"],
   [/^test\/worker\//, "test/tsconfig.worker.json"],
   [/^(?:test|scripts)\//, "test/tsconfig.node.json"],
   [/./, "tsconfig.client.json"],
@@ -79,10 +80,11 @@ function commands({ caughtBy, file }, text) {
   if (caughtBy === "lint") return [[bin("oxlint"), "--deny-warnings", "--report-unused-disable-directives"]];
   if (caughtBy === "types") return [[bin("tsc"), "-p", TYPES.find(([pattern]) => pattern.test(file))[1]]];
   if (caughtBy === "e2e") return [BUILD, [process.execPath, "scripts/e2e.mjs"]];
-  const runner = caughtBy.startsWith("test/worker/") ? "worker" : "node";
+  const runner = /^test\/(worker|server)\//.exec(caughtBy)?.[1] ?? "node";
   const test = [bin("vitest"), "run", "--config", `vitest.${runner}.config.ts`, "--bail", "1", caughtBy];
-  // Un test qui lit les fichiers construits doit lire ceux de la faute.
-  if (!/support\/built|dist\/|"\.\/support"/.test(text) || (builtSound && NOT_BUILT.test(file))) return [test];
+  // Un test qui lit les fichiers construits doit lire ceux de la faute. Le service sans Cloudflare contient aussi
+  // le Worker : pour ses tests, tout se reconstruit.
+  if (runner !== "server" && (!/support\/built|dist\/|"\.\/support"/.test(text) || (builtSound && NOT_BUILT.test(file)))) return [test];
   builtSound = NOT_BUILT.test(file);
   return [BUILD, test];
 }

@@ -103,6 +103,8 @@ The dashboard, in `src/dashboard`, is another page and another Worker, built sep
 
 The command line tool, in `src/cli`, reuses the site's encryption, protocol and use cases as they are: create, open, follow, request, answer. It gives them adapters made for Node, a terminal, a disk and the network, which only `src/cli/main.ts` assembles. A command is one file in `src/cli/commands`. `scripts/build-cli.mjs` turns it into an npm package in `dist/cli`, and nothing else in the repository depends on it.
 
+The host without Cloudflare, in `src/server`, gives the same Worker what Cloudflare provides: its objects, its storage and the site's files, with Node, SQLite and a folder. `scripts/build-server.mjs` puts them together in `dist/server`, and nothing else in the repository depends on it.
+
 Each feature keeps its texts in `messages/en.ts` and `messages/fr.ts`, side by side. The French file is the reference: the types reject an English dictionary that lacks a text. `src/client/i18n` picks the language, writes sizes, dates and durations the local way, and remembers, on the device, the language chosen with the button.
 
 `test/node/architecture.test.ts` enforces these boundaries: a feature does not import another, only adapters talk to the network, no HTML is inserted from strings, randomness and encryption go through WebCrypto. The Content Security Policy forbids any script or style from elsewhere.
@@ -111,11 +113,15 @@ The public pages can also be read without JavaScript: a search engine, an assist
 
 The comparison with other services, at `/compare` and `/fr/comparaison`, keeps its answers apart, in `src/project/comparison.ts`: one per service and question, in both languages, with the address where it was read. The pages repeat none of them, and a test refuses an answer without a source.
 
-Everything that defines the application (name, languages, durations, limits, encryption settings) lives in `src/project/config/index.ts`. A test checks that the domains there match those in `wrangler.jsonc` and `wrangler.dashboard.jsonc`.
+Everything that defines the application (name, languages, durations, limits, encryption settings) lives in `src/project/config`. `instance.ts` says what sets one site apart from another (its name, its address, who answers for it), `index.ts` everything else. A test checks that the domains there match those in `wrangler.jsonc` and `wrangler.dashboard.jsonc`.
 
 ## Host your own instance
 
-[docs/deploy.md](docs/deploy.md) puts your copy online, under your name and at your address, on Cloudflare's free plan to start. The deployment runs on GitHub, once you have approved it, from your phone if you like. The same page covers the dashboard, later versions, and how to get this repository's fixes.
+Your copy carries your name and your address. There are two ways to install it.
+
+On a machine of yours, with Docker and no account anywhere: one file with four settings, then one command, the same one later to update. [docs/self-hosting.md](docs/self-hosting.md) gives it, and lets you try it on your computer first.
+
+On Cloudflare, with its free plan to start: [docs/deploy.md](docs/deploy.md). The deployment runs on GitHub, once you have approved it, from your phone if you like. The same page covers the dashboard, later versions, and how to get this repository's fixes.
 
 ## Contributing
 
@@ -123,4 +129,6 @@ Issues and pull requests are welcome, in English or French. [CONTRIBUTING.md](CO
 
 ## License
 
-The code is under the MIT license, see [LICENSE](LICENSE). The third-party components shipped with the site (React, Motion, the Tabler icons, the Geist fonts) and their licenses are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+The code is under the MIT license, see [LICENSE](LICENSE): you may install it, change it and redistribute it, in a company too. The name “Read Once Secret” and its logo, the locked eye, remain those of the official site, so that nobody takes a copy for it.
+
+The third-party components shipped with the site (React, Motion, the Tabler icons, the Geist fonts) and their licenses are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

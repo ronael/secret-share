@@ -13,6 +13,7 @@ import { appMessages } from "./messages";
  * la marque fait un clin d'œil à l'arrivée ; ailleurs, seulement quand on la pointe.
  */
 export function Shell({ children, footer, page }: { children: ReactNode; footer?: ReactNode; page?: PageName | undefined }) {
+  const { repository } = projectConfig.evidence;
   const t = useMessages(appMessages);
   return (
     <div className="flex min-h-dvh flex-col">
@@ -20,8 +21,9 @@ export function Shell({ children, footer, page }: { children: ReactNode; footer?
         <BrandLink greet={page === "home"} />
         <div className="-mr-1.5 flex items-center gap-1">
           <LanguageSwitch page={page} />
-          {projectConfig.sourceUrl === null ? null : (
-            <ButtonLink href={projectConfig.sourceUrl} {...NEW_TAB} variant="ghost" size="sm" icon="github" aria-label={t.source} className="max-sm:gap-0 max-sm:px-2">
+          {/* En tête de page, le code se lit comme une preuve : seulement celui du dépôt d'où part ce site. */}
+          {repository === null ? null : (
+            <ButtonLink href={repository} {...NEW_TAB} variant="ghost" size="sm" icon="github" aria-label={t.source} className="max-sm:gap-0 max-sm:px-2">
               {/* Sur un téléphone, l'icône seule : la marque et la langue gardent leur place. */}
               <span className="max-sm:hidden">{t.source}</span>
             </ButtonLink>

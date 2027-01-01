@@ -25,9 +25,9 @@ afterEach(() => {
 describe("valeurs de l'instance d'origine", () => {
   // Les marques, sans ce qui les cache à un remplacement dans tout le dépôt.
   const values = MARKS.map((mark) => mark.replace(/[[\]\\]/g, ""));
-  const [repository = "", name, domain, account, support = "", sponsor] = values;
+  const [repository = "", name, logo, domain, account, support = "", sponsor] = values;
   const files = {
-    "src/project/config/index.ts": `display: ${name}\n  // ${domain}\n   * ${domain}\ndomain: "coffre.example"\nabuse: "abuse@${domain}"\nsupportUrl: "https://${support}"`,
+    "src/project/config/instance.ts": `name: ${name}\n  // ${domain}\n   * ${domain}\ndomain: "coffre.example"\ncontact: "abuse@${domain}"\n${logo}\nsupportUrl: "https://${support}"`,
     "wrangler.jsonc": `"account_id": "${account}"`,
     ".github/FUNDING.yml": `# ${sponsor}\n${sponsor}`,
     ".github/ISSUE_TEMPLATE/config.yml": `# ${repository}\nurl: https://github.com/${repository}/security/advisories/new`,
@@ -38,9 +38,10 @@ describe("valeurs de l'instance d'origine", () => {
     ".github/FUNDING.yml:2",
     ".github/ISSUE_TEMPLATE/config.yml:2",
     ...(isPublished("compare") ? ["src/project/comparison.ts:1"] : []),
-    "src/project/config/index.ts:1",
-    "src/project/config/index.ts:5",
-    "src/project/config/index.ts:6",
+    "src/project/config/instance.ts:1",
+    "src/project/config/instance.ts:5",
+    "src/project/config/instance.ts:6",
+    "src/project/config/instance.ts:7",
     "wrangler.jsonc:1",
   ];
 
@@ -80,7 +81,8 @@ describe("valeurs de l'instance d'origine", () => {
     const { account_id: used } = await readWranglerConfig(SITE_FILE);
     // La page de soutien peut quitter les réglages : sa marque reste, pour les copies faites avant.
     const page = projectConfig.supportUrl?.replace("https://", "") ?? support;
-    expect(values).toEqual([repository, JSON.stringify(projectConfig.name.display), projectConfig.domain, used, page, page.replace("buymeacoffee.com/", "buy_me_a_coffee: ")]);
+    const sponsored = page.replace("buymeacoffee.com/", "buy_me_a_coffee: ");
+    expect(values).toEqual([repository, JSON.stringify(projectConfig.name.display), `logo: "${projectConfig.logo}"`, projectConfig.domain, used, page, sponsored]);
   });
 });
 

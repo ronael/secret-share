@@ -26,7 +26,7 @@ The site runs at <http://localhost:8787> and rebuilds on every change.
 
 ## What is checked
 
-`pnpm check` must pass before any proposal: it runs the types, the linter (oxlint, with SonarQube's JavaScript rules, security included), the Node tests, the Worker tests in Cloudflare's runtime and the build, like the CI. The CI also runs `pnpm e2e`, which plays a secret's journey in Google Chrome: run it if you touch the interface. Every bug fixed comes with the test that would have caught it. A lint exception fits on one line, names its rule and says why after two dashes.
+`pnpm check` must pass before any proposal: it runs the types, the linter (oxlint, with SonarQube's JavaScript rules, security included), the Node tests, the Worker tests in Cloudflare's runtime and the build, like the CI. The CI also runs `pnpm e2e`, which plays a secret's journey in Google Chrome: run it if you touch the interface. Every bug fixed comes with the test that would have caught it. The Worker tests run a second time on Node alone, because the service can also be installed without Cloudflare: if `src/worker` uses one more Cloudflare function, provide it in `src/server` too. A lint exception fits on one line, names its rule and says why after two dashes.
 
 [THREAT-MODEL.md](THREAT-MODEL.md), in French, numbers what the service promises: a secret is given to one page only, a key never goes to the server, five wrong passphrases destroy the secret… Each promise names the code that keeps it, and `test/sabotages/` holds at least one fault that breaks it, written the way someone would justify it. `pnpm sabotage` introduces these faults one by one in a copy of the repository, and checks that a control refuses them all. The CI does it too. If you touch a promise, run the list of its part:
 
@@ -56,7 +56,7 @@ The link format (`v1`) does not change in place: a link already sent must open u
 
 The Content Security Policy forbids HTML inserted from strings and inline styles: no `dangerouslySetInnerHTML`, no `setAttribute("style", …)`. React `style` properties remain possible, except in a page that can be read without JavaScript: there, they would end up in the HTML.
 
-Everything that defines the application (name, languages, durations, limits, settings) comes from `src/project/config/index.ts`, never from a value written out elsewhere.
+Everything that defines the application (name, languages, durations, limits, settings) comes from `projectConfig`, in `src/project/config/index.ts`, never from a value written out elsewhere. What is true of one site only (its name, its domain, who answers for it) sits beside it, in `instance.ts`. Others run the same code: a text about ours, its host or its checks only shows if the configuration says it is true.
 
 Code comments and test names are in French for now. The scripts speak the system's language: each message goes through `say(fr, en)` from `scripts/language.mjs`, in both languages.
 

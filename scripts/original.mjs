@@ -7,14 +7,16 @@ import { deployConfig, isPublished } from "../src/project/config/index.ts";
 import { capture, DASHBOARD_FILE, root, SITE_FILE } from "./cloudflare.mjs";
 
 /**
- * Le dépôt, le nom, le domaine, le compte Cloudflare et la page de soutien de l'instance d'origine,
- * tels que git les cherche. Les crochets n'y changent rien : ils évitent qu'un remplacement dans tout
- * le dépôt change aussi cette liste.
+ * Le dépôt, le nom, le logo, le domaine, le compte Cloudflare et la page de soutien de l'instance
+ * d'origine, tels que git les cherche. Le nom et le logo disent à un visiteur qu'il est sur le site
+ * officiel : aucun autre ne les porte. Les crochets ne changent rien à la recherche : ils évitent
+ * qu'un remplacement dans tout le dépôt change aussi cette liste.
  */
 const REPOSITORY = "[r]onael/secret-share";
 export const MARKS = [
   REPOSITORY,
   '"[R]ead Once Secret"',
+  'logo: "[e]ye"',
   "[r]eadoncesecret\\.com",
   "[9]c3767f30db3e7da9021e3975ff07b2e",
   "buymeacoffee\\.com/[r]onael",

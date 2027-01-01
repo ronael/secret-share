@@ -1,4 +1,5 @@
-import type { Erasure, Reported } from "../ports";
+import type { Reported } from "../../../../../shared/reported";
+import type { Erasure } from "../ports";
 
 /** Effacer un lien qu'on a signalé. */
 export function reportFr() {

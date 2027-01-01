@@ -1,7 +1,8 @@
 // L'outil en ligne de commande et le site se comprennent, dans les deux sens : ce que l'un envoie,
 // l'autre l'ouvre, texte ou fichier, avec ou sans phrase de passe. L'outil est celui que npm
 // recevrait (dist/cli), le site tourne dans Chrome, le Worker sur ce poste. Entre l'outil et lui,
-// un relais coupe la connexion quand on le lui demande. Lancé par `pnpm e2e`, après e2e.mjs.
+// un relais coupe la connexion quand on le lui demande. Lancé par `pnpm e2e`, après e2e.mjs ; avec
+// self-hosted.mjs, sur un site installé chez quelqu'un, sans Cloudflare (src/server).
 import { spawn } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
@@ -15,7 +16,8 @@ import { chromium } from "playwright-core";
 import { cliConfig, projectConfig } from "../src/project/config/index.ts";
 import { say } from "./language.mjs";
 import { creationPage, sendSecret, stage, visitor } from "./live-check.mjs";
-import { LOCAL, registry, startWorker } from "./local-worker.mjs";
+import { startService } from "./local-service.mjs";
+import { registry } from "./local-worker.mjs";
 
 const TOOL = fileURLToPath(new URL(`../dist/cli/${cliConfig.command}.mjs`, import.meta.url));
 
@@ -283,7 +285,7 @@ async function resumed({ browser, origin }) {
   await toolEnds(EXIT.used, ["open", privateLink]);
 }
 
-const service = await startWorker("wrangler.jsonc", { ...LOCAL, DEV_SKIP_ACCESS: "1" });
+const service = await startService();
 const folder = await mkdtemp(join(tmpdir(), "outil-"));
 const { origin } = await service.url;
 const relay = await startRelay(origin);

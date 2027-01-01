@@ -1,11 +1,5 @@
 import type { GoneReason, RequestGoneReason } from "../../../../shared/protocol";
 
-/** Ce que désigne un lien signalé : un secret, ou la demande de quelqu'un qui en attend un. */
-export interface Reported {
-  readonly kind: "secret" | "request";
-  readonly id: string;
-}
-
 /** Ce qu'il en est advenu. */
 export interface Erasure {
   /** Effacé à l'instant, sans avoir été ouvert. */

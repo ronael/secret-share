@@ -28,15 +28,19 @@ describe("aperçu du lien", () => {
       "og:title": page === "home" ? name.display : title,
       "og:description": description,
       "og:url": `https://${domain}${path}`,
-      "og:image": `https://${domain}${preview.image[locale]}`,
-      "og:image:width": "1200",
-      "og:image:height": "630",
-      "og:image:alt": `${name.display}. ${preview.headline[locale].join(" ")}`,
-      "twitter:card": "summary_large_image",
+      ...(preview.image === null
+        ? { "twitter:card": "summary" }
+        : {
+            "og:image": `https://${domain}${preview.image[locale]}`,
+            "og:image:width": "1200",
+            "og:image:height": "630",
+            "og:image:alt": `${name.display}. ${preview.headline[locale].join(" ")}`,
+            "twitter:card": "summary_large_image",
+          }),
     });
   });
 
-  it.each(Object.values(preview.image))("sert %s en 1200 × 630, assez légère pour les messageries", (path) => {
+  it.each(Object.values(preview.image ?? {}))("sert %s en 1200 × 630, assez légère pour les messageries", (path) => {
     const image = built(`client${path}`);
     expect(image.subarray(1, 4).toString("latin1")).toBe("PNG");
     // En-tête IHDR : largeur puis hauteur, sur quatre octets chacune.

@@ -1,12 +1,19 @@
 /**
  * Tout ce qui définit l'application, en un seul endroit typé.
  * Rien de ce qui suit ne s'écrit en dur ailleurs : on importe `projectConfig`.
- * Le domaine figure aussi dans wrangler.jsonc ; test/node/config.test.ts vérifie
- * que les deux concordent.
+ * Ce qui distingue ce site d'un autre qui fait tourner le même code (son nom, son domaine, qui en
+ * répond) est à côté, dans instance.ts. Le domaine figure aussi dans wrangler.jsonc ;
+ * test/node/config.test.ts vérifie que les deux concordent.
  */
+import { instance } from "./instance.ts";
 
 const KIB = 1024;
 const HOUR = 3600;
+
+/** Ce que chaque page peut dire de son prix, dans sa phrase de résumé. */
+const PRICE = instance.free ? { fr: "Gratuit, sans compte", en: "Free, no account" } : { fr: "Sans compte", en: "No account" };
+/** Qui répond du site, et où il est quand un hébergeur en a la charge : ce que nomment les mentions légales. */
+const LEGAL = instance.host === null ? { fr: "Qui tient ce site", en: "Who runs this site" } : { fr: "Qui édite et héberge le service", en: "Who publishes and hosts the service" };
 
 export const projectConfig = {
   /** Identifiant technique : nom du Worker et du dépôt. */
@@ -14,8 +21,9 @@ export const projectConfig = {
 
   /** Nom affiché, le même dans toutes les langues. */
   name: {
-    display: "Read Once Secret",
+    display: instance.name,
   },
+  logo: instance.logo,
   /**
    * Langues du site. La page prend la première que préfère le navigateur, sinon
    * `fallbackLocale` ; un bouton en haut de page passe à l'autre, et le choix est retenu.
@@ -37,12 +45,12 @@ export const projectConfig = {
       fr: {
         path: "/fr",
         title: "Envoyer un mot de passe de façon sécurisée",
-        description: "Collez un mot de passe ou déposez un fichier, puis envoyez le lien. Il s'ouvre une seule fois, puis le contenu est effacé. Gratuit, sans compte, chiffré de bout en bout.",
+        description: `Collez un mot de passe ou déposez un fichier, puis envoyez le lien. Il s'ouvre une seule fois, puis le contenu est effacé. ${PRICE.fr}, chiffré de bout en bout.`,
       },
       en: {
         path: "/",
         title: "Send a password with a secure one-time link",
-        description: "Paste a password or drop a file, then send the link. It opens once, then the content is erased. Free, no account, end-to-end encrypted.",
+        description: `Paste a password or drop a file, then send the link. It opens once, then the content is erased. ${PRICE.en}, end-to-end encrypted.`,
       },
     },
     /** Demander un secret : obtenir un lien par lequel quelqu'un d'autre en envoie un. Seulement si la création est ouverte à tous (`isPublished`). */
@@ -50,12 +58,12 @@ export const projectConfig = {
       fr: {
         path: "/fr/demande",
         title: "Demander un mot de passe à un client",
-        description: "Envoyez un lien à votre client. Il y écrit son mot de passe ou y dépose un fichier, et nous ne pouvons rien lire. Gratuit, sans compte.",
+        description: `Envoyez un lien à votre client. Il y écrit son mot de passe ou y dépose un fichier, et nous ne pouvons rien lire. ${PRICE.fr}.`,
       },
       en: {
         path: "/request",
         title: "Ask a client for a password securely",
-        description: "Send your client a link. They type the password or drop a file there, and we can't read any of it. Free, no account needed.",
+        description: `Send your client a link. They type the password or drop a file there, and we can't read any of it. ${PRICE.en} needed.`,
       },
     },
     /** Les mêmes questions posées à d'autres services. Publiée ou non : voir `comparison`. */
@@ -71,20 +79,20 @@ export const projectConfig = {
         description: "Who can read what you send? We compared our service with Password Pusher, 1time.io, Bitwarden Send and others, with the source of every answer.",
       },
     },
-    /** L'éditeur, un particulier, n'y est pas nommé : voir `legal`. */
+    /** Qui répond du site : voir `legal`. */
     legal: {
       fr: {
         path: "/fr/mentions-legales",
         title: "Mentions légales",
-        description: "Qui édite et héberge le service, ce qui y est interdit, comment signaler un lien, et ce qui est gardé.",
+        description: `${LEGAL.fr}, ce qui y est interdit, comment signaler un lien, et ce qui est gardé.`,
       },
       en: {
         path: "/legal",
         title: "Legal notice",
-        description: "Who publishes and hosts the service, what it forbids, how to report a link, and what it keeps.",
+        description: `${LEGAL.en}, what it forbids, how to report a link, and what it keeps.`,
       },
     },
-    /** Ce que devient un mot de passe envoyé par une messagerie, et que faire à la place. */
+    /** Ce que devient un mot de passe envoyé par une messagerie, et que faire à la place. Publiée ou non : voir `guides`. */
     sentPassword: {
       fr: {
         path: "/fr/mot-de-passe-par-mail",
@@ -97,7 +105,7 @@ export const projectConfig = {
         description: "Not really. Here's how long Gmail, Outlook, WhatsApp, Slack and Teams keep it, how to delete it, and how to send it another way.",
       },
     },
-    /** Comment vérifier soi-même un site de liens à usage unique, celui-ci compris, et ce qu'on ne peut pas vérifier. */
+    /** Comment vérifier soi-même un site de liens à usage unique, celui-ci compris, et ce qu'on ne peut pas vérifier. Publiée ou non : voir `guides`. */
     trust: {
       fr: {
         path: "/fr/confiance",
@@ -118,37 +126,25 @@ export const projectConfig = {
    * l'aperçu montre toujours la page d'accueil.
    */
   preview: {
-    /** Une image de 1200 × 630 par langue, servie à la racine. « pnpm preview-image » les redessine. */
-    image: { fr: "/og-fr.png", en: "/og.png" },
+    image: instance.previewImage,
     /** Son titre : celui de l'accueil. */
     headline: {
       fr: ["Envoyez un mot de passe", "sans le laisser traîner."],
       en: ["Send a password", "as a link that opens once."],
     } as Record<"fr" | "en", readonly [string, string]>,
-    /**
-     * Les moteurs de recherche peuvent-ils garder la page ? Oui : le service est lancé. À
-     * `false`, la page leur demande de l'ignorer. robots.txt les laisse la lire dans les deux
-     * cas, sans quoi ils ne verraient pas cette consigne, ni Slack ou LinkedIn l'aperçu.
-     */
-    indexed: true as boolean,
+    indexed: instance.indexed,
   },
 
-  /** Domaine dédié. Reste en `.invalid` tant qu'il n'est pas acheté : le déploiement le refuse. */
-  domain: "readoncesecret.com",
-
-  /** Adresse publique du code source, affichée sur la page une fois le dépôt publié. */
-  sourceUrl: "https://github.com/ronael/secret-share" as string | null,
-
-  /**
-   * La page où offrir un café à qui tient le service. Le lien est au pied de l'accueil et des pages à lire,
-   * jamais sur l'écran d'un lien : qui ouvre un secret, ou répond à une demande, croirait devoir payer. `null`
-   * le retire du site. Si cette page ferme un jour, un autre pourrait en reprendre le nom : remettre `null`, et
-   * retirer aussi son adresse des README et de `.github/FUNDING.yml`.
-   */
-  supportUrl: "https://buymeacoffee.com/ronael" as string | null,
+  domain: instance.domain,
+  sourceUrl: instance.sourceUrl,
+  supportUrl: instance.supportUrl,
+  checked: instance.checked,
+  free: instance.free,
 
   /** Ce que les pages donnent à vérifier dans ce dépôt ; un test s'assure que chaque fichier existe. */
   evidence: {
+    /** Le dépôt d'où part ce site, où chacun peut lire ses contrôles ; `null` s'il n'est pas public, ou ne sait rien de ce site. */
+    repository: instance.checked ? instance.sourceUrl : null,
     /** Le test où plusieurs visiteurs ouvrent le même lien au même instant. */
     singleReadTest: "test/worker/single-read.test.ts",
     /** Le contrôle quotidien du site en ligne : GitHub montre à tous chacun de ses passages. */
@@ -157,13 +153,9 @@ export const projectConfig = {
     visitCheck: { fr: "docs/security.fr.md#vérifier-sa-visite", en: "docs/security.md#check-your-own-visit" },
   },
 
-  /**
-   * Adresse où signaler un lien abusif, affichée en bas de chaque page. Tant qu'elle
-   * manque, le déploiement refuse la création ouverte à tous : personne, pas même
-   * vous, ne peut lire ce qui est déposé, et seul un signalement permet d'agir.
-   */
   contact: {
-    abuse: "abuse@readoncesecret.com" as string | null,
+    /** Où signaler un lien abusif. */
+    abuse: instance.contact,
     /**
      * Fin de validité de /.well-known/security.txt, où un chercheur cherche d'abord comment
      * signaler une faille (RFC 9116 : moins d'un an). Fixe, pour que la construction reste la
@@ -172,20 +164,10 @@ export const projectConfig = {
     securityTxtExpires: "2027-12-01T00:00:00.000Z",
   },
 
-  /**
-   * Qui peut créer un secret. « public » : tout le monde, depuis la page d'accueil,
-   * dans la limite de `limits.creationsPerMinute` par adresse IP. « private » :
-   * seulement les personnes admises par Cloudflare Access sur /new ; la page
-   * d'accueil propose alors l'essai local et le code source.
-   */
-  creation: "public" as "private" | "public",
-
-  /**
-   * Publier la comparaison avec d'autres services (src/project/comparison.ts) : la page
-   * `pages.compare`, et le tableau court de l'accueil. Elle parle de readoncesecret.com : une autre
-   * instance la retire en écrivant `false`. Une création réservée la retire aussi (`isPublished`).
-   */
-  comparison: true as boolean,
+  /** Qui peut créer un secret, et les pages que cette instance publie : voir `isPublished`. */
+  creation: instance.creation,
+  comparison: instance.comparison,
+  guides: instance.guides,
 
   /** Où s'ouvre tout lien de secret, et où l'on crée si la création est réservée. Les autres adresses sont dans `pages`. */
   paths: {
@@ -193,21 +175,11 @@ export const projectConfig = {
     create: "/new",
   },
 
-  /**
-   * Mentions légales (`pages.legal`). L'éditeur, un particulier, garde l'anonymat que la loi
-   * pour la confiance dans l'économie numérique permet à qui édite à titre non professionnel :
-   * il a donné son identité à l'hébergeur, et la page ne publie que celle de l'hébergeur.
-   */
+  /** Mentions légales (`pages.legal`) : qui répond du site, et qui l'héberge. */
   legal: {
-    /** L'hébergeur, tel que le nomme son contrat en libre-service (cloudflare.com/terms, § 20). */
-    host: {
-      name: "Cloudflare, Inc.",
-      street: "101 Townsend St.",
-      city: "San Francisco, CA 94107",
-      /** Le numéro que Cloudflare publie pour les États-Unis (cloudflare.com/overview). */
-      phone: "+1 888 993 5273",
-      privacyPolicy: "https://www.cloudflare.com/privacypolicy/",
-    },
+    operator: instance.operator,
+    url: instance.legalUrl,
+    host: instance.host,
   },
 
   ttl: {
@@ -230,17 +202,8 @@ export const projectConfig = {
      * Le compteur est réglé dans wrangler.jsonc ; test/node/config.test.ts vérifie l'accord.
      */
     creationsPerMinute: 10,
-    /**
-     * Plafond de tout le service, par jour UTC : secrets et demandes de secret créés, et
-     * volume chiffré des fichiers. Un abus réparti sur beaucoup d'adresses IP bute dessus,
-     * et la facture reste bornée : jamais plus de neuf journées de dépôts à la fois. Le
-     * nombre de créations tient dans l'offre gratuite de Cloudflare, ce que vérifie
-     * test/node/config.test.ts.
-     */
-    daily: {
-      creations: 3_000,
-      bytes: 20 * 1000 * 1000 * 1000,
-    },
+    /** Plafond de tout le service, par jour UTC : voir instance.ts. */
+    daily: instance.daily,
     /**
      * Ce qu'un morceau de fichier compte au moins dans ce volume, si petit soit-il. Il coûte les
      * mêmes écritures qu'un gros, et l'offre gratuite les limite : sans ce plancher, un script qui
@@ -265,10 +228,10 @@ export const projectConfig = {
      * Requêtes du jour, comptées à peu près. L'offre gratuite de Cloudflare en permet autant au Worker
      * et autant aux Durable Objects, puis plus rien ne répond jusqu'à minuit UTC, pas même l'ouverture
      * d'un secret. Quand elles s'accumulent, les règles qui suivent se durcissent d'elles-mêmes, puis se
-     * relâchent. Avec l'offre payante, relevez `perDay` : le reste suit.
+     * relâchent.
      */
     calls: {
-      perDay: 100_000,
+      perDay: instance.callsPerDay,
       /**
        * Écritures que prend au plus ce compte en un jour. Une requête sur 250, tirée au sort, se signale au
        * compteur du jour, et y compte pour les 250 : les écrire une à une épuiserait les écritures du jour.
@@ -407,9 +370,18 @@ export function pageTitle(page: PageName, locale: PublicPage["locale"]): string 
  * demande, et la comparaison dirait à tort qu'on envoie d'ici sans compte.
  */
 export function isPublished(name: PageName): boolean {
-  const { creation, comparison } = projectConfig;
-  if (name === "compare") return comparison && creation === "public";
-  return name !== "request" || creation === "public";
+  const { creation, comparison, guides } = projectConfig;
+  switch (name) {
+    case "request":
+      return creation === "public";
+    case "compare":
+      return comparison && creation === "public";
+    case "sentPassword":
+    case "trust":
+      return guides;
+    default:
+      return true;
+  }
 }
 
 /** Les pages publiques à plat, une par adresse. Le typage refuse une page à qui il manque une langue. */

@@ -1,0 +1,12 @@
+# Seul ce qui suit un « ! » entre dans la construction de l'image (Dockerfile) : ni vos réglages, ni les données
+# d'un service lancé ici, ni l'historique.
+*
+!public
+!scripts
+!src
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!r2-lifecycle.json
+!LICENSE
+!THIRD_PARTY_NOTICES.md

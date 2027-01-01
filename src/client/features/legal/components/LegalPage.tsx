@@ -7,6 +7,8 @@ import { TEXT_LINK } from "../../../design-system/text-link";
 import { useMessages } from "../../../i18n/context";
 import { legalMessages } from "../messages";
 
+const CARD_TEXT = "mt-2 text-[0.9375rem] text-muted-foreground [text-wrap:pretty]";
+
 function Card({ id, label, children }: { id: string; label: string; children: ReactNode }) {
   return (
     <section aria-labelledby={id} className="rounded-[22px] bg-card p-6 shadow-card">
@@ -31,24 +33,25 @@ function Section({ id, title, children }: { id: string; title: string; children:
 
 /**
  * Qui répond du site, ce qu'il interdit, comment signaler un lien, et ce qu'il garde : ce
- * que la loi demande à un hébergeur de dire, dans les mots de tout le monde. L'éditeur, un
- * particulier, n'est pas nommé (projectConfig.legal).
+ * que la loi demande à un hébergeur de dire, dans les mots de tout le monde. Sur le site
+ * officiel, l'éditeur est un particulier, qui n'est pas nommé (projectConfig.legal).
  */
 export function LegalPage() {
   const t = useMessages(legalMessages);
-  const { contact, legal } = projectConfig;
+  const { contact, legal, sourceUrl } = projectConfig;
   const { host } = legal;
   const email =
     contact.abuse === null ? null : (
-      <a href={`mailto:${contact.abuse}`} className={`${TEXT_LINK} whitespace-nowrap`}>
+      <a href={`mailto:${contact.abuse}`} className={`${TEXT_LINK} [overflow-wrap:anywhere]`}>
         {contact.abuse}
       </a>
     );
-  const policy = (
-    <a href={host.privacyPolicy} {...NEW_TAB} className={TEXT_LINK}>
-      {t.data.policy}
-    </a>
-  );
+  const policy =
+    host === null ? null : (
+      <a href={host.privacyPolicy} {...NEW_TAB} className={TEXT_LINK}>
+        {t.data.policy}
+      </a>
+    );
 
   return (
     <div className="gutter mx-auto w-full max-w-[42rem] pt-8 pb-24 sm:pt-[clamp(1.5rem,9svh,5rem)]">
@@ -56,8 +59,8 @@ export function LegalPage() {
 
       <div className="mt-10 grid gap-4 sm:grid-cols-2">
         <Card id="editeur" label={t.publisher.label}>
-          <p className="mt-2 font-medium text-foreground">{t.publisher.name}</p>
-          <p className="mt-2 text-[0.9375rem] text-muted-foreground [text-wrap:pretty]">{t.publisher.body}</p>
+          <p className="mt-2 font-medium text-foreground [overflow-wrap:anywhere]">{t.publisher.name}</p>
+          {t.publisher.body === null ? null : <p className={CARD_TEXT}>{t.publisher.body}</p>}
           {email === null ? null : (
             <p className="mt-4 text-[0.9375rem] text-muted-foreground">
               {t.publisher.contact}
@@ -65,17 +68,39 @@ export function LegalPage() {
               {email}
             </p>
           )}
+          {legal.url === null ? null : (
+            <p className="mt-4 text-[0.9375rem]">
+              <a href={legal.url} {...NEW_TAB} className={TEXT_LINK}>
+                {t.publisher.own}
+              </a>
+            </p>
+          )}
         </Card>
-        <Card id="hebergeur" label={t.host.label}>
-          <address className="mt-2 not-italic text-muted-foreground">
-            <span className="block font-medium text-foreground">{host.name}</span>
-            <span className="mt-2 block text-[0.9375rem]">{host.street}</span>
-            <span className="block text-[0.9375rem]">{host.city}</span>
-            <span className="block text-[0.9375rem]">{t.host.country}</span>
-            <span className="mt-2 block text-[0.9375rem] whitespace-nowrap">{host.phone}</span>
-          </address>
-          <p className="mt-4 text-[0.9375rem] text-muted-foreground [text-wrap:pretty]">{t.host.storage}</p>
-        </Card>
+        {t.software === null ? null : (
+          <Card id="logiciel" label={t.software.label}>
+            <p className="mt-2 font-medium text-foreground">{t.software.name}</p>
+            <p className={CARD_TEXT}>{t.software.body}</p>
+            {sourceUrl === null ? null : (
+              <p className="mt-4 text-[0.9375rem]">
+                <a href={sourceUrl} {...NEW_TAB} className={TEXT_LINK}>
+                  {t.software.source}
+                </a>
+              </p>
+            )}
+          </Card>
+        )}
+        {host === null || t.host === null ? null : (
+          <Card id="hebergeur" label={t.host.label}>
+            <address className="mt-2 not-italic text-muted-foreground">
+              <span className="block font-medium text-foreground">{host.name}</span>
+              <span className="mt-2 block text-[0.9375rem]">{host.street}</span>
+              <span className="block text-[0.9375rem]">{host.city}</span>
+              <span className="block text-[0.9375rem]">{t.host.country}</span>
+              <span className="mt-2 block text-[0.9375rem] whitespace-nowrap">{host.phone}</span>
+            </address>
+            <p className="mt-4 text-[0.9375rem] text-muted-foreground [text-wrap:pretty]">{t.host.storage}</p>
+          </Card>
+        )}
       </div>
 
       <Section id="interdit" title={t.rules.title}>
@@ -118,7 +143,7 @@ export function LegalPage() {
         <p>{t.warranty.body}</p>
       </Section>
 
-      <p className="mt-16 text-sm text-muted-foreground">{t.updated}</p>
+      {t.updated === null ? null : <p className="mt-16 text-sm text-muted-foreground">{t.updated}</p>}
     </div>
   );
 }

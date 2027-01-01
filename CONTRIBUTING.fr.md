@@ -26,7 +26,7 @@ Le site tourne sur <http://localhost:8787> et se reconstruit à chaque modificat
 
 ## Ce qui est vérifié
 
-`pnpm check` doit passer avant toute proposition : il lance les types, le linter (oxlint, avec les règles de SonarQube pour JavaScript, sécurité comprise), les tests sous Node, les tests du Worker dans le runtime de Cloudflare et la construction, comme la CI. La CI lance aussi `pnpm e2e`, qui joue le parcours d'un secret dans Google Chrome : lancez-le si vous touchez à l'interface. Chaque bug corrigé arrive avec le test qui l'aurait attrapé. Une exception au linter tient sur une ligne, nomme sa règle et dit pourquoi après deux tirets.
+`pnpm check` doit passer avant toute proposition : il lance les types, le linter (oxlint, avec les règles de SonarQube pour JavaScript, sécurité comprise), les tests sous Node, les tests du Worker dans le runtime de Cloudflare et la construction, comme la CI. La CI lance aussi `pnpm e2e`, qui joue le parcours d'un secret dans Google Chrome : lancez-le si vous touchez à l'interface. Chaque bug corrigé arrive avec le test qui l'aurait attrapé. Les tests du Worker passent une seconde fois sur Node seul, parce que le service s'installe aussi sans Cloudflare : si `src/worker` emploie une fonction de Cloudflare de plus, donnez-la aussi dans `src/server`. Une exception au linter tient sur une ligne, nomme sa règle et dit pourquoi après deux tirets.
 
 [THREAT-MODEL.md](THREAT-MODEL.md) numérote ce que le service promet : un secret ne se donne qu'à une page, une clé ne part jamais au serveur, cinq phrases de passe fausses détruisent le secret… Chaque promesse nomme le code qui la tient, et `test/sabotages/` contient au moins une faute qui la casse, écrite comme quelqu'un la justifierait. `pnpm sabotage` introduit ces fautes une à une dans une copie du dépôt, et vérifie qu'un contrôle les refuse toutes. La CI le fait aussi. Si vous touchez à une promesse, lancez la liste de sa partie :
 
@@ -56,7 +56,7 @@ Le format du lien (`v1`) ne change pas en place : un lien déjà envoyé doit p
 
 La politique de sécurité du contenu (CSP) interdit le HTML inséré par chaîne et les styles en ligne : pas de `dangerouslySetInnerHTML`, pas de `setAttribute("style", …)`. Les propriétés `style` de React restent possibles, sauf dans une page qui se lit sans JavaScript : là, elles finiraient dans le HTML.
 
-Tout ce qui définit l'application (nom, langues, durées, limites, réglages) vient de `src/project/config/index.ts`, jamais d'une valeur écrite en dur ailleurs.
+Tout ce qui définit l'application (nom, langues, durées, limites, réglages) vient de `projectConfig`, dans `src/project/config/index.ts`, jamais d'une valeur écrite en dur ailleurs. Ce qui n'est vrai que d'un site (son nom, son domaine, qui en répond) est à côté, dans `instance.ts`. Le même code sert à d'autres : un texte qui parle du nôtre, de son hébergeur ou de ses contrôles ne s'affiche que si la configuration dit qu'il est vrai.
 
 Les commentaires du code et les noms des tests sont en français pour l'instant. Les scripts parlent la langue du système : chaque message passe par `say(fr, en)` de `scripts/language.mjs`, dans les deux langues.
 

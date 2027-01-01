@@ -10,6 +10,7 @@ Chaque promesse (I…, G…) nomme le code qui la tient, et `test/sabotages/` co
 Read Once Secret transmet un mot de passe, un texte ou des fichiers par un lien qui ne s'ouvre qu'une fois, et permet d'en demander un à quelqu'un. Le navigateur, ou l'outil en ligne de commande `readonce`, chiffre ; le serveur ne garde que du chiffré, qu'il efface après lecture ou à l'échéance.
 Un Worker Cloudflare exposé à tout Internet, sans compte ; un Durable Object SQLite par secret ; les contenus dans R2, dans l'Union européenne ; une page React sans aucun tiers ; un tableau de bord privé, dans un Worker à part, derrière une passkey.
 Une seule personne tient le service. Le code est public, et des agents y travaillent.
+D'autres l'installent chez eux, sous leur nom : le même Worker, sur Node, SQLite et un dossier, derrière leur proxy HTTPS, sans tableau de bord.
 Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/example/`.
 
 ## Principals
@@ -23,6 +24,7 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
 - P7 Un contributeur ou un agent : Controls: le changement qu'il propose, et les textes qu'il lit en chemin. Trusted for: proposer, jamais fusionner ni mettre en ligne.
 - P8 Le propriétaire : Controls: les comptes GitHub, Cloudflare et npm. Trusted for: fusionner, approuver une mise en ligne, publier l'outil, changer un réglage.
 - P9 Un autre compte de l'ordinateur où tourne l'outil : Controls: ses fichiers, ses tubes, ce qu'il pose dans un dossier partagé. Trusted for: rien.
+- P10 Qui installe une copie : Controls: sa machine, ses réglages, son proxy, les pages qu'il sert. Trusted for: la même chose que P5, auprès de ses propres visiteurs ; jamais pour parler au nom du site officiel.
 
 ## Assets
 
@@ -33,6 +35,7 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
 - A5 Le jeton Cloudflare, l'approbation d'une mise en ligne et le compte npm : de quoi remplacer A4.
 - A6 La passkey du tableau de bord : les totaux, et l'effacement d'un secret dont on a déjà le lien.
 - A7 Les quotas de l'offre Cloudflare : une fois épuisés, plus rien ne s'ouvre jusqu'au lendemain.
+- A8 Le nom et le logo du site officiel : la confiance qu'on lui fait.
 
 ## Wanted
 
@@ -44,6 +47,7 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
 - W6 Mettre un code en ligne ou publier une version de l'outil sans l'accord du propriétaire, ou changer le site sans que le contrôle quotidien voie l'écart. Where: S7. Why: ce code voit tout.
 - W7 Entrer dans le tableau de bord, ou en tirer autre chose que des totaux. Where: S5. Why: il ne doit rien savoir des secrets.
 - W8 Apprendre d'un secret ou d'une personne plus que ce qu'annonce `docs/security.fr.md`. Where: S1, S3, S5. Why: l'anonymat est promis.
+- W9 Une copie, installée sans toucher au code, qui passe pour le site officiel, appelle quelqu'un, ou redonne un secret après un arrêt. Where: S11. Why: qui l'installe et qui la visite comptent sur les mêmes promesses.
 
 ## Not wanted
 
@@ -60,12 +64,14 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
 
 - N11 Qui peut fusionner dans `main` écrit aussi la page qu'on lit avant d'approuver. Reason: GitHub lance le workflow de la version à approuver ; la comparaison qu'il dessine lui-même n'en dépend pas, et le guide y renvoie. Source: `docs/deploy.fr.md`.
 - N12 Ce que garde une photo nettoyée : les couleurs propres à l'écran d'une capture, sans son nom ni son numéro, les autres images d'un HEIC, les quelques points que son encodeur cache au bord pour arrondir sa taille, ce qu'un logiciel a laissé sous une partie transparente, et une date sans heure dans le nom du fichier, que quelqu'un a peut-être écrite. Une vidéo, un PDF ou un TIFF, qui partent tels quels. Un filigrane qu'un logiciel de retouche efface. Un fichier que Firefox laisse réenregistrer avant que la page l'ait lu, ce qu'elle remet à plus tard quand l'envoi est trop lourd. Reason: annoncé. Source: `docs/security.fr.md`.
+- N13 Qui tient une copie peut en changer les pages, et lire ce qui y passe ensuite. Reason: c'est sa machine ; les mentions légales de la copie disent qui la tient. Source: `docs/self-hosting.fr.md`.
+- N14 Une sauvegarde des données d'une copie, remise en place, rouvre des secrets déjà lus. Reason: annoncé ; le service ne peut pas le savoir. Source: `docs/self-hosting.fr.md`.
 
 ## Validation
 
 - V1 Un constat nomme qui agit (P…), ce qu'il envoie, le chemin dans le code jusqu'à l'effet, et la promesse cassée (I…, G…).
 - V2 Un déni de service ne compte que si une personne seule l'obtient, depuis peu de connexions, malgré les plafonds de `projectConfig.limits`.
-- V3 Un test se joue seul : `pnpm vitest run --config vitest.node.config.ts <fichier>`, ou `vitest.worker.config.ts` pour `test/worker/`. Jamais d'essai sur le site en ligne.
+- V3 Un test se joue seul : `pnpm vitest run --config vitest.node.config.ts <fichier>`, `vitest.worker.config.ts` pour `test/worker/`, ou `vitest.server.config.ts` pour `test/server/`, après `pnpm build`. Jamais d'essai sur le site en ligne.
 - V4 Une correction arrive avec le test qui l'aurait attrapée, et sa faute dans `test/sabotages/`.
 
 ## Surfaces
@@ -143,7 +149,7 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
   - I38 Un lien de création ne crée qu'une passkey, dans l'heure, jamais après un lien plus récent, et ferme toutes les sessions ; rien d'asynchrone entre ce contrôle et l'écriture. Enforced: `src/dashboard/worker/doorkeeper.ts` `create`.
   - I39 Une session dure sept jours au plus, finit côté serveur, et son cookie n'est lisible ni par la page, ni par le site. Enforced: `src/dashboard/worker/entrance.ts` `__Host-`.
   - I40 Le tableau n'a que deux opérations, des totaux sans identifiant et un effacement, qui arrête aussi un envoi en cours ; ni R2, ni objets des secrets. Enforced: `src/worker/operations.ts` `Operations`.
-  - I41 D'un lien signalé, seul l'identifiant quitte la page, dans le corps d'une requête. Enforced: `src/dashboard/client/features/report/usecases/find-reported.ts` `findReported`.
+  - I41 D'un lien signalé, seul l'identifiant quitte la page, dans le corps d'une requête. Enforced: `src/shared/reported.ts` `findReported`.
 - sinks: `Operations.neutralize`, stockage du portier
 
 ### S6 L'outil en ligne de commande
@@ -200,6 +206,22 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
 - invariants:
   - I61 L'écran d'un lien (ouvrir, suivre, demander, répondre) ne demande jamais d'argent : la personne croirait devoir payer, ou quelqu'un le lui ferait croire. Sur les autres pages, rien ne part vers le site de dons tant qu'on ne clique pas. Enforced: `src/client/features/landing/components/Footer.tsx` `support = false`.
 - sinks: un autre site, dans un nouvel onglet
+
+### S11 Le service installé chez quelqu'un
+- paths: `src/server/**`, `Dockerfile`, `.dockerignore`, `compose.yaml`, `scripts/build-server.mjs`, `scripts/instance-pages.mjs`, `docs/self-hosting.md`, `docs/self-hosting.fr.md`
+- reached by: P1, P2, P3, P4, P10
+- input: les réglages, une requête entière et l'en-tête du proxy, un lien signalé tapé au clavier, un arrêt à n'importe quel instant, la place qui reste
+- invariants:
+  - I62 Une copie porte le nom, l'adresse et l'éditeur de la personne qui l'installe, jamais ceux du site officiel, et ne démarre pas sans eux. Enforced: `src/server/settings.ts` `isOfficial`.
+  - I63 Elle n'appelle personne, ni pour compter, ni pour chercher une mise à jour ; avec Docker et le proxy livré, aucune route ne mène dehors. Enforced: `compose.yaml` `internal: true`.
+  - I64 Tuée à n'importe quel instant, ou lancée deux fois sur les mêmes données, elle ne donne rien deux fois, et garde ce qu'elle a annoncé. Enforced: `src/server/objects.ts` `locking_mode = EXCLUSIVE`.
+  - I65 Un effacement interrompu se finit au démarrage suivant. Enforced: `src/server/objects.ts` `ringDueAlarms`.
+  - I66 L'adresse d'un visiteur est celle qu'a vue le service ou le proxy déclaré, jamais celle qu'il se donne ; la création réservée à un réseau se juge sur elle. Enforced: `src/server/front.ts` `visitorAddress`.
+  - I67 Ses journaux et ceux du proxy livré ne citent ni adresse IP, ni identifiant, ni jeton, ni chemin, même quand une visite est coupée. Enforced: `src/server/log.ts` `errorName`.
+  - I68 Ses données ne se lisent que par le compte qui la lance ; avec Docker, ce n'est pas root, il n'a aucun privilège, et n'écrit que dans leur volume. Enforced: `src/server/main.ts` `umask`.
+  - I69 Un lien signalé s'efface sans s'ouvrir, depuis la machine seulement, et n'y laisse pas sa clé. Enforced: `src/server/erasures.ts` `answerErasures`.
+  - I70 Quand il reste moins d'un gigaoctet, rien de nouveau ne se dépose, et ce qui attend s'ouvre encore. Enforced: `src/server/disk.ts` `budgetWithin`.
+- sinks: SQLite, dossier des données, journaux du service et du proxy
 
 ## Global invariants
 

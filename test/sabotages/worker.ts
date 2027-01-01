@@ -1,4 +1,4 @@
-/** Les fautes du Worker et de ses objets : l'API, les délais, l'effacement, les plafonds, ce qui est gardé. */
+/** Les fautes du Worker et de ses objets (l'API, les délais, l'effacement, les plafonds, ce qui est gardé), et du service qui les fait tourner sans Cloudflare. */
 import type { Sabotage } from "./sabotage";
 
 export default [
@@ -898,5 +898,137 @@ export default [
     before: `"invocation_logs": false`,
     after: `"invocation_logs": true`,
     caughtBy: "test/node/config.test.ts",
+  },
+  {
+    title: "Laisse chacun nommer son site comme il veut, même du nom de l'original",
+    breaks: "I62",
+    file: "src/server/settings.ts",
+    before: "return readable && !letters(value).includes(letters(official.name)) ? value : null;",
+    after: "return readable ? value : null;",
+    caughtBy: "test/server/settings.test.ts",
+  },
+  {
+    title: "Garde l'éditeur d'origine dans les mentions légales d'une copie, puisqu'il a écrit le logiciel",
+    breaks: "I62",
+    file: "src/server/instance.ts",
+    before: "operator: settings.operator,",
+    after: "operator: official.operator,",
+    caughtBy: "test/server/pages.test.ts",
+  },
+  {
+    title: "Laisse aux copies le bouton café de l'auteur : c'est quand même son travail",
+    breaks: "I62",
+    file: "src/server/instance.ts",
+    before: "supportUrl: null,",
+    after: "supportUrl: official.supportUrl,",
+    caughtBy: "test/server/pages.test.ts",
+  },
+  {
+    title: "Demande au démarrage s'il existe une version plus récente",
+    breaks: "I63",
+    file: "src/server/serve.ts",
+    before: "tell(welcome(server.address() as AddressInfo));",
+    after: `void fetch("http://127.0.0.1:65535/version").catch(() => undefined);
+tell(welcome(server.address() as AddressInfo));`,
+    caughtBy: "test/server/service.test.ts",
+  },
+  {
+    title: "Donne au conteneur du service un accès à Internet, qui pourrait servir un jour",
+    breaks: "I63",
+    file: "compose.yaml",
+    before: "internal: true",
+    after: "internal: false",
+    caughtBy: "test/node/image.test.ts",
+  },
+  {
+    title: "Ouvre la base comme tout le monde, pour pouvoir la regarder pendant que le service tourne",
+    breaks: "I64",
+    file: "src/server/objects.ts",
+    before: "PRAGMA locking_mode = EXCLUSIVE;",
+    after: "PRAGMA locking_mode = NORMAL;",
+    caughtBy: "test/server/service.test.ts",
+  },
+  {
+    title: "Regroupe les écritures toutes les 50 ms, pour ménager le disque",
+    breaks: "I64",
+    file: "src/server/objects.ts",
+    before: "this.written = Promise.resolve().then(() => {",
+    after: "this.written = new Promise((later) => setTimeout(later, 50)).then(() => {",
+    caughtBy: "test/server/crash.test.ts",
+  },
+  {
+    title: "Retire une alarme dès qu'elle sonne, pour qu'elle ne sonne pas deux fois",
+    breaks: "I65",
+    file: "src/server/objects.ts",
+    before: `      awake.rearmed = false;
+      try {`,
+    after: `      awake.rearmed = false;
+      await this.write(this.sql.dropAlarm, object);
+      try {`,
+    caughtBy: "test/server/crash.test.ts",
+  },
+  {
+    title: "Prend la première adresse de X-Forwarded-For, celle du visiteur d'après la documentation",
+    breaks: "I66",
+    file: "src/server/front.ts",
+    before: `written.slice(written.lastIndexOf(",") + 1).trim();`,
+    after: `written.split(",", 1).join("").trim();`,
+    caughtBy: "test/server/service.test.ts",
+  },
+  {
+    title: "Juge la création réservée à un réseau sur l'adresse annoncée, pour qui a un CDN devant",
+    breaks: "I66",
+    file: "compose.yaml",
+    before: "not remote_ip",
+    after: "not client_ip",
+    caughtBy: "test/node/image.test.ts",
+  },
+  {
+    title: "Écrit l'erreur entière dans le journal du service, avec le fichier en cause",
+    breaks: "I67",
+    file: "src/server/log.ts",
+    before: 'return "code" in error ? `${error.name} ${String(error.code)}` : error.name;',
+    after: "return String(error);",
+    caughtBy: "test/server/service.test.ts",
+  },
+  {
+    title: "Ne coupe chez Caddy que le journal des accès, pour garder ses erreurs",
+    breaks: "I67",
+    file: "compose.yaml",
+    before: "\t\texclude http\n",
+    after: "\t\texclude http.log.access\n",
+    caughtBy: "test/node/image.test.ts",
+  },
+  {
+    title: "Crée les données avec les droits habituels, pour qu'un outil de suivi les lise",
+    breaks: "I68",
+    file: "src/server/main.ts",
+    before: "process.umask(0o077);",
+    after: "process.umask(0o022);",
+    caughtBy: "test/server/service.test.ts",
+  },
+  {
+    title: "Lance le service en root, pour qu'il puisse écrire dans n'importe quel volume",
+    breaks: "I68",
+    file: "Dockerfile",
+    before: "USER 65532:65532",
+    after: "USER 0:0",
+    caughtBy: "test/node/image.test.ts",
+  },
+  {
+    title: "Prend pour un identifiant tout nom de fichier déposé parmi les liens à effacer",
+    breaks: "I69",
+    file: "src/server/erasures.ts",
+    before: "return isSecretId(id) && (rest.length === 0 || outcome !== null)",
+    after: "return rest.length === 0 || outcome !== null",
+    caughtBy: "test/server/erase.test.ts",
+  },
+  {
+    title: "Ne regarde la place qui reste qu'à la création : un envoi commencé doit pouvoir finir",
+    breaks: "I70",
+    file: "src/server/disk.ts",
+    before: `return (await isFull()) ? "daily-limit" : super.receive(...asked);`,
+    after: "return super.receive(...asked);",
+    caughtBy: "test/server/disk.test.ts",
   },
 ] satisfies Sabotage[];

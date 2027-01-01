@@ -103,6 +103,8 @@ Le tableau de bord, dans `src/dashboard`, est une autre page et un autre Worker,
 
 L'outil en ligne de commande, dans `src/cli`, reprend tels quels le chiffrement, le protocole et les cas d'usage du site : créer, ouvrir, suivre, demander, répondre. Il leur donne des adaptateurs faits pour Node, un terminal, un disque et le réseau, que seul `src/cli/main.ts` assemble. Une commande est un fichier de `src/cli/commands`. `scripts/build-cli.mjs` en fait un paquet npm dans `dist/cli`, et rien d'autre dans le dépôt n'en dépend.
 
+L'hôte sans Cloudflare, dans `src/server`, donne au même Worker ce que Cloudflare lui fournit : ses objets, son stockage et les fichiers du site, avec Node, SQLite et un dossier. `scripts/build-server.mjs` les réunit dans `dist/server`, et rien d'autre dans le dépôt n'en dépend.
+
 Chaque feature range ses textes dans `messages/fr.ts` et `messages/en.ts`, côte à côte. Le français sert de référence : le typage refuse un dictionnaire anglais auquel il manque un texte. `src/client/i18n` choisit la langue, écrit les tailles, les dates et les durées à la manière du pays, et retient sur l'appareil la langue choisie avec le bouton.
 
 `test/node/architecture.test.ts` fait respecter ces frontières : une feature n'en importe pas une autre, seuls les adaptateurs parlent au réseau, aucun HTML n'est inséré par chaîne de caractères, l'aléa et le chiffrement passent par WebCrypto. La politique de sécurité du contenu (CSP) interdit tout script ou style venu d'ailleurs.
@@ -111,11 +113,15 @@ Les pages publiques se lisent aussi sans JavaScript : un moteur de recherche, u
 
 La comparaison avec d'autres services, sur `/compare` et `/fr/comparaison`, a ses réponses à part, dans `src/project/comparison.ts` : une par service et par question, dans les deux langues, avec l'adresse où elle a été lue. Les pages n'en répètent aucune, et un test refuse une réponse sans source.
 
-Tout ce qui définit l'application (nom, langues, durées, limites, réglages du chiffrement) tient dans `src/project/config/index.ts`. Un test vérifie que les domaines y concordent avec ceux de `wrangler.jsonc` et de `wrangler.dashboard.jsonc`.
+Tout ce qui définit l'application (nom, langues, durées, limites, réglages du chiffrement) tient dans `src/project/config`. `instance.ts` dit ce qui distingue un site d'un autre (son nom, son adresse, qui en répond), `index.ts` tout le reste. Un test vérifie que les domaines y concordent avec ceux de `wrangler.jsonc` et de `wrangler.dashboard.jsonc`.
 
 ## Héberger votre instance
 
-[docs/deploy.fr.md](docs/deploy.fr.md) met votre copie en ligne, sous votre nom et à votre adresse, avec l'offre gratuite de Cloudflare pour commencer. La mise en ligne tourne sur GitHub, une fois que vous l'avez approuvée, depuis votre téléphone si vous voulez. La même page présente le tableau de bord, les versions suivantes, et comment recevoir les corrections de ce dépôt.
+Votre copie porte votre nom et votre adresse. Elle s'installe de deux façons.
+
+Sur une machine à vous, avec Docker et sans compte chez personne : un fichier de quatre réglages, puis une commande, la même ensuite pour mettre à jour. [docs/self-hosting.fr.md](docs/self-hosting.fr.md) la donne, et permet d'abord d'essayer sur votre ordinateur.
+
+Chez Cloudflare, avec son offre gratuite pour commencer : [docs/deploy.fr.md](docs/deploy.fr.md). La mise en ligne tourne sur GitHub, une fois que vous l'avez approuvée, depuis votre téléphone si vous voulez. La même page présente le tableau de bord, les versions suivantes, et comment recevoir les corrections de ce dépôt.
 
 ## Contribuer
 
@@ -123,4 +129,6 @@ Les issues et les propositions de modification sont bienvenues, en français com
 
 ## Licence
 
-Le code est sous licence MIT, voir [LICENSE](LICENSE). Les composants tiers livrés avec le site (React, Motion, les icônes Tabler, les polices Geist) et leurs licences sont listés dans [THIRD_PARTY_NOTICES.fr.md](THIRD_PARTY_NOTICES.fr.md).
+Le code est sous licence MIT, voir [LICENSE](LICENSE) : vous pouvez l'installer, le modifier et le redistribuer, même dans une entreprise. Le nom « Read Once Secret » et son logo, l'œil fermé à clé, restent ceux du site officiel, pour que personne ne prenne une copie pour lui.
+
+Les composants tiers livrés avec le site (React, Motion, les icônes Tabler, les polices Geist) et leurs licences sont listés dans [THIRD_PARTY_NOTICES.fr.md](THIRD_PARTY_NOTICES.fr.md).

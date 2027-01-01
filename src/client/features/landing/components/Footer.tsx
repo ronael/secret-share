@@ -3,6 +3,7 @@ import { isPublished, projectConfig } from "../../../../project/config/index";
 import { COMMIT } from "../../../core/commit";
 import { IN_PLACE, NEW_TAB } from "../../../core/links";
 import { buttonClass } from "../../../design-system/Button";
+import { cn } from "../../../design-system/cn";
 import { Cup } from "../../../design-system/Cup";
 import { Mark } from "../../../design-system/Mark";
 import { Template } from "../../../design-system/Template";
@@ -21,7 +22,8 @@ const LINK_IN_TEXT = `${LINK} underline decoration-border-strong underline-offse
  * lien ne le fait jamais : la personne croirait devoir payer pour lire, ou pour répondre.
  */
 export function Footer({ onCreate, light, support = false }: { onCreate?: () => void; light?: ReactNode; support?: boolean }) {
-  const { sourceUrl, supportUrl, creation, paths, pages, name, contact } = projectConfig;
+  const { sourceUrl, supportUrl, evidence, creation, paths, pages, name, contact } = projectConfig;
+  const reading = (["compare", "sentPassword", "trust"] as const).filter(isPublished);
   const locale = useLocale();
   const t = useMessages(landingMessages).footer;
   return (
@@ -42,7 +44,7 @@ export function Footer({ onCreate, light, support = false }: { onCreate?: () => 
           ) : null}
         </div>
         {/* Deux colonnes sur un téléphone : les pages à lire, aux titres plus longs, passent dessous. */}
-        <nav aria-label={t.nav} className="grid grid-cols-2 gap-x-8 gap-y-10 sm:grid-cols-[auto_auto_auto] sm:justify-between lg:gap-x-16">
+        <nav aria-label={t.nav} className={cn("grid grid-cols-2 gap-x-8 gap-y-10", reading.length > 0 && "sm:grid-cols-[auto_auto_auto] sm:justify-between", "lg:gap-x-16")}>
           <Group title={t.groups.service}>
             {onCreate === undefined ? (
               <a href={creation === "private" ? paths.create : pages.home[locale].path} {...IN_PLACE} className={LIST_LINK}>
@@ -65,8 +67,8 @@ export function Footer({ onCreate, light, support = false }: { onCreate?: () => 
                 {t.source}
               </a>
             )}
-            {sourceUrl === null ? null : (
-              <a href={`${sourceUrl}/security/policy`} {...NEW_TAB} className={LIST_LINK}>
+            {evidence.repository === null ? null : (
+              <a href={`${evidence.repository}/security/policy`} {...NEW_TAB} className={LIST_LINK}>
                 {t.security}
               </a>
             )}
@@ -79,19 +81,15 @@ export function Footer({ onCreate, light, support = false }: { onCreate?: () => 
               {t.legal}
             </a>
           </Group>
-          <Group title={t.groups.reading} className="col-span-2 sm:col-span-1">
-            {isPublished("compare") ? (
-              <a href={pages.compare[locale].path} {...IN_PLACE} className={LIST_LINK}>
-                {t.compare}
-              </a>
-            ) : null}
-            <a href={pages.sentPassword[locale].path} {...IN_PLACE} className={LIST_LINK}>
-              {t.sentPassword}
-            </a>
-            <a href={pages.trust[locale].path} {...IN_PLACE} className={LIST_LINK}>
-              {t.trust}
-            </a>
-          </Group>
+          {reading.length === 0 ? null : (
+            <Group title={t.groups.reading} className="col-span-2 sm:col-span-1">
+              {reading.map((page) => (
+                <a key={page} href={pages[page][locale].path} {...IN_PLACE} className={LIST_LINK}>
+                  {t[page]}
+                </a>
+              ))}
+            </Group>
+          )}
         </nav>
       </div>
     </footer>

@@ -13,7 +13,7 @@ import { SizeTrial } from "./SizeTrial";
 /** Ce que la page affirme, rendu vérifiable : la taille se mesure ici même, le reste se lit sur GitHub. */
 export function ProofSection({ trial }: { trial: DemoStore }) {
   const { proof } = useMessages(landingMessages);
-  const { sourceUrl } = projectConfig;
+  const { repository } = projectConfig.evidence;
   return (
     <section aria-labelledby="preuve-titre" className="gutter mx-auto w-full max-w-[76rem] py-16 lg:py-24">
       {/* Sur téléphone : l'affirmation, l'essai, puis les preuves. Sur grand écran, l'essai passe à droite. */}
@@ -25,9 +25,9 @@ export function ProofSection({ trial }: { trial: DemoStore }) {
         <Reveal delay={0.1} className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
           <SizeTrial trial={trial} />
         </Reveal>
-        {sourceUrl === null ? null : (
+        {repository === null ? null : (
           <Reveal>
-            <Evidence sourceUrl={sourceUrl} />
+            <Evidence repository={repository} />
           </Reveal>
         )}
       </div>
@@ -35,13 +35,13 @@ export function ProofSection({ trial }: { trial: DemoStore }) {
   );
 }
 
-export function Evidence({ sourceUrl }: { sourceUrl: string }) {
+export function Evidence({ repository }: { repository: string }) {
   const { once, daily } = useMessages(landingMessages).proof;
   const { singleReadTest, dailyCheck } = projectConfig.evidence;
   // Le test tel qu'il était au commit en ligne : c'est cette version-là qu'on vérifie.
   const rows = [
-    { ...once, href: `${sourceUrl}/blob/${COMMIT ?? "main"}/${singleReadTest}` },
-    { ...daily, href: `${sourceUrl}/actions/workflows/${dailyCheck}` },
+    { ...once, href: `${repository}/blob/${COMMIT ?? "main"}/${singleReadTest}` },
+    { ...daily, href: `${repository}/actions/workflows/${dailyCheck}` },
   ];
   return (
     <ul className="divide-y divide-border border-y border-border">

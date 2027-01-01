@@ -506,7 +506,7 @@ async function fileTrip(browser, origin, userAgent) {
  * textes passent encore. Chacun se joue donc même si l'autre échoue, et rend au plus un problème,
  * qui dit lequel des deux ne passe plus.
  */
-async function roundTrip(browser, origin, userAgent) {
+export async function roundTrip(browser, origin, userAgent) {
   const problems = [await textTrip(browser, origin, userAgent), await fileTrip(browser, origin, userAgent)];
   return [...new Set(problems.filter((problem) => problem !== null))];
 }

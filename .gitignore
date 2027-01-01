@@ -2,9 +2,12 @@ node_modules/
 dist/
 .wrangler/
 .dev.vars
+.env
+compose.override.yaml
 worker-configuration.d.ts
 dashboard-configuration.d.ts
 coverage/
+/data/
 *.log
 .DS_Store
 .vscode/
