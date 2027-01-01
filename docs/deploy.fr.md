@@ -2,6 +2,8 @@
 
 [English](deploy.md) · Français
 
+Cette page met votre copie chez Cloudflare. Pour l'installer sur une machine à vous, avec Docker, voyez [self-hosting.fr.md](self-hosting.fr.md).
+
 La mise en ligne tourne sur GitHub, une fois que vous l'avez approuvée, depuis votre téléphone si vous voulez. Aucun secret n'est dans le dépôt : le jeton Cloudflare est rangé dans ses réglages, sur GitHub, qui ne le donne qu'à ce que vous avez approuvé. Les scripts s'affichent dans la langue du système, français ou anglais.
 
 Il vous faut un compte GitHub, un nom de domaine et, sur votre ordinateur, Node et pnpm (voir [« Essayer en local »](../README.fr.md#essayer-en-local)), Google Chrome et la ligne de commande de GitHub, connectée (`gh auth login`).

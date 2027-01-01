@@ -117,7 +117,11 @@ Tout ce qui définit l'application (nom, langues, durées, limites, réglages du
 
 ## Héberger votre instance
 
-[docs/deploy.fr.md](docs/deploy.fr.md) met votre copie en ligne, sous votre nom et à votre adresse, avec l'offre gratuite de Cloudflare pour commencer. La mise en ligne tourne sur GitHub, une fois que vous l'avez approuvée, depuis votre téléphone si vous voulez. La même page présente le tableau de bord, les versions suivantes, et comment recevoir les corrections de ce dépôt.
+Votre copie porte votre nom et votre adresse. Elle s'installe de deux façons.
+
+Sur une machine à vous, avec Docker et sans compte chez personne : un fichier de quatre réglages, puis une commande, la même ensuite pour mettre à jour. [docs/self-hosting.fr.md](docs/self-hosting.fr.md) la donne, et permet d'abord d'essayer sur votre ordinateur.
+
+Chez Cloudflare, avec son offre gratuite pour commencer : [docs/deploy.fr.md](docs/deploy.fr.md). La mise en ligne tourne sur GitHub, une fois que vous l'avez approuvée, depuis votre téléphone si vous voulez. La même page présente le tableau de bord, les versions suivantes, et comment recevoir les corrections de ce dépôt.
 
 ## Contribuer
 
@@ -125,4 +129,6 @@ Les issues et les propositions de modification sont bienvenues, en français com
 
 ## Licence
 
-Le code est sous licence MIT, voir [LICENSE](LICENSE). Les composants tiers livrés avec le site (React, Motion, les icônes Tabler, les polices Geist) et leurs licences sont listés dans [THIRD_PARTY_NOTICES.fr.md](THIRD_PARTY_NOTICES.fr.md).
+Le code est sous licence MIT, voir [LICENSE](LICENSE) : vous pouvez l'installer, le modifier et le redistribuer, même dans une entreprise. Le nom « Read Once Secret » et son logo, l'œil fermé à clé, restent ceux du site officiel, pour que personne ne prenne une copie pour lui.
+
+Les composants tiers livrés avec le site (React, Motion, les icônes Tabler, les polices Geist) et leurs licences sont listés dans [THIRD_PARTY_NOTICES.fr.md](THIRD_PARTY_NOTICES.fr.md).

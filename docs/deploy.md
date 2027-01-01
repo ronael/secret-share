@@ -2,6 +2,8 @@
 
 English · [Français](deploy.fr.md)
 
+This page puts your copy on Cloudflare. To install it on a machine of yours, with Docker, see [self-hosting.md](self-hosting.md).
+
 The deployment runs on GitHub, once you have approved it, from your phone if you like. There is no secret in the repository: the Cloudflare token is kept in its settings, on GitHub, which gives it only to what you have approved. The scripts use your system's language, English or French.
 
 You need a GitHub account, a domain name and, on your computer, Node and pnpm (see [“Try it locally”](../README.md#try-it-locally)), Google Chrome and GitHub's command line, signed in (`gh auth login`).

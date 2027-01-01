@@ -117,7 +117,11 @@ Everything that defines the application (name, languages, durations, limits, enc
 
 ## Host your own instance
 
-[docs/deploy.md](docs/deploy.md) puts your copy online, under your name and at your address, on Cloudflare's free plan to start. The deployment runs on GitHub, once you have approved it, from your phone if you like. The same page covers the dashboard, later versions, and how to get this repository's fixes.
+Your copy carries your name and your address. There are two ways to install it.
+
+On a machine of yours, with Docker and no account anywhere: one file with four settings, then one command, the same one later to update. [docs/self-hosting.md](docs/self-hosting.md) gives it, and lets you try it on your computer first.
+
+On Cloudflare, with its free plan to start: [docs/deploy.md](docs/deploy.md). The deployment runs on GitHub, once you have approved it, from your phone if you like. The same page covers the dashboard, later versions, and how to get this repository's fixes.
 
 ## Contributing
 
@@ -125,4 +129,6 @@ Issues and pull requests are welcome, in English or French. [CONTRIBUTING.md](CO
 
 ## License
 
-The code is under the MIT license, see [LICENSE](LICENSE). The third-party components shipped with the site (React, Motion, the Tabler icons, the Geist fonts) and their licenses are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+The code is under the MIT license, see [LICENSE](LICENSE): you may install it, change it and redistribute it, in a company too. The name “Read Once Secret” and its logo, the locked eye, remain those of the official site, so that nobody takes a copy for it.
+
+The third-party components shipped with the site (React, Motion, the Tabler icons, the Geist fonts) and their licenses are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
