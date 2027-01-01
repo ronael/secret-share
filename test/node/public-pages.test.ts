@@ -72,7 +72,7 @@ describe.each(publicPages())("page $path, sans script", ({ name, locale, path, d
 
   it("propose d'offrir un café une seule fois, dans un nouvel onglet, et jamais là où l'on demande un secret", () => {
     const offers = [...html.matchAll(/<a ([^>]*)>([\s\S]*?)<\/a>/g)]
-      .map(([, attributes = "", inside = ""]) => ({ attributes, text: inside.replace(/<[^>]+>/g, "") }))
+      .map(([, attributes = "", inside = ""]) => ({ attributes, text: inside.split(/<[^>]+>/).join("") }))
       .filter(({ attributes }) => attributes.includes(`href="${supportUrl}"`));
     const offer = { attributes: expect.stringContaining('target="_blank" rel="noopener noreferrer"'), text: { fr: "Offrir un café", en: "Buy me a coffee" }[locale] };
     expect(offers).toEqual(supportUrl === null || name === "request" ? [] : [offer]);
