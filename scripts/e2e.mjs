@@ -1327,6 +1327,9 @@ try {
     // Si le parcours a échoué, ses comptes ne veulent plus rien dire.
     if (journey === dashboardProblem && problems.length > 0) continue;
     problems.push(...[(await journey(origin)) ?? []].flat());
+    // Un site installé ne croit pas l'adresse que se donne chaque visiteur (traces.mjs) : ils ont tous celle de ce poste et,
+    // sur une machine rapide, dépasseraient ensemble la limite de créations par minute. Relancé, le service ne compte plus les leurs.
+    if (selfHosted) await service.restart();
   }
   problems.push(...leaks(origin));
 } finally {

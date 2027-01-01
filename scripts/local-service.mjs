@@ -20,14 +20,30 @@ export const startSite = () => startWorker("wrangler.jsonc", { ...LOCAL, DEV_SKI
 async function startServer() {
   const data = await mkdtemp(join(tmpdir(), "donnees-"));
   const settings = Object.fromEntries(Object.entries(process.env).filter(([name]) => name.startsWith("SITE_")));
-  const server = spawn(process.execPath, [SERVER], { env: { ...settings, DATA_DIR: data, PORT: "0" }, stdio: ["ignore", "pipe", "inherit"] });
-  // Sa première ligne dit où il répond.
-  const [line] = await once(server.stdout.setEncoding("utf8"), "data");
+  /** Le lance à ce port, ou à un port libre pour « 0 ». Rend celui où il répond, et de quoi l'arrêter. */
+  async function launch(asked) {
+    const server = spawn(process.execPath, [SERVER], { env: { ...settings, DATA_DIR: data, PORT: asked }, stdio: ["ignore", "pipe", "inherit"] });
+    const ended = once(server, "exit");
+    // Sa première ligne dit où il répond.
+    const [line] = await once(server.stdout.setEncoding("utf8"), "data");
+    return {
+      port: /:(\d+) /.exec(line)[1],
+      async stop() {
+        server.kill();
+        await ended;
+      },
+    };
+  }
+  let running = await launch("0");
   return {
-    url: Promise.resolve(new URL(`http://localhost:${/:(\d+) /.exec(line)[1]}`)),
+    url: Promise.resolve(new URL(`http://localhost:${running.port}`)),
+    /** L'arrête et le relance au même endroit, sur les mêmes données. */
+    async restart() {
+      await running.stop();
+      running = await launch(running.port);
+    },
     async dispose() {
-      server.kill();
-      await once(server, "exit");
+      await running.stop();
       await rm(data, { recursive: true, force: true });
     },
   };
