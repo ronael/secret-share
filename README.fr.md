@@ -119,7 +119,7 @@ Tout ce qui définit l'application (nom, langues, durées, limites, réglages du
 
 ## Contribuer
 
-Les issues et les propositions de modification sont bienvenues, en français comme en anglais. [CONTRIBUTING.fr.md](CONTRIBUTING.fr.md) explique comment préparer une modification et ce que la CI vérifie. Signalez une faille en privé, et non dans une issue publique. La marche à suivre est dans [SECURITY.fr.md](SECURITY.fr.md). Tout le monde est tenu de respecter le [code de conduite](CODE_OF_CONDUCT.fr.md).
+Les issues et les propositions de modification sont bienvenues, en français comme en anglais. [CONTRIBUTING.fr.md](CONTRIBUTING.fr.md) explique comment préparer une modification et ce que la CI vérifie. Signalez une faille en privé, et non dans une issue publique. La marche à suivre est dans [SECURITY.fr.md](SECURITY.fr.md). Tout le monde est tenu de respecter le [code de conduite](CODE_OF_CONDUCT.fr.md). Si le service vous est utile, vous pouvez aussi [offrir un café](https://buymeacoffee.com/ronael) à la personne qui le tient.
 
 ## Licence
 

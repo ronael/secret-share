@@ -25,19 +25,22 @@ afterEach(() => {
 describe("valeurs de l'instance d'origine", () => {
   // Les marques, sans ce qui les cache à un remplacement dans tout le dépôt.
   const values = MARKS.map((mark) => mark.replace(/[[\]\\]/g, ""));
-  const [repository = "", name, domain, account] = values;
+  const [repository = "", name, domain, account, support = "", sponsor] = values;
   const files = {
-    "src/project/config/index.ts": `display: ${name}\n  // ${domain}\n   * ${domain}\ndomain: "coffre.example"\nabuse: "abuse@${domain}"`,
+    "src/project/config/index.ts": `display: ${name}\n  // ${domain}\n   * ${domain}\ndomain: "coffre.example"\nabuse: "abuse@${domain}"\nsupportUrl: "https://${support}"`,
     "wrangler.jsonc": `"account_id": "${account}"`,
+    ".github/FUNDING.yml": `# ${sponsor}\n${sponsor}`,
     ".github/ISSUE_TEMPLATE/config.yml": `# ${repository}\nurl: https://github.com/${repository}/security/advisories/new`,
     "src/project/comparison.ts": `https://github.com/${repository}/blob/main`,
     "docs/deploy.md": repository,
   };
   const kept = [
+    ".github/FUNDING.yml:2",
     ".github/ISSUE_TEMPLATE/config.yml:2",
     ...(isPublished("compare") ? ["src/project/comparison.ts:1"] : []),
     "src/project/config/index.ts:1",
     "src/project/config/index.ts:5",
+    "src/project/config/index.ts:6",
     "wrangler.jsonc:1",
   ];
 
@@ -75,7 +78,9 @@ describe("valeurs de l'instance d'origine", () => {
   // Une copie qui échoue ici a gardé le dépôt d'origine dans `deployConfig.githubRepo`.
   it.runIf(deployConfig.githubRepo === repository)("sont celles des réglages d'aujourd'hui", async () => {
     const { account_id: used } = await readWranglerConfig(SITE_FILE);
-    expect(values).toEqual([repository, JSON.stringify(projectConfig.name.display), projectConfig.domain, used]);
+    // La page de soutien peut quitter les réglages : sa marque reste, pour les copies faites avant.
+    const page = projectConfig.supportUrl?.replace("https://", "") ?? support;
+    expect(values).toEqual([repository, JSON.stringify(projectConfig.name.display), projectConfig.domain, used, page, page.replace("buymeacoffee.com/", "buy_me_a_coffee: ")]);
   });
 });
 

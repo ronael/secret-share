@@ -119,7 +119,7 @@ Everything that defines the application (name, languages, durations, limits, enc
 
 ## Contributing
 
-Issues and pull requests are welcome, in English or French. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to prepare a change and what the CI checks. Report a vulnerability privately, not in a public issue. The steps are in [SECURITY.md](SECURITY.md). Everyone taking part is expected to follow the [code of conduct](CODE_OF_CONDUCT.md).
+Issues and pull requests are welcome, in English or French. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to prepare a change and what the CI checks. Report a vulnerability privately, not in a public issue. The steps are in [SECURITY.md](SECURITY.md). Everyone taking part is expected to follow the [code of conduct](CODE_OF_CONDUCT.md). If you find the service useful, you can also [buy a coffee](https://buymeacoffee.com/ronael) for the person who runs it.
 
 ## License
 

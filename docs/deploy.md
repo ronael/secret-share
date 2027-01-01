@@ -24,17 +24,18 @@ You need a GitHub account, a domain name and, on your computer, Node and pnpm (s
 4. Choose who can create secrets, with `projectConfig.creation` in `src/project/config/index.ts`.
    - `"public"`, the shipped setting: anyone, from the home page, at most 10 secrets or secret requests per minute per IP address, and 3,000 per day for the whole service, including 20 GB of files; as that ceiling gets closer, each connection only gets a share of it. The numbers are set in `limits.creationsPerMinute` (and `ratelimits` in `wrangler.jsonc`; a test checks that they agree), in `limits.daily` and in `limits.lineShares`; a test refuses a daily limit too high for the free plan. With the paid plan, also raise `limits.calls.perDay`, the number of requests per day: creation closes at 90% of that number. Open to everyone, it requires an address for reporting an abusive link, in `contact.abuse`: Cloudflare Email Routing can forward `abuse@<domain>` to your inbox, and `pnpm neutralize` erases a reported secret without opening it; a secret request is erased from the dashboard. First read what this commits you to, in [security.md](security.md#open-to-everyone).
    - `"private"`: only the people Cloudflare Access lets in, on `/new`; the home page then offers a demo that sends nothing. In Zero Trust, create the team: even for the free plan, for 50 people, Cloudflare asks for a payment method, and charges nothing. Then create a “Self-hosted” application on the paths `<domain>/new` and `<domain>/api/new`, with a rule that admits only the people allowed to create secrets. Note the “Application Audience (AUD) Tag”. The Worker checks the Access token itself: if a setting is wrong, creation stays closed. The check of the live site, which has no account, then creates no secret: it only makes sure that `/new` does not open to everyone.
-5. Replace the original instance's values with yours. A value you forget stays the author's: your files, your visitors or your reports would go to them.
+5. Replace the original instance's values with yours. A value you forget stays the author's: your files, your visitors, your reports or the coffees people buy you would go to them.
 
    | File | What you put there |
    | --- | --- |
-   | `src/project/config/index.ts` | `name.display`, `domain`, `sourceUrl`, `contact.abuse`, `dashboardConfig.domain` and `deployConfig.githubRepo`; and `comparison` to `false`, because the comparison with other services is about the original |
+   | `src/project/config/index.ts` | `name.display`, `domain`, `sourceUrl`, `supportUrl` (the page where people can buy you a coffee, or `null`), `contact.abuse`, `dashboardConfig.domain` and `deployConfig.githubRepo`; and `comparison` to `false`, because the comparison with other services is about the original |
    | `wrangler.jsonc` | `account_id` (in the Cloudflare dashboard, Workers & Pages, “Account Details”), the domain in `routes` and, if creation is restricted, `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` |
    | `wrangler.dashboard.jsonc` | the same `account_id`, and the dashboard's address in `routes` |
    | `.github/ISSUE_TEMPLATE/config.yml` | the address for reporting a vulnerability in your repository; enable “Private vulnerability reporting” there |
+   | `.github/FUNDING.yml` | the same page as `supportUrl`, or delete this file |
    | `CODE_OF_CONDUCT.md`, `CODE_OF_CONDUCT.fr.md` | the same address as `contact.abuse` |
    | `src/client/features/legal/messages`, `projectConfig.legal` | who publishes and hosts the site, even if creation is restricted: the shipped text is that of a private individual who stays anonymous, hosted by Cloudflare |
-   | `README.md`, `docs/security.md` and their French versions | your name, your screenshots, and your repository in the `gh attestation verify` command |
+   | `README.md`, `docs/security.md` and their French versions | your name, your screenshots, your link to buy a coffee, and your repository in the `gh attestation verify` command |
 
    In a private repository, which step 6 limits to GitHub Enterprise, `sourceUrl` is `null`; if creation is restricted, `contact.abuse` can be too. Leave the `secret-share` names alone: visitors never see them, and the encryption uses that word. Keep `LICENSE` as it is too: the MIT license asks for its copyright line to stay.
 
