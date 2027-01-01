@@ -268,8 +268,8 @@ describe("garde-fous : le linter, les types et les tests", () => {
   it("lance tout d'une seule commande", () => {
     expect(scripts.check).toBe("pnpm typecheck && pnpm lint && pnpm test && node scripts/hooks.mjs --remind");
     expect(scripts.lint).toBe("oxlint --deny-warnings --report-unused-disable-directives");
-    expect(scripts.test).toBe("node scripts/build.mjs && vitest run --config vitest.node.config.ts && vitest run --config vitest.worker.config.ts");
-    const configs = ["tsconfig.client.json", "tsconfig.cli.json", "tsconfig.worker.json", "test/tsconfig.node.json", "test/tsconfig.worker.json"];
+    expect(scripts.test).toBe("node scripts/build.mjs && vitest run --config vitest.node.config.ts && vitest run --config vitest.worker.config.ts && vitest run --config vitest.server.config.ts");
+    const configs = ["tsconfig.client.json", "tsconfig.cli.json", "tsconfig.worker.json", "tsconfig.server.json", "test/tsconfig.node.json", "test/tsconfig.worker.json"];
     expect(scripts.typecheck).toBe(["pnpm types", ...configs.map((config) => `tsc -p ${config}`)].join(" && "));
   });
 
@@ -277,10 +277,10 @@ describe("garde-fous : le linter, les types et les tests", () => {
     const strict = ["strict", "noUncheckedIndexedAccess", "exactOptionalPropertyTypes", "noImplicitOverride", "noImplicitReturns", "noFallthroughCasesInSwitch", "isolatedModules", "verbatimModuleSyntax"];
     const base = json("tsconfig.base.json").compilerOptions as Record<string, unknown>;
     for (const option of strict) expect(base[option], option).toBe(true);
-    for (const config of ["tsconfig.client.json", "tsconfig.cli.json", "tsconfig.worker.json", "test/tsconfig.node.json", "test/tsconfig.worker.json"]) {
+    for (const config of ["tsconfig.client.json", "tsconfig.cli.json", "tsconfig.worker.json", "tsconfig.server.json", "test/tsconfig.node.json", "test/tsconfig.worker.json"]) {
       const { extends: from, compilerOptions, exclude } = json(config) as { extends: string; compilerOptions: object; exclude?: string[] };
       expect(from, config).toMatch(/^\.\.?\/tsconfig\.base\.json$/);
-      expect(Object.keys(compilerOptions).filter((option) => !["lib", "types", "jsx", "allowJs"].includes(option)), config).toEqual([]);
+      expect(Object.keys(compilerOptions).filter((option) => !["lib", "types", "jsx", "allowJs", "resolveJsonModule"].includes(option)), config).toEqual([]);
       expect(exclude, config).toBeUndefined();
     }
   });
@@ -401,13 +401,19 @@ request({ hostname: "x.example", rejectUnauthorized: false });
   it("joue tous les tests, toujours, et le même nombre de suites tirées au hasard", () => {
     const node = settings("vitest.node.config.ts", "//").join("\n");
     const worker = settings("vitest.worker.config.ts", "//").join("\n");
+    const server = settings("vitest.server.config.ts", "//").join("\n");
     expect(node).toContain('include: ["test/node/**/*.test.ts"]');
     expect(worker).toContain('include: ["test/worker/**/*.test.ts"]');
-    expect(worker).toContain("provide: { seed: Number(process.env.SEED ?? 1), draws: Number(process.env.DRAWS ?? 100) }");
+    // Sans Cloudflare, ceux du Worker se rejouent tous, sauf ceux du tableau de bord, qui n'y est pas, et des fonctions que seul Cloudflare a.
+    expect(server).toContain('include: ["test/worker/**/*.test.ts", "test/server/**/*.test.ts"]');
+    expect(server).toContain('exclude: ["test/worker/{base64url,cbor,challenge,dashboard,entrance,passkey}.test.ts"]');
+    for (const config of [worker, server]) expect(config).toContain("provide: { seed: Number(process.env.SEED ?? 1), draws: Number(process.env.DRAWS ?? 100) }");
     // Un test relancé jusqu'à ce qu'il passe, sauté, ou une suite arrêtée en route : tout cela serait vert.
-    for (const config of [node, worker]) expect(config).not.toMatch(/\b(?:exclude|retry|bail|allowOnly|passWithNoTests|dangerouslyIgnoreUnhandledErrors|onUnhandledError|testNamePattern|skip)\b/);
+    for (const config of [node, worker, server.replace(/^ *exclude: .*$/m, "")]) {
+      expect(config).not.toMatch(/\b(?:exclude|retry|bail|allowOnly|passWithNoTests|dangerouslyIgnoreUnhandledErrors|onUnhandledError|testNamePattern|skip)\b/);
+    }
     // Un fichier de test posé ailleurs ne serait jamais joué.
-    expect(sources.filter((path) => /\.(?:test|spec)\./.test(path) && !/^test\/(?:node|worker)\/.*\.test\.ts$/.test(path))).toEqual([]);
+    expect(sources.filter((path) => /\.(?:test|spec)\./.test(path) && !/^test\/(?:node|worker|server)\/.*\.test\.ts$/.test(path))).toEqual([]);
   });
 
   it("n'écrit aucune valeur attendue que vitest peut récrire de lui-même", () => {

@@ -26,7 +26,7 @@ export class ObedientBucket {
     const { BLOBS } = env;
     Object.assign(BLOBS, {
       put: (key: string, value: Uint8Array) => this.pass(key, () => real.put.call(BLOBS, key, value)),
-      get: (key: string) => this.pass(key, () => real.get.call(BLOBS, key)),
+      get: (key: string) => this.pass(key, () => real.get.call(BLOBS, key), async (object) => object?.body.cancel()),
       head: (key: string) => this.pass(key, () => real.head.call(BLOBS, key)),
       delete: (key: string) => this.pass(key, () => real.delete.call(BLOBS, key)),
       createMultipartUpload: async (key: string) => {
@@ -76,7 +76,8 @@ export class ObedientBucket {
     return (await Promise.all(accepted)).includes(true);
   }
 
-  private async pass<T>(key: string, call: () => Promise<T>): Promise<T> {
+  /** `drop` referme ce qu'a ouvert un appel dont la réponse se perd : Node garderait le fichier ouvert. */
+  private async pass<T>(key: string, call: () => Promise<T>, drop?: (lost: T) => Promise<void>): Promise<T> {
     this.key ??= key;
     const fate = this.plan[0];
     this.plan = this.plan.slice(1);
@@ -84,7 +85,9 @@ export class ObedientBucket {
     if (fate === "x") return this.fail();
     const result = await call();
     await this.turn();
-    return fate === "?" ? this.fail() : result;
+    if (fate !== "?") return result;
+    await drop?.(result);
+    return this.fail();
   }
 
   private fail(): never {
