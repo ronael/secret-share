@@ -13,6 +13,10 @@
 // qu'elle portait ; un filigrane est sur chacune, ou rien ne part. Le lien pour offrir un café est au pied de
 // l'accueil, jamais sur l'écran d'un lien. Tout du long, rien d'un secret ne doit rester dans une page, ni en
 // sortir (traces.mjs). Lancé par la CI (.github/workflows/ci.yml) ; en local, `pnpm e2e` demande Google Chrome.
+//
+// Avec self-hosted.mjs, le même parcours sur un site installé chez quelqu'un, sans Cloudflare : chaque
+// réponse de son service (src/server) doit être celle du Worker, et aucune page ne doit se donner pour
+// le site officiel. Il n'a ni tableau de bord, ni construction publique à laquelle se comparer.
 import { randomBytes } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -23,10 +27,13 @@ import { dashboardPaths, GITHUB_API } from "../src/dashboard/protocol.ts";
 import { isPublished, pageTitle, projectConfig, publicPages } from "../src/project/config/index.ts";
 import { bytes as joined, exif, segment, sideOnly } from "../test/node/support/photos.ts";
 import { readZip } from "../test/node/support/zip-reader.ts";
+import { TRUE_OF_OFFICIAL } from "../test/server/support/official.ts";
 import { say } from "./language.mjs";
-import { checkHar, checkLiveSite, creationPage, declareCheck, sendSecret, stage, UNKNOWN_ADDRESS, visitor } from "./live-check.mjs";
+import { checkHar, checkLiveSite, creationPage, declareCheck, roundTrip, sendSecret, stage, UNKNOWN_ADDRESS, visitor } from "./live-check.mjs";
+import { selfHosted, startService } from "./local-service.mjs";
 import { LOCAL, registry, startWorker } from "./local-worker.mjs";
 import { newPasskeyLink, SETTING } from "./passkey.mjs";
+import { answerProblems } from "./same-answers.mjs";
 import { expectGone, expectSecretField, expectTraces, keepSecret, leaks, openBrowser, secretWord } from "./traces.mjs";
 
 /** Ce que voit un visiteur anglophone quand il efface le secret qu'il a envoyé, puis quand le destinataire l'ouvre. */
@@ -594,6 +601,18 @@ async function findSupportLink(browser, origin) {
   if (count !== 1) throw new Error(say(`${count} liens pour offrir un café au lieu d'un`, `${count} links to buy a coffee instead of one`));
 }
 
+/** Un site installé chez quelqu'un ne se donne pas pour le site officiel, une fois chaque page rendue par son script. */
+async function showOwnSite(browser, origin) {
+  if (!selfHosted) return;
+  const page = await visitor(browser);
+  for (const { path } of publicPages()) {
+    await page.goto(origin + path);
+    await page.locator("footer").getByText(projectConfig.name.display).first().waitFor();
+    const claim = TRUE_OF_OFFICIAL.exec((await page.content()).replaceAll(projectConfig.sourceUrl, ""));
+    if (claim !== null) throw new Error(say(`${path} parle du site officiel : « ${claim[0]} »`, `${path} speaks of the official site: "${claim[0]}"`));
+  }
+}
+
 /** Les pages publiques, avec et sans leur script. */
 async function publicPagesProblem(origin) {
   const browser = await openBrowser();
@@ -612,9 +631,20 @@ async function publicPagesProblem(origin) {
       (await stage(say("langue de la page", "page language"), () => switchLanguage(browser, origin))) ??
       (await stage(say("comparaison", "comparison"), () => openComparison(browser, origin))) ??
       (await stage(say("lien pour offrir un café", "link to buy a coffee"), () => findSupportLink(browser, origin))) ??
+      (await stage(say("site de quelqu'un", "someone's own site"), () => showOwnSite(browser, origin))) ??
       (await stage(say("carte de l'accueil", "home page card"), () => keepCardLevel(browser, origin))) ??
       (await stage(say("page au repos", "page at rest"), () => settlesDown(browser, origin)))
     );
+  } finally {
+    await browser.close();
+  }
+}
+
+/** Un texte et un fichier, ouverts une fois et pas deux, sur un site que rien d'autre ne permet de contrôler. */
+async function roundTripProblems(origin) {
+  const browser = await openBrowser();
+  try {
+    return await roundTrip(browser, origin);
   } finally {
     await browser.close();
   }
@@ -1281,17 +1311,17 @@ async function busyDayProblem(origin) {
   }
 }
 
-const service = await startWorker("wrangler.jsonc", { ...LOCAL, DEV_SKIP_ACCESS: "1" });
+const service = await startService();
 /** Une faute volontaire est-elle à l'essai ? Le premier problème suffit alors à la refuser. */
 const firstOnly = process.env.FIRST_PROBLEM_ONLY === "1";
 const problems = [];
 try {
   const { origin } = await service.url;
-  const counted = [withdrawalProblem, publicPagesProblem, checkLiveSite, recordedVisitProblems];
+  const counted = [withdrawalProblem, publicPagesProblem, ...(selfHosted ? [roundTripProblems, answerProblems] : [checkLiveSite, recordedVisitProblems])];
   const others = [severalFilesProblem, littleRoomProblem, photosProblem, longTextProblem, requestProblem, busyDayProblem, phoneProblem, keyboardProblem, serviceLightProblem];
   // Pendant un sabotage (scripts/sabotage.mjs), les écrans où passe un secret viennent d'abord, et le tableau de bord,
   // dont les comptes supposent l'autre ordre, attend le parcours ordinaire.
-  const journeys = firstOnly ? [...others.toReversed(), ...counted] : [...counted, dashboardProblem, ...others];
+  const journeys = firstOnly ? [...others.toReversed(), ...counted] : [...counted, ...(selfHosted ? [] : [dashboardProblem]), ...others];
   for (const journey of journeys) {
     if (firstOnly && problems.length > 0) break;
     // Si le parcours a échoué, ses comptes ne veulent plus rien dire.
@@ -1306,6 +1336,10 @@ try {
 if (problems.length > 0) {
   console.error(`${say("Parcours en échec :", "Run failed:")}\n  ${problems.join("\n  ")}`);
   process.exit(1);
+}
+if (selfHosted) {
+  console.log(say("Parcours réussi sans Cloudflare, et chaque réponse est celle du Worker.", "Run passed without Cloudflare, and every answer is the Worker's."));
+  process.exit();
 }
 const dashboard = firstOnly ? "" : say(", tableau de bord juste, ouvert par sa seule passkey", ", the dashboard, opened by its passkey alone, counted right");
 console.log(

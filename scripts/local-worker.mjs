@@ -1,5 +1,5 @@
 // Le vrai Worker, démarré sur ce poste pour un parcours de bout en bout : dans le runtime de
-// Cloudflare, sans rien en ligne et sans rien garder. Sert à e2e.mjs et à e2e-cli.mjs.
+// Cloudflare, sans rien en ligne et sans rien garder. Sert à e2e.mjs et à local-service.mjs.
 import { mkdtemp } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
