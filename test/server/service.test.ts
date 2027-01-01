@@ -5,9 +5,10 @@ import { Agent, type ClientRequest, type IncomingMessage, request } from "node:h
 import { connect } from "node:net";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { projectConfig } from "../../src/project/config/index";
 import { addressToOpen } from "../../src/server/options";
+import { openService } from "../../src/server/service";
 import { FILE_CIPHERTEXT_MAX_BYTES } from "../../src/shared/layout";
 import { apiPaths, SECRET_ID_HEADER } from "../../src/shared/protocol";
 import { BEHIND_PROXY, command, filesIn, launch, newData, newFile, newToken, PROXIED, proxiedVisitorOf, type Secret, send, visitorOf } from "./support/server";
@@ -57,9 +58,26 @@ describe("ouverture", () => {
 
 describe("limite de créations", () => {
   const forged = (index: number) => ({ "CF-Connecting-IP": `203.0.113.${index}`, "X-Forwarded-For": `203.0.113.${index}`, "X-Real-IP": `203.0.113.${index}` });
+  /** L'horloge du service au début d'une minute : son compteur repart à chaque minute pleine, qui tomberait un jour au milieu du test. */
+  const atNewMinute = () => ({ CLOCK_SHIFT: String(60_000 - (Date.now() % 60_000)) });
+
+  it("repart de zéro à chaque minute pleine, et pas avant", async () => {
+    const { env, objects } = await openService(newData(), { fetch: async () => new Response(null) });
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T12:00:00.000Z") });
+    onTestFinished(() => {
+      vi.useRealTimers();
+      objects.close();
+    });
+    const isAllowed = async () => (await env.CREATION_LIMIT.limit({ key: "198.51.100.1" })).success;
+    for (let count = 0; count < creationsPerMinute; count++) expect(await isAllowed()).toBe(true);
+    vi.setSystemTime(new Date("2027-01-01T12:00:59.999Z"));
+    expect(await isAllowed()).toBe(false);
+    vi.setSystemTime(new Date("2027-01-01T12:01:00.000Z"));
+    expect(await isAllowed()).toBe(true);
+  });
 
   it("compte par adresse de connexion, quoi qu'en dise le visiteur", async () => {
-    const { local } = await launch(newData());
+    const { local } = await launch(newData(), atNewMinute());
     let index = 0;
     const visitor = visitorOf(local, { headers: () => forged(index++) });
     for (let count = 0; count < creationsPerMinute; count++) await visitor.createText();
@@ -67,7 +85,7 @@ describe("limite de créations", () => {
   });
 
   it("compte par l'adresse que donne le proxy déclaré, la dernière de l'en-tête : le visiteur a pu écrire les autres", async () => {
-    const { local } = await launch(newData(), { ADDRESS_HEADER: "X-Forwarded-For" });
+    const { local } = await launch(newData(), { ADDRESS_HEADER: "X-Forwarded-For", ...atNewMinute() });
     let index = 0;
     const from = (address: string) => proxiedVisitorOf(local, () => ({ ...forged(index), "X-Forwarded-For": `203.0.113.${index++}, ${address}` }));
     for (let count = 0; count < creationsPerMinute; count++) await from("198.51.100.1").createText();
