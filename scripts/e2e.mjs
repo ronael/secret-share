@@ -152,6 +152,9 @@ const KEYBOARD = {
   waiting: /^No answer yet\./,
 };
 
+/** Ce qui se voit, en anglais, en haut de l'accueil : la carte où l'on écrit, ce qui la suit, et ce qui finit le texte voisin. */
+const START = { write: "Secret to send", create: "Create the link", lock: "Passphrase", typed: "Type one", below: "Ask for it with a link", textEnd: "How it works" };
+
 /** Ce que dit en anglais le voyant du service : tout passe, la journée est pleine, ou il n'en sait rien. */
 const LIGHT = { good: "Up and running", full: /^Sending paused until /, unknown: "Service status unknown", refused: /^Sending failed, because the service has reached its limit for today\./ };
 
@@ -160,6 +163,10 @@ const LIGHT = { good: "Up and running", full: /^Sending paused until /, unknown:
  * src/client/core/watch.ts), et la question finit d'abord de s'ouvrir.
  */
 const CONFIRM_PAUSE_MS = 1500;
+
+/** Une fenêtre d'ordinateur qui montre tout le haut de l'accueil, et celle d'un petit portable, trop basse pour cela. */
+const TALL_WINDOW = { width: 1440, height: 900 };
+const LOW_WINDOW = { width: 1280, height: 720 };
 
 /** Un écran de téléphone : le bouton pressé est en bas de la page, le titre qui répond tout en haut. */
 const PHONE = { width: 390, height: 664 };
@@ -512,6 +519,54 @@ async function settlesDown(browser, origin) {
   await Promise.all([projectConfig.pages.home.en.path, DAMAGED.link].map(settles));
 }
 
+/** Dans la page : le haut et le bas d'un élément, comptés depuis le haut de la page. */
+function placeOnPage(element) {
+  const { top, bottom } = element.getBoundingClientRect();
+  return { top: top + window.scrollY, bottom: bottom + window.scrollY };
+}
+
+/**
+ * Sur un ordinateur, la carte de l'accueil est à mi-hauteur du texte voisin. Quand on s'en sert, elle s'agrandit vers le
+ * bas : ni le champ ni l'interrupteur ne s'en vont. Dans une fenêtre basse, elle est plus haut, et son bouton se voit
+ * encore une fois la phrase de passe ouverte.
+ */
+async function keepCardLevel(browser, origin) {
+  if (projectConfig.creation !== "public") return;
+  const page = await visitor(browser);
+  const place = async (element) => {
+    await page.evaluate(afterTwoFrames);
+    return element.evaluate(placeOnPage);
+  };
+  const [title, card] = [page.getByRole("heading", { level: 1 }), page.locator("form")];
+  const [create, textEnd] = [START.create, START.textEnd].map((name) => page.getByRole("button", { name, exact: true }));
+  const below = page.getByRole("link", { name: START.below });
+  const lock = page.getByRole("switch", { name: START.lock });
+  const addPassphrase = async () => {
+    await lock.click();
+    await page.getByPlaceholder(START.typed, { exact: true }).waitFor();
+  };
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize(LOW_WINDOW);
+  await page.goto(origin + projectConfig.pages.home.en.path);
+  await addPassphrase();
+  const hidden = Math.round((await place(create)).bottom - LOW_WINDOW.height);
+  if (hidden > 0) throw new Error(say(`dans une fenêtre basse, le bouton de la carte dépasse de ${hidden} px`, `in a low window, the card's button sticks out by ${hidden} px`));
+
+  await page.reload();
+  await create.waitFor();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await page.setViewportSize(TALL_WINDOW);
+  const still = { card: await place(card), text: await place(title) };
+  const off = Math.round((still.card.top + (await place(below)).bottom - still.text.top - (await place(textEnd)).bottom) / 2);
+  if (Math.abs(off) > 2) throw new Error(say(`la carte est à ${off} px du milieu du texte`, `the card is ${off} px away from the middle of the text`));
+  await page.getByLabel(START.write, { exact: true }).fill("line\n".repeat(12));
+  const moved = Math.round((await place(card)).top - still.card.top);
+  const before = await place(lock);
+  await addPassphrase();
+  const pushed = Math.round((await place(lock)).top - before.top);
+  if (moved !== 0 || pushed !== 0) throw new Error(say(`la carte bouge quand on s'en sert, de ${moved} puis ${pushed} px`, `the card moves while in use, by ${moved} then ${pushed} px`));
+}
+
 /** Les pages publiques, avec et sans leur script. */
 async function publicPagesProblem(origin) {
   const browser = await openBrowser();
@@ -529,6 +584,7 @@ async function publicPagesProblem(origin) {
       })) ??
       (await stage(say("langue de la page", "page language"), () => switchLanguage(browser, origin))) ??
       (await stage(say("comparaison", "comparison"), () => openComparison(browser, origin))) ??
+      (await stage(say("carte de l'accueil", "home page card"), () => keepCardLevel(browser, origin))) ??
       (await stage(say("page au repos", "page at rest"), () => settlesDown(browser, origin)))
     );
   } finally {

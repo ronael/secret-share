@@ -57,7 +57,7 @@ function Start({ notice }: { notice: ReactNode }) {
       <div className={cn(TITLE_FIT, "lg:col-start-1 lg:row-start-1 lg:pt-10")}>
         <Title />
       </div>
-      <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:pt-10">{notice}</div>
+      <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-center lg:pt-10">{notice}</div>
       <div className="lg:col-start-1 lg:row-start-2">
         <p className="max-w-[31rem] text-lead text-muted-foreground">{hero.intro}</p>
         <Facts className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground lg:mt-10" />
