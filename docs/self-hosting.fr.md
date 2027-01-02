@@ -79,10 +79,11 @@ Vous préférez la construire vous-même ? Clonez le dépôt au lieu de téléc
 
 ```bash
 git pull
-SOURCE_COMMIT=$(git rev-parse HEAD) docker compose up -d --build
+docker build --build-arg SOURCE_COMMIT=$(git rev-parse HEAD) --tag ghcr.io/ronael/secret-share . &&
+  docker compose up -d
 ```
 
-Comptez 1 Go de disque en plus. `docker builder prune` rend cette place, et la construction suivante sera alors plus longue. `SOURCE_COMMIT` ne sert qu'à écrire la version au bas des pages.
+Comptez 1 Go de disque en plus. `docker builder prune` rend cette place, et la construction suivante sera alors plus longue. `SOURCE_COMMIT` ne sert qu'à écrire la version au bas des pages. Quant à `docker compose pull`, il remettrait l'image de GitHub à la place de la vôtre.
 
 ## Régler
 

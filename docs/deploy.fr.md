@@ -32,7 +32,7 @@ Il vous faut un compte GitHub, un nom de domaine et, sur votre ordinateur, Node 
    | --- | --- |
    | `src/project/config/instance.ts` | `name`, `domain`, `sourceUrl`, `supportUrl` (la page où l'on peut vous offrir un café, ou `null`), `contact` et `operator`, qui répond du site (`null` : un particulier qui garde l'anonymat) ; `logo` à `"padlock"`, parce que l'œil fermé à clé est celui de l'original ; `comparison` et `guides` à `false`, parce que ces pages parlent de l'original et de son auteur. Le reste est décrit sur place, dont `legalUrl` et `free` |
    | `src/project/config/index.ts` | `dashboardConfig.domain`, `deployConfig.githubRepo` et `deployConfig.image`, à `null` si personne d'autre n'installera votre version (voir [« L'image Docker »](#limage-docker)) |
-   | `compose.yaml` | la même adresse que `deployConfig.image`, à la place de la nôtre ; sans image à vous, retirez la ligne `image:` du service `site`, qui se construira toujours sur place |
+   | `compose.yaml` | la même adresse que `deployConfig.image`, à la place de la nôtre ; sans image à vous, écrivez `build: .` à la place de la ligne `image:` du service `site`, qui se construira alors sur place |
    | `wrangler.jsonc` | `account_id` (dans le tableau de bord de Cloudflare, Workers & Pages, « Account Details »), le domaine dans `routes` et, si la création est réservée, `ACCESS_TEAM_DOMAIN` et `ACCESS_AUD` |
    | `wrangler.dashboard.jsonc` | le même `account_id`, et l'adresse du tableau de bord dans `routes` |
    | `.github/ISSUE_TEMPLATE/config.yml` | l'adresse où signaler une faille dans votre dépôt ; activez-y « Private vulnerability reporting » |

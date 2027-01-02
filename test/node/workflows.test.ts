@@ -233,7 +233,7 @@ describe("image Docker publiée : celle de la dernière mise en ligne", () => {
   const script = scriptOf("protections.yml", "Check that the published Docker image is the one of the latest deployment");
   /** Le nom que pose une mise en ligne faite il y a tant de minutes. */
   const tagOf = (minutesAgo: number) => `deploy-${new Date(Date.now() - minutesAgo * 60_000).toISOString().slice(0, 16).replaceAll(/[-:]/g, "").replace("T", "-")}`;
-  const service = (image: string) => ({ "compose.yaml": `services:\n  site:\n${image}    build:\n      context: .\n\n  proxy:\n    image: caddy:2.11.9-alpine@sha256:003a97\n` });
+  const service = (image: string) => ({ "compose.yaml": `services:\n  site:\n${image}    restart: unless-stopped\n\n  proxy:\n    image: caddy:2.11.9-alpine@sha256:003a97\n` });
   const OURS = "    image: ghcr.io/exemple/coffre:${SITE_VERSION:-latest}\n";
 
   /** Une version en ligne depuis tant de minutes, puis un commit qui ne l'est pas encore. */
@@ -269,7 +269,7 @@ describe("image Docker publiée : celle de la dernière mise en ligne", () => {
   });
 
   it("ne dit rien d'une copie qui n'en publie aucune, ou qui n'a jamais été mise en ligne", () => {
-    deployed(70, "");
+    deployed(70, "    build: .\n");
     expect(play(script, {}, { SIGNED: "rien" })).toEqual({ status: 0, said: "", summary: "" });
     for (const tag of git("tag", "--list").split("\n")) git("tag", "--delete", tag);
     commit("Une copie neuve", service(OURS));

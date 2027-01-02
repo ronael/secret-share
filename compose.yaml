@@ -10,12 +10,9 @@ name: secret-share
 services:
   site:
     # L'image que GitHub publie après chaque mise en ligne du site officiel. SITE_VERSION, dans .env, en garde une
-    # autre. « docker compose up --build » la construit depuis ce dossier, à la place.
+    # autre. Pas de « build: » à côté : quand une image manque, Docker se plaindrait d'un Dockerfile que la personne
+    # n'a pas, au lieu de dire laquelle.
     image: ghcr.io/ronael/secret-share:${SITE_VERSION:-latest}
-    build:
-      context: .
-      args:
-        SOURCE_COMMIT: ${SOURCE_COMMIT:-}
     restart: unless-stopped
     environment:
       SITE_NAME: ${SITE_NAME:?à écrire dans .env, write it in .env}

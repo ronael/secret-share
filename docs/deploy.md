@@ -32,7 +32,7 @@ You need a GitHub account, a domain name and, on your computer, Node and pnpm (s
    | --- | --- |
    | `src/project/config/instance.ts` | `name`, `domain`, `sourceUrl`, `supportUrl` (the page where people can buy you a coffee, or `null`), `contact` and `operator`, who answers for the site (`null`: a private individual who stays anonymous); `logo` to `"padlock"`, because the locked eye belongs to the original; `comparison` and `guides` to `false`, because those pages are about the original and its author. The rest is described there, `legalUrl` and `free` included |
    | `src/project/config/index.ts` | `dashboardConfig.domain`, `deployConfig.githubRepo` and `deployConfig.image`, set to `null` if nobody else will install your version (see [“The Docker image”](#the-docker-image)) |
-   | `compose.yaml` | the same address as `deployConfig.image`, in place of ours; without an image of your own, remove the `image:` line of the `site` service, which will then always be built on the spot |
+   | `compose.yaml` | the same address as `deployConfig.image`, in place of ours; without an image of your own, write `build: .` in place of the `image:` line of the `site` service, which will then be built on the spot |
    | `wrangler.jsonc` | `account_id` (in the Cloudflare dashboard, Workers & Pages, “Account Details”), the domain in `routes` and, if creation is restricted, `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` |
    | `wrangler.dashboard.jsonc` | the same `account_id`, and the dashboard's address in `routes` |
    | `.github/ISSUE_TEMPLATE/config.yml` | the address for reporting a vulnerability in your repository; enable “Private vulnerability reporting” there |

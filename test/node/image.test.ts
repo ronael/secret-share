@@ -71,9 +71,11 @@ describe("compose.yaml", () => {
   const services = under(compose, "services");
   const [site, proxy] = [under(services, "site"), under(services, "proxy")];
 
-  it("prend l'image que publie chaque mise en ligne, ou celle qu'on construit sur place", () => {
-    expect(site.slice(0, 4)).toEqual(["image: ghcr.io/ronael/secret-share:${SITE_VERSION:-latest}", "build:", "  context: .", "  args:"]);
+  it("prend l'image que publie chaque mise en ligne, et ne cherche jamais à la construire", () => {
+    expect(site[0]).toBe("image: ghcr.io/ronael/secret-share:${SITE_VERSION:-latest}");
     expect(deployConfig.image).toBe("ghcr.io/ronael/secret-share");
+    // Avec « build: » en plus, une version introuvable finirait par « open Dockerfile: no such file or directory ».
+    expect([...site, ...proxy].filter((line) => line.startsWith("build"))).toEqual([]);
   });
 
   it("n'ouvre le service qu'au proxy, et ne lui laisse joindre personne", () => {
