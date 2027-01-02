@@ -48,10 +48,10 @@ Il vous faut un compte GitHub, un nom de domaine et, sur votre ordinateur, Node 
    - Décochez « Allow administrators to bypass configured protection rules ».
    - Dans « Deployment branches and tags », n'autorisez que la branche `main`.
 
-   Posez aussi les deux règles du dépôt, écrites dans `.github/rulesets` : `main` n'avance plus que par une pull request dont tous les contrôles sont verts, pour vous comme pour les autres, et personne ne déplace ni n'efface une étiquette `deploy-…`.
+   Posez aussi les trois règles du dépôt, écrites dans `.github/rulesets` : `main` n'avance plus que par une pull request dont tous les contrôles sont verts, pour vous comme pour les autres ; personne ne crée de branche `MAIN` ou `Main`, que GitHub prendrait pour `main` dans les conditions des workflows ; et personne ne déplace ni n'efface une étiquette `deploy-…`.
 
    ```bash
-   for rules in main deploy-tags; do gh api "repos/<vous>/<dépôt>/rulesets" --input ".github/rulesets/$rules.json"; done
+   for rules in main main-lookalikes deploy-tags; do gh api "repos/<vous>/<dépôt>/rulesets" --input ".github/rulesets/$rules.json"; done
    ```
 
    Créez ensuite un jeton d'API Cloudflare à partir du modèle « Edit Cloudflare Workers », limité au compte et à la zone du domaine, avec une date d'expiration. Collez-le directement dans les secrets de cet environnement, sous le nom `CLOUDFLARE_API_TOKEN`, et ne le gardez nulle part ailleurs. Qui contrôle votre compte GitHub peut approuver une mise en ligne à votre place : protégez-le, lui aussi, avec une passkey.
