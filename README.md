@@ -85,7 +85,7 @@ tag=$(git describe --tags --match 'deploy-*' --abbrev=0)
 git checkout "$tag" && pnpm install --frozen-lockfile && pnpm live-check https://<domain>
 ```
 
-If you only want to check the code, you don't need to build it. GitHub signs the hash of every file the CI builds from `main`, and the page gives those of its script and stylesheet. Save the page from the Network tab, then, with GitHub's command line and any account:
+If you only want to check the code, you don't need to build it. GitHub signs the hash of every file the CI builds from `main`, and the page gives those of its script and stylesheet. Save the page from the Network tab, then, with GitHub's command line, version 2.102.0 or newer, and any account:
 
 ```bash
 gh attestation verify index.html --repo ronael/secret-share --source-ref refs/heads/main

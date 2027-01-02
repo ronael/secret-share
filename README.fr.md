@@ -85,7 +85,7 @@ tag=$(git describe --tags --match 'deploy-*' --abbrev=0)
 git checkout "$tag" && pnpm install --frozen-lockfile && pnpm live-check https://<domaine>
 ```
 
-Si vous ne voulez vérifier que le code, vous n'avez pas besoin de le construire. GitHub signe l'empreinte de chaque fichier que la CI construit depuis `main`, et la page donne celles de son script et de sa feuille de style. Enregistrez la page depuis l'onglet Réseau, puis, avec la ligne de commande de GitHub et n'importe quel compte :
+Si vous ne voulez vérifier que le code, vous n'avez pas besoin de le construire. GitHub signe l'empreinte de chaque fichier que la CI construit depuis `main`, et la page donne celles de son script et de sa feuille de style. Enregistrez la page depuis l'onglet Réseau, puis, avec la ligne de commande de GitHub, en version 2.102.0 ou plus récente, et n'importe quel compte :
 
 ```bash
 gh attestation verify index.html --repo ronael/secret-share --source-ref refs/heads/main
