@@ -58,7 +58,7 @@ You need a GitHub account, a domain name and, on your computer, Node and pnpm (s
    Then create a Cloudflare API token from the “Edit Cloudflare Workers” template, limited to the account and to the domain's zone, with an expiry date. Paste it straight into this environment's secrets, named `CLOUDFLARE_API_TOKEN`, and keep it nowhere else. Whoever controls your GitHub account can approve a deployment in your place: protect it with a passkey too.
 7. Activate R2 in the Cloudflare dashboard: it goes through a checkout, once, and the first 10 gigabytes are free. Then create the storage there, a bucket named `secret-share-blobs`, as in `wrangler.jsonc`, with the “European Union (EU)” jurisdiction. Every deployment applies the rule in `r2-lifecycle.json` to it: the storage itself deletes anything older than 8 days. It is only a safety net, since the Worker erases each secret much earlier.
 8. Commit to a branch, push it, open a pull request, then merge it once the CI is green.
-9. Run the dry run. It reads your settings, your repository and the CI, and names the original's values left in the settings, in `.github` or in the code of conduct. It tries neither the `production` environment nor your Cloudflare account: if one of them then stops the deployment, nothing is online yet, so fix it and run the same command again.
+9. Run the dry run. It reads your settings, your repository and the CI, and names the original's values left in the settings, in `compose.yaml`, in `.github` or in the code of conduct. It tries neither the `production` environment nor your Cloudflare account: if one of them then stops the deployment, nothing is online yet, so fix it and run the same command again.
 
    ```bash
    pnpm deploy:dry-run
