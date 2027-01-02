@@ -32,6 +32,7 @@ Il vous faut un compte GitHub, un nom de domaine et, sur votre ordinateur, Node 
    | --- | --- |
    | `src/project/config/instance.ts` | `name`, `domain`, `sourceUrl`, `supportUrl` (la page où l'on peut vous offrir un café, ou `null`), `contact` et `operator`, qui répond du site (`null` : un particulier qui garde l'anonymat) ; `logo` à `"padlock"`, parce que l'œil fermé à clé est celui de l'original ; `comparison` et `guides` à `false`, parce que ces pages parlent de l'original et de son auteur. Le reste est décrit sur place, dont `legalUrl` et `free` |
    | `src/project/config/index.ts` | `dashboardConfig.domain`, `deployConfig.githubRepo` et `deployConfig.image`, à `null` si personne d'autre n'installera votre version (voir [« L'image Docker »](#limage-docker)) |
+   | `compose.yaml` | la même adresse que `deployConfig.image`, à la place de la nôtre ; sans image à vous, retirez la ligne `image:` du service `site`, qui se construira toujours sur place |
    | `wrangler.jsonc` | `account_id` (dans le tableau de bord de Cloudflare, Workers & Pages, « Account Details »), le domaine dans `routes` et, si la création est réservée, `ACCESS_TEAM_DOMAIN` et `ACCESS_AUD` |
    | `wrangler.dashboard.jsonc` | le même `account_id`, et l'adresse du tableau de bord dans `routes` |
    | `.github/ISSUE_TEMPLATE/config.yml` | l'adresse où signaler une faille dans votre dépôt ; activez-y « Private vulnerability reporting » |
@@ -117,7 +118,7 @@ Une fois le site en ligne et contrôlé, la mise en ligne lance un autre workflo
 
 Elle est construite pour les deux sortes de processeurs, `amd64` et `arm64`. Avant de partir, elle doit avoir démarré sur l'une et sur l'autre, et chacun de ses fichiers doit être celui qu'a construit la CI. Elle porte ensuite deux noms : celui de l'étiquette `deploy-…` de cette mise en ligne, et `latest`. GitHub en montre deux autres, `latest-amd64` et `latest-arm64` : ce sont les deux moitiés que `latest` réunit.
 
-La première fois, regardez dans l'onglet « Packages » de votre profil si elle est déjà publique. Sinon, pour que chacun puisse l'installer, ouvrez-la, puis « Package settings » et « Change visibility ». On ne peut pas revenir en arrière.
+L'image d'un dépôt public est publique dès la première fois, et on ne peut pas revenir en arrière. Si la vôtre est restée privée, ouvrez-la dans l'onglet « Packages » de votre profil, puis « Package settings » et « Change visibility ».
 
 Une image qui échoue ne touche pas au site. C'est le robot de GitHub qui démarre ce lancement, et il peut échouer sans qu'aucun courriel ne parte : le contrôle de chaque jour vous le dit alors, le lendemain au plus tard. La cause est écrite sur la page du lancement, dans l'onglet « Actions ». Si la panne est passagère, « Re-run failed jobs », sur cette page, la refait, pendant trente jours et tant qu'aucune autre mise en ligne n'a suivi. Si le lancement lui-même n'est pas parti, la page de la mise en ligne vous en avertit : lancez-le par « Run workflow », sur `main`. Ne fusionnez rien pendant une mise en ligne : l'image se construit depuis `main`, et ne part que si c'est la version en ligne.
 

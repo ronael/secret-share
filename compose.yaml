@@ -1,9 +1,17 @@
-# Le service, et le proxy HTTPS qu'il lui faut. Vos réglages vont dans un fichier .env, à côté de celui-ci, que
-# git ignore. Mode d'emploi : docs/self-hosting.fr.md.
+# Le service, et le proxy HTTPS qu'il lui faut. Vos réglages vont dans un fichier .env, à côté de celui-ci.
+# Mode d'emploi : https://github.com/ronael/secret-share/blob/main/docs/self-hosting.fr.md
+# The service, and the HTTPS proxy it needs. Your settings go into an .env file, next to this one.
+# Guide: https://github.com/ronael/secret-share/blob/main/docs/self-hosting.md
+#
+# Qui se met à jour prend ce fichier sur main, et l'image de la dernière mise en ligne : un changement ici doit
+# donc aller aussi avec elle.
 name: secret-share
 
 services:
   site:
+    # L'image que GitHub publie après chaque mise en ligne du site officiel. SITE_VERSION, dans .env, en garde une
+    # autre. « docker compose up --build » la construit depuis ce dossier, à la place.
+    image: ghcr.io/ronael/secret-share:${SITE_VERSION:-latest}
     build:
       context: .
       args:

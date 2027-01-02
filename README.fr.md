@@ -119,7 +119,7 @@ Tout ce qui définit l'application (nom, langues, durées, limites, réglages du
 
 Votre copie porte votre nom et votre adresse. Elle s'installe de deux façons.
 
-Sur une machine à vous, avec Docker et sans compte chez personne : un fichier de quatre réglages, puis une commande, la même ensuite pour mettre à jour. [docs/self-hosting.fr.md](docs/self-hosting.fr.md) la donne, et permet d'abord d'essayer sur votre ordinateur.
+Sur une machine à vous, avec Docker et sans compte chez personne : un fichier à télécharger, quatre réglages, une commande. [docs/self-hosting.fr.md](docs/self-hosting.fr.md) la donne, dit comment mettre à jour, et permet d'abord d'essayer sur votre ordinateur.
 
 Chez Cloudflare, avec son offre gratuite pour commencer : [docs/deploy.fr.md](docs/deploy.fr.md). La mise en ligne tourne sur GitHub, une fois que vous l'avez approuvée, depuis votre téléphone si vous voulez. La même page présente le tableau de bord, les versions suivantes, et comment recevoir les corrections de ce dépôt.
 

@@ -9,12 +9,10 @@ Une règle ne dépend que de vous : ne sauvegardez jamais ses données. Une sau
 ## Essayer sur votre ordinateur
 
 ```bash
-git clone https://github.com/ronael/secret-share.git && cd secret-share
-docker build -t secret-share .
 docker run --rm -p 127.0.0.1:8787:8787 \
   -e SITE_NAME="Coffre d'essai" -e SITE_DOMAIN=localhost \
   -e SITE_OPERATOR="Votre nom" -e SITE_CONTACT=vous@exemple.fr \
-  secret-share
+  ghcr.io/ronael/secret-share
 ```
 
 Le site s'ouvre sur <http://localhost:8787>, pour cet ordinateur seulement. Ctrl+C l'arrête, et efface ce qu'il gardait.
@@ -26,9 +24,16 @@ Il vous faut :
 - Docker 26 ou plus récent, avec Compose ;
 - un nom de domaine réservé au service, comme `secrets.exemple.fr`, qui mène déjà à cette machine. Ses pages demandent aux navigateurs de n'utiliser que HTTPS, pendant deux ans, pour ce nom et tous ses sous-domaines : ne lui donnez donc pas `exemple.fr` en entier ;
 - les ports 80 et 443, ouverts et libres. Si un proxy s'en sert déjà, voyez [plus bas](#avec-un-proxy-déjà-en-place) ;
-- 512 Mo de mémoire, et 3 Go de disque en plus des fichiers que vous recevrez.
+- 512 Mo de mémoire, et 2 Go de disque en plus des fichiers que vous recevrez.
 
-Clonez le dépôt sur le serveur. À côté de `compose.yaml`, écrivez un fichier `.env` avec vos valeurs :
+Sur le serveur, créez un dossier pour le service, et téléchargez-y `compose.yaml` :
+
+```bash
+mkdir secret-share && cd secret-share
+curl -fO https://raw.githubusercontent.com/ronael/secret-share/main/compose.yaml
+```
+
+Écrivez à côté un fichier `.env` avec vos valeurs :
 
 ```ini
 SITE_NAME=Coffre de l'Atelier
@@ -40,25 +45,44 @@ SITE_CONTACT=contact@exemple.fr
 Puis lancez :
 
 ```bash
-SOURCE_COMMIT=$(git rev-parse HEAD) docker compose up -d --build
+docker compose up -d
 ```
 
-Deux conteneurs démarrent, et reviendront seuls quand la machine redémarrera : le service, qui ne peut joindre personne, et Caddy, le proxy par où passent les visiteurs, qui obtient lui-même le certificat HTTPS. `SOURCE_COMMIT` ne sert qu'à écrire la version au bas des pages.
+Deux conteneurs démarrent, et reviendront seuls quand la machine redémarrera : le service, qui ne peut joindre personne, et Caddy, le proxy par où passent les visiteurs, qui obtient lui-même le certificat HTTPS. L'image du service vient de GitHub ; vous pouvez aussi [la vérifier, ou la construire vous-même](#doù-vient-limage).
 
 Si le site ne répond pas, `docker compose logs` dit pourquoi : un réglage écrit de travers, ou un nom de domaine qui ne mène pas encore ici.
 
 ## Mettre à jour
 
 ```bash
+curl -fO https://raw.githubusercontent.com/ronael/secret-share/main/compose.yaml
+docker compose pull && docker compose up -d
+```
+
+La nouvelle version se télécharge pendant que l'ancienne répond, puis prend sa place. Les visiteurs patientent à cet instant, sans voir d'erreur ; un envoi de fichier en cours va jusqu'au bout, et les secrets qui attendent s'ouvrent encore ensuite.
+
+La première ligne compte aussi : `compose.yaml` dit quelle version de Caddy installer, et comment la régler. Elle remplace ce fichier. Vos propres changements vont donc dans `.env`, ou dans un `compose.override.yaml` à côté.
+
+Pour revenir à une version d'avant, ajoutez son nom à `.env`, par exemple `SITE_VERSION=deploy-20270102-0139`, puis lancez `docker compose up -d`. Chaque version a le nom d'une [étiquette du dépôt](https://github.com/ronael/secret-share/tags) ; celle de cet exemple est la première à avoir une image. Sans cette ligne, vous suivez les mises à jour. `docker image prune` rend la place que prennent les anciennes versions.
+
+Votre site ne vous préviendra pas d'une nouvelle version. Abonnez un lecteur de flux à <https://github.com/ronael/secret-share/tags.atom> : chaque mise en ligne du site officiel y apparaît.
+
+## D'où vient l'image
+
+Après chaque mise en ligne du site officiel, GitHub construit l'image depuis le code public, vérifie qu'elle n'ajoute que le service et ses licences à celle dont elle part, puis la signe. Avec [sa ligne de commande](https://cli.github.com), en version 2.102.0 ou plus récente, et un compte, n'importe lequel, vous pouvez vous en assurer avant d'installer :
+
+```bash
+gh attestation verify oci://ghcr.io/ronael/secret-share:latest --repo ronael/secret-share --signer-workflow ronael/secret-share/.github/workflows/image.yml --source-ref refs/heads/main
+```
+
+Vous préférez la construire vous-même ? Clonez le dépôt au lieu de télécharger `compose.yaml`. À l'installation, puis à chaque mise à jour, lancez-y :
+
+```bash
 git pull
 SOURCE_COMMIT=$(git rev-parse HEAD) docker compose up -d --build
 ```
 
-La nouvelle version se prépare pendant que l'ancienne répond, puis prend sa place. Les visiteurs patientent à cet instant, sans voir d'erreur ; un envoi de fichier en cours va jusqu'au bout, et les secrets qui attendent s'ouvrent encore ensuite.
-
-Pour revenir à la version d'avant, remplacez `git pull` par `git checkout` et le commit que donnait le bas des pages ; `git switch main` vous remettra sur les mises à jour. `docker image prune` et `docker builder prune` rendent la place que prennent les anciennes versions.
-
-Votre site ne vous préviendra pas d'une nouvelle version. Abonnez un lecteur de flux à <https://github.com/ronael/secret-share/tags.atom> : chaque mise en ligne du site officiel y apparaît.
+Comptez 1 Go de disque en plus. `docker builder prune` rend cette place, et la construction suivante sera alors plus longue. `SOURCE_COMMIT` ne sert qu'à écrire la version au bas des pages.
 
 ## Régler
 

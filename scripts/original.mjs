@@ -30,6 +30,8 @@ const PLACES = [
   ...(isPublished("compare") ? ["src/project/comparison.ts"] : []),
   SITE_FILE,
   DASHBOARD_FILE,
+  // D'où ceux qui l'installent chez eux reçoivent l'image.
+  "compose.yaml",
   ".github",
   "CODE_OF_CONDUCT.md",
   "CODE_OF_CONDUCT.fr.md",

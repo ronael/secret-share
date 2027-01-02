@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { deployConfig } from "../../src/project/config/index.ts";
 
 /** Les lignes qui comptent d'un fichier : ni commentaire, ni ligne vide. */
 function linesOf(path: string): string[] {
@@ -69,6 +70,11 @@ describe("compose.yaml", () => {
   const compose = linesOf("compose.yaml");
   const services = under(compose, "services");
   const [site, proxy] = [under(services, "site"), under(services, "proxy")];
+
+  it("prend l'image que publie chaque mise en ligne, ou celle qu'on construit sur place", () => {
+    expect(site.slice(0, 4)).toEqual(["image: ghcr.io/ronael/secret-share:${SITE_VERSION:-latest}", "build:", "  context: .", "  args:"]);
+    expect(deployConfig.image).toBe("ghcr.io/ronael/secret-share");
+  });
 
   it("n'ouvre le service qu'au proxy, et ne lui laisse joindre personne", () => {
     expect(under(compose, "networks")).toEqual(["inside:", "  internal: true", "outside:", "  enable_ipv6: true", "  ipam:", "    config:", "      - subnet: fdba:da6f:367c::/64"]);
