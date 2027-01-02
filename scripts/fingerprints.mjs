@@ -32,3 +32,6 @@ export async function sentFiles(dist) {
   for (const file of files.flat()) list[relative(dist, file).split(sep).join("/")] = await sha256(file);
   return list;
 }
+
+/** Les fichiers qui manquent, qui sont en trop ou qui ont changé, d'une liste d'empreintes à l'autre. */
+export const differences = (expected, received) => [...new Set([...Object.keys(expected), ...Object.keys(received)])].filter((file) => expected[file] !== received[file]);

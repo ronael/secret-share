@@ -21,15 +21,14 @@
 //
 // Usage : pnpm deploy:dry-run   les vérifications, rien n'est lancé
 //         pnpm deploy:prod      lance la mise en ligne, que GitHub fait approuver
-import { spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { dashboardConfig, deployConfig, projectConfig } from "../src/project/config/index.ts";
-import { askWrangler, capture, cloudflareEnv, DASHBOARD_FILE, readWranglerConfig, Refusal, root, SITE_FILE, takeSecret, wranglerSucceeds } from "./cloudflare.mjs";
-import { SENT_LIST, sentFiles } from "./fingerprints.mjs";
+import { askWrangler, capture, cloudflareEnv, DASHBOARD_FILE, readWranglerConfig, Refusal, root, run, SITE_FILE, takeSecret, wranglerSucceeds } from "./cloudflare.mjs";
+import { ciLists, endOf, greenCi, isApproved, publishedTags } from "./evidence.mjs";
+import { differences, sentFiles } from "./fingerprints.mjs";
 import { dispatch } from "./github.mjs";
 import { printable, say } from "./language.mjs";
 import { publishedAddress } from "./new-address.mjs";
@@ -50,14 +49,6 @@ const repo = deployConfig.githubRepo;
 /** Le site est en ligne, mais quelque chose reste à régler. Avant cela, un `Refusal` : rien n'est parti. */
 class Incident extends Error {}
 
-/** Lance une commande et rend sa sortie ; échoue avec son message d'erreur. */
-function run(command, args, env = process.env) {
-  const result = spawnSync(command, args, { cwd: root, encoding: "utf8", env });
-  if (result.error) throw new Refusal(say(`${command} introuvable (${result.error.message})`, `${command} not found (${result.error.message})`));
-  if (result.status !== 0) throw new Refusal(say(`${command} ${args[0]} a échoué :\n${result.stderr.trim()}`, `${command} ${args[0]} failed:\n${result.stderr.trim()}`));
-  return result.stdout.trim();
-}
-
 /** L'environnement de gh : sur GitHub, avec le jeton que le workflow lui donne ; ailleurs, gh a le sien. */
 function githubEnv() {
   return githubToken === undefined ? process.env : { ...process.env, GH_TOKEN: githubToken };
@@ -69,25 +60,6 @@ function gh(args) {
 
 function step(message) {
   console.log(`\n${message}`);
-}
-
-/**
- * Vrai si l'une des personnes que l'environnement demandait a déjà approuvé une mise en ligne de ce commit,
- * partie de main. Le lancement en cours ne compte pas : son approbation, donnée pour « la même version »,
- * ferait passer pour approuvée une étiquette que quelqu'un vient de poser sur des commits jamais relus.
- */
-function isApproved(sha) {
-  const runs = JSON.parse(
-    gh([
-      "api",
-      `repos/${repo}/actions/workflows/${deployConfig.workflow}/runs?head_sha=${sha}&event=workflow_dispatch&per_page=100`,
-      "--jq",
-      '[.workflow_runs[] | select(.head_branch == "main") | .id]',
-    ]),
-  );
-  const approvals = `[.[] | select(.state == "approved" and any(.environments[]; .name == "${deployConfig.environment}"))] | length`;
-  const earlier = runs.filter((id) => String(id) !== process.env.GITHUB_RUN_ID);
-  return earlier.some((id) => Number(gh(["api", `repos/${repo}/actions/runs/${id}/approvals`, "--jq", approvals])) > 0);
 }
 
 async function checkConfiguration() {
@@ -169,15 +141,6 @@ function checkGit() {
   return head;
 }
 
-/** Une étiquette de mise en ligne publiée, telle que git la liste : le nom que pose `tagDeployment`, et rien autour. */
-const PUBLISHED_TAG = /^[0-9a-f]+\trefs\/tags\/(deploy-\d{8}-\d{4})$/;
-
-/** La fin de la minute que dit le nom d'une étiquette : il ne va pas jusqu'aux secondes. */
-function endOf(tag) {
-  const [, year, month, day, hour, minute] = /^deploy-(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)$/.exec(tag).map(Number);
-  return Date.UTC(year, month - 1, day, hour, minute + 1);
-}
-
 /**
  * L'étiquette de la dernière mise en ligne publiée sur GitHub ; null s'il n'y en a pas. Qui peut écrire dans le
  * dépôt peut y poser une étiquette, ou ramener main en arrière. Une fausse, sur un commit piégé, le ferait
@@ -185,13 +148,10 @@ function endOf(tag) {
  * celle qui est en ligne. Il faut donc qu'elle ait été approuvée, et que `head` en descende.
  */
 function lastDeployment(head) {
-  // Une étiquette restée sur ce poste, d'une mise en ligne arrêtée avant GitHub, ne compte pas. Datée de l'avenir, une
-  // fausse passerait longtemps pour la dernière.
-  const lines = run("git", ["ls-remote", "--tags", "--refs", "origin"]).split("\n");
-  const published = lines.flatMap((line) => PUBLISHED_TAG.exec(line)?.[1] ?? []);
-  const tag = published.filter((name) => endOf(name) <= Date.now() + 60_000).toSorted().at(-1);
+  // Une étiquette restée sur ce poste, d'une mise en ligne arrêtée avant GitHub, ne compte pas.
+  const tag = publishedTags(run("git", ["ls-remote", "--tags", "--refs", "origin"])).at(-1)?.tag;
   if (tag === undefined) return null;
-  if (!isApproved(run("git", ["rev-parse", `refs/tags/${tag}^{commit}`]))) {
+  if (!isApproved(gh, run("git", ["rev-parse", `refs/tags/${tag}^{commit}`]))) {
     throw new Refusal(
       say(
         `aucune mise en ligne approuvée n'a posé l'étiquette ${tag}. Cherchez qui l'a posée avant de mettre quoi que ce soit en ligne. Si elle a plus de 90 jours, GitHub a effacé l'approbation : docs/deploy.fr.md dit comment repartir. Si vous rejouez un lancement arrêté en route, lancez-en plutôt un neuf (pnpm deploy:prod)`,
@@ -230,47 +190,19 @@ function changesSince(tag, indent) {
   ];
 }
 
-/** Ce que la CI doit avoir joué : un job vidé de ses étapes, ou sauté, serait vert lui aussi. */
-const TESTING_STEPS = ["Run pnpm install --frozen-lockfile", "Run pnpm check", "Run pnpm e2e"];
-
-/** La CI de ce commit, qui doit être verte et avoir tout joué : rend l'identifiant de son lancement. */
-function greenCi(head) {
-  const runs = JSON.parse(gh(["run", "list", "--repo", repo, "--workflow", "ci.yml", "--branch", "main", "--commit", head, "--event", "push", "--json", "databaseId,status,conclusion", "--limit", "1"]));
-  const latest = runs[0];
-  if (latest === undefined) throw new Refusal(say("la CI n'a pas tourné sur ce commit", "the CI has not run on this commit"));
-  if (latest.status !== "completed" || latest.conclusion !== "success") {
-    const state = latest.conclusion ? `${latest.status}, ${latest.conclusion}` : latest.status;
-    throw new Refusal(say(`la CI de ce commit n'est pas verte (${state})`, `this commit's CI is not green (${state})`));
-  }
-  const { jobs } = JSON.parse(gh(["run", "view", String(latest.databaseId), "--repo", repo, "--json", "jobs"]));
-  const played = jobs.filter(({ name }) => name === "check").flatMap(({ steps }) => steps.filter(({ conclusion }) => conclusion === "success").map(({ name }) => name));
-  const missing = TESTING_STEPS.filter((name) => !played.includes(name));
-  if (missing.length > 0) {
-    throw new Refusal(say(`la CI de ce commit est verte sans avoir joué : ${missing.join(", ")}`, `this commit's CI is green without having run: ${missing.join(", ")}`));
-  }
-  return latest.databaseId;
-}
-
 /**
  * Ce qui part a été construit deux fois, par deux machines : ici, chaque fichier reçu est recompté, puis
  * comparé à la liste de la CI. Rien ne manque, rien n'est en trop, pas même un fichier que Cloudflare lirait
  * sans le servir. Celle que le contrôle en ligne suivra (manifest.json) doit être la même aussi.
  */
 async function checkSameFiles(ciRun) {
-  const directory = await mkdtemp(join(tmpdir(), "secret-share-ci-"));
-  try {
-    gh(["run", "download", String(ciRun), "--repo", repo, "--name", "manifest", "--dir", directory]);
-    const expected = JSON.parse(await readFile(join(directory, SENT_LIST), "utf8"));
-    const received = await sentFiles(join(root, "dist"));
-    const different = [...new Set([...Object.keys(expected), ...Object.keys(received)])].filter((file) => expected[file] !== received[file]);
-    const [there, here] = await Promise.all([directory, join(root, "dist")].map((folder) => readFile(join(folder, "manifest.json"), "utf8")));
-    if (there !== here) different.push("manifest.json");
-    if (different.length > 0 || Object.keys(received).length === 0) {
-      const files = printable(different.join(", "));
-      throw new Refusal(say(`les fichiers à envoyer diffèrent de ceux de la CI : ${files}`, `the files to send differ from the CI's: ${files}`));
-    }
-  } finally {
-    await rm(directory, { recursive: true, force: true });
+  const expected = await ciLists(gh, ciRun);
+  const received = await sentFiles(join(root, "dist"));
+  const different = differences(expected.sent, received);
+  if (expected.manifest !== (await readFile(join(root, "dist", "manifest.json"), "utf8"))) different.push("manifest.json");
+  if (different.length > 0 || Object.keys(received).length === 0) {
+    const files = printable(different.join(", "));
+    throw new Refusal(say(`les fichiers à envoyer diffèrent de ceux de la CI : ${files}`, `the files to send differ from the CI's: ${files}`));
   }
 }
 
@@ -440,7 +372,7 @@ async function summarize() {
     // Quatre espaces devant : du texte brut, où un titre de commit ne peut ni fermer un bloc, ni en cacher un autre.
     page.push(...changesSince(last, "    "));
     if (last !== null) page.push(say(`[Voir les différences](https://github.com/${repo}/compare/${last}...${head})`, `[See the differences](https://github.com/${repo}/compare/${last}...${head})`));
-    greenCi(head);
+    greenCi(gh, head);
     page.push(say("La CI de ce commit est verte, et elle a joué tous les tests.", "This commit's CI is green, and it ran every test."));
   } catch (error) {
     if (error instanceof Refusal) page.push(say("**Rien ne partira :**", "**Nothing will go out:**"), printable(error.message).replace(/^/gm, "    "));
@@ -468,7 +400,7 @@ async function main() {
   console.log(changesSince(last, "    ").map((part) => (part.startsWith("    ") ? part : `  ${part}`)).join("\n\n"));
   if (last !== null) console.log(`\n  ${say("Le détail :", "In detail:")} git diff ${last}..HEAD`);
   step("4. CI");
-  const ciRun = greenCi(head);
+  const ciRun = greenCi(gh, head);
   if (ci) {
     await checkSameFiles(ciRun);
     console.log(say("  CI verte, fichiers identiques à ceux de la CI.", "  CI green, files identical to the CI's."));
