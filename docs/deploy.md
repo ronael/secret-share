@@ -48,10 +48,10 @@ You need a GitHub account, a domain name and, on your computer, Node and pnpm (s
    - Untick “Allow administrators to bypass configured protection rules”.
    - Under “Deployment branches and tags”, allow only the `main` branch.
 
-   Also create the repository's two rules, written in `.github/rulesets`: `main` then moves only through a pull request whose checks are all green, for you as for anyone else, and nobody moves or deletes a `deploy-…` tag.
+   Also create the repository's three rules, written in `.github/rulesets`: `main` then moves only through a pull request whose checks are all green, for you as for anyone else; nobody creates a `MAIN` or `Main` branch, which GitHub would take for `main` in the conditions of the workflows; and nobody moves or deletes a `deploy-…` tag.
 
    ```bash
-   for rules in main deploy-tags; do gh api "repos/<you>/<repository>/rulesets" --input ".github/rulesets/$rules.json"; done
+   for rules in main main-lookalikes deploy-tags; do gh api "repos/<you>/<repository>/rulesets" --input ".github/rulesets/$rules.json"; done
    ```
 
    Then create a Cloudflare API token from the “Edit Cloudflare Workers” template, limited to the account and to the domain's zone, with an expiry date. Paste it straight into this environment's secrets, named `CLOUDFLARE_API_TOKEN`, and keep it nowhere else. Whoever controls your GitHub account can approve a deployment in your place: protect it with a passkey too.

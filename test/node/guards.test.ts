@@ -298,6 +298,25 @@ describe("garde-fous : la CI", () => {
     expect(wanted.filter((name) => !jobs.includes(name))).toEqual([]);
   });
 
+  it("ne laisse personne créer de branche MAIN ou Main, que les conditions de GitHub prendraient pour main", () => {
+    expect(json(".github/rulesets/main-lookalikes.json")).toEqual({
+      name: "MAIN, Main : aucune branche ne se fait passer pour main",
+      target: "branch",
+      enforcement: "active",
+      bypass_actors: [],
+      conditions: { ref_name: { include: ["refs/heads/[mM][aA][iI][nN]"], exclude: ["refs/heads/main"] } },
+      rules: [{ type: "creation" }],
+    });
+  });
+
+  it("fait poser par le guide toutes les règles que le contrôle quotidien exige", () => {
+    const rules = readdirSync(join(root, ".github/rulesets")).map((file) => file.replace(/\.json$/, ""));
+    for (const guide of ["docs/deploy.md", "docs/deploy.fr.md"]) {
+      const [, given = ""] = /^ *for rules in (.+); do gh api /m.exec(read(guide)) ?? [];
+      expect(given.split(" ").toSorted(), guide).toEqual(rules.toSorted());
+    }
+  });
+
   it("joue chaque liste de fautes à chaque pull request, parcours dans Chrome compris", () => {
     const [, matrix = ""] = /^ {8}faults: \[(.+)\]$/m.exec(settings(".github/workflows/sabotage.yml").join("\n")) ?? [];
     const lists = readdirSync(join(root, "test/sabotages")).map((file) => file.replace(/\.ts$/, "")).filter((name) => name !== "sabotage");

@@ -809,6 +809,22 @@ if (env[cliConfig.env.site] !== undefined) env["NODE_TLS_REJECT_UNAUTHORIZED"] =
     caughtBy: GUARDS,
   },
   {
+    title: "N'interdire que la branche MAIN, la seule imitation de main à laquelle on pense",
+    breaks: "G8",
+    file: ".github/rulesets/main-lookalikes.json",
+    before: "refs/heads/[mM][aA][iI][nN]",
+    after: "refs/heads/MAIN",
+    caughtBy: GUARDS,
+  },
+  {
+    title: "Ajouter une règle au dépôt sans la faire poser par le guide",
+    breaks: "G8",
+    file: "docs/deploy.fr.md",
+    before: "for rules in main main-lookalikes deploy-tags",
+    after: "for rules in main deploy-tags",
+    caughtBy: GUARDS,
+  },
+  {
     title: "Ne plus attendre la répétition du nettoyage d'urgence, qui double la CI pour un jour qui ne viendra peut-être pas",
     breaks: "G8",
     file: ".github/workflows/sabotage.yml",

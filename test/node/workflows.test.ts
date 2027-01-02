@@ -170,10 +170,11 @@ describe("protections de GitHub", () => {
   const script = scriptOf("protections.yml", "Compare the rules in force with the ones written here");
   const wanted = (file: string) => JSON.parse(readFileSync(join(root, ".github/rulesets", file), "utf8")) as { name: string; rules: { type: string; parameters?: object }[] };
   const main = wanted("main.json");
+  const lookalikes = wanted("main-lookalikes.json");
   const tags = wanted("deploy-tags.json");
   const production = { can_admins_bypass: false, deployment_branch_policy: { protected_branches: false, custom_branch_policies: true }, protection_rules: [{ type: "required_reviewers", reviewers: [{}] }, { type: "branch_policy" }] };
 
-  const github = ({ rules = [main, tags] as object[], environment = production as object, branches = ["main"] } = {}) => ({
+  const github = ({ rules = [main, lookalikes, tags] as object[], environment = production as object, branches = ["main"] } = {}) => ({
     [`repos/${REPOSITORY}/rulesets`]: rules.map((rule, index) => ({ id: index + 1, name: (rule as { name: string }).name })),
     ...Object.fromEntries(rules.map((rule, index) => [`repos/${REPOSITORY}/rulesets/${index + 1}`, rule])),
     [`repos/${REPOSITORY}/environments/production`]: environment,
@@ -187,15 +188,17 @@ describe("protections de GitHub", () => {
 
   it("passe quand tout est en place, même avec une règle de plus", () => {
     expect(play(script, github())).toEqual({ status: 0, said: "", summary: "" });
-    expect(play(script, github({ rules: [{ ...main, rules: [...main.rules, { type: "required_linear_history" }] }, tags] })).status).toBe(0);
+    expect(play(script, github({ rules: [{ ...main, rules: [...main.rules, { type: "required_linear_history" }] }, lookalikes, tags] })).status).toBe(0);
   });
 
   it.each([
-    ["la règle de main a disparu", { rules: [tags] }, main.name],
-    ["elle est suspendue", { rules: [{ ...main, enforcement: "disabled" }, tags] }, main.name],
-    ["elle n'exige plus la CI", { rules: [{ ...main, rules: main.rules.filter(({ type }) => type !== "required_status_checks") }, tags] }, main.name],
-    ["elle ne porte plus sur main", { rules: [{ ...main, conditions: { ref_name: { include: ["refs/heads/autre"], exclude: [] } } }, tags] }, main.name],
-    ["les étiquettes peuvent se déplacer", { rules: [main, { ...tags, rules: [{ type: "deletion" }] }] }, tags.name],
+    ["la règle de main a disparu", { rules: [lookalikes, tags] }, main.name],
+    ["elle est suspendue", { rules: [{ ...main, enforcement: "disabled" }, lookalikes, tags] }, main.name],
+    ["elle n'exige plus la CI", { rules: [{ ...main, rules: main.rules.filter(({ type }) => type !== "required_status_checks") }, lookalikes, tags] }, main.name],
+    ["elle ne porte plus sur main", { rules: [{ ...main, conditions: { ref_name: { include: ["refs/heads/autre"], exclude: [] } } }, lookalikes, tags] }, main.name],
+    ["une branche peut de nouveau se faire passer pour main", { rules: [main, tags] }, lookalikes.name],
+    ["cette règle n'arrête plus que MAIN", { rules: [main, { ...lookalikes, conditions: { ref_name: { include: ["refs/heads/MAIN"], exclude: ["refs/heads/main"] } } }, tags] }, lookalikes.name],
+    ["les étiquettes peuvent se déplacer", { rules: [main, lookalikes, { ...tags, rules: [{ type: "deletion" }] }] }, tags.name],
     ["plus personne n'approuve", { environment: { ...production, protection_rules: [{ type: "branch_policy" }] } }, "« production »"],
     ["un administrateur peut passer outre", { environment: { ...production, can_admins_bypass: true } }, "« production »"],
     ["une autre branche reçoit le jeton", { branches: ["main", "essai"] }, "« production »"],
