@@ -85,6 +85,8 @@ const NEEDS_SCRIPT = ["demo", "scene", "closing", "hero.learnMore", "hero.receiv
 const ELSEWHERE = [
   ...(creation === "private" ? ["ask", "footer.create", "footer.request", "hero.facts.account", "sentPassword.create", "trust.create"] : ["footer.createPrivate", "openSource.private", "hero.facts.source"]),
   ...(isPublished("compare") ? [] : ["compare", "footer.compare"]),
+  ...(isPublished("trust") ? [] : ["server.trust", "footer.sentPassword", "footer.trust"]),
+  ...(isPublished("compare") || isPublished("trust") ? [] : ["footer.groups.reading"]),
   ...(sourceUrl === null ? ["hero.viewSource", "proof.once", "proof.daily", "openSource.viewSource", "footer.source", "footer.security", "trust.own.code"] : []),
   ...(supportUrl === null ? ["footer.support", "trust.own.keeper.support"] : []),
   ...(contact.abuse === null ? ["footer.abuse", "legal.publisher.contact", "legal.report", "legal.data.rights", "compare.correction"] : []),
@@ -117,7 +119,7 @@ describe("texte des pages sans script", () => {
     expect(texts.filter((text) => !read(path).includes(text))).toEqual([]);
   });
 
-  it.each((["sentPassword", "trust"] as const).flatMap((name) => locales.map((locale) => ({ name, locale, path: pages[name][locale].path }))))(
+  it.each((["sentPassword", "trust"] as const).filter(isPublished).flatMap((name) => locales.map((locale) => ({ name, locale, path: pages[name][locale].path }))))(
     "dit tout le texte de la page, liens et sources compris ($path)",
     ({ name, locale, path }) => {
       const { create, [name]: own } = guidesMessages[locale](formatFor(locale));
