@@ -128,17 +128,17 @@ Nothing is requested from the site: the command reads the export, and says wheth
 
 The commit shown in the footer helps you find the live code, but it proves nothing, because a tampered version could write anything there. You have to compare the files.
 
-If you only want to check the code, you do not need to build it. GitHub signs the hash of every file the CI builds from `main`, and the signature goes into Sigstore's public log, where nothing is erased. Since nothing goes live without a green CI, every file on the site is signed. The page is enough: it gives the full hash of its script and stylesheet, and the browser refuses any other content. Save the page from the Network tab, then, with GitHub's command line and any account:
+If you only want to check the code, you do not need to build it. GitHub signs the hash of every file the CI builds from `main`, and the signature goes into Sigstore's public log, where nothing is erased. Since nothing goes live without a green CI, every file on the site is signed. The page is enough: it gives the full hash of its script and stylesheet, and the browser refuses any other content. Save the page from the Network tab, then, with GitHub's command line, version 2.102.0 or newer, and any account:
 
 ```bash
 gh attestation verify index.html --repo ronael/secret-share --source-ref refs/heads/main
 ```
 
-The command confirms that this repository's CI built that page from `main`. It does not say that the code is safe, nor that it is the latest version: an old page keeps its signature, even if a flaw has been fixed since. The security headers are not signed, and only the full comparison checks them.
+The command confirms that this repository's CI built that page from `main`. Before version 2.102.0, it also took a branch named `MAIN` for `main`. It does not say that the code is safe, nor that it is the latest version: an old page keeps its signature, even if a flaw has been fixed since. The security headers are not signed, and only the full comparison checks them.
 
 ## From a terminal
 
-The command line tool (`src/cli`) encrypts with the same code as the page, but that code is already on your disk: the site cannot serve another one at the moment you send a secret. So the page's main limit (see “The limits”) does not affect the person who uses the tool, only the one who opens the link in their browser. On the other hand, you have to trust the package you install, because a tampered one, in the first version or in an update, would see everything. `readonce --version` gives the commit it comes from, and `pnpm build` on that commit gives back the same bytes, whose hashes are listed in `dist/cli-manifest.json`: compare them with the installed package, and look at what changed before you update. GitHub signs them like the site's (see “Check your own visit”). So check the package before you install it, and every one of its files: `package.json` decides which one runs, and a tampered package could keep the real `readonce.mjs` next to its own.
+The command line tool (`src/cli`) encrypts with the same code as the page, but that code is already on your disk: the site cannot serve another one at the moment you send a secret. So the page's main limit (see “The limits”) does not affect the person who uses the tool, only the one who opens the link in their browser. On the other hand, you have to trust the package you install, because a tampered one, in the first version or in an update, would see everything. `readonce --version` gives the commit it comes from, and `pnpm build` on that commit gives back the same bytes, whose hashes are listed in `dist/cli-manifest.json`: compare them with the installed package, and look at what changed before you update. GitHub signs them like the site's (see “Check your own visit”). So, with `gh` 2.102.0 or newer, check the package before you install it, and every one of its files: `package.json` decides which one runs, and a tampered package could keep the real `readonce.mjs` next to its own.
 
 ```bash
 cd "$(mktemp -d)" && npm pack readonce && tar -xzf readonce-*.tgz

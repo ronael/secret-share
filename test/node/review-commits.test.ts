@@ -185,6 +185,17 @@ describe("commits", () => {
     expect(said).toContain("commandes de package.json : check");
   });
 
+  it("montre aussi ce qui part chez qui installe le service, et ce qui tient sa publication", () => {
+    branch("installee");
+    const core = [".dockerignore", "Dockerfile", "compose.yaml", "src/server/main.ts"];
+    const guards = ["test/node/image-run.test.ts", "test/node/image.test.ts"];
+    commit(`Change l'image Docker\n\n${WHY}`, Object.fromEntries([...core, ...guards].map((file) => [file, "x\n"])));
+    const { status, said } = review(["main..HEAD"]);
+    expect(status).toBe(0);
+    expect(said).toContain(`garde-fous : ${guards.join(", ")}`);
+    expect(said).toContain(`cœur sensible : ${core.join(", ")}`);
+  });
+
   it("ne laisse aucun titre effacer ou cacher ce qu'elle montre", () => {
     branch("invisible");
     commit(`Range\u001B[2K\u001B[1A \u202Eles liens\rautrement\n\n${WHY}`, { "AGENTS.md": "x\n" });

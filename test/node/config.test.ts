@@ -266,6 +266,19 @@ describe("configuration", () => {
     expect(workflow).toContain(`.name == "${deployConfig.environment}"`);
   });
 
+  it("publie l'image Docker au nom du compte qui tient le dépôt, en minuscules, ou n'en publie aucune", () => {
+    // GitHub refuse une image au nom d'un autre, et Docker une majuscule : on ne le verrait qu'une fois le site en ligne.
+    const [owner = ""] = (deployConfig.githubRepo ?? "").toLowerCase().split("/");
+    expect(deployConfig.image ?? `ghcr.io/${owner}/aucune`).toMatch(new RegExp(String.raw`^ghcr\.io/${owner}/[a-z0-9][a-z0-9._-]*$`));
+  });
+
+  it("fait publier l'image Docker par le workflow que la mise en ligne lance", () => {
+    // Un autre nom d'un côté ou de l'autre, et GitHub ne dirait rien : plus aucune image ne partirait.
+    const workflow = readWorkflow(deployConfig.imageWorkflow);
+    expect(workflow).toContain("\n  repository_dispatch:\n    types: [publish-image]\n");
+    expect(workflow).toContain("run: node scripts/image.mjs --publish\n");
+  });
+
   it("ne donne le jeton Cloudflare qu'à une seule étape, lancée à la main, sur main, après approbation", () => {
     for (const file of [deployConfig.workflow, deployConfig.passkeyWorkflow]) {
       const workflow = readWorkflow(file);

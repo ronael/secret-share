@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { say } from "./language.mjs";
 
 export const root = fileURLToPath(new URL("..", import.meta.url));
 
@@ -17,6 +18,14 @@ export class Refusal extends Error {}
 export function capture(command, args, env = process.env) {
   const result = spawnSync(command, args, { cwd: root, encoding: "utf8", env });
   return { status: result.error ? -1 : result.status, stdout: (result.stdout ?? "").trim(), stderr: (result.stderr ?? "").trim() };
+}
+
+/** Lance une commande et rend sa sortie ; échoue avec son message d'erreur. */
+export function run(command, args, env = process.env) {
+  const result = spawnSync(command, args, { cwd: root, encoding: "utf8", env });
+  if (result.error) throw new Refusal(say(`${command} introuvable (${result.error.message})`, `${command} not found (${result.error.message})`));
+  if (result.status !== 0) throw new Refusal(say(`${command} ${args[0]} a échoué :\n${result.stderr.trim()}`, `${command} ${args[0]} failed:\n${result.stderr.trim()}`));
+  return result.stdout.trim();
 }
 
 /** Une configuration de wrangler sans ses commentaires de ligne (aucune de ses chaînes ne contient « // »). */

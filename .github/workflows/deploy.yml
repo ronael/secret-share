@@ -67,13 +67,15 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # Le dernier : n'ajoutez aucun job après lui. En refaire un seul ferait oublier à GitHub que quelqu'un a approuvé
+  # cette mise en ligne, et le contrôle quotidien, puis chaque mise en ligne, refuseraient l'étiquette.
   deploy:
     needs: [changes, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: production
     permissions:
-      # L'étiquette deploy-…, posée une fois le site contrôlé.
+      # L'étiquette deploy-…, posée une fois le site contrôlé, puis le lancement de l'image Docker (image.yml).
       contents: write
       # La CI de ce commit, ses empreintes, et les approbations des mises en ligne passées.
       actions: read

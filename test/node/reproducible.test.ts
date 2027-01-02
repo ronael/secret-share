@@ -15,9 +15,11 @@ import { built } from "./support/built";
 import { trackedFiles } from "./support/tracked";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
-const elsewhere = mkdtempSync(join(tmpdir(), "ailleurs-"));
+const temporary = mkdtempSync(join(tmpdir(), "ailleurs-"));
+/** À une autre profondeur que ce dossier, et que la copie où s'essaient les fautes : un chemin relatif change aussi. */
+const elsewhere = join(temporary, "plus", "loin");
 
-afterAll(() => rmSync(elsewhere, { recursive: true, force: true }));
+afterAll(() => rmSync(temporary, { recursive: true, force: true }));
 
 describe("construction", () => {
   it("rend les mêmes fichiers dans un autre dossier, un autre fuseau horaire et une autre langue", () => {
