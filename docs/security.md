@@ -218,6 +218,12 @@ If someone may have served code other than yours, putting the right code back is
 3. Warn people right away, somewhere other than the site, for example at the top of the README and wherever you announced it. People who still have the tampered page only see what that page chooses to show them. Tell them to erase the site's data in their browser's settings, then to reload the page. It is the only sure way, because the setting only acts after the tampered page has opened one last time, and may never act if that page asks the site for nothing. Also say from when to when it may have been served, and that the secrets created or opened during that time must be changed. Lastly, tell them to delete the passkey they used for a request during that time: the tampered page may have copied what it holds.
 4. Leave the setting on for several weeks, for the people you could not reach. During that time, the site forgets the chosen language, offers a new passkey to people who already have one, and opens more slowly, by several seconds in a Chrome whose cache is full. Then set it back to `false`, and redeploy.
 
+If someone may have published the Docker image in your place, the site is not affected, but those who installed it are running theirs. In this order:
+
+1. Take the GitHub account back, as above, and delete the branches you do not recognize.
+2. Start a deployment and approve it: `latest` becomes yours again. In the package's settings, on GitHub, delete the versions that the “Docker image” workflow did not publish on `main`.
+3. Warn people, as for the site: say which versions were tampered with, and from when to when. Someone who installed one must update, then do on their side what is written above, because their visitors may have received a tampered page.
+
 If someone may have published the tool in your place, with your npm account, the site is not affected. In this order:
 
 1. Take that account back, from a healthy device: delete every token, set up two-factor authentication again, and look in `npm view readonce time` for the versions you did not publish.

@@ -103,7 +103,7 @@ Once approved, the deployment makes these checks again. It also refuses to go ou
 
 `pnpm deploy:prod` is a script in your copy of the repository. If someone else may have pushed code to it, look at what is coming before you pull it (`git fetch`, then `git diff HEAD origin/main`), or use the Actions tab: nothing then runs on your computer.
 
-Every day, `.github/workflows/integrity.yml` checks that the latest deployment was approved, rebuilds it, compares it with the live site and tries two test secrets there. `.github/workflows/protections.yml` checks that the rules and the environment of step 6 are still in place. If anything fails, GitHub warns you by email.
+Every day, `.github/workflows/integrity.yml` checks that the latest deployment was approved, rebuilds it, compares it with the live site and tries two test secrets there. `.github/workflows/protections.yml` checks that the rules and the environment of step 6 are still in place, and that the published Docker image is the one of the latest deployment. If anything fails, GitHub warns you by email.
 
 GitHub deletes a run after 90 days, and its approval with it. The daily check would then fail, and the next deployment would be refused. So “Repository protections” fails from day 75 on: deploy the site again then, even with nothing changed. Past 90 days, start over as the first time. Suspend the rule that protects the `deploy-…` tags (“Settings”, “Rules”, “Rulesets”), remove every one that GitHub has, then put the rule back:
 
@@ -119,7 +119,7 @@ It is built for both kinds of processors, `amd64` and `arm64`. Before it goes ou
 
 The first time, look in the “Packages” tab of your profile to see whether it is already public. If not, to let anyone install it, open it, then “Package settings” and “Change visibility”. This cannot be undone.
 
-An image that fails does not affect the site. GitHub's robot starts that run, which can fail without any e-mail being sent: after a deployment, look at its page, in the “Actions” tab. The cause is written there. If the failure is temporary, “Re-run failed jobs”, on that page, makes it again, for thirty days and as long as no other deployment has followed. If the run itself did not start, the page of the deployment warns you: start it with “Run workflow”, on `main`. Merge nothing during a deployment: the image is built from `main`, and only goes out if that is the live version.
+An image that fails does not affect the site. GitHub's robot starts that run, which can fail without any e-mail being sent: the daily check then tells you, the next day at the latest. The cause is written on the page of the run, in the “Actions” tab. If the failure is temporary, “Re-run failed jobs”, on that page, makes it again, for thirty days and as long as no other deployment has followed. If the run itself did not start, the page of the deployment warns you: start it with “Run workflow”, on `main`. Merge nothing during a deployment: the image is built from `main`, and only goes out if that is the live version.
 
 GitHub signs every image. With its command line, version 2.102.0 or newer, and any account, anyone can check where it comes from:
 

@@ -67,3 +67,35 @@ jobs:
             echo "::error::La dernière mise en ligne a $days jours. À 90, GitHub efface la trace de votre approbation, et la suivante serait refusée : remettez le site en ligne, même sans rien y changer (docs/deploy.fr.md)."
             exit 1
           fi
+
+  # L'image Docker que reçoivent ceux qui installent le service chez eux. GitHub laisse tout workflow du dépôt en
+  # publier une, sans approbation (THREAT-MODEL.md, N15) : sa signature, elle, dit d'où elle vient.
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      attestations: read
+    steps:
+      - name: Fetch the deployment tags
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check that the published Docker image is the one of the latest deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # L'adresse que suit le guide d'installation. Une copie du projet peut n'en publier aucune.
+          image=$(sed -n 's/^    image: \(ghcr\.io[^:]*\):.*/\1/p' compose.yaml)
+          digits=[0-9][0-9][0-9][0-9]
+          tag=$(git describe --tags --match "deploy-$digits$digits-$digits" --abbrev=0 HEAD 2>/dev/null || true)
+          # Pendant l'heure qui suit une mise en ligne, son image se construit peut-être encore.
+          settled=$(jq -nr 'now - 3600 | strftime("deploy-%Y%m%d-%H%M")')
+          if [ -z "$image" ] || [ -z "$tag" ] || [[ "$tag" > "$settled" ]]; then exit 0; fi
+          if ! gh attestation verify "oci://$image:latest" --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/image.yml" --source-ref refs/heads/main \
+            --source-digest "$(git rev-parse "refs/tags/$tag^{commit}")" > /dev/null; then
+            echo "::error::L'image Docker « latest » n'est pas celle de $tag, la dernière mise en ligne. Regardez si son lancement a échoué : https://github.com/$GITHUB_REPOSITORY/actions/workflows/image.yml. S'il a réussi, quelqu'un d'autre a publié celle-ci (docs/security.fr.md)."
+            exit 1
+          fi
