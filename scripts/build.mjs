@@ -6,8 +6,8 @@
 // Construit aussi le tableau de bord privé (dist/dashboard), que sert un autre Worker, l'outil en
 // ligne de commande (dist/cli, par build-cli.mjs) et le service pour une machine ordinaire
 // (dist/server, par build-server.mjs) : rien d'eux n'entre dans les fichiers du site, ni dans leur
-// liste d'empreintes. Une autre liste, dist/deployment.json, donne tout ce qui part en ligne, tableau
-// et en-têtes compris : la mise en ligne la recompte (scripts/fingerprints.mjs).
+// liste d'empreintes. Une autre liste, dist/deployment.json, donne tout ce qui part, tableau, en-têtes et
+// service sans Cloudflare compris : la mise en ligne et l'image Docker s'y comparent (scripts/fingerprints.mjs).
 //
 // `--watch` reconstruit le site à chaque modification, pour le développement ; avec
 // `--dashboard`, le tableau de bord aussi, et sa page d'exemple (src/dashboard/client/example).
@@ -336,11 +336,11 @@ if (watch) {
   const [style] = await Promise.all([buildSite(), buildDashboard()]);
   await Promise.all(targets.map(writeHeaders));
   const count = await writeManifest();
-  await writeList(SENT_LIST, await sentFiles(dist));
   console.log(say(`dist/client : ${count} fichiers, empreintes dans dist/manifest.json`, `dist/client: ${count} files, hashes in dist/manifest.json`));
   console.log(say("dist/dashboard : le tableau de bord privé", "dist/dashboard: the private dashboard"));
   await buildCli(root);
   console.log(say("dist/cli : l'outil en ligne de commande, prêt pour npm", "dist/cli: the command line tool, ready for npm"));
   await buildOwnSite(style);
+  await writeList(SENT_LIST, await sentFiles(dist));
   console.log(say("dist/server : le service sans Cloudflare, à lancer par « pnpm start »", 'dist/server: the service without Cloudflare, started by "pnpm start"'));
 }

@@ -23,8 +23,8 @@ describe("fichiers construits", () => {
 
   it("ont tous leur empreinte, en-têtes compris, dans la liste que la mise en ligne recompte", () => {
     const list = JSON.parse(text("deployment.json")) as Record<string, string>;
-    const files = ["client", "dashboard"].flatMap((folder) => builtFiles(folder).map((path) => `${folder}/${path}`));
-    expect(files).toEqual(expect.arrayContaining(["client/_headers", "client/.well-known/security.txt", "client/index.html", "dashboard/index.html"]));
+    const files = ["client", "dashboard", "server"].flatMap((folder) => builtFiles(folder).map((path) => `${folder}/${path}`));
+    expect(files).toEqual(expect.arrayContaining(["client/_headers", "client/.well-known/security.txt", "client/index.html", "dashboard/index.html", "server/main.mjs", "server/site/robots.txt"]));
     expect(list).toEqual(Object.fromEntries(files.map((path) => [path, createHash("sha256").update(built(path)).digest("hex")])));
   });
 

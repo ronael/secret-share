@@ -120,7 +120,13 @@ const jobs = (steps: { name: string; conclusion: string }[]) => JSON.stringify({
 const CI_RUN = JSON.stringify([{ databaseId: 1, status: "completed", conclusion: "success" }]);
 
 /** Les fichiers à envoyer, tels que le job de construction les rend, puis la liste qu'en a faite la CI. */
-const BUILT: Record<string, string> = { "client/_headers": "/*\n  X-Frame-Options: DENY\n", "client/.well-known/security.txt": "Contact: x\n", "client/index.html": "<p>site</p>", "dashboard/index.html": "<p>tableau</p>" };
+const BUILT: Record<string, string> = {
+  "client/_headers": "/*\n  X-Frame-Options: DENY\n",
+  "client/.well-known/security.txt": "Contact: x\n",
+  "client/index.html": "<p>site</p>",
+  "dashboard/index.html": "<p>tableau</p>",
+  "server/main.mjs": "le service sans Cloudflare",
+};
 const MANIFEST = JSON.stringify({ "/index.html": "empreinte" });
 
 function deliver() {
@@ -328,6 +334,7 @@ describe("après l'approbation", () => {
     ["en trop, même caché", "client/.assetsignore", () => write("copie/dist/client/.assetsignore", "index.html")],
     ["d'en-têtes assouplis", "client/_headers", () => write("copie/dist/client/_headers", "/*\n")],
     ["manquant", "dashboard/index.html", () => rmSync(join(copy, "dist/dashboard/index.html"))],
+    ["du service sans Cloudflare, que la même machine a construit", "server/main.mjs", () => write("copie/dist/server/main.mjs", "piégé")],
     ["que suivra le contrôle en ligne", "manifest.json", () => write("copie/dist/manifest.json", "{}")],
   ])("refuse un fichier que la CI n'a pas construit ainsi : %s (%s)", (_, file, tamper) => {
     tamper();

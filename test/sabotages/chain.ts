@@ -540,6 +540,14 @@ if (env[cliConfig.env.site] !== undefined) env["NODE_TLS_REJECT_UNAUTHORIZED"] =
     after: `define: { "process.env.NODE_ENV": '"production"', BUILD_COMMIT: JSON.stringify(\`\${commitOf(root)}\${Date.now()}\`) },`,
     caughtBy: "test/node/reproducible.test.ts",
   },
+  {
+    title: "Laisser lisible le fichier qui écrit les pages d'un site installé, comme celui du service",
+    breaks: "I54",
+    file: "scripts/build-server.mjs",
+    before: "      minify: true,\n",
+    after: "",
+    caughtBy: "test/node/reproducible.test.ts",
+  },
   // Les paquets.
   {
     title: "Ne plus attendre sept jours, pour recevoir une correction de sécurité le jour même",

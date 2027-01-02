@@ -51,6 +51,9 @@ export async function buildServer(root, { template, script, style }) {
       entryPoints: ["scripts/instance-pages.mjs"],
       outfile: "dist/server/pages.mjs",
       jsx: "automatic",
+      // Lisible, il porterait le chemin de chaque paquet : le même commit donnerait d'autres octets là où
+      // ils sont rangés autrement. Le service, lui, n'en emploie aucun, et main.mjs reste lisible.
+      minify: true,
       define: {
         "process.env.NODE_ENV": '"production"',
         BUILD_COMMIT: JSON.stringify(commitOf(root)),
