@@ -28,3 +28,25 @@ updates:
       # passer du code qui casse sous Node 22.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+  # Les deux images dont part la nôtre : elle est publiée, et reçoit ainsi leurs corrections de sécurité. Dependabot
+  # ne connaît pas la date de celle de gcr.io : il la propose sans attendre les sept jours.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      images:
+        patterns: ["*"]
+    ignore:
+      # Node change de version majeure dans tout le dépôt à la fois (.nvmrc).
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+  # Le proxy de compose.yaml.
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
