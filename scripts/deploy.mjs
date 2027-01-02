@@ -13,7 +13,8 @@
 // construits à part par un job qui n'a pas le jeton, soient un à un ceux de la CI. Il déploie, puis
 // contrôle le site en ligne dans Chrome (scripts/live-check.mjs) : si le contrôle échoue, il revient de
 // lui-même à la dernière version approuvée. Sinon, il pose l'étiquette deploy-…, la trace de ce qui est
-// en ligne, puis met en ligne le tableau de bord privé.
+// en ligne, demande l'image Docker de cette version à un autre workflow (scripts/image.mjs), puis met en
+// ligne le tableau de bord privé.
 //
 // Sans l'un ni l'autre, sur un poste, il fait les mêmes vérifications, lance le workflow et donne
 // l'adresse où l'approuver : ni la construction, ni les tests, ni aucune dépendance ne tournent alors
@@ -269,6 +270,30 @@ function tagDeployment(head) {
   return tag;
 }
 
+/**
+ * Demande l'image Docker de cette version à un autre workflow. Un lancement à part, et non un job de plus à celui-ci :
+ * refaire une image ratée ferait sinon oublier à GitHub que quelqu'un a approuvé la mise en ligne, et une correction
+ * urgente du site attendrait l'image d'avant. Le droit d'écrire, qui vient de poser l'étiquette, y suffit. Un refus
+ * n'arrête rien : le site est en ligne.
+ */
+function requestImage() {
+  if (deployConfig.image === null) return;
+  const page = `https://github.com/${repo}/actions/workflows/${deployConfig.imageWorkflow}`;
+  const requested = capture("gh", ["api", `repos/${repo}/dispatches`, "--raw-field", "event_type=publish-image"], githubEnv());
+  if (requested.status === 0) {
+    console.log(say(`Son image Docker se construit à part : ${page}`, `Its Docker image is built separately: ${page}`));
+    return;
+  }
+  console.error(requested.stderr);
+  // « ::warning:: » : GitHub l'écrit en tête de la page du lancement, sans qu'on ait à ouvrir le journal.
+  console.log(
+    say(
+      `::warning::Le site est en ligne, mais GitHub n'a pas lancé son image Docker. À lancer sur ${page} : « Run workflow », sur main.`,
+      `::warning::The site is live, but GitHub did not start its Docker image. Start it at ${page}: "Run workflow", on main.`,
+    ),
+  );
+}
+
 /** Le tableau de bord, une fois le site en ligne et contrôlé : un échec ici ne le touche pas. */
 function deployDashboard(env) {
   step(say("9. Tableau de bord", "9. Dashboard"));
@@ -358,6 +383,7 @@ async function deploy(wrangler, head, last) {
   step(say("8. Étiquette", "8. Tag"));
   const tag = tagDeployment(head);
   console.log(say(`\nEn ligne : https://${projectConfig.domain}/ (${tag}).`, `\nLive: https://${projectConfig.domain}/ (${tag}).`));
+  requestImage();
   deployDashboard(env);
 }
 
@@ -368,6 +394,15 @@ async function summarize() {
     await checkConfiguration();
     const head = checkGit();
     page.push(say(`## Approuver, c'est lancer \`${head.slice(0, 7)}\` avec le jeton Cloudflare`, `## Approving runs \`${head.slice(0, 7)}\` with the Cloudflare token`));
+    // Cette page sert aussi à passkey.yml, qui ne publie rien.
+    if (deployConfig.image !== null && process.env.GITHUB_WORKFLOW_REF?.includes(`/${deployConfig.workflow}@`)) {
+      page.push(
+        say(
+          `Une fois le site en ligne et contrôlé, la même version part aussi comme image Docker, \`${deployConfig.image}\`, que d'autres installent chez eux.`,
+          `Once the site is live and checked, the same version also goes out as a Docker image, \`${deployConfig.image}\`, which others install on their own machines.`,
+        ),
+      );
+    }
     const last = lastDeployment(head);
     // Quatre espaces devant : du texte brut, où un titre de commit ne peut ni fermer un bloc, ni en cacher un autre.
     page.push(...changesSince(last, "    "));

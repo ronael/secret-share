@@ -1,0 +1,96 @@
+# L'image Docker du service sans Cloudflare, pour qui l'installe chez soi (scripts/image.mjs). À chaque changement
+# proposé, elle se construit, se compare à dist/server et démarre, sur les deux sortes de processeurs : rien ne part.
+#
+# Une fois le site en ligne et contrôlé, la mise en ligne lance ce workflow sur main : mêmes essais, puis l'image
+# part chez GitHub, et un job à part la signe. Il ne publie que la version en ligne, que quelqu'un a approuvée.
+#
+# À part de ci.yml, que la mise en ligne du site exige vert, et de deploy.yml : une panne de Docker Hub ne doit pas
+# retenir une correction urgente, et une image ratée se refait d'ici sans toucher à l'approbation. Linux seulement.
+name: Docker image
+
+on:
+  pull_request:
+  # Ce qu'envoie scripts/deploy.mjs. Il faut pour cela le droit d'écrire dans le dépôt.
+  repository_dispatch:
+    types: [publish-image]
+  # À la main, sur main, si la mise en ligne n'a pas pu le lancer.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Une publication à la fois, et aucune coupée en route : deux versions ne se disputent pas « latest ».
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  image:
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [ubuntu-24.04, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm image
+
+  # Seul à pouvoir publier. Aucun paquet ne s'installe sur cette machine : l'image se construit dans Docker, et ne part
+  # que si ses fichiers sont ceux de la CI. Cette machine ne démarre que la sienne : l'autre vient d'être essayée.
+  publish:
+    needs: image
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # La CI de ce commit, ses empreintes, et l'approbation de sa mise en ligne.
+      actions: read
+      packages: write
+    outputs:
+      name: ${{ steps.publish.outputs.name }}
+      digest: ${{ steps.publish.outputs.digest }}
+    steps:
+      # Lettre à lettre, ce que le « if » ne fait pas : il prendrait « MAIN », une autre branche, pour « main ».
+      - run: test "$GITHUB_REF" = refs/heads/main
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Toute l'histoire du dépôt : elle dit si une autre mise en ligne a suivi cette version.
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Publish the Docker image
+        id: publish
+        env:
+          # Le script le retire de son environnement, puis ne le donne qu'à gh et à « docker login ».
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/image.mjs --publish
+
+  # Signe l'image, dans un job à part qui ne lance rien d'autre, comme celui de ci.yml : chacun peut alors vérifier
+  # de quel workflow, et de quel commit de main, elle vient (docs/deploy.fr.md).
+  attest:
+    needs: publish
+    # Vide si la configuration ne publie pas d'image. GitHub ne signe pas pour un dépôt privé, sauf offre Enterprise.
+    if: needs.publish.outputs.digest != '' && !github.event.repository.private
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ needs.publish.outputs.name }}
+          subject-digest: ${{ needs.publish.outputs.digest }}

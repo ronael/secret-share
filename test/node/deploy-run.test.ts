@@ -41,6 +41,7 @@ case "$*" in
   "api "*"/runs/7/approvals"*) echo "$APPROVED" ;;
   "api "*"/approvals"*) echo 1 ;;
   "api "*"/runs?head_sha="*) echo "$RUNS" ;;
+  "api "*"/dispatches"*) [ -z "$NO_IMAGE" ] || { echo "HTTP 502" >&2; exit 1; } ;;
   "api "*"/git/refs"*) git -C "$BENCH/origine.git" tag "$(echo "$*" | sed 's/.*refs\\/tags\\/\\([^ ]*\\).*/\\1/')" "$(echo "$*" | sed 's/.*sha=//')" ;;
 esac
 `,
@@ -90,6 +91,7 @@ const EXAMPLE: [RegExp, string][] = [
   [/(\bcreation: )"[^"]*"/g, '$1"public"'],
   [/(\bcontact: )(?:null|"[^"]*")/g, '$1"abuse@coffre.example"'],
   [/(\bgithubRepo: )(?:null|"[^"]*")/g, '$1"exemple/coffre"'],
+  [/(\bimage: )(?:null|"[^"]*")/g, '$1"ghcr.io/exemple/coffre"'],
   [/("account_id": )"[^"]*"/g, `$1"${"0".repeat(32)}"`],
   // Ce qui reste de l'original : un lien vers son dépôt, son domaine dans une route.
   ...MARKS.map((mark): [RegExp, string] => [new RegExp(mark, "g"), "exemple"]),
@@ -137,7 +139,10 @@ function deliver() {
   for (const place of ["copie/dist", "ci"]) write(`${place}/manifest.json`, MANIFEST);
 }
 
-/** Ce que rend un essai : son code, ce qu'il a dit, la page qu'il a écrite, et ce qu'ont reçu les faux outils. */
+/** Le workflow qui tourne, comme GitHub le nomme à ses étapes. */
+const workflowRef = (file: string) => `exemple/coffre/.github/workflows/${file}@refs/heads/main`;
+
+/** Ce que rend un essai : son code, ce qu'il a dit, la page qu'il a écrite, ce qu'ont reçu les faux outils, et l'image demandée. */
 function deploy(args: string[] = ["--ci"], changed: Record<string, string> = {}, script = "scripts/deploy.mjs") {
   writeFileSync(journal, "");
   writeFileSync(page, "");
@@ -154,7 +159,7 @@ function deploy(args: string[] = ["--ci"], changed: Record<string, string> = {},
       BENCH: bench,
       JOURNAL: journal,
       NODE_OPTIONS: `--import=${join(bench, "reseau.mjs")}`,
-      ...(args.length > 0 ? { GITHUB_ACTIONS: "true", GITHUB_REF: "refs/heads/main", GITHUB_RUN_ID: "99", GITHUB_STEP_SUMMARY: page, GH_TOKEN: GITHUB } : {}),
+      ...(args.length > 0 ? { GITHUB_ACTIONS: "true", GITHUB_REF: "refs/heads/main", GITHUB_RUN_ID: "99", GITHUB_STEP_SUMMARY: page, GITHUB_WORKFLOW_REF: workflowRef("deploy.yml"), GH_TOKEN: GITHUB } : {}),
       ...(args.includes("--ci") ? { CLOUDFLARE_API_TOKEN: TOKEN } : {}),
       CI_RUN,
       CI_JOBS: jobs(STEPS),
@@ -167,7 +172,8 @@ function deploy(args: string[] = ["--ci"], changed: Record<string, string> = {},
     },
   });
   const calls = readFileSync(journal, "utf8").split("\n").filter(Boolean);
-  return { status, said: stdout + stderr, page: readFileSync(page, "utf8"), calls, sent: calls.filter((call) => /^wrangler (?:deploy|r2|secret put)/.test(call)) };
+  const images = calls.filter((call) => call.includes("/dispatches"));
+  return { status, said: stdout + stderr, page: readFileSync(page, "utf8"), calls, images, sent: calls.filter((call) => /^wrangler (?:deploy|r2|secret put)/.test(call)) };
 }
 
 const tagsOnGithub = (pattern = "*") => capture("git", ["-C", origin, "tag", "--list", pattern]).stdout.split("\n").filter(Boolean);
@@ -239,6 +245,14 @@ describe("avant l'approbation", () => {
     git("push", "--quiet", "--force", "origin", "main");
   });
 
+  it("dit que la même version partira aussi comme image Docker, sauf pour le lien d'une passkey, qui n'en publie pas", () => {
+    const sentence = "la même version part aussi comme image Docker, `ghcr.io/exemple/coffre`, que d'autres installent chez eux";
+    expect(deploy(["--summary"]).page).toContain(sentence);
+    const passkey = deploy(["--summary"], { GITHUB_WORKFLOW_REF: workflowRef("passkey.yml") });
+    expect(passkey.status, passkey.said).toBe(0);
+    expect(passkey.page).not.toContain("Docker");
+  });
+
   it("ne laisse aucun titre de commit fermer la liste, en cacher un autre ou se faire passer pour du texte", () => {
     commit("Range\r```\r\r<details><summary>Rien d'autre</summary>\u202E");
     const shown = deploy(["--summary"]).page;
@@ -294,8 +308,8 @@ describe("avant l'approbation", () => {
 });
 
 describe("après l'approbation", () => {
-  it("envoie la configuration nommée, contrôle le site, pose l'étiquette, puis envoie le tableau", () => {
-    const { status, said, calls, sent } = deploy();
+  it("envoie la configuration nommée, contrôle le site, pose l'étiquette, demande l'image Docker, puis envoie le tableau", () => {
+    const { status, said, calls, images, sent } = deploy();
     expect(said).toContain("La nouveauté");
     expect(status, said).toBe(0);
     expect(sent.map((call) => call.replace(/ \[.*/, ""))).toEqual([
@@ -306,8 +320,35 @@ describe("après l'approbation", () => {
     const [site = "", dashboard = ""] = sent.slice(1);
     expect(calls.indexOf("contrôle du site")).toBeGreaterThan(calls.indexOf(site));
     expect(calls.findIndex((call) => call.includes("/git/refs"))).toBeGreaterThan(calls.indexOf("contrôle du site"));
-    expect(calls.indexOf(dashboard)).toBeGreaterThan(calls.findIndex((call) => call.includes("/git/refs")));
+    // À un lancement à part, que l'événement « publish-image » démarre : celui-ci garde l'approbation, et rien de plus ne s'y refait.
+    expect(images.map((call) => call.replace(/ \[.*/, ""))).toEqual(["gh api repos/exemple/coffre/dispatches --raw-field event_type=publish-image"]);
+    expect(said).toContain("https://github.com/exemple/coffre/actions/workflows/image.yml");
+    expect(calls.indexOf(images[0] ?? "")).toBeGreaterThan(calls.findIndex((call) => call.includes("/git/refs")));
+    expect(calls.indexOf(dashboard)).toBeGreaterThan(calls.indexOf(images[0] ?? ""));
     expect(published()).toHaveLength(2);
+  });
+
+  it("n'échoue pas quand seule l'image ne peut pas partir : le site est en ligne, et la page dit où la lancer", () => {
+    const { status, said, sent } = deploy(["--ci"], { NO_IMAGE: "oui" });
+    expect(status, said).toBe(0);
+    expect(said).toMatch(/^::warning::.*https:\/\/github\.com\/exemple\/coffre\/actions\/workflows\/image\.yml.*$/m);
+    expect(said).toContain("HTTP 502");
+    expect(sent.at(-1)).toContain("wrangler deploy --config wrangler.dashboard.jsonc");
+  });
+
+  it("ne demande aucune image chez qui n'en publie pas", () => {
+    const config = "copie/src/project/config/index.ts";
+    write(config, readFileSync(join(bench, config), "utf8").replace('image: "ghcr.io/exemple/coffre"', "image: null"));
+    git("add", "--all");
+    commit("N'en publie aucune");
+    try {
+      const { status, said, images } = deploy();
+      expect(status, said).toBe(0);
+      expect({ images, warned: said.includes("Docker") }).toEqual({ images: [], warned: false });
+    } finally {
+      git("reset", "--quiet", "--hard", "HEAD~1");
+      git("push", "--quiet", "--force", "origin", "main");
+    }
   });
 
   it("ne donne le jeton Cloudflare qu'à wrangler, celui de GitHub qu'à gh, n'en montre aucun, et ne construit rien à côté", () => {
@@ -324,9 +365,9 @@ describe("après l'approbation", () => {
   });
 
   it.each([...REFUSED, ["sans jeton", { CLOUDFLARE_API_TOKEN: "" }, "jeton absent"] as const])("refuse, sans rien envoyer, %s", (_, changed, reason) => {
-    const { status, said, sent } = deploy(["--ci"], changed);
+    const { status, said, images, sent } = deploy(["--ci"], changed);
     expect(said).toContain(reason);
-    expect({ status, sent, tags: published() }).toEqual({ status: 1, sent: [], tags: ["deploy-20260101-0000"] });
+    expect({ status, images, sent, tags: published() }).toEqual({ status: 1, images: [], sent: [], tags: ["deploy-20260101-0000"] });
   });
 
   it.each([
@@ -365,9 +406,9 @@ describe("après l'approbation", () => {
 
   const rollbacks = (calls: string[]) => calls.filter((call) => call.startsWith("wrangler rollback")).map((call) => call.replace(/ --message.*(?= --yes)/, "").replace(/ \[.*/, ""));
 
-  it.each(["raté", "raté et plein"])("revient à la version approuvée si le site ne passe pas le contrôle (%s), sans étiquette ni tableau", (live) => {
-    const { status, said, calls } = deploy(["--ci"], { LIVE: live });
-    expect(status).toBe(1);
+  it.each(["raté", "raté et plein"])("revient à la version approuvée si le site ne passe pas le contrôle (%s), sans étiquette, ni image, ni tableau", (live) => {
+    const { status, said, calls, images } = deploy(["--ci"], { LIVE: live });
+    expect({ status, images }).toEqual({ status: 1, images: [] });
     expect(said).toContain("celle de deploy-20260101-0000, est de nouveau en ligne");
     expect(rollbacks(calls)).toEqual(["wrangler rollback approuvee --yes --config wrangler.jsonc"]);
     expect(calls.filter((call) => call.includes("wrangler.dashboard.jsonc"))).toEqual([]);

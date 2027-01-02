@@ -140,32 +140,51 @@ describe("garde-fous : les paquets", () => {
 
 describe("garde-fous : la CI", () => {
   const workflows = readdirSync(join(root, ".github/workflows")).map((file) => ({ file, lines: settings(`.github/workflows/${file}`) }));
-  /** Les seuls droits d'écriture, par workflow : signer les empreintes, et poser l'étiquette d'une mise en ligne. */
-  const WRITES: Record<string, string[]> = { "ci.yml": ["id-token", "attestations"], "deploy.yml": ["contents"] };
+  /** Les seuls droits d'écriture, et le job qui a chacun : poser l'étiquette d'une mise en ligne, publier l'image Docker, signer. */
+  const WRITES: Record<string, Record<string, string[]>> = {
+    "ci.yml": { attest: ["id-token", "attestations"] },
+    "deploy.yml": { deploy: ["contents"] },
+    "image.yml": { publish: ["packages"], attest: ["id-token", "attestations"] },
+  };
   /** Les seules conditions : une étape sautée compte comme réussie, un contrôle exigé et sauté aussi. */
   const CONDITIONS: Record<string, string[]> = {
     "ci.yml": ["github.event_name == 'pull_request'", "github.event_name == 'push' && !github.event.repository.private"],
     "deploy.yml": ["github.ref == 'refs/heads/main'", "github.ref == 'refs/heads/main'"],
+    "image.yml": ["github.ref == 'refs/heads/main'", "needs.publish.outputs.digest != '' && !github.event.repository.private"],
     "integrity.yml": ["steps.deployed.outputs.tag != ''", "steps.deployed.outputs.tag != ''"],
     "passkey.yml": ["github.ref == 'refs/heads/main'"],
     "sabotage.yml": ["always()"],
   };
 
+  /** Le texte de chaque job d'un workflow, par son nom. */
+  function jobTexts(file: string): Record<string, string> {
+    const [, jobs = ""] = settings(`.github/workflows/${file}`).join("\n").split("\njobs:\n");
+    return Object.fromEntries(jobs.split(/^ {2}(?=[\w-]+:$)/m).filter(Boolean).map((job) => [job.slice(0, job.indexOf(":")), job]));
+  }
+
   /** Ce que lance chaque job, dans l'ordre : ses commandes, et les actions qu'il emploie. */
   function jobsOf(file: string): Record<string, string[]> {
-    const [, jobs = ""] = settings(`.github/workflows/${file}`).join("\n").split("\njobs:\n");
     const steps = (job: string) => [...job.matchAll(/^ {6}(?:- | {2})(?:uses: actions\/([\w-]+)@.*|run: (.+))$/gm)].map(([, action, command = ""]) => action ?? command);
-    return Object.fromEntries(jobs.split(/^ {2}(?=[\w-]+:$)/m).filter(Boolean).map((job) => [job.slice(0, job.indexOf(":")), steps(job)]));
+    return Object.fromEntries(Object.entries(jobTexts(file)).map(([name, job]) => [name, steps(job)]));
   }
+
+  /** Ce qu'un job fixe avant ses étapes : sa machine, ce qu'il attend, ses droits, ce qu'il rend. */
+  const setupOf = (job = "") => job.split("\n").slice(1, job.split("\n").indexOf("    steps:"));
+
+  /** Les droits d'écriture que demande un texte. */
+  const writesOf = (text: string) => [...text.matchAll(/([\w-]+): write\b/g)].map(([, right = ""]) => right);
 
   it.each(workflows)("ne donne à $file que les droits, les déclencheurs et les conditions prévus", ({ file, lines }) => {
     const text = lines.join("\n");
     const triggers = [.../^on:\n((?: {2}.*\n)+)/m.exec(text)?.[1]?.matchAll(/^ {2}(\w+):/gm) ?? []].map(([, name = ""]) => name);
     expect(triggers.length).toBeGreaterThan(0);
     // « pull_request_target », « issue_comment » ou « workflow_run » donneraient nos droits au code d'un inconnu.
-    for (const trigger of triggers) expect(["push", "pull_request", "schedule", "workflow_dispatch"]).toContain(trigger);
+    // « repository_dispatch » demande le droit d'écrire dans le dépôt : la mise en ligne s'en sert pour lancer l'image, et elle seule.
+    const allowed = ["push", "pull_request", "schedule", "workflow_dispatch", ...(file === "image.yml" ? ["repository_dispatch"] : [])];
+    for (const trigger of triggers) expect(allowed).toContain(trigger);
     expect(text).toMatch(/^permissions:\n {2}contents: read\n(?: {2}actions: read\n)?(?! )/m);
-    expect([...text.matchAll(/([\w-]+): write\b/g)].map(([, right = ""]) => right)).toEqual(WRITES[file] ?? []);
+    expect(writesOf(text.split("\njobs:\n")[0] ?? "")).toEqual([]);
+    expect(Object.fromEntries(Object.entries(jobTexts(file)).map(([job, each]) => [job, writesOf(each)]).filter(([, rights = []]) => rights.length > 0))).toEqual(WRITES[file] ?? {});
     expect(text).not.toMatch(/write-all|continue-on-error|pull_request_target/);
     expect([...text.matchAll(/^\s*(?:- )?if: (.+)$/gm)].map(([, condition = ""]) => condition)).toEqual(CONDITIONS[file] ?? []);
   });
@@ -207,20 +226,65 @@ describe("garde-fous : la CI", () => {
     expect(jobsOf("deploy.yml")).toEqual({
       changes: page,
       build: ["checkout", "setup-node", "corepack enable", "pnpm install --frozen-lockfile", "node scripts/build.mjs", "upload-artifact"],
+      // Le dernier : GitHub oublie une approbation dès qu'on refait un job qui vient après elle sans refaire celui-ci. Le
+      // contrôle quotidien, puis chaque mise en ligne, diraient alors que personne n'a approuvé la version en ligne.
       deploy: [...alone, "download-artifact", "node scripts/deploy.mjs --ci"],
     });
     expect(jobsOf("passkey.yml")).toEqual({ changes: page, save: [...alone, "node scripts/passkey.mjs --ci"] });
-    // Le jeton n'entre que dans la dernière étape de ces deux jobs, que GitHub fait approuver.
+    // Le jeton n'entre que dans la dernière étape de ces deux jobs, que GitHub fait approuver. Rien d'autre ne l'a, ni avant, ni après.
     for (const [file, job, waits] of [["deploy.yml", "deploy", "[changes, build]"], ["passkey.yml", "save", "changes"]] as const) {
-      const [before = "", last = ""] = settings(`.github/workflows/${file}`).join("\n").split(`\n  ${job}:\n`);
-      expect(before).not.toMatch(/environment:|secrets\./);
-      expect(last.split("\n")).toEqual(expect.arrayContaining([`    needs: ${waits}`, "    environment: production"]));
-      expect(last.split("      - ").at(-1)).toContain("secrets.CLOUDFLARE_API_TOKEN");
+      const { [job]: approved = "" } = jobTexts(file);
+      expect(approved.split("\n")).toEqual(expect.arrayContaining([`    needs: ${waits}`, "    environment: production"]));
+      expect(approved.split("      - ").at(-1)).toContain("secrets.CLOUDFLARE_API_TOKEN");
+      expect(settings(`.github/workflows/${file}`).join("\n").replace(approved, "")).not.toMatch(/environment:|secrets\./);
     }
     // Un dossier caché resterait sinon en route, et la mise en ligne refuserait des fichiers justes.
     expect(settings(".github/workflows/deploy.yml").map((line) => line.trim())).toContain("include-hidden-files: true");
     // Ce que la personne compare avant d'approuver : le titre porte le réglage que son poste affiche.
     expect(settings(".github/workflows/passkey.yml")).toContain("run-name: Passkey link ${{ inputs.setting }}");
+  });
+
+  it("essaie l'image Docker sur les deux sortes de processeurs, puis la publie, et la fait signer par un job qui ne lance rien d'autre", () => {
+    expect(jobsOf("image.yml")).toEqual({
+      image: ["checkout", "setup-node", "corepack enable", "pnpm install --frozen-lockfile", "pnpm image"],
+      // La branche d'abord, lettre à lettre : le « if » de GitHub confond « MAIN » et « main ». Puis l'image, qui se
+      // construit dans Docker : aucun paquet ne s'installe sur la machine qui a le droit de publier.
+      publish: ['test "$GITHUB_REF" = refs/heads/main', "checkout", "setup-node", "node scripts/image.mjs --publish"],
+      attest: ["attest"],
+    });
+    expect((json("package.json") as Record<string, Record<string, string>>).scripts?.image).toBe("node scripts/build.mjs && node scripts/image.mjs");
+    const { image, publish = "", attest = "" } = jobTexts("image.yml");
+    // Chaque machine de la liste essaie l'image, et aucune n'en est retirée.
+    expect(setupOf(image)).toEqual([
+      "    runs-on: ${{ matrix.machine }}",
+      "    timeout-minutes: 15",
+      "    strategy:",
+      "      fail-fast: false",
+      "      matrix:",
+      "        machine: [ubuntu-24.04, ubuntu-24.04-arm]",
+    ]);
+    expect(setupOf(publish)).toEqual([
+      // La machine qui publie ne démarre que l'une des deux : l'essai de l'autre doit avoir réussi.
+      "    needs: image",
+      "    if: github.ref == 'refs/heads/main'",
+      "    runs-on: ubuntu-24.04",
+      "    timeout-minutes: 15",
+      "    permissions:",
+      "      contents: read",
+      "      actions: read",
+      "      packages: write",
+      // Vide, l'empreinte ferait sauter la signature, et le lancement resterait vert.
+      "    outputs:",
+      "      name: ${{ steps.publish.outputs.name }}",
+      "      digest: ${{ steps.publish.outputs.digest }}",
+    ]);
+    // Sans l'histoire du dépôt, elle ne saurait pas si une autre mise en ligne a suivi cette version, et ne publierait plus rien.
+    expect(publish.split("\n")).toEqual(expect.arrayContaining(["          fetch-depth: 0", "        id: publish"]));
+    expect(attest.split("\n")).toEqual(
+      expect.arrayContaining(["    needs: publish", "          subject-name: ${{ needs.publish.outputs.name }}", "          subject-digest: ${{ needs.publish.outputs.digest }}"]),
+    );
+    // Une publication à la fois, et aucune coupée en route.
+    expect(settings(".github/workflows/image.yml").join("\n")).toContain("\nconcurrency:\n  group: image-${{ github.ref }}\n  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n");
   });
 
   it("exige sur main les contrôles que la CI joue vraiment, sans exception pour personne", () => {

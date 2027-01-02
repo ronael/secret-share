@@ -5,6 +5,7 @@ const DEPLOY = "test/node/deploy-run.test.ts";
 const WORKFLOWS = "test/node/workflows.test.ts";
 const REVIEW = "test/node/review-commits.test.ts";
 const LIVE = "test/node/live-check.test.ts";
+const IMAGE = "test/node/image-run.test.ts";
 const BORDERS = "test/node/architecture.test.ts";
 
 /** Les frontières du code, la construction, la CI, la mise en ligne, et les contrôles eux-mêmes : tout ce qu'aucun écran ne montre. */
@@ -403,6 +404,135 @@ if (env[cliConfig.env.site] !== undefined) env["NODE_TLS_REJECT_UNAUTHORIZED"] =
     before: `    CLOUDFLARE_API_BASE_URL: "https://api.cloudflare.com/client/v4",\n`,
     after: "",
     caughtBy: DEPLOY,
+  },
+  // L'image Docker, qui suit la mise en ligne.
+  {
+    title: "Publier l'image dans un job de la mise en ligne, pour n'avoir qu'une page à suivre",
+    breaks: "I51",
+    file: ".github/workflows/deploy.yml",
+    before: "        run: node scripts/deploy.mjs --ci\n",
+    after: "        run: node scripts/deploy.mjs --ci\n\n  image:\n    needs: deploy\n    runs-on: ubuntu-24.04\n    steps:\n      - run: node scripts/image.mjs --publish\n",
+    caughtBy: GUARDS,
+  },
+  {
+    title: "Publier la version que dit l'étiquette, sans demander qui l'a approuvée : la mise en ligne l'a déjà fait",
+    breaks: "I71",
+    file: "scripts/image.mjs",
+    before: "  if (!isApproved(gh, commit)) throw",
+    after: "  if (false) throw",
+    caughtBy: IMAGE,
+  },
+  {
+    title: "Comparer l'image à ce que cette machine a construit, pour ne plus dépendre de la CI",
+    breaks: "I71",
+    file: "scripts/image.mjs",
+    before: `publish ? (await ciLists(gh, greenCi(gh, commit))).sent : await fingerprints(join(root, "dist"), ["server"])`,
+    after: `await fingerprints(join(root, "dist"), ["server"])`,
+    caughtBy: IMAGE,
+  },
+  {
+    title: "Se fier au « if » de GitHub pour reconnaître main, puisqu'il nomme déjà la branche",
+    breaks: "I71",
+    file: ".github/workflows/image.yml",
+    before: '      - run: test "$GITHUB_REF" = refs/heads/main\n',
+    after: "",
+    caughtBy: GUARDS,
+  },
+  {
+    title: "N'essayer l'image que sur la machine la plus courante, sans toucher à la liste",
+    breaks: "I71",
+    file: ".github/workflows/image.yml",
+    before: "    runs-on: ${{ matrix.machine }}\n",
+    after: "    runs-on: ubuntu-24.04\n",
+    caughtBy: GUARDS,
+  },
+  {
+    title: "Retirer de l'étape qui publie un identifiant que rien ne semble lire",
+    breaks: "I71",
+    file: ".github/workflows/image.yml",
+    before: "        id: publish\n",
+    after: "",
+    caughtBy: GUARDS,
+  },
+  {
+    title: "Publier sans attendre l'essai sur l'autre processeur, que personne n'emploie",
+    breaks: "I71",
+    file: ".github/workflows/image.yml",
+    before: "    needs: image\n",
+    after: "",
+    caughtBy: GUARDS,
+  },
+  {
+    title: "Publier aussi ce que refait un vieux lancement, puisqu'il avait été approuvé",
+    breaks: "I71",
+    file: "scripts/image.mjs",
+    before: "  if (later !== undefined) {",
+    after: "  if (false) {",
+    caughtBy: IMAGE,
+  },
+  {
+    title: "Croire la date des étiquettes, pour ne pas télécharger toute l'histoire du dépôt",
+    breaks: "I71",
+    file: "scripts/image.mjs",
+    before: "const later = published.findLast((one) => one.commit !== commit && follows(one.commit, commit));",
+    after: "const later = [published.at(-1)].find((one) => one.commit !== commit);",
+    caughtBy: IMAGE,
+  },
+  {
+    title: "Continuer quand il manque à cette machine l'histoire d'une autre mise en ligne",
+    breaks: "I71",
+    file: "scripts/image.mjs",
+    before: "  if (status === 0 || status === 1) return status === 0;\n",
+    after: "  if (status !== null) return status === 0;\n",
+    caughtBy: IMAGE,
+  },
+  {
+    title: "Prévenir, sans refuser, quand l'image contient autre chose que prévu",
+    breaks: "I71",
+    file: "scripts/image.mjs",
+    before: "      throw new Refusal(say(`l'image pour ${architecture} ne contient pas",
+    after: "      console.warn(say(`l'image pour ${architecture} ne contient pas",
+    caughtBy: IMAGE,
+  },
+  {
+    title: "Ne comparer que le programme, puisque le dossier des données est vide",
+    breaks: "I71",
+    file: "scripts/image.mjs",
+    before: `return await fingerprints(directory, ["app", "data"]);`,
+    after: `return await fingerprints(directory, ["app"]);`,
+    caughtBy: IMAGE,
+  },
+  {
+    title: "Suivre un lien trouvé dans l'image, puisqu'il mène au bon fichier",
+    breaks: "I71",
+    file: "scripts/fingerprints.mjs",
+    before: "      if (!entry.isFile()) throw",
+    after: "      if (false) throw",
+    caughtBy: IMAGE,
+  },
+  {
+    title: "Ne plus démarrer l'image avant de l'envoyer, puisqu'un autre job vient de le faire",
+    breaks: "I71",
+    file: "scripts/image.mjs",
+    before: "  await checkStart();\n",
+    after: "",
+    caughtBy: IMAGE,
+  },
+  {
+    title: "Faire signer l'image que l'on croit avoir envoyée, sans relire celle que GitHub donne",
+    breaks: "I71",
+    file: "scripts/image.mjs",
+    before: "if (given.toSorted().join() !== sent.toSorted().join())",
+    after: "if (given.length !== sent.length)",
+    caughtBy: IMAGE,
+  },
+  {
+    title: "Signer l'image dans le job qui la publie, pour se passer d'un job",
+    breaks: "I53",
+    file: ".github/workflows/image.yml",
+    before: "      packages: write\n",
+    after: "      packages: write\n      id-token: write\n      attestations: write\n",
+    caughtBy: GUARDS,
   },
   // Le contrôle quotidien.
   {

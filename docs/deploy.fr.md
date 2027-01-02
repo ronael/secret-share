@@ -31,7 +31,7 @@ Il vous faut un compte GitHub, un nom de domaine et, sur votre ordinateur, Node 
    | Fichier | Ce que vous y mettez |
    | --- | --- |
    | `src/project/config/instance.ts` | `name`, `domain`, `sourceUrl`, `supportUrl` (la page où l'on peut vous offrir un café, ou `null`), `contact` et `operator`, qui répond du site (`null` : un particulier qui garde l'anonymat) ; `logo` à `"padlock"`, parce que l'œil fermé à clé est celui de l'original ; `comparison` et `guides` à `false`, parce que ces pages parlent de l'original et de son auteur. Le reste est décrit sur place, dont `legalUrl` et `free` |
-   | `src/project/config/index.ts` | `dashboardConfig.domain` et `deployConfig.githubRepo` |
+   | `src/project/config/index.ts` | `dashboardConfig.domain`, `deployConfig.githubRepo` et `deployConfig.image`, à `null` si personne d'autre n'installera votre version (voir [« L'image Docker »](#limage-docker)) |
    | `wrangler.jsonc` | `account_id` (dans le tableau de bord de Cloudflare, Workers & Pages, « Account Details »), le domaine dans `routes` et, si la création est réservée, `ACCESS_TEAM_DOMAIN` et `ACCESS_AUD` |
    | `wrangler.dashboard.jsonc` | le même `account_id`, et l'adresse du tableau de bord dans `routes` |
    | `.github/ISSUE_TEMPLATE/config.yml` | l'adresse où signaler une faille dans votre dépôt ; activez-y « Private vulnerability reporting » |
@@ -110,6 +110,24 @@ GitHub efface un lancement au bout de 90 jours, et son approbation avec lui. Le 
 ```bash
 git ls-remote --tags --refs origin 'refs/tags/deploy-*' | cut -f 2 | OWNER_APPROVED="repartir après 90 jours" xargs git push origin --delete
 ```
+
+## L'image Docker
+
+Une fois le site en ligne et contrôlé, la mise en ligne lance un autre workflow, « Docker image », qui publie la même version en image Docker, pour qui installe le service chez soi ([self-hosting.fr.md](self-hosting.fr.md)). Vous n'avez rien de plus à approuver : il vérifie que vous avez approuvé cette version-là. L'image part chez GitHub, à l'adresse que donne `deployConfig.image`, avec le jeton qu'il prête à chaque workflow : ni compte à créer, ni jeton à garder.
+
+Elle est construite pour les deux sortes de processeurs, `amd64` et `arm64`. Avant de partir, elle doit avoir démarré sur l'une et sur l'autre, et chacun de ses fichiers doit être celui qu'a construit la CI. Elle porte ensuite deux noms : celui de l'étiquette `deploy-…` de cette mise en ligne, et `latest`. GitHub en montre deux autres, `latest-amd64` et `latest-arm64` : ce sont les deux moitiés que `latest` réunit.
+
+La première fois, regardez dans l'onglet « Packages » de votre profil si elle est déjà publique. Sinon, pour que chacun puisse l'installer, ouvrez-la, puis « Package settings » et « Change visibility ». On ne peut pas revenir en arrière.
+
+Une image qui échoue ne touche pas au site. C'est le robot de GitHub qui démarre ce lancement, et il peut échouer sans qu'aucun courriel ne parte : après une mise en ligne, regardez sa page, dans l'onglet « Actions ». La cause y est écrite. Si la panne est passagère, « Re-run failed jobs », sur cette page, la refait, pendant trente jours et tant qu'aucune autre mise en ligne n'a suivi. Si le lancement lui-même n'est pas parti, la page de la mise en ligne vous en avertit : lancez-le par « Run workflow », sur `main`. Ne fusionnez rien pendant une mise en ligne : l'image se construit depuis `main`, et ne part que si c'est la version en ligne.
+
+GitHub signe chaque image. Avec sa ligne de commande, en version 2.102.0 ou plus récente, et n'importe quel compte, chacun peut vérifier d'où elle vient :
+
+```bash
+gh attestation verify oci://ghcr.io/<vous>/<dépôt>:latest --repo <vous>/<dépôt> --signer-workflow <vous>/<dépôt>/.github/workflows/image.yml --source-ref refs/heads/main
+```
+
+Les deux dernières options comptent. GitHub laisse tout workflow du dépôt publier une image, depuis n'importe quelle branche et sans approbation : quelqu'un qui peut y écrire pourrait donc mettre la sienne à la place de la vôtre. Sa signature dirait alors une autre branche, ou manquerait, et cette commande la refuserait. Les versions de `gh` d'avant la 2.102.0, elles, prennent une branche nommée `MAIN` pour `main`. Et aucune ne refuserait une de vos anciennes images, remise sous le nom `latest` : pour l'écarter aussi, ajoutez `--source-digest` et le commit de la dernière mise en ligne approuvée, que donne sa page dans l'onglet « Actions ».
 
 ## Si un agent de code travaille dans votre copie
 

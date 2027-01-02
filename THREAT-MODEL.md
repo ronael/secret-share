@@ -11,7 +11,7 @@ Read Once Secret transmet un mot de passe, un texte ou des fichiers par un lien 
 Un Worker Cloudflare exposé à tout Internet, sans compte ; un Durable Object SQLite par secret ; les contenus dans R2, dans l'Union européenne ; une page React sans aucun tiers ; un tableau de bord privé, dans un Worker à part, derrière une passkey.
 Une seule personne tient le service. Le code est public, et des agents y travaillent.
 D'autres l'installent chez eux, sous leur nom : le même Worker, sur Node, SQLite et un dossier, derrière leur proxy HTTPS, sans tableau de bord.
-Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/example/`.
+Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/example/`. Une copie emporte pourtant `scripts/instance-pages.mjs` et ce qu'il emploie, qui écrivent ses pages.
 
 ## Principals
 
@@ -22,7 +22,7 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
 - P5 Le serveur, son stockage et Cloudflare : Controls: tout ce que le service garde et répond. Trusted for: être disponible et n'ouvrir qu'une fois ; jamais pour garder un contenu secret.
 - P6 L'auteur d'une dépendance, d'une action GitHub ou d'un outil de construction : Controls: le code qu'il publie. Trusted for: rien avant relecture.
 - P7 Un contributeur ou un agent : Controls: le changement qu'il propose, et les textes qu'il lit en chemin. Trusted for: proposer, jamais fusionner ni mettre en ligne.
-- P8 Le propriétaire : Controls: les comptes GitHub, Cloudflare et npm. Trusted for: fusionner, approuver une mise en ligne, publier l'outil, changer un réglage.
+- P8 Le propriétaire : Controls: les comptes GitHub, Cloudflare et npm. Trusted for: fusionner, approuver une mise en ligne, que suit l'image Docker, publier l'outil, changer un réglage.
 - P9 Un autre compte de l'ordinateur où tourne l'outil : Controls: ses fichiers, ses tubes, ce qu'il pose dans un dossier partagé. Trusted for: rien.
 - P10 Qui installe une copie : Controls: sa machine, ses réglages, son proxy, les pages qu'il sert. Trusted for: la même chose que P5, auprès de ses propres visiteurs ; jamais pour parler au nom du site officiel.
 
@@ -31,8 +31,8 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
 - A1 Le contenu des secrets et des réponses : des mots de passe et des fichiers réels.
 - A2 Les clés et les jetons des liens, les phrases de passe : de quoi lire A1.
 - A3 L'anonymat : qui envoie, qui lit, quand, depuis quelle adresse.
-- A4 Le code servi aux visiteurs, et l'outil que donne npm : une version piégée lit tout ce qui passe ensuite.
-- A5 Le jeton Cloudflare, l'approbation d'une mise en ligne et le compte npm : de quoi remplacer A4.
+- A4 Le code servi aux visiteurs, l'outil que donne npm et l'image que donne GitHub : une version piégée lit tout ce qui passe ensuite.
+- A5 Le jeton Cloudflare, l'approbation d'une mise en ligne, le droit d'écrire dans le dépôt GitHub et le compte npm : de quoi remplacer A4.
 - A6 La passkey du tableau de bord : les totaux, et l'effacement d'un secret dont on a déjà le lien.
 - A7 Les quotas de l'offre Cloudflare : une fois épuisés, plus rien ne s'ouvre jusqu'au lendemain.
 - A8 Le nom et le logo du site officiel : la confiance qu'on lui fait.
@@ -44,7 +44,7 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
 - W3 Une clé, une phrase ou un contenu en clair qui sort du navigateur ou de l'outil, par une requête, une adresse, un journal, un stockage ou un tiers. Where: S1, S2, S6. Why: le serveur ne doit jamais pouvoir lire.
 - W4 Un contenu qui survit à sa lecture ou à son échéance. Where: S3. Why: l'effacement est promis.
 - W5 Essayer une phrase de passe plus de cinq fois en ligne. Where: S3, S4. Why: un lien intercepté ne doit pas suffire.
-- W6 Mettre un code en ligne ou publier une version de l'outil sans l'accord du propriétaire, ou changer le site sans que le contrôle quotidien voie l'écart. Where: S7. Why: ce code voit tout.
+- W6 Mettre un code en ligne, publier une version de l'outil ou faire signer une image au nom de `main` sans l'accord du propriétaire, ou changer le site sans que le contrôle quotidien voie l'écart. Where: S7, S12. Why: ce code voit tout.
 - W7 Entrer dans le tableau de bord, ou en tirer autre chose que des totaux. Where: S5. Why: il ne doit rien savoir des secrets.
 - W8 Apprendre d'un secret ou d'une personne plus que ce qu'annonce `docs/security.fr.md`. Where: S1, S3, S5. Why: l'anonymat est promis.
 - W9 Une copie, installée sans toucher au code, qui passe pour le site officiel, appelle quelqu'un, ou redonne un secret après un arrêt. Where: S11. Why: qui l'installe et qui la visite comptent sur les mêmes promesses.
@@ -66,6 +66,7 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
 - N12 Ce que garde une photo nettoyée : les couleurs propres à l'écran d'une capture, sans son nom ni son numéro, les autres images d'un HEIC, les quelques points que son encodeur cache au bord pour arrondir sa taille, ce qu'un logiciel a laissé sous une partie transparente, et une date sans heure dans le nom du fichier, que quelqu'un a peut-être écrite. Une vidéo, un PDF ou un TIFF, qui partent tels quels. Un filigrane qu'un logiciel de retouche efface. Un fichier que Firefox laisse réenregistrer avant que la page l'ait lu, ce qu'elle remet à plus tard quand l'envoi est trop lourd. Reason: annoncé. Source: `docs/security.fr.md`.
 - N13 Qui tient une copie peut en changer les pages, et lire ce qui y passe ensuite. Reason: c'est sa machine ; les mentions légales de la copie disent qui la tient. Source: `docs/self-hosting.fr.md`.
 - N14 Une sauvegarde des données d'une copie, remise en place, rouvre des secrets déjà lus. Reason: annoncé ; le service ne peut pas le savoir. Source: `docs/self-hosting.fr.md`.
+- N15 Qui peut écrire dans le dépôt publie une image sans l'approbation, depuis un workflow de sa propre branche, ou remet une ancienne des nôtres sous « latest ». Reason: GitHub ne réserve ce droit ni à une branche, ni à un environnement ; la signature dit de quelle branche et de quel commit vient une image, et le guide montre comment la lire. Source: `docs/deploy.fr.md`.
 
 ## Validation
 
@@ -175,7 +176,7 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
   - I50 Le jeton Cloudflare n'est donné qu'à wrangler et à l'API de Cloudflare, sur une machine où rien ne se construit ni ne s'installe par script, et ne s'affiche jamais. Enforced: `scripts/cloudflare.mjs` `cloudflareEnv`.
   - I51 Chaque jour, un écart entre le site et la dernière mise en ligne approuvée fait échouer le contrôle, qui dit lequel, et ne se déclare au site qu'une fois sa page reçue ; le tableau de bord n'en compte que les passages lancés sur main, par l'horloge ou à la main. Enforced: `scripts/live-check.mjs` `checkLiveSite`.
   - I52 La CI teste une proposition sans droit d'écrire, sans secret, avec des actions épinglées par empreinte et les paquets exacts du verrou. Enforced: `.github/workflows/ci.yml` `--frozen-lockfile`.
-  - I53 Seul le job de signature a le droit de signer, et il ne lance ni code du dépôt, ni paquet. Enforced: `.github/workflows/ci.yml` `attest`.
+  - I53 Seuls les jobs de signature ont le droit de signer, et ils ne lancent ni code du dépôt, ni paquet. Enforced: `.github/workflows/ci.yml` `attest`.
   - I54 Le même commit donne partout les mêmes octets. Enforced: `scripts/build.mjs` `commitOf`.
   - I55 Aucun paquet ne lance de script à l'installation hors d'une courte liste ; pnpm ne choisit pas une version de moins de sept jours, et un verrou qui change se relit paquet par paquet. Enforced: `pnpm-workspace.yaml` `minimumReleaseAge`.
 - sinks: `wrangler deploy`, étiquettes `deploy-…`, attestations, paquet `readonce` sur npm
@@ -222,6 +223,14 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
   - I69 Un lien signalé s'efface sans s'ouvrir, depuis la machine seulement, et n'y laisse pas sa clé. Enforced: `src/server/erasures.ts` `answerErasures`.
   - I70 Quand il reste moins d'un gigaoctet, rien de nouveau ne se dépose, et ce qui attend s'ouvre encore. Enforced: `src/server/disk.ts` `budgetWithin`.
 - sinks: SQLite, dossier des données, journaux du service et du proxy
+
+### S12 L'image Docker que donne GitHub
+- paths: `scripts/image.mjs`, `scripts/evidence.mjs`, `.github/workflows/image.yml`
+- reached by: P6, P7
+- input: les images dont part la nôtre, ce que rend la construction dans Docker, une étiquette, l'événement qui lance la publication, un vieux lancement qu'on rejoue
+- invariants:
+  - I71 L'image ne part que de la version en ligne : celle dont quelqu'un a approuvé la mise en ligne, qui en porte l'étiquette `deploy-…`, et qu'aucune autre mise en ligne n'a suivie dans l'histoire du dépôt. Si l'image contient autre chose que les fichiers de la CI et les licences, par-dessus l'image nommée dans `Dockerfile`, ou si elle ne démarre pas sur l'une des deux sortes de processeurs, rien ne part. Dans un dépôt public, un lancement qui la publie sans la faire signer échoue. Enforced: `scripts/image.mjs` `deployedTag`.
+- sinks: registre d'images de GitHub, sous l'étiquette `deploy-…` et `latest`
 
 ## Global invariants
 

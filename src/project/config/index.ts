@@ -452,12 +452,18 @@ export const cliConfig = {
 export const deployConfig = {
   /** Dépôt GitHub « propriétaire/nom » d'où part la mise en ligne, et dont la CI doit être verte. */
   githubRepo: "ronael/secret-share" as string | null,
-  /** Le workflow qui met en ligne, et celui qui donne au tableau de bord le lien d'une passkey. */
+  /**
+   * L'adresse de l'image Docker du service sans Cloudflare, en minuscules, publiée après chaque mise en ligne
+   * (scripts/image.mjs) ; `null` pour n'en publier aucune.
+   */
+  image: "ghcr.io/ronael/secret-share" as string | null,
+  /** Le workflow qui met en ligne, celui qui publie l'image, et celui qui donne au tableau de bord le lien d'une passkey. */
   workflow: "deploy.yml",
+  imageWorkflow: "image.yml",
   passkeyWorkflow: "passkey.yml",
   /**
-   * L'environnement GitHub qui garde le jeton Cloudflare. Il ne le donne qu'à ces deux workflows,
-   * sur main, après l'approbation de la personne qui tient le service.
+   * L'environnement GitHub qui garde le jeton Cloudflare. Il ne le donne qu'à la mise en ligne et au lien
+   * d'une passkey, sur main, après l'approbation de la personne qui tient le service.
    */
   environment: "production",
 } as const;
