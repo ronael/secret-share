@@ -66,7 +66,7 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
 - N12 Ce que garde une photo nettoyée : les couleurs propres à l'écran d'une capture, sans son nom ni son numéro, les autres images d'un HEIC, les quelques points que son encodeur cache au bord pour arrondir sa taille, ce qu'un logiciel a laissé sous une partie transparente, et une date sans heure dans le nom du fichier, que quelqu'un a peut-être écrite. Une vidéo, un PDF ou un TIFF, qui partent tels quels. Un filigrane qu'un logiciel de retouche efface. Un fichier que Firefox laisse réenregistrer avant que la page l'ait lu, ce qu'elle remet à plus tard quand l'envoi est trop lourd. Reason: annoncé. Source: `docs/security.fr.md`.
 - N13 Qui tient une copie peut en changer les pages, et lire ce qui y passe ensuite. Reason: c'est sa machine ; les mentions légales de la copie disent qui la tient. Source: `docs/self-hosting.fr.md`.
 - N14 Une sauvegarde des données d'une copie, remise en place, rouvre des secrets déjà lus. Reason: annoncé ; le service ne peut pas le savoir. Source: `docs/self-hosting.fr.md`.
-- N15 Qui peut écrire dans le dépôt publie une image sans l'approbation, depuis un workflow de sa propre branche, ou remet une ancienne des nôtres sous « latest ». Reason: GitHub ne réserve ce droit ni à une branche, ni à un environnement ; la signature dit de quelle branche et de quel commit vient une image, et le guide montre comment la lire. Source: `docs/deploy.fr.md`.
+- N15 Qui peut écrire dans le dépôt publie une image sans l'approbation, depuis un workflow de sa propre branche, ou remet une ancienne des nôtres sous « latest ». Reason: GitHub ne réserve ce droit ni à une branche, ni à un environnement ; la signature dit de quelle branche et de quel commit vient une image, le guide montre comment la lire, et le contrôle de chaque jour la lit aussi (I72). Source: `docs/deploy.fr.md`.
 
 ## Validation
 
@@ -230,6 +230,7 @@ Ne partent pas en ligne : `test/`, `docs/`, `scripts/`, `src/dashboard/client/ex
 - input: les images dont part la nôtre, ce que rend la construction dans Docker, une étiquette, l'événement qui lance la publication, un vieux lancement qu'on rejoue
 - invariants:
   - I71 L'image ne part que de la version en ligne : celle dont quelqu'un a approuvé la mise en ligne, qui en porte l'étiquette `deploy-…`, et qu'aucune autre mise en ligne n'a suivie dans l'histoire du dépôt. Si l'image contient autre chose que les fichiers de la CI et les licences, par-dessus l'image nommée dans `Dockerfile`, ou si elle ne démarre pas sur l'une des deux sortes de processeurs, rien ne part. Dans un dépôt public, un lancement qui la publie sans la faire signer échoue. Enforced: `scripts/image.mjs` `deployedTag`.
+  - I72 Chaque jour, une image `latest` qu'`image.yml` n'a pas signée, sur main, pour la dernière mise en ligne, fait échouer le contrôle, qui laisse une heure à celle d'une nouvelle version. Enforced: `.github/workflows/protections.yml` `attestation verify`.
 - sinks: registre d'images de GitHub, sous l'étiquette `deploy-…` et `latest`
 
 ## Global invariants

@@ -527,6 +527,40 @@ if (env[cliConfig.env.site] !== undefined) env["NODE_TLS_REJECT_UNAUTHORIZED"] =
     caughtBy: IMAGE,
   },
   {
+    title: "Accepter une image signée depuis n'importe quelle branche, puisque seul le dépôt peut signer",
+    breaks: "I72",
+    file: ".github/workflows/protections.yml",
+    before: ` --source-ref refs/heads/main \\`,
+    after: ` \\`,
+    caughtBy: WORKFLOWS,
+  },
+  {
+    title: "Ne pas regarder de quel commit vient l'image : elle est à nous de toute façon",
+    breaks: "I72",
+    file: ".github/workflows/protections.yml",
+    before: ` \\
+            --source-digest "$(git rev-parse "refs/tags/$tag^{commit}")" > /dev/null; then`,
+    after: " > /dev/null; then",
+    caughtBy: WORKFLOWS,
+  },
+  {
+    title: "Signaler une image étrangère sans échouer, pour ne pas inquiéter",
+    breaks: "I72",
+    file: ".github/workflows/protections.yml",
+    before: `quelqu'un d'autre a publié celle-ci (docs/security.fr.md)."
+            exit 1`,
+    after: `quelqu'un d'autre a publié celle-ci (docs/security.fr.md)."`,
+    caughtBy: WORKFLOWS,
+  },
+  {
+    title: "Laisser un jour entier à l'image d'une nouvelle version, GitHub étant parfois lent",
+    breaks: "I72",
+    file: ".github/workflows/protections.yml",
+    before: "now - 3600 |",
+    after: "now - 86400 |",
+    caughtBy: WORKFLOWS,
+  },
+  {
     title: "Signer l'image dans le job qui la publie, pour se passer d'un job",
     breaks: "I53",
     file: ".github/workflows/image.yml",

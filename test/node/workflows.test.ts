@@ -88,9 +88,11 @@ function play(script: string, answers: Record<string, unknown> = {}, env: Record
 beforeAll(() => {
   // `gh api <adresse> --jq <filtre>` : la réponse écrite pour cette adresse, filtrée. Quand GitHub refuse, le vrai
   // `gh` écrit l'erreur à la place de la réponse, sans la filtrer : elle passerait pour un résultat.
+  // `gh attestation verify …` : réussit si la demande entière est celle que l'essai a écrite.
   write(
     "bin/gh",
     `#!/bin/sh
+if [ "$1" = attestation ]; then [ "$*" = "$SIGNED" ] || { echo "no attestations found" >&2; exit 1; }; echo "Verification succeeded!"; exit; fi
 address=$2
 while [ $# -gt 0 ]; do [ "$1" = --jq ] && filter=$2; shift; done
 file="$ANSWERS/$(printf '%s' "$address" | jq -sRr @uri)"
@@ -224,6 +226,54 @@ describe("trace de l'approbation, que GitHub efface au bout de 90 jours", () => 
 
   it("ne dit rien d'un site qui n'a jamais été mis en ligne", () => {
     expect(play(script, github())).toEqual({ status: 0, said: "", summary: "" });
+  });
+});
+
+describe("image Docker publiée : celle de la dernière mise en ligne", () => {
+  const script = scriptOf("protections.yml", "Check that the published Docker image is the one of the latest deployment");
+  /** Le nom que pose une mise en ligne faite il y a tant de minutes. */
+  const tagOf = (minutesAgo: number) => `deploy-${new Date(Date.now() - minutesAgo * 60_000).toISOString().slice(0, 16).replaceAll(/[-:]/g, "").replace("T", "-")}`;
+  const service = (image: string) => ({ "compose.yaml": `services:\n  site:\n${image}    build:\n      context: .\n\n  proxy:\n    image: caddy:2.11.9-alpine@sha256:003a97\n` });
+  const OURS = "    image: ghcr.io/exemple/coffre:${SITE_VERSION:-latest}\n";
+
+  /** Une version en ligne depuis tant de minutes, puis un commit qui ne l'est pas encore. */
+  function deployed(minutesAgo: number, image = OURS) {
+    const sha = commit("La version en ligne", service(image));
+    const tag = tagOf(minutesAgo);
+    git("tag", tag);
+    commit("La suite, pas encore en ligne");
+    return { sha, tag };
+  }
+  /** Ce que GitHub sait vérifier : une image signée par image.yml, sur main, pour ce commit. */
+  const signed = (sha: string) => ({
+    SIGNED: `attestation verify oci://ghcr.io/exemple/coffre:latest --repo exemple/coffre --signer-workflow exemple/coffre/.github/workflows/image.yml --source-ref refs/heads/main --source-digest ${sha}`,
+  });
+
+  it("se tait quand elle porte la signature de cette version", () => {
+    expect(play(script, {}, signed(deployed(70).sha))).toEqual({ status: 0, said: "", summary: "" });
+  });
+
+  it("échoue quand elle est signée pour un autre commit, ou pas du tout, et dit où regarder", () => {
+    const { tag } = deployed(70);
+    for (const env of [signed(git("rev-parse", "HEAD")), { SIGNED: "rien" }]) {
+      const { status, said } = play(script, {}, env);
+      expect(status).toBe(1);
+      expect(said).toContain(`::error::L'image Docker « latest » n'est pas celle de ${tag},`);
+      expect(said).toContain("https://github.com/exemple/coffre/actions/workflows/image.yml");
+    }
+  });
+
+  it("laisse une heure à l'image d'une nouvelle version", () => {
+    deployed(55);
+    expect(play(script, {}, { SIGNED: "rien" })).toEqual({ status: 0, said: "", summary: "" });
+  });
+
+  it("ne dit rien d'une copie qui n'en publie aucune, ou qui n'a jamais été mise en ligne", () => {
+    deployed(70, "");
+    expect(play(script, {}, { SIGNED: "rien" })).toEqual({ status: 0, said: "", summary: "" });
+    for (const tag of git("tag", "--list").split("\n")) git("tag", "--delete", tag);
+    commit("Une copie neuve", service(OURS));
+    expect(play(script, {}, { SIGNED: "rien" })).toEqual({ status: 0, said: "", summary: "" });
   });
 });
 

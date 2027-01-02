@@ -103,7 +103,7 @@ Une fois approuvée, la mise en ligne refait ces vérifications. Elle refuse aus
 
 `pnpm deploy:prod` est un script de votre copie du dépôt. Si quelqu'un d'autre a pu y pousser du code, regardez ce qui arrive avant de le récupérer (`git fetch`, puis `git diff HEAD origin/main`), ou passez par l'onglet Actions : rien ne tourne alors sur votre ordinateur.
 
-Chaque jour, `.github/workflows/integrity.yml` vérifie que le dernier déploiement a été approuvé, le reconstruit, le compare au site en ligne et y essaie deux secrets de test. `.github/workflows/protections.yml` vérifie que les règles et l'environnement de l'étape 6 sont toujours en place. En cas d'échec, GitHub vous prévient par courriel.
+Chaque jour, `.github/workflows/integrity.yml` vérifie que le dernier déploiement a été approuvé, le reconstruit, le compare au site en ligne et y essaie deux secrets de test. `.github/workflows/protections.yml` vérifie que les règles et l'environnement de l'étape 6 sont toujours en place, et que l'image Docker publiée est celle de la dernière mise en ligne. En cas d'échec, GitHub vous prévient par courriel.
 
 GitHub efface un lancement au bout de 90 jours, et son approbation avec lui. Le contrôle quotidien échouerait alors, et la mise en ligne suivante serait refusée. « Repository protections » échoue donc dès 75 jours : remettez alors le site en ligne, même sans rien y changer. Passé 90 jours, repartez comme la première fois. Suspendez la règle qui protège les étiquettes `deploy-…` (« Settings », « Rules », « Rulesets »), retirez de GitHub toutes celles qu'il a, puis remettez la règle :
 
@@ -119,7 +119,7 @@ Elle est construite pour les deux sortes de processeurs, `amd64` et `arm64`. Ava
 
 La première fois, regardez dans l'onglet « Packages » de votre profil si elle est déjà publique. Sinon, pour que chacun puisse l'installer, ouvrez-la, puis « Package settings » et « Change visibility ». On ne peut pas revenir en arrière.
 
-Une image qui échoue ne touche pas au site. C'est le robot de GitHub qui démarre ce lancement, et il peut échouer sans qu'aucun courriel ne parte : après une mise en ligne, regardez sa page, dans l'onglet « Actions ». La cause y est écrite. Si la panne est passagère, « Re-run failed jobs », sur cette page, la refait, pendant trente jours et tant qu'aucune autre mise en ligne n'a suivi. Si le lancement lui-même n'est pas parti, la page de la mise en ligne vous en avertit : lancez-le par « Run workflow », sur `main`. Ne fusionnez rien pendant une mise en ligne : l'image se construit depuis `main`, et ne part que si c'est la version en ligne.
+Une image qui échoue ne touche pas au site. C'est le robot de GitHub qui démarre ce lancement, et il peut échouer sans qu'aucun courriel ne parte : le contrôle de chaque jour vous le dit alors, le lendemain au plus tard. La cause est écrite sur la page du lancement, dans l'onglet « Actions ». Si la panne est passagère, « Re-run failed jobs », sur cette page, la refait, pendant trente jours et tant qu'aucune autre mise en ligne n'a suivi. Si le lancement lui-même n'est pas parti, la page de la mise en ligne vous en avertit : lancez-le par « Run workflow », sur `main`. Ne fusionnez rien pendant une mise en ligne : l'image se construit depuis `main`, et ne part que si c'est la version en ligne.
 
 GitHub signe chaque image. Avec sa ligne de commande, en version 2.102.0 ou plus récente, et n'importe quel compte, chacun peut vérifier d'où elle vient :
 

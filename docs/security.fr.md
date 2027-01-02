@@ -218,6 +218,12 @@ Si quelqu'un a pu servir un autre code que le vôtre, remettre le bon en ligne n
 3. Prévenez aussitôt, et ailleurs que sur le site, par exemple en tête du README et là où vous l'avez fait connaître. Les personnes qui ont encore la page piégée ne voient que ce que cette page veut bien leur montrer. Dites d'effacer les données du site dans les réglages du navigateur, puis de recharger la page. C'est le seul geste sûr, car le réglage n'agit qu'après une dernière ouverture de la page piégée, et peut ne jamais agir si elle ne demande rien au site. Dites aussi de quand à quand elle a pu être servie, et que les secrets créés ou ouverts pendant ce temps sont à changer. Dites enfin de supprimer la passkey qui a servi à une demande pendant ce temps : la page piégée a pu copier ce qu'elle garde.
 4. Laissez le réglage plusieurs semaines, pour les personnes que vous n'aurez pas pu prévenir. Pendant ce temps, le site oublie la langue choisie, propose une nouvelle passkey à qui en a déjà une, et s'ouvre plus lentement, de plusieurs secondes dans un Chrome au cache bien rempli. Remettez-le ensuite à `false`, et redéployez.
 
+Si quelqu'un a pu publier l'image Docker à votre place, le site n'est pas touché, mais ceux qui l'ont installée font tourner la sienne. Dans l'ordre :
+
+1. Reprenez le compte GitHub, comme ci-dessus, et effacez les branches que vous ne reconnaissez pas.
+2. Lancez une mise en ligne et approuvez-la : `latest` redevient la vôtre. Dans les réglages du paquet, sur GitHub, effacez les versions que le workflow « Docker image » n'a pas publiées sur `main`.
+3. Prévenez, comme pour le site : dites quelles versions étaient piégées, et de quand à quand. Une personne qui en a installé une doit mettre à jour, puis faire chez elle ce qui est écrit plus haut, parce que ses visiteurs ont pu recevoir une page piégée.
+
 Si quelqu'un a pu publier l'outil à votre place, avec votre compte npm, le site n'est pas touché. Dans l'ordre :
 
 1. Reprenez ce compte, depuis un appareil sain : supprimez tous les jetons, refaites la double authentification, et cherchez dans `npm view readonce time` les versions que vous n'avez pas publiées.
