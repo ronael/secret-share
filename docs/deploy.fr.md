@@ -38,7 +38,7 @@ Il vous faut un compte GitHub, un nom de domaine et, sur votre ordinateur, Node 
    | `.github/ISSUE_TEMPLATE/config.yml` | l'adresse où signaler une faille dans votre dépôt ; activez-y « Private vulnerability reporting » |
    | `.github/FUNDING.yml` | la même page que `supportUrl`, ou retirez ce fichier |
    | `CODE_OF_CONDUCT.md`, `CODE_OF_CONDUCT.fr.md` | la même adresse que `contact` |
-   | `README.md`, `docs/security.md` et leurs versions françaises | votre nom, vos images, votre lien pour offrir un café, et votre dépôt dans la commande `gh attestation verify` |
+   | `README.md`, `docs/security.md`, `docs/self-hosting.md` et leurs versions françaises | votre nom, vos captures d'écran, votre lien pour offrir un café, votre dépôt dans les adresses et les commandes, et votre image Docker à la place de la nôtre |
 
    Dans un dépôt privé, que l'étape 6 réserve à GitHub Enterprise, `sourceUrl` vaut `null` et `checked`, `false` : sans cela, vos pages renverraient à des contrôles que personne ne peut lire. Si la création est réservée, `contact` peut aussi valoir `null`. Laissez les noms en `secret-share` : les visiteurs ne les voient pas, et le chiffrement se sert de ce mot. Gardez aussi `LICENSE` tel quel : la licence MIT demande de conserver sa ligne de copyright.
 

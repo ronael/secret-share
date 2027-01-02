@@ -19,7 +19,7 @@ import { isPublished, pageTitle, projectConfig, publicPages } from "../../src/pr
 import { built, builtFiles } from "./support/built";
 import { strings, type Texts } from "./support/texts";
 
-const { domain, name: service, pages, locales, fallbackLocale, preview, creation, sourceUrl, supportUrl, contact } = projectConfig;
+const { domain, name: service, pages, locales, fallbackLocale, preview, creation, sourceUrl, supportUrl, contact, evidence } = projectConfig;
 const address = (path: string) => `https://${domain}${path}`;
 const formatFor = (locale: Locale) => createFormat(locale, regionalTag(locale, []));
 
@@ -81,13 +81,14 @@ describe.each(publicPages())("page $path, sans script", ({ name, locale, path, d
 
 /** Ce que l'accueil ne dit qu'avec son script : les essais, les scènes animées, et ce qui accompagne le formulaire. */
 const NEEDS_SCRIPT = ["demo", "scene", "closing", "hero.learnMore", "hero.receive", "proof.label", "proof.placeholder", "proof.examples", "proof.code", "proof.message", "proof.page", "received.trial", "ask.sample", "files.rounded"];
-/** Ce qui dépend de qui peut créer un secret, de ce que cette instance publie, de son dépôt, de sa page de soutien, de son adresse de signalement, ou d'un commit connu. */
+/** Ce qui dépend de qui peut créer un secret, de ce que cette instance publie, de son dépôt et de ses contrôles, de sa page de soutien, de son adresse de signalement, ou d'un commit connu. */
 const ELSEWHERE = [
   ...(creation === "private" ? ["ask", "footer.create", "footer.request", "hero.facts.account", "sentPassword.create", "trust.create"] : ["footer.createPrivate", "openSource.private", "hero.facts.source"]),
   ...(isPublished("compare") ? [] : ["compare", "footer.compare"]),
   ...(isPublished("trust") ? [] : ["server.trust", "footer.sentPassword", "footer.trust"]),
   ...(isPublished("compare") || isPublished("trust") ? [] : ["footer.groups.reading"]),
-  ...(sourceUrl === null ? ["hero.viewSource", "proof.once", "proof.daily", "openSource.viewSource", "footer.source", "footer.security", "trust.own.code"] : []),
+  ...(sourceUrl === null ? ["hero.viewSource", "footer.source", "legal.software.source", "trust.own.code"] : []),
+  ...(evidence.repository === null ? ["proof.once", "proof.daily", "openSource", "footer.security"] : []),
   ...(supportUrl === null ? ["footer.support", "trust.own.keeper.support"] : []),
   ...(contact.abuse === null ? ["footer.abuse", "legal.publisher.contact", "legal.report", "legal.data.rights", "compare.correction"] : []),
   ...(sourceUrl === null || commitOf(fileURLToPath(new URL("../..", import.meta.url))) === null ? ["footer.checked", "footer.version"] : []),
@@ -141,8 +142,9 @@ describe("texte des pages sans script", () => {
 
   it("fait entrer dans le dossier que crée le clone, quel que soit le nom du dépôt", () => {
     const text = read(pages.home[fallbackLocale].path).replaceAll("</p>", "\n").split(/<[^>]*>/).join("");
-    const [, source = "", folder] = /git clone (\S+) && cd (\S+)/.exec(text) ?? [];
-    expect(folder).toBe(source.split("/").at(-1));
+    const [, source, folder] = /git clone (\S+) && cd (\S+)/.exec(text) ?? [];
+    expect(source ?? null).toBe(evidence.repository);
+    expect(folder).toBe(source?.split("/").at(-1));
   });
 
   it.each(publicPages().filter(({ name }) => name === "home" || name === "request"))("explique que la page a besoin de JavaScript, dans chaque langue à une adresse ouverte à toutes ($path)", ({ locale: own, path: here }) => {

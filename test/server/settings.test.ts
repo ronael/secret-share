@@ -1,5 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { readSettings } from "../../src/server/settings";
+
+// Le site officiel, écrit ici en toutes lettres : une copie du projet a mis ses propres valeurs dans instance.ts.
+vi.mock("../../src/project/config/instance.ts", () => ({
+  instance: { name: "Read Once Secret", domain: "readoncesecret.com", sourceUrl: "https://github.com/ronael/secret-share" },
+}));
 
 const GIVEN = { SITE_NAME: "Coffre de l'Atelier", SITE_DOMAIN: "secrets.exemple.fr", SITE_OPERATOR: "Atelier Dupont", SITE_CONTACT: "contact@exemple.fr" };
 

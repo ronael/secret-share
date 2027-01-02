@@ -38,7 +38,7 @@ You need a GitHub account, a domain name and, on your computer, Node and pnpm (s
    | `.github/ISSUE_TEMPLATE/config.yml` | the address for reporting a vulnerability in your repository; enable “Private vulnerability reporting” there |
    | `.github/FUNDING.yml` | the same page as `supportUrl`, or delete this file |
    | `CODE_OF_CONDUCT.md`, `CODE_OF_CONDUCT.fr.md` | the same address as `contact` |
-   | `README.md`, `docs/security.md` and their French versions | your name, your screenshots, your link to buy a coffee, and your repository in the `gh attestation verify` command |
+   | `README.md`, `docs/security.md`, `docs/self-hosting.md` and their French versions | your name, your screenshots, your link to buy a coffee, your repository in the addresses and commands, and your Docker image in place of ours |
 
    In a private repository, which step 6 limits to GitHub Enterprise, `sourceUrl` is `null` and `checked` is `false`: otherwise, your pages would point to checks nobody can read. If creation is restricted, `contact` can be `null` too. Leave the `secret-share` names alone: visitors never see them, and the encryption uses that word. Keep `LICENSE` as it is too: the MIT license asks for its copyright line to stay.
 
