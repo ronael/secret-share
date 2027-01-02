@@ -75,7 +75,7 @@ After every deployment of the official site, GitHub builds the image from the pu
 gh attestation verify oci://ghcr.io/ronael/secret-share:latest --repo ronael/secret-share --signer-workflow ronael/secret-share/.github/workflows/image.yml --source-ref refs/heads/main
 ```
 
-Would you rather build it yourself? Clone the repository instead of downloading `compose.yaml`. To install, and later for every update, run this in it:
+Would you rather build it yourself? Clone the repository (`git clone https://github.com/ronael/secret-share`) instead of downloading `compose.yaml`. To install, and later for every update, run this in it:
 
 ```bash
 git pull
@@ -114,7 +114,7 @@ The command asks for the link, then erases the secret or the request without ope
 
 ## With a proxy already in place
 
-If an HTTPS proxy already runs on the machine, leave Caddy aside. If it already started here, first run `docker compose down`, which keeps your data. Then, next to `compose.yaml`, write a `compose.override.yaml` file, which git ignores too:
+If an HTTPS proxy already runs on the machine, leave Caddy aside. If it already started here, first run `docker compose down`, which keeps your data. Then, next to `compose.yaml`, write a `compose.override.yaml` file:
 
 ```yaml
 services:
@@ -209,6 +209,7 @@ http:
 You need Node 24, on Linux or macOS, and pnpm through Corepack (`corepack enable`) to build. Windows was not tried.
 
 ```bash
+git clone https://github.com/ronael/secret-share && cd secret-share
 pnpm install --frozen-lockfile && pnpm build
 SITE_NAME="Trial safe" SITE_DOMAIN=localhost \
   SITE_OPERATOR="Your name" SITE_CONTACT=you@example.com pnpm start

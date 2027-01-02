@@ -75,7 +75,7 @@ Après chaque mise en ligne du site officiel, GitHub construit l'image depuis le
 gh attestation verify oci://ghcr.io/ronael/secret-share:latest --repo ronael/secret-share --signer-workflow ronael/secret-share/.github/workflows/image.yml --source-ref refs/heads/main
 ```
 
-Vous préférez la construire vous-même ? Clonez le dépôt au lieu de télécharger `compose.yaml`. À l'installation, puis à chaque mise à jour, lancez-y :
+Vous préférez la construire vous-même ? Clonez le dépôt (`git clone https://github.com/ronael/secret-share`) au lieu de télécharger `compose.yaml`. À l'installation, puis à chaque mise à jour, lancez-y :
 
 ```bash
 git pull
@@ -114,7 +114,7 @@ La commande demande le lien, puis efface le secret ou la demande sans l'ouvrir. 
 
 ## Avec un proxy déjà en place
 
-Si un proxy HTTPS tourne déjà sur la machine, laissez Caddy de côté. S'il a déjà démarré ici, lancez d'abord `docker compose down`, qui garde vos données. Écrivez ensuite, à côté de `compose.yaml`, un fichier `compose.override.yaml`, que git ignore aussi :
+Si un proxy HTTPS tourne déjà sur la machine, laissez Caddy de côté. S'il a déjà démarré ici, lancez d'abord `docker compose down`, qui garde vos données. Écrivez ensuite, à côté de `compose.yaml`, un fichier `compose.override.yaml` :
 
 ```yaml
 services:
@@ -209,6 +209,7 @@ http:
 Il faut Node 24, sur Linux ou macOS, et pnpm par Corepack (`corepack enable`) pour construire. Windows n'a pas été essayé.
 
 ```bash
+git clone https://github.com/ronael/secret-share && cd secret-share
 pnpm install --frozen-lockfile && pnpm build
 SITE_NAME="Coffre d'essai" SITE_DOMAIN=localhost \
   SITE_OPERATOR="Votre nom" SITE_CONTACT=vous@exemple.fr pnpm start
