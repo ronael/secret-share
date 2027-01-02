@@ -43,13 +43,17 @@ const GUARDS = [
   /(?:^|\/)tsconfig[\w.]*\.json$/,
   /^(?:pnpm-workspace\.yaml|\.(?:npmrc|nvmrc|gitignore|gitattributes))$/,
   /^scripts\/(?:e2e[\w-]*|hooks|language|review-commits|sabotage|sonarjs-for-oxlint|traces)\.mjs$/,
-  /^test\/(?:sabotages\/|node\/(?:architecture|config|deploy-run|format|guards|review-commits|threat-model|workflows)\.test\.ts$)/,
+  /^test\/(?:sabotages\/|node\/(?:architecture|config|deploy-run|format|guards|image|image-run|review-commits|threat-model|workflows)\.test\.ts$)/,
 ];
 /**
  * Le cœur : ce qui chiffre, garde, efface, protège, construit et met en ligne. Des dossiers entiers, et non
  * des noms : tout ce que lance scripts/ peut tourner à côté du jeton Cloudflare, un fichier neuf compris.
  */
-const CORE = [/^src\/(?:cli|crypto|dashboard|project|shared|worker)\//, /^(?:docs\/format|public|scripts)\//, /^(?:wrangler[\w.]*\.jsonc|r2-lifecycle\.json)$/];
+const CORE = [
+  /^src\/(?:cli|crypto|dashboard|project|server|shared|worker)\//,
+  /^(?:docs\/format|public|scripts)\//,
+  /^(?:wrangler[\w.]*\.jsonc|r2-lifecycle\.json|Dockerfile|\.dockerignore|compose\.yaml)$/,
+];
 /** La page du visiteur, qui voit chaque secret en clair. */
 const PAGE = /^src\/client\//;
 
