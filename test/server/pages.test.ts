@@ -4,7 +4,8 @@
  */
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
-import { OFFICIAL_WORDS, TRUE_OF_OFFICIAL } from "./support/official";
+import { deployConfig, projectConfig } from "../../src/project/config/index";
+import { HOSTED_WORDS, OFFICIAL_WORDS, TRUE_OF_OFFICIAL } from "./support/official";
 import { launch, newData, send } from "./support/server";
 
 const PAGES = ["/", "/fr", "/request", "/fr/demande", "/legal", "/fr/mentions-legales"];
@@ -12,7 +13,8 @@ const LEGAL = ["/legal", "/fr/mentions-legales"];
 /** Ce que le site officiel publie d'autre : ses comparaisons, ses promesses, son plan, son contact, son image. */
 const OFFICIAL_ONLY = ["/compare", "/fr/comparaison", "/trust", "/fr/confiance", "/password-by-email", "/fr/mot-de-passe-par-mail", "/sitemap.xml", "/.well-known/security.txt", "/og.png", "/og-fr.png"];
 
-const SOURCE = "https://github.com/ronael/secret-share";
+/** La seule trace du site officiel. Une copie du projet y met la sienne, ou `null` si son dépôt est privé. */
+const SOURCE = String(projectConfig.sourceUrl);
 
 /** Un nom et un éditeur qui casseraient une page où ils seraient recopiés tels quels. */
 const AWKWARD = { SITE_NAME: "Coffre <b>&</b> </script>", SITE_OPERATOR: "L'Atelier <i>Dupont</i>", SITE_LEGAL_URL: "https://exemple.fr/mentions?a=1&b=2" };
@@ -44,7 +46,9 @@ describe("pages d'un site installé chez quelqu'un", () => {
   it("s'y comparent par des mots que le site officiel dit encore : un autre ne garderait plus rien", async () => {
     const pages = ["index.html", "fr.html", "legal.html", "fr/mentions-legales.html"];
     const official = (await Promise.all(pages.map((page) => readFile(new URL(`../../dist/client/${page}`, import.meta.url), "utf8")))).join("\n");
-    expect(OFFICIAL_WORDS.filter((word) => !new RegExp(word, "i").test(official))).toEqual([]);
+    // Une copie du projet dit autre chose d'elle-même, selon ses réglages.
+    const words = deployConfig.githubRepo === "ronael/secret-share" ? OFFICIAL_WORDS : HOSTED_WORDS;
+    expect(words.filter((word) => !new RegExp(word, "i").test(official))).toEqual([]);
   });
 
   it("disent qui répond du site, où lui écrire, et que les auteurs du logiciel n'y ont pas accès", async () => {
@@ -54,7 +58,7 @@ describe("pages d'un site installé chez quelqu'un", () => {
     for (const html of [en, fr]) {
       expect(html).toContain("L&#x27;Atelier &lt;i&gt;Dupont&lt;/i&gt;");
       expect(html).toContain('href="https://exemple.fr/mentions?a=1&amp;b=2"');
-      expect(html).toContain(`href="${SOURCE}"`);
+      expect(html.includes(`href="${SOURCE}"`)).toBe(projectConfig.sourceUrl !== null);
     }
     expect(fr).toContain("L&#x27;éditeur l&#x27;a installé et le fait tourner. Les auteurs du logiciel n&#x27;ont pas accès à ce site et n&#x27;en répondent pas.");
     expect(en).toContain("The publisher installed it and runs it. The software&#x27;s authors have no access to this site and are not responsible for it.");

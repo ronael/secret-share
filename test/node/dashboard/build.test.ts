@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { GITHUB_API } from "../../../src/dashboard/protocol";
-import { dashboardConfig } from "../../../src/project/config";
+import { dashboardConfig, projectConfig } from "../../../src/project/config";
 import { built, builtFiles } from "../support/built";
 
 const text = (path: string) => built(path).toString("utf8");
@@ -24,7 +24,10 @@ describe("fichiers construits", () => {
   it("ont tous leur empreinte, en-têtes compris, dans la liste que la mise en ligne recompte", () => {
     const list = JSON.parse(text("deployment.json")) as Record<string, string>;
     const files = ["client", "dashboard", "server"].flatMap((folder) => builtFiles(folder).map((path) => `${folder}/${path}`));
-    expect(files).toEqual(expect.arrayContaining(["client/_headers", "client/.well-known/security.txt", "client/index.html", "dashboard/index.html", "server/main.mjs", "server/site/robots.txt"]));
+    expect(files).toEqual(expect.arrayContaining(["client/_headers", "client/index.html", "dashboard/index.html", "server/main.mjs", "server/site/robots.txt"]));
+    // Une copie sans dépôt public ni contact n'a pas où faire signaler une faille.
+    const { sourceUrl, contact } = projectConfig;
+    expect(files.includes("client/.well-known/security.txt")).toBe(sourceUrl !== null || contact.abuse !== null);
     expect(list).toEqual(Object.fromEntries(files.map((path) => [path, createHash("sha256").update(built(path)).digest("hex")])));
   });
 

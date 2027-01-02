@@ -10,7 +10,7 @@ import { HttpRequestServer } from "../../../src/cli/adapters/http-requests";
 import { HttpSecretServer } from "../../../src/cli/adapters/http-secrets";
 import { ApiError } from "../../../src/client/core/http";
 import { createSecret } from "../../../src/client/features/create/usecases/create-secret";
-import { cliConfig } from "../../../src/project/config";
+import { cliConfig, projectConfig } from "../../../src/project/config";
 import { apiPaths, newReaderToken, newSecretId, SECRET_ID_HEADER } from "../../../src/shared/protocol";
 import { SITE, texts, typeOn } from "../support/command-line";
 import { MemorySecretServer } from "../support/memory-server";
@@ -281,7 +281,8 @@ describe("connexion qui lâche", () => {
       script = [waiting, ...tries];
       return typeOn({ secrets: connect(), requests: new HttpRequestServer(network()) }, ["open", link]);
     };
-    for (const refusal of [blocked, quota]) {
+    // Là où la création est réservée, un 403 vient de Cloudflare Access, et se dit autrement (src/client/core/http.ts).
+    for (const refusal of projectConfig.creation === "public" ? [blocked, quota] : [quota]) {
       const atOnce = await open(refusal);
       expect(atOnce.exit).toBe(9);
       expect(atOnce.said).toMatch(/Nothing was opened|The secret is still there/);

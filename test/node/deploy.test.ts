@@ -31,12 +31,14 @@ describe("valeurs de l'instance d'origine", () => {
     "wrangler.jsonc": `"account_id": "${account}"`,
     ".github/FUNDING.yml": `# ${sponsor}\n${sponsor}`,
     ".github/ISSUE_TEMPLATE/config.yml": `# ${repository}\nurl: https://github.com/${repository}/security/advisories/new`,
+    "compose.yaml": `# ${repository}\n    image: ghcr.io/${repository}:latest`,
     "src/project/comparison.ts": `https://github.com/${repository}/blob/main`,
     "docs/deploy.md": repository,
   };
   const kept = [
     ".github/FUNDING.yml:2",
     ".github/ISSUE_TEMPLATE/config.yml:2",
+    "compose.yaml:2",
     ...(isPublished("compare") ? ["src/project/comparison.ts:1"] : []),
     "src/project/config/instance.ts:1",
     "src/project/config/instance.ts:5",

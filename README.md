@@ -119,7 +119,7 @@ Everything that defines the application (name, languages, durations, limits, enc
 
 Your copy carries your name and your address. There are two ways to install it.
 
-On a machine of yours, with Docker and no account anywhere: one file with four settings, then one command, the same one later to update. [docs/self-hosting.md](docs/self-hosting.md) gives it, and lets you try it on your computer first.
+On a machine of yours, with Docker and no account anywhere: one file to download, four settings, one command. [docs/self-hosting.md](docs/self-hosting.md) gives it, says how to update, and lets you try it on your computer first.
 
 On Cloudflare, with its free plan to start: [docs/deploy.md](docs/deploy.md). The deployment runs on GitHub, once you have approved it, from your phone if you like. The same page covers the dashboard, later versions, and how to get this repository's fixes.
 

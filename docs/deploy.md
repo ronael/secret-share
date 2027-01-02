@@ -32,12 +32,13 @@ You need a GitHub account, a domain name and, on your computer, Node and pnpm (s
    | --- | --- |
    | `src/project/config/instance.ts` | `name`, `domain`, `sourceUrl`, `supportUrl` (the page where people can buy you a coffee, or `null`), `contact` and `operator`, who answers for the site (`null`: a private individual who stays anonymous); `logo` to `"padlock"`, because the locked eye belongs to the original; `comparison` and `guides` to `false`, because those pages are about the original and its author. The rest is described there, `legalUrl` and `free` included |
    | `src/project/config/index.ts` | `dashboardConfig.domain`, `deployConfig.githubRepo` and `deployConfig.image`, set to `null` if nobody else will install your version (see [“The Docker image”](#the-docker-image)) |
+   | `compose.yaml` | the same address as `deployConfig.image`, in place of ours; without an image of your own, write `build: .` in place of the `image:` line of the `site` service, which will then be built on the spot |
    | `wrangler.jsonc` | `account_id` (in the Cloudflare dashboard, Workers & Pages, “Account Details”), the domain in `routes` and, if creation is restricted, `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` |
    | `wrangler.dashboard.jsonc` | the same `account_id`, and the dashboard's address in `routes` |
    | `.github/ISSUE_TEMPLATE/config.yml` | the address for reporting a vulnerability in your repository; enable “Private vulnerability reporting” there |
    | `.github/FUNDING.yml` | the same page as `supportUrl`, or delete this file |
    | `CODE_OF_CONDUCT.md`, `CODE_OF_CONDUCT.fr.md` | the same address as `contact` |
-   | `README.md`, `docs/security.md` and their French versions | your name, your screenshots, your link to buy a coffee, and your repository in the `gh attestation verify` command |
+   | `README.md`, `docs/security.md`, `docs/self-hosting.md` and their French versions | your name, your screenshots, your link to buy a coffee, your repository in the addresses and commands, and your Docker image in place of ours |
 
    In a private repository, which step 6 limits to GitHub Enterprise, `sourceUrl` is `null` and `checked` is `false`: otherwise, your pages would point to checks nobody can read. If creation is restricted, `contact` can be `null` too. Leave the `secret-share` names alone: visitors never see them, and the encryption uses that word. Keep `LICENSE` as it is too: the MIT license asks for its copyright line to stay.
 
@@ -57,7 +58,7 @@ You need a GitHub account, a domain name and, on your computer, Node and pnpm (s
    Then create a Cloudflare API token from the “Edit Cloudflare Workers” template, limited to the account and to the domain's zone, with an expiry date. Paste it straight into this environment's secrets, named `CLOUDFLARE_API_TOKEN`, and keep it nowhere else. Whoever controls your GitHub account can approve a deployment in your place: protect it with a passkey too.
 7. Activate R2 in the Cloudflare dashboard: it goes through a checkout, once, and the first 10 gigabytes are free. Then create the storage there, a bucket named `secret-share-blobs`, as in `wrangler.jsonc`, with the “European Union (EU)” jurisdiction. Every deployment applies the rule in `r2-lifecycle.json` to it: the storage itself deletes anything older than 8 days. It is only a safety net, since the Worker erases each secret much earlier.
 8. Commit to a branch, push it, open a pull request, then merge it once the CI is green.
-9. Run the dry run. It reads your settings, your repository and the CI, and names the original's values left in the settings, in `.github` or in the code of conduct. It tries neither the `production` environment nor your Cloudflare account: if one of them then stops the deployment, nothing is online yet, so fix it and run the same command again.
+9. Run the dry run. It reads your settings, your repository and the CI, and names the original's values left in the settings, in `compose.yaml`, in `.github` or in the code of conduct. It tries neither the `production` environment nor your Cloudflare account: if one of them then stops the deployment, nothing is online yet, so fix it and run the same command again.
 
    ```bash
    pnpm deploy:dry-run
@@ -117,7 +118,7 @@ Once the site is live and checked, the deployment starts another workflow, “Do
 
 It is built for both kinds of processors, `amd64` and `arm64`. Before it goes out, it must have started on each of them, and every one of its files must be the one the CI built. It then has two names: the one of this deployment's `deploy-…` tag, and `latest`. GitHub shows two more, `latest-amd64` and `latest-arm64`: these are the two halves that `latest` brings together.
 
-The first time, look in the “Packages” tab of your profile to see whether it is already public. If not, to let anyone install it, open it, then “Package settings” and “Change visibility”. This cannot be undone.
+The image of a public repository is public from the first time, and this cannot be undone. If yours stayed private, open it in the “Packages” tab of your profile, then “Package settings” and “Change visibility”.
 
 An image that fails does not affect the site. GitHub's robot starts that run, which can fail without any e-mail being sent: the daily check then tells you, the next day at the latest. The cause is written on the page of the run, in the “Actions” tab. If the failure is temporary, “Re-run failed jobs”, on that page, makes it again, for thirty days and as long as no other deployment has followed. If the run itself did not start, the page of the deployment warns you: start it with “Run workflow”, on `main`. Merge nothing during a deployment: the image is built from `main`, and only goes out if that is the live version.
 

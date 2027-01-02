@@ -32,12 +32,13 @@ Il vous faut un compte GitHub, un nom de domaine et, sur votre ordinateur, Node 
    | --- | --- |
    | `src/project/config/instance.ts` | `name`, `domain`, `sourceUrl`, `supportUrl` (la page où l'on peut vous offrir un café, ou `null`), `contact` et `operator`, qui répond du site (`null` : un particulier qui garde l'anonymat) ; `logo` à `"padlock"`, parce que l'œil fermé à clé est celui de l'original ; `comparison` et `guides` à `false`, parce que ces pages parlent de l'original et de son auteur. Le reste est décrit sur place, dont `legalUrl` et `free` |
    | `src/project/config/index.ts` | `dashboardConfig.domain`, `deployConfig.githubRepo` et `deployConfig.image`, à `null` si personne d'autre n'installera votre version (voir [« L'image Docker »](#limage-docker)) |
+   | `compose.yaml` | la même adresse que `deployConfig.image`, à la place de la nôtre ; sans image à vous, écrivez `build: .` à la place de la ligne `image:` du service `site`, qui se construira alors sur place |
    | `wrangler.jsonc` | `account_id` (dans le tableau de bord de Cloudflare, Workers & Pages, « Account Details »), le domaine dans `routes` et, si la création est réservée, `ACCESS_TEAM_DOMAIN` et `ACCESS_AUD` |
    | `wrangler.dashboard.jsonc` | le même `account_id`, et l'adresse du tableau de bord dans `routes` |
    | `.github/ISSUE_TEMPLATE/config.yml` | l'adresse où signaler une faille dans votre dépôt ; activez-y « Private vulnerability reporting » |
    | `.github/FUNDING.yml` | la même page que `supportUrl`, ou retirez ce fichier |
    | `CODE_OF_CONDUCT.md`, `CODE_OF_CONDUCT.fr.md` | la même adresse que `contact` |
-   | `README.md`, `docs/security.md` et leurs versions françaises | votre nom, vos images, votre lien pour offrir un café, et votre dépôt dans la commande `gh attestation verify` |
+   | `README.md`, `docs/security.md`, `docs/self-hosting.md` et leurs versions françaises | votre nom, vos captures d'écran, votre lien pour offrir un café, votre dépôt dans les adresses et les commandes, et votre image Docker à la place de la nôtre |
 
    Dans un dépôt privé, que l'étape 6 réserve à GitHub Enterprise, `sourceUrl` vaut `null` et `checked`, `false` : sans cela, vos pages renverraient à des contrôles que personne ne peut lire. Si la création est réservée, `contact` peut aussi valoir `null`. Laissez les noms en `secret-share` : les visiteurs ne les voient pas, et le chiffrement se sert de ce mot. Gardez aussi `LICENSE` tel quel : la licence MIT demande de conserver sa ligne de copyright.
 
@@ -57,7 +58,7 @@ Il vous faut un compte GitHub, un nom de domaine et, sur votre ordinateur, Node 
    Créez ensuite un jeton d'API Cloudflare à partir du modèle « Edit Cloudflare Workers », limité au compte et à la zone du domaine, avec une date d'expiration. Collez-le directement dans les secrets de cet environnement, sous le nom `CLOUDFLARE_API_TOKEN`, et ne le gardez nulle part ailleurs. Qui contrôle votre compte GitHub peut approuver une mise en ligne à votre place : protégez-le, lui aussi, avec une passkey.
 7. Activez R2 dans le tableau de bord de Cloudflare : il passe par un parcours de commande, une seule fois, et les 10 premiers gigaoctets sont gratuits. Créez-y ensuite le stockage, un bucket nommé `secret-share-blobs`, comme dans `wrangler.jsonc`, avec la juridiction « European Union (EU) ». Chaque mise en ligne y pose la règle de `r2-lifecycle.json` : le stockage supprime de lui-même tout ce qui a plus de 8 jours. Ce n'est qu'un filet de sécurité, puisque le Worker efface chaque secret bien avant.
 8. Commitez sur une branche, poussez-la, ouvrez une pull request, puis fusionnez-la une fois la CI verte.
-9. Lancez la simulation. Elle relit vos réglages, votre dépôt et la CI, et nomme les valeurs de l'original restées dans les réglages, dans `.github` ou dans le code de conduite. Elle n'essaie ni l'environnement `production`, ni votre compte Cloudflare : si l'un des deux arrête ensuite la mise en ligne, rien n'est encore en ligne ; corrigez, puis relancez la même commande.
+9. Lancez la simulation. Elle relit vos réglages, votre dépôt et la CI, et nomme les valeurs de l'original restées dans les réglages, dans `compose.yaml`, dans `.github` ou dans le code de conduite. Elle n'essaie ni l'environnement `production`, ni votre compte Cloudflare : si l'un des deux arrête ensuite la mise en ligne, rien n'est encore en ligne ; corrigez, puis relancez la même commande.
 
    ```bash
    pnpm deploy:dry-run
@@ -117,7 +118,7 @@ Une fois le site en ligne et contrôlé, la mise en ligne lance un autre workflo
 
 Elle est construite pour les deux sortes de processeurs, `amd64` et `arm64`. Avant de partir, elle doit avoir démarré sur l'une et sur l'autre, et chacun de ses fichiers doit être celui qu'a construit la CI. Elle porte ensuite deux noms : celui de l'étiquette `deploy-…` de cette mise en ligne, et `latest`. GitHub en montre deux autres, `latest-amd64` et `latest-arm64` : ce sont les deux moitiés que `latest` réunit.
 
-La première fois, regardez dans l'onglet « Packages » de votre profil si elle est déjà publique. Sinon, pour que chacun puisse l'installer, ouvrez-la, puis « Package settings » et « Change visibility ». On ne peut pas revenir en arrière.
+L'image d'un dépôt public est publique dès la première fois, et on ne peut pas revenir en arrière. Si la vôtre est restée privée, ouvrez-la dans l'onglet « Packages » de votre profil, puis « Package settings » et « Change visibility ».
 
 Une image qui échoue ne touche pas au site. C'est le robot de GitHub qui démarre ce lancement, et il peut échouer sans qu'aucun courriel ne parte : le contrôle de chaque jour vous le dit alors, le lendemain au plus tard. La cause est écrite sur la page du lancement, dans l'onglet « Actions ». Si la panne est passagère, « Re-run failed jobs », sur cette page, la refait, pendant trente jours et tant qu'aucune autre mise en ligne n'a suivi. Si le lancement lui-même n'est pas parti, la page de la mise en ligne vous en avertit : lancez-le par « Run workflow », sur `main`. Ne fusionnez rien pendant une mise en ligne : l'image se construit depuis `main`, et ne part que si c'est la version en ligne.
 

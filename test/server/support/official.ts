@@ -1,11 +1,5 @@
-/**
- * Ce qui n'est vrai que du site officiel : son nom, son hébergeur, son éditeur, ses promesses. Aucun de ces mots
- * ne paraît sur un site installé chez quelqu'un, l'adresse du code source mise à part. Les tests les cherchent
- * dans ses pages écrites d'avance, et scripts/e2e.mjs dans ce que montre son script.
- */
-export const OFFICIAL_WORDS = [
-  "read ?once",
-  "onetime secret",
+/** Ce que disent les pages de tout site en ligne chez Cloudflare, l'original comme ses copies. */
+export const HOSTED_WORDS = [
   "cloudflare",
   "101 townsend",
   "états-unis",
@@ -16,6 +10,19 @@ export const OFFICIAL_WORDS = [
   "gratuit",
   // « free software » se dit aussi d'un site installé, et "free" est un de ses réglages.
   String.raw`\bfree\b(?! software|":)`,
+  "quels pays",
+  "which countries",
+];
+
+/**
+ * Ce qui n'est vrai que du site officiel : son nom, son hébergeur, son éditeur, ses promesses. Aucun de ces mots
+ * ne paraît sur un site installé chez quelqu'un, l'adresse du code source mise à part. Les tests les cherchent
+ * dans ses pages écrites d'avance, et scripts/e2e.mjs dans ce que montre son script.
+ */
+export const OFFICIAL_WORDS = [
+  ...HOSTED_WORDS,
+  "read ?once",
+  "onetime secret",
   "contrôle automatique",
   "automatic check",
   "vérifiée chaque jour",
@@ -30,8 +37,6 @@ export const OFFICIAL_WORDS = [
   "in french or english",
   "une personne lit",
   "a person reads",
-  "quels pays",
-  "which countries",
   "mis à jour le",
   "updated",
   "offrir un café",

@@ -9,12 +9,10 @@ One rule depends on you alone: never back up its data. Restoring a backup would 
 ## Try it on your computer
 
 ```bash
-git clone https://github.com/ronael/secret-share.git && cd secret-share
-docker build -t secret-share .
 docker run --rm -p 127.0.0.1:8787:8787 \
   -e SITE_NAME="Trial safe" -e SITE_DOMAIN=localhost \
   -e SITE_OPERATOR="Your name" -e SITE_CONTACT=you@example.com \
-  secret-share
+  ghcr.io/ronael/secret-share
 ```
 
 The site opens at <http://localhost:8787>, for this computer only. Ctrl+C stops it, and erases what it was keeping.
@@ -26,9 +24,16 @@ You need:
 - Docker 26 or later, with Compose;
 - a domain name used for nothing else, such as `secrets.example.com`, that already points to this machine. Its pages ask browsers to use nothing but HTTPS, for two years, for that name and all its subdomains: so do not give it the whole of `example.com`;
 - ports 80 and 443, open and free. If a proxy already uses them, see [below](#with-a-proxy-already-in-place);
-- 512 MB of memory, and 3 GB of disk on top of the files you will receive.
+- 512 MB of memory, and 2 GB of disk on top of the files you will receive.
 
-Clone the repository on the server. Next to `compose.yaml`, write a `.env` file with your values:
+On the server, create a folder for the service, and download `compose.yaml` into it:
+
+```bash
+mkdir secret-share && cd secret-share
+curl -fO https://raw.githubusercontent.com/ronael/secret-share/main/compose.yaml
+```
+
+Next to it, write a `.env` file with your values:
 
 ```ini
 SITE_NAME=The Workshop's Safe
@@ -40,25 +45,45 @@ SITE_CONTACT=contact@example.com
 Then run:
 
 ```bash
-SOURCE_COMMIT=$(git rev-parse HEAD) docker compose up -d --build
+docker compose up -d
 ```
 
-Two containers start, and will come back on their own when the machine restarts: the service, which can reach nobody, and Caddy, the proxy visitors go through, which gets the HTTPS certificate by itself. `SOURCE_COMMIT` only serves to write the version at the bottom of the pages.
+Two containers start, and will come back on their own when the machine restarts: the service, which can reach nobody, and Caddy, the proxy visitors go through, which gets the HTTPS certificate by itself. The service's image comes from GitHub; you can also [check it, or build it yourself](#where-the-image-comes-from).
 
 If the site does not answer, `docker compose logs` says why: a mistyped setting, or a domain name that does not point here yet.
 
 ## Update
 
 ```bash
-git pull
-SOURCE_COMMIT=$(git rev-parse HEAD) docker compose up -d --build
+curl -fO https://raw.githubusercontent.com/ronael/secret-share/main/compose.yaml
+docker compose pull && docker compose up -d
 ```
 
-The new version is prepared while the old one keeps answering, then takes its place. Visitors wait at that moment, without seeing an error; a file being sent goes through to the end, and waiting secrets still open afterwards.
+The new version downloads while the old one keeps answering, then takes its place. Visitors wait at that moment, without seeing an error; a file being sent goes through to the end, and waiting secrets still open afterwards.
 
-To go back to the previous version, replace `git pull` with `git checkout` and the commit shown at the bottom of the pages; `git switch main` will put you back on updates. `docker image prune` and `docker builder prune` free the space taken by old versions.
+The first line matters too: `compose.yaml` says which version of Caddy to install, and how to set it up. It replaces that file. So your own changes go into `.env`, or into a `compose.override.yaml` next to it.
+
+To go back to an earlier version, add its name to `.env`, for instance `SITE_VERSION=deploy-20270102-0139`, then run `docker compose up -d`. Each version has the name of a [tag of the repository](https://github.com/ronael/secret-share/tags); the one in this example is the first to have an image. Without that line, you follow the updates. `docker image prune` frees the space taken by old versions.
 
 Your site will not tell you about a new version. Subscribe a feed reader to <https://github.com/ronael/secret-share/tags.atom>: every deployment of the official site appears there.
+
+## Where the image comes from
+
+After every deployment of the official site, GitHub builds the image from the public code, checks that it adds nothing but the service and its licenses to the one it starts from, then signs it. With [its command line](https://cli.github.com), version 2.102.0 or newer, and any account, you can make sure of it before installing:
+
+```bash
+gh attestation verify oci://ghcr.io/ronael/secret-share:latest --repo ronael/secret-share --signer-workflow ronael/secret-share/.github/workflows/image.yml --source-ref refs/heads/main
+```
+
+Would you rather build it yourself? Clone the repository (`git clone https://github.com/ronael/secret-share`) instead of downloading `compose.yaml`. To install, and later for every update, run this in it:
+
+```bash
+git pull
+docker build --build-arg SOURCE_COMMIT=$(git rev-parse HEAD) --tag ghcr.io/ronael/secret-share . &&
+  docker compose up -d
+```
+
+Allow 1 GB more of disk. `docker builder prune` frees that space, and the next build will then take longer. `SOURCE_COMMIT` only serves to write the version at the bottom of the pages. As for `docker compose pull`, it would put GitHub's image back in place of yours.
 
 ## Settings
 
@@ -89,7 +114,7 @@ The command asks for the link, then erases the secret or the request without ope
 
 ## With a proxy already in place
 
-If an HTTPS proxy already runs on the machine, leave Caddy aside. If it already started here, first run `docker compose down`, which keeps your data. Then, next to `compose.yaml`, write a `compose.override.yaml` file, which git ignores too:
+If an HTTPS proxy already runs on the machine, leave Caddy aside. If it already started here, first run `docker compose down`, which keeps your data. Then, next to `compose.yaml`, write a `compose.override.yaml` file:
 
 ```yaml
 services:
@@ -184,6 +209,7 @@ http:
 You need Node 24, on Linux or macOS, and pnpm through Corepack (`corepack enable`) to build. Windows was not tried.
 
 ```bash
+git clone https://github.com/ronael/secret-share && cd secret-share
 pnpm install --frozen-lockfile && pnpm build
 SITE_NAME="Trial safe" SITE_DOMAIN=localhost \
   SITE_OPERATOR="Your name" SITE_CONTACT=you@example.com pnpm start
